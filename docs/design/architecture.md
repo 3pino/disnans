@@ -36,7 +36,7 @@
 共有フォルダを見る画面（一覧・選択・コピー／移動・ゴミ箱・プロパティ）は、**内蔵の画面を削除しました**（API 20）。今は同梱のプラグイン（fixplor）が、`this.files` の口で作ります。本体に残るのは、共有フォルダの機能を使う部分だけです。
 
 - 置き場所と通信: `lib/transport/shared.ts`（`/api/shared`・`/api/shared-trash`・`/api/shared-size`）、`lib/sharedPath.ts`（パスの URL・親・名前）、`lib/sharedUrls.ts`（項目の読む URL。プラグインの `files.url` も使う）
-- 本文のファイルリンク・添付の一覧の写し: `lib/stores/sharedIndex.svelte.ts`（`lib/stores/dirIndex.svelte.ts` の `DirIndex` を使う）
+- 本文のファイルリンク・添付の一覧の写し: `lib/stores/sharedIndex.svelte.ts`（`lib/stores/dirIndex.svelte.ts` の `DirIndex` を使う）。`files.changed`・再接続で読み直すとき、読めていた中身は読み終わるまで見せたままにする（捨てると、画像の埋め込みが縮んで一覧の位置がずれる）。接続先が変わったときだけ捨てる。本文の `[[名前]]`（`/` なし）は `attachments/名前` として引く（`linkPath`）
 - プラグインへの口: `lib/plugins/files.ts`（`this.files`）、`lib/plugins/sharedPicker.ts` と `components/SharedPicker.svelte`（ファイルの選択）、`lib/linkOpener.svelte.ts`（本文のリンクを開く口）、`lib/dropFiles.ts`（OS からのドロップ）、`lib/sharedDrag.ts`（ドラッグの印の値）
 - 旧い保存（以前の内蔵の一覧の表示）の読み替え: `lib/legacyExplorer.ts`（移行の部品。削除してよいと書いてある。次の版で外す）
 - 共有の部品（`@3pino/explorer-kit`）の依存は、Disnans から消えました（`app/package.json` ・`vite.config.ts`）。fixplor の側は、fixplor の repo が持つ
@@ -44,7 +44,7 @@
 
 ## 土台（@3pino/app-kit-web）と本体の画面の状態
 
-アプリの土台は、共有パッケージ `@3pino/app-kit-web`（別のリポジトリ `~/repos/app-kit-web`、v0.1.0）から取り込む。チャット・通話・設定を知らない部分だけを置く。
+アプリの土台は、共有パッケージ `@3pino/app-kit-web`（別のリポジトリ `~/repos/app-kit-web`。いまは v0.6.2）から取り込む。チャット・通話・設定を知らない部分だけを置く。
 
 - `core/`（TypeScript）: プラットフォームの判定（Rust の注入値の名前は `app/src/lib/platformGlobal.ts` で `__DISNANS_PLATFORM__` に決める）・storage・localKeys の照合・invokeNative・戻る操作の履歴への接続・Esc の順・クリップボード・ドロップの既定動作・拡大と移動の計算など。
 - `shell/`: 画面の土台の状態 `Shell`（トースト・確認・拡大表示・戻る操作の層）と、部品 `Toasts.svelte`・`ConfirmDialog.svelte`。

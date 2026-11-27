@@ -34,6 +34,7 @@
 | 13 | スレッドの API が削除されました |
 | 14 | エラーの形が変わりました（`disnans.PluginError` と `code`） |
 | 17 | 画面のキャプチャ（`disnans.screenCapture`、v16 の `callRelay` を含む）とピクチャーインピクチャー（`disnans.pip`）が削除されました（画面共有は本体の機能です） |
+| 20 | `ui.navItem` の項目は、ナビに自動では出なくなりました（コマンドとして登録され、利用者がナビバーの設定で追加します）。内蔵の「ファイル」の画面は削除されました |
 
 - manifest の `apiVersion` は、そのプラグインを作った（対象の）版です。省略すると `minApiVersion` とみなします。新しい API を使って作り直したら、`apiVersion` をその版に上げてください
 - 本体がプラグインの対象の版より新しく、その後に削除・変更があると、プラグインは**読み込まれたまま**、設定 → プラグインの一覧に警告が出ます。例: 「このプラグインは v12 向けです。v13 でスレッドの API が削除されました」
@@ -58,8 +59,8 @@
 - 15: 共有フォルダ `this.files`
 - 17: 追加はなし（画面のキャプチャの削除のみ。上の表）
 - 18: `ui` に `iconButton` / `section` / `statusLine` / `slider` / `menu` / `modal`（削除・意味の変更はなし）
-- 20: `registerView(type, factory, { layout: 'full' })`（全画面の view）。`ui.navItem` は、ナビへ自動で出なくなった（コマンド。利用者がナビバーの設定で追加する）。内蔵の「ファイル」の画面と `app:open-files` は削除（共有フォルダの画面はプラグインの仕事）。`minApiVersion` 20 のプラグインは、この版の本体で読めます
 - 19: 共有フォルダの `url`（同期・項目から）/ `upload` / `size` / `caps` / ゴミ箱（`trashList` / `trash` / `restore` / `purge`）、`ui` の `navItem`（コマンドとして登録。ナビへは利用者が追加する。20 で自動追加をやめた）/ `openLightbox` / `renderPdfThumb` / `openSearch` / `clipboard` / `saveBlob`（ブラウザーのみ）/ `download` / `interceptDownload` / `clipboard` の `peek`・`textName`、`pickSharedFiles` / `osDrop` / `toast` の操作、`disnans.app.platform`（読み取り）、`disnans.chat.registerLinkOpener`、セッションのない `registerView` と `openView(type)`、`legacyData`、`disnans.session.onServerChange`（削除・意味の変更はなし）
+- 20: `registerView(type, factory, { layout: 'full' })`（全画面の view）。`ui.navItem` は、ナビへ自動で出なくなった（コマンド。利用者がナビバーの設定で追加する）。内蔵の「ファイル」の画面と `app:open-files` は削除（共有フォルダの画面はプラグインの仕事）。`minApiVersion` 20 のプラグインは、この版の本体で読めます
 
 ## 同梱の fixplor を上げる
 
