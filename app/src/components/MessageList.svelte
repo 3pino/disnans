@@ -56,12 +56,14 @@
 
   function scrollToBottom(smooth = false) {
     if (!scroller) return;
+    anchor = null;
     scroller.scrollTo({ top: scroller.scrollHeight, behavior: smooth ? 'smooth' : 'instant' });
   }
 
   function updateAtBottom() {
     if (!scroller) return;
     atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < STICK_PX;
+    if (atBottom) anchor = null;
   }
 
   /**
@@ -72,18 +74,30 @@
   /** 見えていたときの最後の scrollTop（下に張り付いていなかったときだけ使う） */
   let savedTop = 0;
 
-  /** 前に見たスクロール箱の高さ。キーボードなどで箱が縮んだときにも scroll が出るので、利用者の操作と区別する */
+  /** 前に見たスクロール箱の高さと、中身の高さ。箱や中身の高さが変わったときにも scroll が出るので、利用者の操作と区別する */
   let lastHeight = 0;
+  let lastContent = 0;
+
+  /** 区切り線の位置を保つ（上の画像が後から大きくなっても、読んでいた場所が動かないように）。利用者が動かしたら外す */
+  let anchor: { el: HTMLElement; offset: number } | null = null;
+  /** 自分が書いた scrollTop（その scroll の事件は利用者の操作ではない） */
+  let ownTop: number | null = null;
 
   function onscroll() {
     if (!scroller || hidden || scroller.clientHeight === 0) return;
-    const resized = lastHeight !== 0 && scroller.clientHeight !== lastHeight;
+    if (ownTop !== null && scroller.scrollTop === ownTop) {
+      ownTop = null;
+      return;
+    }
+    const changed = (lastHeight !== 0 && scroller.clientHeight !== lastHeight) || (lastContent !== 0 && scroller.scrollHeight !== lastContent);
     lastHeight = scroller.clientHeight;
-    // 箱の高さが変わったことによる scroll は、下からの距離が変わっただけ。下に張り付いていたなら、そのまま下へ
-    if (resized) {
+    lastContent = scroller.scrollHeight;
+    // 高さが変わったことによる scroll は、下からの距離が変わっただけ（画像の読み込み・キーボード）。下に張り付いていたなら、そのまま下へ
+    if (changed) {
       if (atBottom) scrollToBottom();
       return;
     }
+    anchor = null;
     savedTop = scroller.scrollTop;
     updateAtBottom();
     if (scroller.scrollTop < 400) void loadOlder();
@@ -91,6 +105,7 @@
 
   async function loadOlder() {
     if (!scroller || timeline.loadingOlder || !timeline.hasMore || !timeline.loaded) return;
+    anchor = null;
     const h = scroller.scrollHeight;
     await timeline.loadOlder();
     await tick();
@@ -116,6 +131,7 @@
       if (!scroller) return;
       if (scroller.clientHeight === 0) {
         lastHeight = 0;
+        lastContent = 0;
         hidden = true; // 隠れた。見えている間の位置（savedTop）は、そのまま残す
         return;
       }
@@ -126,7 +142,18 @@
         else if (scroller.scrollTop === 0) scroller.scrollTop = savedTop; // 位置が失われた環境でだけ戻す（Chromium は保つ）
         return;
       }
+      if (!atBottom && anchor) {
+        if (!anchor.el.isConnected) anchor = null;
+        else {
+          const d = anchor.el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - anchor.offset;
+          if (d !== 0) {
+            scroller.scrollTop += d;
+            ownTop = scroller.scrollTop;
+          }
+        }
+      }
       lastHeight = scroller.clientHeight;
+      lastContent = scroller.scrollHeight;
       if (atBottom) scrollToBottom();
       else if (scroller.scrollTop < 400) void loadOlder();
     });
@@ -159,6 +186,7 @@
   $effect(() => {
     void timeline;
     atBottom = true;
+    anchor = null;
     untrack(() => {
       separatorId = null;
       wasShowing = false;
@@ -180,14 +208,20 @@
   function scrollToSeparator(): boolean {
     const el = scroller?.querySelector<HTMLElement>('.message-list-unread-divider');
     if (!scroller || !el) return false;
+    const before = scroller.scrollTop;
     scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - UNREAD_TOP_PX;
     updateAtBottom();
+    if (!atBottom) {
+      anchor = { el, offset: el.getBoundingClientRect().top - scroller.getBoundingClientRect().top };
+      if (scroller.scrollTop !== before) ownTop = scroller.scrollTop;
+    }
     return true;
   }
 
   /** 区切り線（なければ一番下）へ移動する。描画を待ってからスクロールする */
   function jumpToSeparator(smooth = false) {
     // スクロールし終わるまでは既読にしない（一番下にいるとみなさない）
+    anchor = null;
     if (separatorId !== null) atBottom = false;
     void tick().then(() => {
       if (separatorId !== null && scrollToSeparator()) return;

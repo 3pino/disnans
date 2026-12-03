@@ -148,5 +148,16 @@ describe('キーボードなどで箱の高さが変わったとき', () => {
     scrollTo(el, 3000); // 利用者が上へ
     expect(el.parentElement!.querySelector('.message-list-jump-latest')).not.toBeNull();
   });
-});
 
+  it('一番下にいて、画像の読み込みで中身が伸びた直後の scroll で、下から離れたと取らない（開いた直後に上へ戻る）', async () => {
+    const el = setupScroller();
+    await tick();
+    scrollTo(el, 5000 - 600);
+    box.content = 5800; // 画像が読み込まれて伸びた（ResizeObserver より先に scroll が出る）
+    el.dispatchEvent(new Event('scroll'));
+    flushSync();
+    expect(box.top).toBe(5800);
+    fire();
+    expect(box.top).toBe(5800);
+  });
+});
