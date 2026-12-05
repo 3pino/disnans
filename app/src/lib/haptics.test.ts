@@ -77,7 +77,7 @@ describe('vibrate（操作の合図の振動）', () => {
     vibrate(12);
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
     expect(invoke).toHaveBeenCalledWith(VIBRATE_COMMAND, { ms: 12 });
-    expect(VIBRATE_COMMAND).toBe('plugin:notifier|vibrate');
+    expect(VIBRATE_COMMAND).toBe('plugin:haptics|vibrate');
     expect(nav).not.toHaveBeenCalled();
   });
 

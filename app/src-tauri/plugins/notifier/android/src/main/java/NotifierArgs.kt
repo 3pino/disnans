@@ -60,16 +60,3 @@ class DiagShareArgs {
   lateinit var text: String
   var name: String = "disnans-log.txt"
 }
-
-@InvokeArg
-class VibrateArgs {
-  var ms: Long = HapticsPolicy.MS_DEFAULT
-  /** この呼び出しだけの指定。省けば有効（今の JS と同じ）。false なら鳴らさない（保存された設定とあわせて判断する） */
-  var enabled: Boolean? = null
-}
-
-@InvokeArg
-class SetHapticsArgs {
-  /** 操作の振動のアプリの設定。省けば有効 */
-  var enabled: Boolean? = null
-}

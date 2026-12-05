@@ -20,7 +20,7 @@ tauri-build = { version = "2", features = [] }
 # devtools: 配布版でも Ctrl+Shift+I で開発者ツールを開けるようにする
 tauri = { version = "2", features = ["devtools", "tray-icon", "image-png"] }
 # 共通の定型（単一インスタンス・更新の登録・デバイスの事実・開発者ツール）。https://github.com/3pino/tauri-kit
-tauri-kit = { git = "https://github.com/3pino/tauri-kit", tag = "v0.2.0" }
+tauri-kit = { git = "https://github.com/3pino/tauri-kit", tag = "v0.3.0" }
 tauri-plugin-opener = "2"
 # 共有の上限の値（crates/shared/src/limits.rs）
 disnans-shared = { path = "../../crates/shared" }
@@ -84,7 +84,9 @@ tauri-winrt-notification = "0.8"
 # REST（読取・書込み・アップロード）とチャット（ws）の Rust 経路（段4）
 disnans-client-core = { path = "../../crates/client-core" }
 # APK の更新（共通。取ってよい場所は tauri.conf.json の plugins.apk-updater.repo）
-tauri-plugin-apk-updater = { git = "https://github.com/3pino/tauri-kit", tag = "v0.2.0" }
+tauri-plugin-apk-updater = { git = "https://github.com/3pino/tauri-kit", tag = "v0.3.0" }
+# 操作の合図の振動（共通。設定・サイレント・集中モードで止める）
+tauri-plugin-haptics = { git = "https://github.com/3pino/tauri-kit", tag = "v0.3.0" }
 tauri-plugin-media-store = { path = "plugins/media-store" }
 tauri-plugin-notifier = { path = "plugins/notifier" }
 tauri-plugin-system-bars = { path = "plugins/system-bars" }

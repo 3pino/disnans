@@ -15,7 +15,7 @@ import app.tauri.plugin.Plugin
 
 /**
  * notifier プラグインの入口。命令の名前と権限（build.rs・default.toml）はここに対応する。
- * 中身は機能ごとのクラス（共有・写真・振動・表示・通話・通知・診断）にあり、このクラスは配るだけ。
+ * 中身は機能ごとのクラス（共有・写真・表示・通話・通知・診断）。操作の振動は tauri-kit の haptics プラグインにあり、このクラスは配るだけ。
  */
 @TauriPlugin(
   permissions = [
@@ -49,7 +49,6 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
 
   private val share = NotifierShare(bridge)
   private val media = NotifierMedia(bridge)
-  private val haptics = NotifierHaptics(bridge)
   private val display = NotifierDisplay(bridge)
   private val call = NotifierCall(bridge)
   private val notifications = NotifierNotify(bridge)
@@ -57,9 +56,6 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
 
   override fun load(webView: WebView) {
     this.webView = webView
-    // プラグインの読み込みは、最初の前面（onResume）より後のことがあるので、ここでも受け口を付ける（二度目以降は何もしない）
-    haptics.watch()
-    haptics.applyToWebView()
     DiagLog.init(activity)
     DiagLog.i("[app] 起動しました（${DiagReport.appVersion(activity)}）")
     notifications.load()
@@ -69,7 +65,6 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
 
   override fun onDestroy() {
     DiagLog.i("[app] アクティビティを閉じます（汎用通話=${CallService.running} ネイティブ通話=${NativeCallService.running}）")
-    haptics.unwatch()
     call.close()
     webView = null
     share.shutdown()
@@ -82,18 +77,15 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   /**
-   * 通話中は WebView を止めない（display が決める）。振動の受け口は前面のときだけ。
+   * 通話中は WebView を止めない（display が決める）。
    * TauriActivity.onPause は、WryActivity の onPause（WebView.onPause()）のあとに、この処理を呼ぶ。
    */
   override fun onPause() {
-    haptics.unwatch()
     display.onPause()
   }
 
-  /** 裏から戻ったときの記録と、振動の受け口の付け直し */
+  /** 裏から戻ったときの記録 */
   override fun onResume() {
-    haptics.watch()
-    haptics.applyToWebView()
     display.onResume()
   }
 
@@ -172,12 +164,6 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
   /** 通話の参加時に JS から呼ぶ（裏に回ったとき WebView を動かし続けるか） */
   @Command
   fun setKeepWebView(invoke: Invoke) = display.setKeepWebView(invoke)
-
-  @Command
-  fun vibrate(invoke: Invoke) = haptics.vibrate(invoke)
-
-  @Command
-  fun setHapticsEnabled(invoke: Invoke) = haptics.setEnabled(invoke)
 
   // ---- 診断 ----
 

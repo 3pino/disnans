@@ -27,12 +27,10 @@ const COMMANDS: &[&str] = &[
     "clipboard_text",
     "set_orientation",
     "set_keep_web_view",
-    "set_haptics_enabled",
     "diag_log",
     "diag_read",
     "diag_clear",
     "diag_share",
-    "vibrate",
 ];
 
 fn main() {
