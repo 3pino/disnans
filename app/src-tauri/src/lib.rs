@@ -1,11 +1,6 @@
-/// 開発者ツールを開く（フロントエンドの Ctrl+Shift+I から呼ぶ。配布版でも使える）
-#[cfg(desktop)]
-#[tauri::command]
-fn open_devtools(window: tauri::WebviewWindow) {
-    window.open_devtools();
-}
+use tauri_kit::BuilderExt;
 
-// デバイスの事実（OS の種類）を WebView に渡す。window.__DISNANS_PLATFORM__（ステップ7）
+// デバイスの事実（OS の種類と、このデバイスでの方針）。WebView へ入れるのは tauri-kit の with_platform
 mod platform;
 
 #[cfg(desktop)]
@@ -225,7 +220,8 @@ macro_rules! shared_handler {
 macro_rules! desktop_handler {
     ($($extra:tt)*) => {
         shared_handler!(
-            open_devtools,
+            // 開発者ツールを開く（フロントエンドの Ctrl+Shift+I から呼ぶ。配布版でも使える）
+            tauri_kit::commands::open_devtools,
             desktop_notify::desktop_notify,
             recent_images::recent_images,
             os_drop::os_drop_list,
@@ -253,9 +249,7 @@ pub fn run() {
     // ほかのプラグインより先に登録する（先に登録しないと、2つ目のプロセスが立ち上がってしまうため）
     #[cfg(desktop)]
     {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            show_main_window(app);
-        }));
+        builder = builder.with_single_instance();
     }
 
     #[cfg(any(all(desktop, any(windows, target_os = "linux")), target_os = "android"))]
@@ -263,7 +257,7 @@ pub fn run() {
         builder = builder.manage(chat_bridge::ChatHub::default());
     }
 
-    builder = builder.plugin(platform::plugin());
+    builder = builder.with_platform(platform::GLOBAL_NAME, &platform::info());
     builder = builder.plugin(tauri_plugin_opener::init());
     // 添付・共有フォルダのファイルの直接保存（downloads.rs）。この実行で保存したものだけを開く
     builder = builder.manage(downloads::DownloadRegistry::default());
@@ -275,8 +269,7 @@ pub fn run() {
     #[cfg(desktop)]
     {
         builder = builder
-            .plugin(tauri_plugin_updater::Builder::new().build())
-            .plugin(tauri_plugin_process::init())
+            .with_updater()
             .plugin(tauri_plugin_notification::init())
             .plugin(tauri_plugin_dialog::init())
             .plugin(tauri_plugin_fs::init())
