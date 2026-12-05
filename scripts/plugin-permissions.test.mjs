@@ -1,4 +1,4 @@
-// Android の Tauri プラグイン（notifier・screen・system-bars・apk-updater）の ACL を確かめる。
+// Android の Tauri プラグイン（notifier・screen・system-bars・media-store）の ACL を確かめる。
 // 権限に無いコマンドは実行時に「not allowed by ACL」で拒否されるので、次の三つが食い違わないことを見る:
 // build.rs の COMMANDS、Kotlin の @Command、default.toml の allow、そして TypeScript からの呼び出し。
 import test from 'node:test';
@@ -20,6 +20,9 @@ const readAll = (dir) =>
       const p = join(dir, e.name);
       return e.isDirectory() ? readAll(p) : [p];
     });
+
+// 共通の 3pino/tauri-kit のプラグイン（ここには無い。コマンドと許可の一致は、tauri-kit 側が持つ）
+const external = new Set(['apk-updater']);
 
 // Tauri の Plugin 基底クラスが持つ（各プラグインの Kotlin には無い）
 const inherited = new Set(['register_listener', 'remove_listener']);
@@ -58,7 +61,8 @@ for (const file of readAll(srcDir).filter((p) => /\.(ts|svelte)$/.test(p) && !/\
 
 test('各プラグインの COMMANDS は、Kotlin の @Command にあり、default.toml で許可されている', () => {
   for (const [name, p] of Object.entries(info)) {
-    assert.ok(p.commands.length > 0, name);
+    // media-store は、Rust だけが呼ぶ（WebView から呼べるコマンドは無い）
+    assert.ok(p.commands.length > 0 || name === 'media-store', name);
     for (const c of p.commands) {
       assert.ok(inherited.has(c) || p.kotlin.includes(c), `${name}: Kotlin に ${c} が無い`);
       assert.ok(p.allowed.has(c), `${name}: default.toml に allow-${c.replaceAll('_', '-')} が無い`);
@@ -78,6 +82,7 @@ test('TypeScript から呼ぶコマンドは、すべて COMMANDS と default.to
   const screenBuilt = ['start_capture', 'update_capture', 'stop_capture'];
   assert.ok(readFileSync(join(srcDir, 'lib', 'media', 'nativeScreen.ts'), 'utf8').includes('_capture`'));
   for (const [plugin, calls] of Object.entries(tsCalls)) {
+    if (external.has(plugin)) continue;
     const p = info[plugin];
     assert.ok(p, `プラグイン ${plugin} が無い`);
     const names = plugin === 'screen' ? [...calls.map((c) => c.cmd), ...screenBuilt] : calls.map((c) => c.cmd);

@@ -84,7 +84,9 @@ tauri-winrt-notification = "0.8"
 [target.'cfg(target_os = "android")'.dependencies]
 # REST（読取・書込み・アップロード）とチャット（ws）の Rust 経路（段4）
 disnans-client-core = { path = "../../crates/client-core" }
-tauri-plugin-apk-updater = { path = "plugins/apk-updater" }
+# APK の更新（共通。取ってよい場所は tauri.conf.json の plugins.apk-updater.repo）
+tauri-plugin-apk-updater = { git = "https://github.com/3pino/tauri-kit", tag = "v0.1.0" }
+tauri-plugin-media-store = { path = "plugins/media-store" }
 tauri-plugin-notifier = { path = "plugins/notifier" }
 tauri-plugin-system-bars = { path = "plugins/system-bars" }
 tauri-plugin-screen = { path = "plugins/screen" }

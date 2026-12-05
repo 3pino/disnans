@@ -1,4 +1,4 @@
-//! Android の保存と開く（MediaStore。Kotlin の apk-updater プラグインを呼ぶ）
+//! Android の保存と開く（MediaStore。Kotlin の media-store プラグインを呼ぶ）
 
 use super::*;
 
@@ -37,13 +37,13 @@ pub(super) async fn save(
     }
 }
 
-/// Kotlin（apk-updater プラグイン）の MediaStore 操作の呼び出し。JSON の形はここで決める。
+/// Kotlin（media-store プラグイン）の MediaStore 操作の呼び出し。JSON の形はここで決める。
 /// 失敗は Kotlin が固定の code で返す（例外は投げない）。
 #[cfg(target_os = "android")]
 mod android_media {
     use serde::{Deserialize, Serialize};
     use tauri::{AppHandle, Manager, Wry};
-    use tauri_plugin_apk_updater::MediaHandle;
+    use tauri_plugin_media_store::MediaHandle;
 
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]

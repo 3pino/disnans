@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "dev.disnans.apkupdater"
+    namespace = "dev.disnans.mediastore"
     compileSdk = 36
 
     defaultConfig {
@@ -30,7 +30,6 @@ kotlin {
 val versions = Properties().apply { file("../../gradle-versions.properties").inputStream().use { load(it) } }
 
 dependencies {
-    implementation("androidx.core:core-ktx:${versions.getProperty("androidx.core")}")
     implementation("com.fasterxml.jackson.core:jackson-databind:${versions.getProperty("jackson")}")
     implementation(project(":tauri-android"))
     testImplementation("junit:junit:${versions.getProperty("junit")}")

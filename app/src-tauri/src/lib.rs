@@ -308,6 +308,7 @@ pub fn run() {
                 Ok(())
             })
             .plugin(tauri_plugin_apk_updater::init())
+            .plugin(tauri_plugin_media_store::init())
             .plugin(tauri_plugin_system_bars::init())
             .plugin(tauri_plugin_screen::init())
             .plugin(tauri_plugin_notifier::init());

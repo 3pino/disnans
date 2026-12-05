@@ -1,0 +1,13 @@
+[package]
+name = "tauri-plugin-media-store"
+version = "0.1.0"
+description = "Android で、ダウンロードフォルダへの保存（MediaStore）と、保存したファイルを開く操作"
+edition = "2021"
+publish = false
+links = "tauri-plugin-media-store"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

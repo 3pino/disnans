@@ -64,6 +64,9 @@
     "createUpdaterArtifacts": true
   },
   "plugins": {
+    "apk-updater": {
+      "repo": "3pino/disnans"
+    },
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM0Q0ZENDdBREMwM0E4NzUKUldSMXFBUGNldFRQeEE3THkzejBUQzZoTm0ySnBwNU5vWkRKenlpeUVKMGRiUkx4c0ZPWnZsNHMK",
       "endpoints": [

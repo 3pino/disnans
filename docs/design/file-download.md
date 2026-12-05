@@ -19,7 +19,7 @@
 - デスクトップ: ダウンロードフォルダへ保存する。同じ名前が無いことを、作成と同時に確かめて予約する（上書きしない）。
   - 番号は拡張子の前に付ける: `archive.tar.gz` → `archive.tar (2).gz`、`.bashrc` → `.bashrc (2)`、`docs` → `docs (2)`。
   - 途中で失敗したら、書きかけのファイルは消す（中途半端なファイルを残さない）。
-- Android: キャッシュの一時ファイル（`downloads/download.part`）へ書き、Kotlin の `saveDownload`（apk-updater プラグイン）が MediaStore の Downloads へ移す。一時ファイルは Rust が消す。Android 10 未満は保存しない。
+- Android: キャッシュの一時ファイル（`downloads/download.part`）へ書き、Kotlin の `saveDownload`（media-store プラグイン）が MediaStore の Downloads へ移す。一時ファイルは Rust が消す。Android 10 未満は保存しない。
 - ファイル名は、区切り・Windows で使えない文字・制御文字を `_` にし、空や `.` は `download` にする。Windows の予約名（CON・NUL・COM1 など）は先頭に `_` を付ける。200 文字を超えたら、拡張子を残して切る。
 - 失敗は固定の code（`network` `timeout` `not_found` `too_large` `permission` `no_space` `io` など）と短い日本語で返す。パス・URL・ID は出さない。
 

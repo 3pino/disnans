@@ -1,4 +1,4 @@
-package dev.disnans.apkupdater
+package dev.disnans.mediastore
 
 import java.io.File
 import java.io.IOException
