@@ -24,7 +24,8 @@
   import { isBackKey, startBackNav } from '@3pino/app-kit-web/core/backNav';
   import { startDropGuard } from '@3pino/app-kit-web/core/dropGuard';
   import { startContextMenuGuard } from '@3pino/app-kit-web/core/contextMenu';
-  import { startUpdateWatch } from './lib/updateWatch';
+  import { startUpdateWatch } from '@3pino/app-kit-web/updater';
+  import { updater } from './lib/stores/updater.svelte';
   import { startHapticsPreferences } from './lib/haptics';
 
   const desktopStorageEnabled = isDesktopStorageSupported();
@@ -157,7 +158,21 @@
   onMount(() => startContextMenuGuard());
 
   // アプリのアップデートを裏で確認し、新しい版があれば知らせる（Tauri 版だけ）
-  onMount(() => startUpdateWatch());
+  onMount(() =>
+    startUpdateWatch({
+      updater,
+      keyPrefix: 'disnans',
+      notify: (version) =>
+        ui.toast(`新しいバージョン v${version} があります`, 'info', {
+          label: '設定を開く',
+          run: () => {
+            ui.openSettings();
+            // 設定の「アプリ」の項目へ（スクロールは描画のあとで）
+            setTimeout(() => document.querySelector('.settings-app')?.scrollIntoView({ block: 'start' }), 0);
+          },
+        }),
+    }),
+  );
 
   // 配布版でも Ctrl+Shift+I で開発者ツールを開く（デスクトップのみ）
   onMount(() => {
@@ -210,7 +225,7 @@
 {:else if setup}
   <Setup ondone={() => (setup = false)} />
 {:else}
-  <Shell />
+  <Shell {updater} />
   <ConfirmDialog />
   <Lightbox />
 {/if}

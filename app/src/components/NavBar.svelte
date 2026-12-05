@@ -10,8 +10,10 @@
   import { navBar } from '../lib/stores/navBar.svelte';
   import { unread } from '../lib/stores/unread.svelte';
   import { ui } from '../lib/stores/ui.svelte';
-  import { updater } from '../lib/stores/updater.svelte';
+  import type { Updater } from '@3pino/app-kit-web/updater';
   import { showUpdateBadge, UPDATE_BADGE_LABEL } from '../lib/updateCheck';
+
+  let { updater }: { updater: Updater } = $props();
 
   // 狭い画面（Android など）では画面の下に横に並べ、広い画面では左に縦に並べる（向きは .nav-bar-side。見た目は ui/NavBar）。
   // 並びと出す項目はデバイスごとの設定（lib/stores/navBar.svelte.ts）。チャット・設定は本体の項目で、

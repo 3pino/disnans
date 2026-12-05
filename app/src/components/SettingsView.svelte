@@ -5,9 +5,6 @@
   import BatteryCharging from '@lucide/svelte/icons/battery-charging';
   import Send from '@lucide/svelte/icons/send';
   import Server from '@lucide/svelte/icons/server';
-  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-  import Download from '@lucide/svelte/icons/download';
-  import ExternalLink from '@lucide/svelte/icons/external-link';
   import Camera from '@lucide/svelte/icons/camera';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Check from '@lucide/svelte/icons/check';
@@ -15,13 +12,12 @@
   import ImageUp from '@lucide/svelte/icons/image-up';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import Avatar from './Avatar.svelte';
-  import Markdown from './Markdown.svelte';
   import Button from '@3pino/ui-kit-web/Button.svelte';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
   import Menu from '@3pino/ui-kit-web/Menu.svelte';
   import MenuItem from '@3pino/ui-kit-web/MenuItem.svelte';
   import TextInput from '@3pino/ui-kit-web/TextInput.svelte';
-  import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
+  import UpdateSettings from '@3pino/app-kit-web/updater/UpdateSettings.svelte';
   import StatusLine from '@3pino/ui-kit-web/StatusLine.svelte';
   import PluginSettings from './PluginSettings.svelte';
   import ThemeSettings from './ThemeSettings.svelte';
@@ -40,11 +36,13 @@
   import { client } from '../lib/stores/client.svelte';
   import { ui } from '../lib/stores/ui.svelte';
   import { SETTINGS_TOP, settingsPage, type UiSlot } from '../lib/uiTree';
-  import { updater } from '../lib/stores/updater.svelte';
+  import type { Updater } from '@3pino/app-kit-web/updater';
   import { applyServerUrl, devUser, getServerUrl, isCustomAvatar } from '../lib/config';
   import { saveServerUrl } from '../lib/desktopStorage';
   import { notifications } from '../lib/stores/notifications.svelte';
   import { deviceSettings } from '../lib/stores/deviceSettings.svelte';
+
+  let { updater }: { updater: Updater } = $props();
 
   // 表示名は、カードの名前を押したときだけその場で編集する
   let editingName = $state(false);
@@ -83,21 +81,6 @@
   const android = $derived(notifications.android);
 
   const changed = $derived(name.trim() !== '' && name.trim() !== client.me?.display_name);
-  const st = $derived(updater.state);
-  const busy = $derived(st.kind === 'checking' || st.kind === 'downloading' || st.kind === 'installing');
-
-  /** 手動で確認したときだけ、「最新です」をトーストで知らせる */
-  let checkingByHand = false;
-  function checkUpdate() {
-    checkingByHand = true;
-    void updater.check();
-  }
-  $effect(() => {
-    if (st.kind === 'latest' && checkingByHand) {
-      checkingByHand = false;
-      ui.toast('最新です');
-    }
-  });
 
   async function startEditName() {
     name = client.me?.display_name ?? '';
@@ -206,10 +189,6 @@
       ui.toast(`接続先を保存できませんでした: ${err instanceof Error ? err.message : String(err)}`, 'error');
     }
   }
-
-  function mb(n: number): string {
-    return (n / 1024 / 1024).toFixed(1);
-  }
 </script>
 
 {#snippet slot(item: UiSlot)}
@@ -307,68 +286,7 @@
     </div>
     {#if devUser}<p class="muted settings-small-text">開発ユーザー: {devUser}</p>{/if}
   {:else if item.id === 'version'}
-    <SettingRow name="バージョン" class="settings-version-row">
-      {#snippet control()}
-        <div class="settings-version-control">
-          <span class="settings-version">{updater.supported ? (updater.version ? `v${updater.version}` : '…') : '開発版'}</span>
-          {#if updater.supported}
-            <IconButton
-              class="settings-update-check"
-              label="アップデートを確認"
-              title="アップデートを確認"
-              disabled={busy}
-              onclick={checkUpdate}
-            >
-              <RefreshCw size={18} class={st.kind === 'checking' ? 'spin' : ''} />
-            </IconButton>
-          {/if}
-        </div>
-      {/snippet}
-    </SettingRow>
-
-    <!-- 新しいバージョンや、うまくいかなかったときだけ、その状態の表示と操作を出す（「最新です」はトーストで知らせる） -->
-    {#if updater.supported && st.kind !== 'idle' && st.kind !== 'checking' && st.kind !== 'latest'}
-      <div class="settings-update">
-        {#if st.kind === 'available'}
-          <StatusLine kind="accent">新しいバージョンがあります: v{st.version} が利用できます</StatusLine>
-          {#if st.notes}
-            <div class="settings-update-notes scroll"><Markdown body={st.notes} /></div>
-          {/if}
-        {:else if st.kind === 'permission'}
-          <StatusLine kind="accent">インストールの許可が必要です</StatusLine>
-          <p class="muted settings-small-text">
-            アップデートを入れるには、「不明なアプリのインストール」で disnans を許可してください。開いた設定画面で許可したら、戻って「続ける」を押してください。
-          </p>
-        {:else if st.kind === 'downloading'}
-          <StatusLine kind="muted" busy>
-            ダウンロード中…
-            {#if st.total}{Math.floor((st.downloaded / st.total) * 100)}%{:else}{mb(st.downloaded)} MB{/if}
-          </StatusLine>
-          <progress class="settings-update-progress" max={st.total ?? undefined} value={st.total ? st.downloaded : undefined}></progress>
-        {:else if st.kind === 'installing'}
-          <StatusLine kind="muted" busy>インストールしています…</StatusLine>
-        {:else if st.kind === 'error'}
-          <StatusLine kind="error">エラー: {st.message}</StatusLine>
-          <p class="muted settings-small-text">うまくいかないときは、リリースページから直接ダウンロードできます。</p>
-        {/if}
-
-        {#if st.kind === 'available' || st.kind === 'permission' || st.kind === 'error'}
-          <div class="settings-update-actions">
-            {#if st.kind === 'available'}
-              <Button variant="primary" onclick={() => updater.install()}>
-                <Download size={15} />ダウンロードしてインストール
-              </Button>
-            {:else if st.kind === 'permission'}
-              <Button variant="primary" onclick={() => updater.install()}>続ける</Button>
-            {:else}
-              <Button onclick={() => updater.openReleasePage()}>
-                <ExternalLink size={15} />リリースページを開く
-              </Button>
-            {/if}
-          </div>
-        {/if}
-      </div>
-    {/if}
+    <UpdateSettings {updater} appName="disnans" notify={(text) => ui.toast(text)} />
   {:else if item.id === 'hotkeys'}
     <HotkeySettings />
   {:else if item.id === 'navBar'}
@@ -559,43 +477,5 @@
     color: var(--danger);
     font-size: var(--fs-sm);
     margin: var(--space-3) 0 0;
-  }
-  /* バージョンの行は、名前を控えめな色にする */
-  .settings-content :global(.settings-version-row .setting-row-name) {
-    color: var(--text-muted);
-  }
-  .settings-version {
-    font-family: var(--mono);
-    font-size: var(--fs-sm);
-  }
-  /* バージョンの右に、アップデートを確認するボタン */
-  .settings-version-control {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-  .settings-update {
-    padding-top: var(--space-6);
-    border-top: 1px solid var(--border);
-  }
-  .settings-update > :global(* + *) {
-    margin-top: var(--space-5);
-  }
-  .settings-update-notes {
-    max-height: 220px;
-    padding: var(--space-5) var(--space-6);
-    background: var(--surface);
-    border-radius: var(--radius-sm);
-    font-size: var(--fs-base);
-  }
-  .settings-update-progress {
-    width: 100%;
-    height: 8px;
-    accent-color: var(--accent);
-  }
-  .settings-update-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-4);
   }
 </style>

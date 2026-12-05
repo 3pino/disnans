@@ -21,6 +21,7 @@ vi.mock('./TopBarSlot.svelte', async () => ({ default: (await import('../test-su
 vi.mock('./CommandPalette.svelte', async () => ({ default: (await import('../test-support/ChatChildStub.svelte')).default }));
 
 import Shell from './Shell.svelte';
+import { updater } from '../lib/stores/updater.svelte';
 import { ui } from '../lib/stores/ui.svelte';
 
 let instance: ReturnType<typeof mount> | undefined;
@@ -38,7 +39,7 @@ beforeEach(() => {
   screen.onEvent('screen.frame', { peer: 'remote', userId: 'remote-user', payload: { f: 1, i: 0, n: 1, d: '/9j/QUJD' } });
   state.screen = screen;
   target = document.createElement('div'); document.body.append(target);
-  instance = mount(Shell, { target }); flushSync();
+  instance = mount(Shell, { target, props: { updater } }); flushSync();
 });
 afterEach(async () => {
   if (instance) await unmount(instance);

@@ -14,6 +14,9 @@
   import { ui } from '../lib/stores/ui.svelte';
   import { commandHost } from '../lib/commandHost.svelte';
   import { isFullPanel } from '../lib/navHistory';
+  import type { Updater } from '@3pino/app-kit-web/updater';
+
+  let { updater }: { updater: Updater } = $props();
 
   const panelOpen = $derived(ui.panel !== null);
   // チャットは Chat タブのときだけ。設定・通話はその場所を使う（どの幅でも同じ）
@@ -52,7 +55,7 @@
       {#if ui.pluginSettings}
         <PluginSettingsPage id={ui.pluginSettings} />
       {/if}
-      <div class="shell-settings-list" hidden={!!ui.pluginSettings}><SettingsView /></div>
+      <div class="shell-settings-list" hidden={!!ui.pluginSettings}><SettingsView {updater} /></div>
     </div>
   {/if}
 
@@ -90,7 +93,7 @@
 
   <!-- 狭い画面ではパネルが開いている間は出さない（下の横並びが覆われるため）。広い画面では左に縦に出し続ける -->
   {#if !ui.isMobile || !panelOpen || fullView}
-    <NavBar />
+    <NavBar {updater} />
   {/if}
 </div>
 </div>

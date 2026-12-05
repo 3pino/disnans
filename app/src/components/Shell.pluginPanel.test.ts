@@ -21,6 +21,7 @@ vi.mock('../lib/call/instance.svelte', () => ({ call: { joined: false, listed: f
 vi.mock('../lib/stores/client.svelte', () => ({ client: { user: () => null } }));
 
 import Shell from './Shell.svelte';
+import { updater } from '../lib/stores/updater.svelte';
 import { ui } from '../lib/stores/ui.svelte';
 
 let instance: ReturnType<typeof mount> | undefined;
@@ -32,7 +33,7 @@ beforeEach(() => {
   ui.isMobile = true;
   target = document.createElement('div');
   document.body.append(target);
-  instance = mount(Shell, { target });
+  instance = mount(Shell, { target, props: { updater } });
   flushSync();
 });
 afterEach(async () => {
