@@ -66,9 +66,9 @@ jobs:
       - run: npx vitest run
       - run: npm run build
       # CLI を配置するスクリプトの単体テスト（配置の名前・ビルドの呼び出し・失敗時の動き）
-      - run: node --test scripts/fetch-core-plugins.test.mjs scripts/bump-core-plugins.test.mjs ../scripts/prepare-cli.test.mjs ../scripts/notifier-permissions.test.mjs ../scripts/plugin-permissions.test.mjs ../scripts/check-docs.test.mjs ../scripts/tauri-windows-config.test.mjs ../scripts/android-background.test.mjs
+      - run: node --test scripts/fetch-core-plugins.test.mjs scripts/bump-core-plugins.test.mjs ../scripts/prepare-cli.test.mjs ../scripts/notifier-permissions.test.mjs ../scripts/plugin-permissions.test.mjs ../scripts/tauri-windows-config.test.mjs ../scripts/android-background.test.mjs
       # markdown の相対リンクとアンカーが壊れていないこと
-      - run: node ../scripts/check-docs.mjs
+      - run: npx --yes -p github:3pino/works#v0.6.0 check-docs
 
   # 通話の純粋部分は JVM で実行し、Android のサービスと橋渡しは実際の SDK/Tauri API でコンパイルする。
   # APK のインストール・マイクの取得・実デバイスへの接続はしない。
