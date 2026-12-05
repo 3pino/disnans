@@ -1,4 +1,4 @@
-import { findRegisteredKey } from '@3pino/app-kit-web/core/localKeys';
+import { findRegisteredKey, type LocalKeyEntry } from '@3pino/app-kit-web/core/localKeys';
 
 // localStorage / sessionStorage のキーの一覧（本体のコードが使うものすべて）。
 // 読み書きは lib/storage.ts（getItem / setItem）を通す。ここに無いキーを使うと、test（localKeys.test.ts）が止める。
@@ -12,14 +12,7 @@ import { findRegisteredKey } from '@3pino/app-kit-web/core/localKeys';
 
 export type LocalKeyKind = 'cache' | 'state' | 'flag' | 'legacy-import' | 'plugin';
 
-export type LocalKey = {
-  key: string;
-  prefix?: true;
-  scope: 'local' | 'session';
-  owner: string;
-  purpose: string;
-  kind: LocalKeyKind;
-};
+export type LocalKey = LocalKeyEntry<LocalKeyKind> & { scope: 'local' | 'session' };
 
 export const LOCAL_KEYS: readonly LocalKey[] = [
   // ---- 利用者の状態 ----
