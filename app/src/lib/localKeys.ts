@@ -27,14 +27,14 @@ export const LOCAL_KEYS: readonly LocalKey[] = [
   { key: 'disnans.devUser', scope: 'session', owner: 'lib/config.ts', purpose: '開発用のユーザー（DEV のみ。タブごと）', kind: 'state' },
   { key: 'disnans.updateCheckedAt', scope: 'local', owner: 'App.svelte（土台の startUpdateWatch）', purpose: '最後に更新を確かめた時刻', kind: 'state' },
   { key: 'disnans.updateNotifiedVersion', scope: 'local', owner: 'App.svelte（土台の startUpdateWatch）', purpose: '更新を知らせた版', kind: 'state' },
-  { key: 'disnans.deviceName', scope: 'local', owner: 'lib/stores/deviceSettings.svelte.ts', purpose: 'この端末の名前', kind: 'state' },
+  { key: 'disnans.deviceName', scope: 'local', owner: 'lib/stores/deviceSettings.svelte.ts', purpose: 'このデバイスの名前', kind: 'state' },
   { key: 'disnans.diagLog', scope: 'local', owner: 'lib/diagLog.ts', purpose: '診断ログの行（Android はネイティブが持つ）', kind: 'state' },
   { key: 'disnans.draft.', prefix: true, scope: 'local', owner: 'lib/drafts.ts・lib/sharedStorage.ts', purpose: '打ちかけの文章（下書き）', kind: 'state' },
   { key: 'disnans.recentImages.asked', scope: 'local', owner: 'lib/recentImagesNative.ts', purpose: '写真の許可を一度尋ねたか', kind: 'flag' },
 
   // ---- 再構成できる写し ----
   { key: 'disnans.prefs', scope: 'local', owner: 'lib/stores/prefs.svelte.ts', purpose: 'ユーザー共通の設定の写し（起動を速くする）', kind: 'cache' },
-  { key: 'disnans.devicePrefs', scope: 'local', owner: 'lib/stores/deviceSettings.svelte.ts', purpose: 'この端末の設定の写し（起動を速くする）', kind: 'cache' },
+  { key: 'disnans.devicePrefs', scope: 'local', owner: 'lib/stores/deviceSettings.svelte.ts', purpose: 'このデバイスの設定の写し（起動を速くする）', kind: 'cache' },
   { key: 'disnans.customTheme.cache', scope: 'local', owner: 'lib/plugins/themes.svelte.ts', purpose: '独自テーマの CSS の写し（上限あり）', kind: 'cache' },
 
 
@@ -51,7 +51,7 @@ export const LOCAL_KEYS: readonly LocalKey[] = [
   { key: 'disnans.plugin.screenshare.data', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前の画面共有プラグインの保存先', kind: 'legacy-import' },
   { key: 'disnans.hideNavigationBar', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前のナビゲーションバーの表示', kind: 'legacy-import' },
   { key: 'disnans.orientation', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前の画面の向き', kind: 'legacy-import' },
-  { key: 'disnans.deviceKind', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前の端末の種類', kind: 'legacy-import' },
+  { key: 'disnans.deviceKind', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前のデバイスの種類', kind: 'legacy-import' },
   { key: 'disnans.plugins.disabled', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前の無効なプラグイン', kind: 'legacy-import' },
   { key: 'disnans.plugins.devDir', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前の開発用プラグインの場所', kind: 'legacy-import' },
   { key: 'disnans.explorer.dirs', scope: 'local', owner: 'lib/explorerDirs.ts（LEGACY_EXPLORER_KEYS）', purpose: '以前のフォルダごとの表示（取り込みのあと残す）', kind: 'legacy-import' },
