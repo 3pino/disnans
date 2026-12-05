@@ -22,7 +22,7 @@ const readAll = (dir) =>
     });
 
 // 共通の 3pino/tauri-kit のプラグイン（ここには無い。コマンドと許可の一致は、tauri-kit 側が持つ）
-const external = new Set(['apk-updater']);
+const external = new Set(['apk-updater', 'haptics']);
 
 // Tauri の Plugin 基底クラスが持つ（各プラグインの Kotlin には無い）
 const inherited = new Set(['register_listener', 'remove_listener']);
