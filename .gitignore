@@ -28,7 +28,7 @@ node_modules/
 # 個人的なファイル
 /.pi/
 scripts/deploy.sh
-CLAUDE.md
+AGENTS.md
 # NSIS 単体テストの生成物（scripts/nsis）
 /scripts/nsis/*.exe
 /scripts/nsis/cli-path-results.txt
