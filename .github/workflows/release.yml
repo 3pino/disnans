@@ -283,7 +283,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.create-release.outputs.version }}
         run: |
-          scripts/release-latest-json.sh "$TAG" "$VERSION" "${{ github.repository }}"
+          curl -fsSL https://raw.githubusercontent.com/3pino/works/v0.1.1/scripts/release-latest-json.sh -o "$RUNNER_TEMP/release-latest-json.sh"
+          bash "$RUNNER_TEMP/release-latest-json.sh" "$TAG" "$VERSION" "${{ github.repository }}" disnans
           gh release upload "$TAG" latest.json --clobber --repo ${{ github.repository }}
       - name: リリースを公開
         env:
