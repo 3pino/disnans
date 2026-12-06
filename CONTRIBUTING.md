@@ -35,7 +35,7 @@ node scripts/prepare-cli.mjs          # 本物の CLI を release で作って�
 
 `--dev-user` は開発サーバー専用です。本番では省略し、GUI と同じ Tailscale のサーバーへ接続します。接続先は `config set-server <URL>` で保存でき、`--server` は一時指定です。GUI で接続先の外部変更を検出しても、確認なしに別サーバーへ接続しません。JSON 出力には個人データが含まれるため、共有時は内容を確認してください。
 
-詳しくは [CLI の説明](crates/cli/README.md)、[共通基盤の境界](crates/client-core/README.md) を参照してください。未対応の項目・既知の問題・進行中の作業は [FEEDBACKS.md](FEEDBACKS.md) にまとめています。
+詳しくは [CLI の説明](crates/cli/README.md)、[共通基盤の境界](crates/client-core/README.md) を参照してください。未対応の項目・既知の問題・進行中の作業は `FEEDBACKS.md`（手元のメモ。git に入れない）にまとめています。
 
 ## テスト
 
@@ -55,7 +55,7 @@ node scripts/prepare-cli.mjs          # 本物の CLI を release で作って�
 
 ## ドキュメント
 
-文書の一覧は [docs/README.md](docs/README.md)(目次はここだけ)。未対応の項目・既知の問題・進行中の作業は [FEEDBACKS.md](FEEDBACKS.md)。API の型は [crates/shared](crates/shared)(`cargo test -p disnans-shared` で TypeScript の型を `app/src/lib/protocol/` に生成)。
+文書の一覧は [docs/README.md](docs/README.md)(目次はここだけ)。未対応の項目・既知の問題・進行中の作業は `FEEDBACKS.md`（手元のメモ。git に入れない）。API の型は [crates/shared](crates/shared)(`cargo test -p disnans-shared` で TypeScript の型を `app/src/lib/protocol/` に生成)。
 
 書き方の決まり:
 

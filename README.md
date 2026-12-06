@@ -46,7 +46,7 @@ Windows の `.exe` と Linux の `.deb` を入れると、CLI・TUI の `disnans
 画面の上部に通話のバーが出て、「＋」メニューの「通話に参加」や `/vc-join` で参加します。参加者を長押し（PC は右クリック）すると、その人を通話から外せます。設定は「設定」→「通話」にあります。
 
 - **Linux**: `gstreamer1.0-plugins-good`、`gstreamer1.0-plugins-bad`、`gstreamer1.0-pulseaudio`（PipeWire の環境なら `gstreamer1.0-pipewire` も）が要ります（`.deb` は推奨パッケージとして入れます）。
-- **Linux の既知の問題（未解決）**: 通話中、自分のマイクの音が遅れることがあります。内容・試した対策・回避策は [FEEDBACKS.md](FEEDBACKS.md) を参照してください。アプリは既定で環境変数 `PIPEWIRE_LATENCY=256/48000` を設定します。すでに設定されていればその値を優先します（既定の値を変えたいときは、起動する前にこの変数を指定してください）。
+- **Linux の既知の問題（未解決）**: 通話中、自分のマイクの音が遅れることがあります。内容・試した対策・回避策は `FEEDBACKS.md`（開発者の手元のメモ。リポジトリには入れていない）を参照してください。アプリは既定で環境変数 `PIPEWIRE_LATENCY=256/48000` を設定します。すでに設定されていればその値を優先します（既定の値を変えたいときは、起動する前にこの変数を指定してください）。
 
 ### 不具合を報告する（診断ログ）
 
@@ -147,6 +147,6 @@ loginctl enable-linger $USER   # ログアウトしても動かし続ける
 
 ## 開発
 
-開発・テスト・リリースの手順は [CONTRIBUTING.md](CONTRIBUTING.md)、文書の一覧は [docs/README.md](docs/README.md) にあります。未対応の項目・既知の問題は [FEEDBACKS.md](FEEDBACKS.md) にまとめています。
+開発・テスト・リリースの手順は [CONTRIBUTING.md](CONTRIBUTING.md)、文書の一覧は [docs/README.md](docs/README.md) にあります。未対応の項目・既知の問題は `FEEDBACKS.md`（開発者の手元のメモ。リポジトリには入れていない）にまとめています。
 
 
