@@ -1,6 +1,6 @@
 # ドキュメントの目次
 
-文書を足したら、ここに載せてください（書き方は [CONTRIBUTING.md](../CONTRIBUTING.md#ドキュメント)）。未対応の項目・既知の問題・進行中の作業は `FEEDBACKS.md`（手元のメモ。git に入れない）にあります。
+文書を足したら、ここに載せてください（書き方は [CONTRIBUTING.md](../CONTRIBUTING.md#ドキュメント)）。
 
 ## 利用者・管理者
 
@@ -46,7 +46,7 @@
 
 ## 設計案・保留（`docs/proposals/`）
 
-冒頭に「状態」を書く。FEEDBACKS の項目に紐づく。
+冒頭に「状態」を書く。
 
 - [proposals/core-plugins.md](proposals/core-plugins.md): コアプラグイン（エクスプローラーのプラグイン化）
 - [proposals/tui-plugins.md](proposals/tui-plugins.md): TUI でプラグインを動かす案（JS エンジンの調査）

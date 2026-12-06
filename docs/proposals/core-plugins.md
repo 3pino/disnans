@@ -16,7 +16,7 @@
 
 切り替えの対象（本体の「ファイル」の入口）: 内蔵の画面と `app:open-files` は削除した（API 20）。「ファイル」は fixplor のコマンド（`plugin-nav:fixplor:files`）と全画面の view で開く。本文のファイルリンクの開き方は、プラグインの `registerLinkOpener` が引き受ける。Composer の添付には、ファイルの画面を開く入口はない（対象なし）。
 
-エクスプローラー(`app/src/components/FileExplorer.svelte`、約 1200 行)のような 1 つの画面を、本体の外(プラグインの仕組み)へ切り出す案。FEEDBACKS の「ファイルエクスプローラーを別のアプリとして切り出したい。プラグインからも新しいアプリや画面を作りたい」に紐づく。
+エクスプローラー(`app/src/components/FileExplorer.svelte`、約 1200 行)のような 1 つの画面を、本体の外(プラグインの仕組み)へ切り出す案。
 
 ## 決定(ユーザー決定)
 
