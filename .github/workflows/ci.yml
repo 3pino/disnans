@@ -14,7 +14,7 @@ jobs:
   server:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -25,7 +25,7 @@ jobs:
       - run: cargo test --workspace
       - name: ネイティブ通話の相互接続試験用サーバー
         run: cargo build -p disnans-server --locked
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-call-test-server-linux
           path: target/debug/disnans-server
@@ -37,7 +37,7 @@ jobs:
   client-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -55,8 +55,8 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -77,16 +77,16 @@ jobs:
     runs-on: ubuntu-latest
     needs: [server]
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: 9.6.1
           cache-read-only: ${{ github.ref != 'refs/heads/wip' }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: native-call-test-server-linux
           path: ${{ runner.temp }}/native-call-test-server
@@ -97,7 +97,7 @@ jobs:
       - name: 通話プロトコル・音声処理・復帰制御・現サーバーとの相互接続の JVM テスト
         run: gradle --no-daemon -p app/src-tauri/plugins/notifier/native-tests nativeCallTest
       - uses: dtolnay/rust-toolchain@stable
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           # 廃止された既定の tools は不要。コンパイル用の SDK だけを入れる（adb は使わない）。
           packages: 'platforms;android-36 build-tools;36.0.0'
@@ -115,7 +115,7 @@ jobs:
   app-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -124,7 +124,7 @@ jobs:
           workspaces: app/src-tauri -> target
           # wip のものだけ保存する（master へは下の promote が進めるだけで、CI は動かない）
           save-if: ${{ github.ref == 'refs/heads/wip' }}
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -146,7 +146,7 @@ jobs:
   app-linux:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Linux の依存ライブラリ
         run: |
           sudo apt-get update
@@ -160,7 +160,7 @@ jobs:
           # wip のものだけ保存する（master へは下の promote が進めるだけで、CI は動かない）
           save-if: ${{ github.ref == 'refs/heads/wip' }}
       # tauri::generate_context! が読む frontendDist（app/dist は Git に入らない）を先に作る
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -180,8 +180,8 @@ jobs:
   nsis-hook:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: NSIS を入れる

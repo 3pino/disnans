@@ -17,12 +17,12 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "icons": "npx --yes -p github:3pino/works#v0.6.0 make-app-icons --hue 248 && tauri icon src-tauri/icons/icon-manifest.json"
+    "icons": "npx --yes -p github:3pino/works#v0.10.0 make-app-icons --hue 248 && tauri icon src-tauri/icons/icon-manifest.json"
   },
   "dependencies": {
     "@3pino/app-kit-web": "git+https://github.com/3pino/app-kit-web.git#v0.10.0",
-    "@3pino/design-system": "github:3pino/design-system#v0.4.2",
-    "@3pino/ui-kit-web": "git+https://github.com/3pino/ui-kit-web.git#v0.3.4",
+    "@3pino/design-system": "github:3pino/design-system#v0.4.3",
+    "@3pino/ui-kit-web": "git+https://github.com/3pino/ui-kit-web.git#v0.3.9",
     "@3pino/viewer-kit-web": "git+https://github.com/3pino/viewer-kit-web.git#v0.1.0",
     "@lucide/svelte": "^1.53.0",
     "@tauri-apps/api": "^2.12.2",
