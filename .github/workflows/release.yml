@@ -220,18 +220,6 @@ jobs:
           keystore-base64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           keystore-password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
 
-  # サーバー（server.yml）のキャッシュを温める。タグのときは server.yml がビルドするので動かさない
-  server-warm:
-    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: swatinem/rust-cache@v2
-        with:
-          shared-key: release-server
-      - run: cargo build --release --locked -p disnans-server
-
   publish:
     needs: [create-release, desktop, android]
     if: startsWith(github.ref, 'refs/tags/v')

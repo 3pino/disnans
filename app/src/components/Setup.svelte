@@ -73,7 +73,7 @@
       id="setup-server-url"
       class="setup-server-input"
       bind:value={url}
-      placeholder="http://homeserver:8080"
+      placeholder="http://homeserver:8100/disnans"
       autocapitalize="off"
       autocorrect="off"
       spellcheck="false"

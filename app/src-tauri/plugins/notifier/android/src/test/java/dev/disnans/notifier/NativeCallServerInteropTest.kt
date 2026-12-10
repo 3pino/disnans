@@ -14,7 +14,10 @@ import java.nio.file.Files
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-/** 現在の Rust サーバーと実際の NativeCallWire を接続する。データも音声も合成、保存先は毎回一時フォルダ。 */
+/**
+ * 本番と同じサーバー（pino-works-server。disnans は `/disnans` の下）と実際の NativeCallWire を接続する。
+ * データも音声も合成、保存先は毎回一時フォルダ。
+ */
 class NativeCallServerInteropTest {
   private class Sink : NativeCallWireListener {
     val frames = LinkedBlockingQueue<ServerFrame>()
@@ -34,19 +37,19 @@ class NativeCallServerInteropTest {
 
   @Test fun currentServerSupportsStablePeerReplacementAndOpaqueRelay() {
     val binary = System.getenv("DISNANS_NATIVE_TEST_SERVER_BIN")
-    assumeTrue("Set DISNANS_NATIVE_TEST_SERVER_BIN to a freshly built test server", !binary.isNullOrBlank())
+    assumeTrue("Set DISNANS_NATIVE_TEST_SERVER_BIN to a pino-works-server binary", !binary.isNullOrBlank())
     val executable = File(binary!!).absoluteFile
     assertTrue("Test server binary must exist", executable.isFile)
     val temp = Files.createTempDirectory("disnans-native-server-").toFile()
     val port = ServerSocket(0).use { it.localPort }
-    val base = "http://127.0.0.1:$port"
+    // 接続先は統合の URL（パス付き）。アプリと同じく、パスの後ろに /api/ws をつなぐ
+    val base = "http://127.0.0.1:$port/disnans"
     val builder = ProcessBuilder(executable.path).directory(temp).redirectErrorStream(true).redirectOutput(File(temp, "server.log"))
     val env = builder.environment()
-    for (key in env.keys.filter { it.startsWith("DISNANS_") }) env.remove(key)
-    env["DISNANS_DATA_DIR"] = File(temp, "data").path
-    env["DISNANS_BIND"] = "127.0.0.1:$port"
-    env["DISNANS_DEV"] = "1"
-    env["DISNANS_AUTO_UPDATE"] = "0"
+    for (key in env.keys.filter { it.startsWith("DISNANS_") || it.startsWith("PINO_") || it.startsWith("OFFSAVE_") }) env.remove(key)
+    env["PINO_DATA_DIR"] = File(temp, "data").path
+    env["PINO_BIND"] = "127.0.0.1:$port"
+    env["PINO_DEV"] = "1"
     env["DISNANS_BACKUP"] = "0"
     env["RUST_LOG"] = "error"
     val process = builder.start()

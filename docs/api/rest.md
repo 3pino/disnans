@@ -1,14 +1,14 @@
 # disnans API: REST
 
 型の定義は `crates/shared/src/lib.rs`（TypeScript 版は `app/src/lib/protocol/`、自動生成）。
-すべてのパスは `/api` から始まる。JSON のフィールド名は snake_case。
+すべてのパスは `/api` から始まる（サーバーの URL の後ろにつなぐ。本番の URL は `http://<サーバー>:8100/disnans` のようにパスを含む）。JSON のフィールド名は snake_case。
 時刻は Unix ミリ秒、ID は ULID 文字列。
 
 ## 認証
 
 - 接続元の IP アドレスから、tailscaled の LocalAPI（`/localapi/v0/whois?addr=<ip>:<port>`）でユーザーを特定する
 - 初めて見る Tailscale ユーザー（`LoginName` で識別）は自動でアカウントを作る
-- 開発モード（環境変数 `DISNANS_DEV=1`）では whois を使わず、`X-Dev-User: <login_name>` ヘッダー、
+- 開発モード（サーバーの環境変数 `PINO_DEV=1`）では whois を使わず、`X-Dev-User: <login_name>` ヘッダー、
   またはクエリ `?dev_user=<login_name>`（WebSocket 用）でユーザーを指定する。どちらもなければ `dev@local`
 - 認証できない場合は `401` と `ApiError`
 

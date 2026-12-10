@@ -5,7 +5,8 @@ disnans の開発・リリースの手順です。利用・運用の説明は [R
 ## 開発環境
 
 ```sh
-DISNANS_DEV=1 cargo run -p disnans-server   # サーバー（開発モード）
+# サーバー（開発モード。隣に clone した 3pino/pino-works-server で動かす。接続先は http://127.0.0.1:8100/disnans）
+(cd ../pino-works-server && PINO_DEV=1 cargo run -p pino-works-server)
 cd app && npm install && npm run tauri:dev # クライアント（Tauri のウィンドウ。vite dev は自動で起動する）
 ```
 
@@ -20,8 +21,8 @@ Rust の共通クライアント基盤と、読み取り用 CLI を追加して�
 別ターミナルで開発サーバーを起動したうえで、次を実行します。
 
 ```sh
-cargo run -p disnans-cli -- --server http://127.0.0.1:8080 --dev-user alice me --json
-cargo run -p disnans-cli -- --server http://127.0.0.1:8080 --dev-user alice messages --json
+cargo run -p disnans-cli -- --server http://127.0.0.1:8100/disnans --dev-user alice me --json
+cargo run -p disnans-cli -- --server http://127.0.0.1:8100/disnans --dev-user alice messages --json
 ```
 
 `app/src-tauri` の `cargo test` / `clippy` を直接動かすには、先に CLI の配置物（`app/src-tauri/binaries/`、Git に入らない）が要ります。ビルドスクリプトがその存在を確かめるためです。
@@ -73,7 +74,17 @@ node scripts/prepare-cli.mjs          # 本物の CLI を release で作って�
 2. `wip` ブランチへ push し、CI が成功して `master` に反映されたことを確かめる
 3. `git tag v<version> && git push origin v<version>`
 
-GitHub Actions が Android / Windows / Linux 版とサーバーをビルドし、Releases に公開します。Windows と Linux の成果物は、公開の前に同梱の CLI（PATH への追加と削除、`.deb` の `/usr/bin/disnans`）を確かめてから公開されます。GUI と CLI/TUI は同じ版で配布します。署名の鍵は GitHub の Secrets と管理者の `~/.config/disnans-keys/` にあります（**鍵はなくさないこと**。Android の鍵をなくすと、全員がアンインストールして入れ直す必要があります）。
+GitHub Actions が Android / Windows / Linux 版をビルドし、Releases に公開します。Windows と Linux の成果物は、公開の前に同梱の CLI（PATH への追加と削除、`.deb` の `/usr/bin/disnans`）を確かめてから公開されます。GUI と CLI/TUI は同じ版で配布します。署名の鍵は GitHub の Secrets と管理者の `~/.config/disnans-keys/` にあります（**鍵はなくさないこと**。Android の鍵をなくすと、全員がアンインストールして入れ直す必要があります）。
+
+### サーバー
+
+サーバーは [3pino/pino-works-server](https://github.com/3pino/pino-works-server) の `crates/disnans` にあり、そちらでリリースする（本番は自動更新）。ここでは CLI のテストが、そのサーバーをタグで固定して読む（`crates/cli/Cargo.toml`。Android の通話の相互接続試験も同じ版のリリースを使う）。そのサーバーは、このリポジトリの `crates/shared` を使う（ルートの `Cargo.toml` の `[patch]`）。
+
+プロトコル（`crates/shared`）を変えるとき:
+
+1. ここで `crates/shared` とクライアントを直してリリースする
+2. pino-works-server で `disnans-shared` のタグを上げ、サーバーを直してリリースする
+3. ここで `crates/cli/Cargo.toml` の pino-works-server のタグを上げる
 
 ### 同梱のコアプラグイン（fixplor）の版上げ
 

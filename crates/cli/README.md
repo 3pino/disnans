@@ -7,7 +7,7 @@
 ```sh
 disnans --help
 disnans --version
-disnans config set-server 100.x.y.z:8080
+disnans config set-server 100.x.y.z:8100/disnans
 disnans config show
 disnans config show --json
 disnans me
@@ -23,7 +23,7 @@ disnans update
 ```
 
 - `--server <URL>` は `me` / `messages` で一時的に接続先を上書きし、共通設定ファイルを**読み書きしません**。接続先が未設定のとき、`--server` なしの通信コマンドは明示的に失敗します。`config show` は保存済みの値を表示します。
-- `--dev-user <ログイン名>` は **DISNANS_DEV=1 の開発サーバー用**。保存しません。本番サーバーの認証は Tailscale の接続元 IP による whois です。
+- `--dev-user <ログイン名>` は **PINO_DEV=1 の開発サーバー用**。保存しません。本番サーバーの認証は Tailscale の接続元 IP による whois です。
 - `messages` はメインチャットを古い順に返し、既定50件、最大200件。`--before` はそのメッセージ ID より古い履歴を読みます。人間向け表示の日時はローカルのタイムゾーンの `2026-10-13 12:34:56` 形式です（タイムゾーンを取得できないときは UTC とし、末尾に `Z` を付けます）。メンバー一覧の表示名を使います。ユーザー一覧にない投稿者は ID を表示します。JSON には `disnans-shared` の `Message[]` をそのまま出します。
 - `--json` は1呼び出しで1つの JSON 値を標準出力に出します。診断は標準エラーに分離します。人間向け出力は本文等の制御文字を安全に表示します。JSON でも制御文字はエスケープしますが、読み直したデータは元の値です。
 - Windows/Linux のデスクトップ GUI は同じ接続先・下書きファイルを使用します。CLI の `config set-server` は GUI の次回起動で反映され、起動中はフォーカス復帰時に変更を通知します。入力を保存できない間は再読み込みせず、確認なしに接続先を切り替えません。ブラウザー開発版・Android の保存は従来の localStorage のままです。

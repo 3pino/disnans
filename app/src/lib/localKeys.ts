@@ -17,6 +17,7 @@ export type LocalKey = LocalKeyEntry<LocalKeyKind> & { scope: 'local' | 'session
 export const LOCAL_KEYS: readonly LocalKey[] = [
   // ---- 利用者の状態 ----
   { key: 'disnans.server', scope: 'local', owner: 'lib/config.ts（sharedStorage も旧の値として読む）', purpose: 'サーバーの URL（ブラウザー・Android）', kind: 'state' },
+  { key: 'disnans.serverMove.failedAt', scope: 'local', owner: 'lib/serverMove.ts', purpose: '接続先の移転（:8080 → :8100/disnans）に失敗した時刻（しばらく再試行しない）', kind: 'state' },
   { key: 'disnans.devUser', scope: 'session', owner: 'lib/config.ts', purpose: '開発用のユーザー（DEV のみ。タブごと）', kind: 'state' },
   { key: 'disnans.updateCheckedAt', scope: 'local', owner: 'App.svelte（土台の startUpdateWatch）', purpose: '最後に更新を確かめた時刻', kind: 'state' },
   { key: 'disnans.updateNotifiedVersion', scope: 'local', owner: 'App.svelte（土台の startUpdateWatch）', purpose: '更新を知らせた版', kind: 'state' },

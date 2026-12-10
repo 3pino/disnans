@@ -1,9 +1,14 @@
 [workspace]
 resolver = "3"
-members = ["crates/shared", "crates/server", "crates/client-core", "crates/cli"]
+members = ["crates/shared", "crates/client-core", "crates/cli"]
 # Tauri はシステムライブラリ（webkit2gtk）が必要なので、ワークスペースとは別にビルドする
 exclude = ["app/src-tauri"]
 
 [workspace.package]
 edition = "2024"
 version = "0.2.88"
+
+# サーバーは 3pino/pino-works-server にある（CLI のテストが git で読む）。そのサーバーにも、このリポジトリの
+# disnans-shared を使わせる（プロトコルの変更を、サーバーのリリースの前にテストで確かめられる）
+[patch."https://github.com/3pino/disnans"]
+disnans-shared = { path = "crates/shared" }

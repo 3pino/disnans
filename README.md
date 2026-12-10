@@ -32,7 +32,9 @@ Windows の `.exe` と Linux の `.deb` を入れると、CLI・TUI の `disnans
 
 ### 3. サーバーに接続する
 
-アプリを起動し、管理者から教わったサーバーのアドレス（例: `100.x.x.x:8080`）を入力します。
+アプリを起動し、管理者から教わったサーバーのアドレス（例: `100.x.x.x:8100/disnans`）を入力します。
+
+前の形のアドレス（`100.x.x.x:8080`）を入れてある場合は、アプリが起動のときに新しいアドレスへ自動で移します。
 
 ### 通知
 
@@ -70,16 +72,9 @@ GTK・GStreamer・Rust のログを `${XDG_STATE_HOME:-$HOME/.local/state}/disna
 
 ## サーバーを動かす（管理者）
 
-必要なもの: Rust（stable）、Tailscale
+サーバーは [3Pino Works Server](https://github.com/3pino/pino-works-server)（3pino のアプリの共通のサーバー）です。disnans はその `/disnans` の下にあります。動かし方・環境変数・自動更新は、そちらの README を見てください。disnans だけの設定・バックアップ・障害の切り分けは [disnans の部分の説明](https://github.com/3pino/pino-works-server/blob/master/crates/disnans/README.md)。
 
-```sh
-cargo build --release -p disnans-server
-DISNANS_BIND=<Tailscale の IP>:8080 DISNANS_DATA_DIR=/var/lib/disnans ./target/release/disnans-server
-```
-
-- Tailscale の IP は `tailscale ip -4` で確認できます
 - 友達を招待するには、Tailscale の管理画面でサーバー機を[ノード共有](https://tailscale.com/kb/1084/sharing)します。友達は自分の無料アカウントのままで接続できます
-- 環境変数や注意点は [crates/server/README.md](crates/server/README.md) を参照してください
 
   1. 管理画面（login.tailscale.com）の Machines で、server の「…」メニューから Share… を選びます。
   2. 招待リンクを作るか、友だちのメールアドレスに送ります。
@@ -95,38 +90,11 @@ DISNANS_BIND=<Tailscale の IP>:8080 DISNANS_DATA_DIR=/var/lib/disnans ./target/
         // 自分（tailnet のメンバー）はこれまでどおり全部
         { "action": "accept", "src": ["autogroup:member"], "dst": ["*:*"] },
 
-        // 共有で入った人は、disnans の 8080 だけ
-        { "action": "accept", "src": ["autogroup:shared"], "dst": ["server:8080"] }
+        // 共有で入った人は、サーバーの 8100 だけ（移行の間は、前の 8080 も）
+        { "action": "accept", "src": ["autogroup:shared"], "dst": ["server:8100", "server:8080"] }
       ]
     }
     ```
-
-### 常駐させる（systemd）
-
-`~/.config/systemd/user/disnans.service`:
-
-```ini
-[Unit]
-Description=disnans server
-After=network-online.target
-
-[Service]
-ExecStart=%h/repos/disnans/target/release/disnans-server
-Environment=DISNANS_BIND=100.x.y.z:8080
-Environment=DISNANS_DATA_DIR=%h/.local/share/disnans
-Restart=on-failure
-
-[Install]
-WantedBy=default.target
-```
-
-```sh
-systemctl --user daemon-reload
-systemctl --user enable --now disnans
-loginctl enable-linger $USER   # ログアウトしても動かし続ける
-```
-
-起動時に Tailscale の IP がまだ割り当てられていないと失敗しますが、`Restart=on-failure` で再試行されます。
 
 ## ファイル
 
@@ -134,7 +102,7 @@ loginctl enable-linger $USER   # ログアウトしても動かし続ける
 
 ## 共有フォルダ（ファイラーから開く）
 
-添付ファイルと共有フォルダは、エクスプローラーやファイルマネージャーからネットワークドライブとしても開けます（WebDAV）。アドレスはサーバーの管理者に確認してください。形式は次のとおりです。設定の詳細・認証・制限は [サーバーの説明](crates/server/README.md#共有フォルダwebdav) を参照してください。
+添付ファイルと共有フォルダは、エクスプローラーやファイルマネージャーからネットワークドライブとしても開けます（WebDAV）。アドレスはサーバーの管理者に確認してください。形式は次のとおりです。設定の詳細・認証・制限は [サーバーの説明](https://github.com/3pino/pino-works-server/blob/master/crates/disnans/README.md#共有フォルダwebdav) を参照してください。
 
 - Windows: `\\<サーバーの Tailscale 名>@SSL@<ポート>\dav`
 - Linux: `davs://<サーバーの Tailscale 名>:<ポート>/dav`

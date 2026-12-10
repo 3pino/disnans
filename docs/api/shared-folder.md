@@ -1,7 +1,7 @@
 # disnans API: 共有フォルダ（REST と WebDAV）
 
 全員で共有する 1 つのフォルダ（`data/shared/`）。REST（`/api/shared`）と WebDAV（`/dav/`）は同じ中身で、規則も同じ。ユーザー別の領域や所有者ごとの制限、容量上限は設けない。`attachments/` は仮想フォルダで、実体は `data/files/` に ID 名で保存する（二重にコピーしない）。
-接続のしかた・認証ヘッダー・Tailscale Serve・バックアップは [server README](../../crates/server/README.md)。認証とエラーの形は [rest.md](rest.md)。プラグインからは [plugins/runtime.md](../plugins/runtime.md) の `files`。
+接続のしかた・認証ヘッダー・Tailscale Serve・バックアップは [server README](https://github.com/3pino/pino-works-server/blob/master/crates/disnans/README.md)。認証とエラーの形は [rest.md](rest.md)。プラグインからは [plugins/runtime.md](../plugins/runtime.md) の `files`。
 
 ## 共通の規則
 

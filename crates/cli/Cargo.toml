@@ -26,6 +26,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 
 [dev-dependencies]
 axum = "0.8"
-disnans-server = { path = "../server", features = ["test-support"] }
+# The server lives in 3pino/pino-works-server (the root Cargo.toml patches its disnans-shared to crates/shared)
+disnans-server = { git = "https://github.com/3pino/pino-works-server", tag = "v0.1.0", features = ["test-support"] }
 tempfile = "3"
 tokio-tungstenite = "0.29"

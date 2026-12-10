@@ -7,6 +7,7 @@
   import Toasts from './components/Toasts.svelte';
   import Lightbox from './components/Lightbox.svelte';
   import { applyServerUrl, needsServerSetup, getServerUrl } from './lib/config';
+  import { moveLegacyServer, movedServerUrl } from './lib/serverMove';
   import { isAndroid, isTauri } from './lib/platform';
   import { didInitializeWithLegacyFallback, getDesktopSharedStorage, initializeDesktopStorage, isDesktopStorageSupported } from './lib/desktopStorage';
   import { flushDraftSaves } from './lib/drafts';
@@ -29,7 +30,8 @@
   import { startHapticsPreferences } from './lib/haptics';
 
   const desktopStorageEnabled = isDesktopStorageSupported();
-  let bootReady = $state(!desktopStorageEnabled);
+  // 前の形の接続先（:8080）なら、移転先への書き換えを待ってから始める（serverMove.ts）
+  let bootReady = $state(!desktopStorageEnabled && !movedServerUrl(getServerUrl()));
   let setup = $state(desktopStorageEnabled || needsServerSetup());
 
   ui.init();
@@ -55,8 +57,7 @@
   }));
 
   onMount(() => {
-    if (!desktopStorageEnabled) return;
-    void initializeDesktopStorage().then((serverUrl) => {
+    const storageReady = desktopStorageEnabled ? initializeDesktopStorage().then((serverUrl) => {
       applyServerUrl(serverUrl);
       if (didInitializeWithLegacyFallback()) {
         ui.toast('共有ストレージを読み込めません。デバイス内の設定で起動しました。接続先や下書きの変更は他のクライアントへ共有されません。', 'error', undefined, 12_000);
@@ -66,7 +67,8 @@
       ui.toast('共有ストレージを初期化できません。デバイス内の設定で起動しました。接続先や下書きの変更は他のクライアントへ共有されません。', 'error', undefined, 12_000);
       // IPC未統合/障害時は既存localStorage設定で起動する（保存結果は各hostで通知）。
       applyServerUrl(getServerUrl());
-    }).finally(() => {
+    }) : Promise.resolve();
+    void storageReady.then(() => moveLegacyServer()).finally(() => {
       setup = needsServerSetup();
       bootReady = true;
     });

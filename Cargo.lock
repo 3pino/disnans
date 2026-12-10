@@ -724,12 +724,12 @@ dependencies = [
 
 [[package]]
 name = "disnans-server"
-version = "0.2.88"
+version = "0.1.0"
+source = "git+https://github.com/3pino/pino-works-server?tag=v0.1.0#a364d96800576355082c01b2a21b1f7d1bdaf95c"
 dependencies = [
  "axum",
  "bytes",
  "dav-server",
- "disnans-server",
  "disnans-shared",
  "futures-util",
  "http-body-util",
@@ -738,7 +738,6 @@ dependencies = [
  "image",
  "mime",
  "percent-encoding",
- "reqwest",
  "rustix",
  "serde",
  "serde_json",
@@ -746,7 +745,6 @@ dependencies = [
  "sqlx",
  "tempfile",
  "tokio",
- "tokio-tungstenite",
  "tower",
  "tower-http",
  "tracing",
@@ -2398,7 +2396,6 @@ dependencies = [
  "hyper-util",
  "js-sys",
  "log",
- "mime_guess",
  "percent-encoding",
  "pin-project-lite",
  "quinn",
