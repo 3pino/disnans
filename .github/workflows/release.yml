@@ -24,14 +24,14 @@ env:
 jobs:
   # タグのとき: 版の照合（scripts/version-files.txt）と、下書きのリリース。温めのとき: 版を読むだけ
   create-release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     outputs:
       release_id: ${{ steps.create.outputs.release-id }}
       version: ${{ steps.create.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - id: create
-        uses: 3pino/works/.github/actions/release-create@v0.12.0
+        uses: 3pino/works/.github/actions/release-create@v0.13.2
         with:
           app: disnans
 
@@ -41,8 +41,8 @@ jobs:
       fail-fast: false
       # latest.json は各ジョブでは書かず、publish でまとめて作る（並列にできる）
       matrix:
-        # AppImage を古い glibc の環境でも動かすため、Linux は古めの Ubuntu でビルドする
-        os: [ubuntu-22.04, windows-latest]
+        # Ubuntu は 3pino Works 共通の 26.04（Linux の配布物は 26.04 以降向け）
+        os: [ubuntu-26.04, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -189,7 +189,7 @@ jobs:
 
   android:
     needs: create-release
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -212,7 +212,7 @@ jobs:
       - run: npm ci
         working-directory: app
       # NDK・署名の鍵・APK のビルドと名前・署名の確認・リリースへの追加（3pino/works の android-apk）
-      - uses: 3pino/works/.github/actions/android-apk@v0.12.0
+      - uses: 3pino/works/.github/actions/android-apk@v0.13.2
         with:
           app: disnans
           version: ${{ needs.create-release.outputs.version }}
@@ -223,9 +223,9 @@ jobs:
   publish:
     needs: [create-release, desktop, android]
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
-      - uses: 3pino/works/.github/actions/release-publish@v0.12.0
+      - uses: 3pino/works/.github/actions/release-publish@v0.13.2
         with:
           app: disnans
           version: ${{ needs.create-release.outputs.version }}
