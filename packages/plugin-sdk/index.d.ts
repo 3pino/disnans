@@ -250,7 +250,7 @@ declare global {
       user(id: string): User | undefined;
       /** 表示名。いなければ「不明なユーザー」 */
       nameOf(id: string): string;
-      /** この端末の環境（API 19。読み取りのみ。Tauri・OS・Linux のデスクトップの有無） */
+      /** このデバイスの環境（API 19。読み取りのみ。Tauri・OS・Linux のデスクトップの有無） */
       readonly platform: PlatformInfo;
       readonly isMobile: boolean;
       /** 現在のテーマ */
@@ -694,7 +694,7 @@ declare global {
     /** クリップボードの中身（文字・画像が有るか）。読めなければ 'unknown' */
     type ClipboardPeek = { text: boolean; image: boolean } | 'unknown';
 
-    /** この端末の環境（API 19。読み取りのみ） */
+    /** このデバイスの環境（API 19。読み取りのみ） */
     interface PlatformInfo {
       /** Tauri（デスクトップ・Android の本体）か */
       readonly tauri: boolean;
@@ -769,7 +769,7 @@ declare global {
       move(from: string, to: string, opts?: { overwrite?: boolean }): Promise<SharedEntry>;
       /** コピー。`overwrite` の決まりは move と同じ */
       copy(from: string, to: string, opts?: { overwrite?: boolean }): Promise<SharedEntry>;
-      /** 共有フォルダの変更（どの端末の変更でも）。cb は `{ path }`（変わった項目の相対パス）。解除関数を返す。プラグインが外れると自動で解除 */
+      /** 共有フォルダの変更（どのデバイスの変更でも）。cb は `{ path }`（変わった項目の相対パス）。解除関数を返す。プラグインが外れると自動で解除 */
       onChange(cb: (ev: { path: string }) => void): Cleanup;
 
       // ---- API 19 ----
@@ -1078,13 +1078,13 @@ declare global {
       };
       /**
        * 本体の保存で、リンク（url は files.url などで作った本体のサーバーの URL）を保存する（API 19）。
-       * Tauri では直接保存（トーストつき）。ブラウザーでは <a download>。サーバーの URL 以外の保存は saveBlob を使う
+       * Tauri では直接保存（トーストつき）。ブラウザでは <a download>。サーバーの URL 以外の保存は saveBlob を使う
        */
       download(req: { url: string; name: string }): Promise<void>;
       /** リンクの押しを、本体の保存に差し替える（差し替えたら true。ev の既定の動きは止まる）。右クリックなどは止めない */
       interceptDownload(ev: MouseEvent, req: { url: string; name: string }): boolean;
       /**
-       * ファイルを保存する（API 19）。ブラウザーは <a download>。Tauri（デスクトップ・Android）では未対応で、unsupported を投げる
+       * ファイルを保存する（API 19）。ブラウザは <a download>。Tauri（デスクトップ・Android）では未対応で、unsupported を投げる
        * （Blob を保存する本体の口がまだ無い。サーバーの URL の保存は別の経路）
        */
       saveBlob(blob: Blob, name: string): Promise<void>;

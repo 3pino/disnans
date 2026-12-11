@@ -3,7 +3,7 @@ import { capabilities } from '../platform';
 /**
  * 音の入出力の選択（API v5 の disnans.audio）。
  * Android では notifier プラグイン（Kotlin の AudioManager）で通話の出力先（受話口・スピーカー・イヤホン・Bluetooth）を切り替える。
- * デスクトップ・ブラウザーでは HTMLMediaElement.setSinkId と enumerateDevices を使う。
+ * デスクトップ・ブラウザでは HTMLMediaElement.setSinkId と enumerateDevices を使う。
  * 使えない環境では一覧が空になる（プラグインは環境を知らなくてよい）。
  */
 type Output = Disnans.AudioOutput;

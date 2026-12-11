@@ -141,7 +141,7 @@ export class PluginFiles {
     return this.call(() => this.api.copy(f, t, opts.overwrite === true));
   }
 
-  /** 共有フォルダの変更（作成・上書き・移動・コピー・削除。どの端末でも）。cb は `{ path }`。解除関数を返す */
+  /** 共有フォルダの変更（作成・上書き・移動・コピー・削除。どのデバイスでも）。cb は `{ path }`。解除関数を返す */
   onChange(cb: (ev: { path: string }) => void): () => void {
     this.need();
     if (typeof cb !== 'function') throw new PluginError('invalid_argument', 'cb は関数にしてください');

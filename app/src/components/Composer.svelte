@@ -672,7 +672,7 @@
     background: var(--accent);
     color: var(--on-accent);
     flex: none;
-    /* 上へのスワイプ（通知なしで送る）を指で追えるように、ブラウザーの処理（スクロール）を止める */
+    /* 上へのスワイプ（通知なしで送る）を指で追えるように、ブラウザの処理（スクロール）を止める */
     touch-action: none;
     transition:
       opacity 0.12s,

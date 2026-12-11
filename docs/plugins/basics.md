@@ -77,7 +77,7 @@ export default class DicePlugin extends Plugin {
 
 ### 型チェック（任意）
 
-先頭の2行で、VS Code などのエディターが補完と型チェックをしてくれます。
+先頭の2行で、VS Code などのエディタが補完と型チェックをしてくれます。
 
 - `// @ts-check`: この JS ファイルを型チェックする
 - `/// <reference path="…/index.d.ts" />`: SDK の型定義を読み込む。パスは `main.js` から見た場所に書き換える（リポジトリの外に置いたなら、`index.d.ts` をコピーしてきてもよい）

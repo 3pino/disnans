@@ -36,7 +36,7 @@ export type UiDeps = {
   pickSharedFiles?(opts?: { multiple?: boolean; folderOnly?: boolean }): Promise<Disnans.SharedEntry[] | null>;
   /** OS からのドロップの口（本体の dropFiles。省くと unsupported） */
   osDrop?: Disnans.OsDropPort;
-  /** 保存（ブラウザー・Tauri の本体の経路） */
+  /** 保存（ブラウザ・Tauri の本体の経路） */
   /** 拡大表示（本体の lightbox）。items は本体の形に直して渡す */
   openLightbox?(item: Disnans.LightboxItemOptions, gallery?: () => Disnans.LightboxItemOptions[]): void;
   /** PDF のサムネイルを el の中に描く（本体の部品。解除関数で外す） */

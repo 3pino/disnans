@@ -335,7 +335,7 @@ export class WebAudio {
     }
   }
 
-  /** 診断: 音の経路の設定（遅れの原因の切り分け用）。ブラウザーが出さない値は ? */
+  /** 診断: 音の経路の設定（遅れの原因の切り分け用）。ブラウザが出さない値は ? */
   private logAudioSetup(stream: MediaStream, ctx: AudioContext): void {
     const track = stream.getAudioTracks?.()?.[0];
     const set = (track?.getSettings?.() ?? {}) as Record<string, unknown>;

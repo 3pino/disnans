@@ -77,7 +77,7 @@ internal fun failureCode(call: Call, e: IOException): String = when {
   else -> "network"
 }
 
-/** 既読の位置の本物の取得（HTTP。WebSocket と同じ端末の身元で届く） */
+/** 既読の位置の本物の取得（HTTP。WebSocket と同じデバイスの身元で届く） */
 internal class OkReadMarkerSource(private val client: OkHttpClient) : ReadMarkerSource {
   override fun fetch(base: String, callback: (ReadFetch) -> Unit): () -> Unit {
     val request = try {

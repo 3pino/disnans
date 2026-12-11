@@ -2,7 +2,7 @@
 //!
 //! GUI のアップデートと同じ `latest.json` を見る。入れ方は導入方法で変わる。
 //! - Linux の `.deb`（`/usr/bin/disnans`）: 同じリリースの `.deb` を取得して `apt-get install`（root でなければ `sudo` 経由）。
-//! - Windows: `latest.json` のインストーラ（NSIS）を取得して起動する（このコマンドは待たずに終わる）。
+//! - Windows: `latest.json` のインストーラー（NSIS）を取得して起動する（このコマンドは待たずに終わる）。
 //! - それ以外（AppImage・ソースからのビルドなど）: 自動では入れず、案内だけ出す。
 //!
 //! 注意: 取得物の署名（minisign）はこのコマンドでは検証しない。信頼の根拠は HTTPS（OS の証明書ストア）と
@@ -138,21 +138,21 @@ pub async fn run(args: UpdateArgs) -> Result<String, CliError> {
                 .map(|p| p.url.as_str())
                 .filter(|u| trusted(u))
                 .ok_or_else(|| {
-                    CliError::Usage("latest.json に Windows 用のインストーラがありません".into())
+                    CliError::Usage("latest.json に Windows 用のインストーラーがありません".into())
                 })?;
             let name = file_name_of(url).ok_or_else(|| {
-                CliError::Usage("インストーラのファイル名を決められません".into())
+                CliError::Usage("インストーラーのファイル名を決められません".into())
             })?;
             let path = work_dir()?.join(name);
             eprintln!("{summary}\nダウンロード中: {url}");
             download(&client, url, &path).await?;
-            // インストーラは自分で CLI を置き換えるので、起動したら待たずに終わる。
+            // インストーラーは自分で CLI を置き換えるので、起動したら待たずに終わる。
             Command::new(&path)
                 .args(["/P", "/UPDATE"])
                 .spawn()
                 .map_err(CliError::Io)?;
             Ok(format!(
-                "インストーラを起動しました（{version}）。完了後、新しいターミナルで `disnans --version` を確認してください"
+                "インストーラーを起動しました（{version}）。完了後、新しいターミナルで `disnans --version` を確認してください"
             ))
         }
     }

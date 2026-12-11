@@ -190,7 +190,7 @@
   });
 
   onMount(() => {
-    // 外部リンクは既定のブラウザー（OS）で開く
+    // 外部リンクは既定のブラウザ（OS）で開く
     // 押した場所の処理が既定の動作を止めた（preventDefault）リンクは開かない（lib/externalLink.ts）
     const onClick = (e: MouseEvent) => {
       const href = externalLinkHref(e, location.origin);

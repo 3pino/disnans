@@ -13,7 +13,7 @@ import kotlin.math.sqrt
  * 形式: 16kHz・モノラル・PCM16（リトルエンディアン）。送る 1 フレームは 800 サンプル（50ms）。
  * 照合: `src/test/resources/native-call/golden-v1.json`（pure.ts の出力から作った固定の値）。
  * 同じでない点（ネイティブ固有）: 送信の前処理（エコー消去・雑音抑制・自動音量）はデバイスの標準の効果で、
- * ブラウザーの WebRTC の処理とは別物。ここでは数式だけを合わせる。
+ * ブラウザの WebRTC の処理とは別物。ここでは数式だけを合わせる。
  */
 object NativePcm {
   const val RATE = 16000

@@ -88,7 +88,7 @@ async function defaultReadDesktopFile(path: string): Promise<Uint8Array<ArrayBuf
   return new Uint8Array(await readFile(path)) as Uint8Array<ArrayBuffer>;
 }
 
-/** 初回のパネルを開いたかどうか（端末ごと。許可のダイアログを初回だけ出すため） */
+/** 初回のパネルを開いたかどうか（デバイスごと。許可のダイアログを初回だけ出すため） */
 const ASKED_KEY = 'disnans.recentImages.asked';
 
 export function hasAskedRecentImages(): boolean {

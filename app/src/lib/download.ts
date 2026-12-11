@@ -1,8 +1,8 @@
 // 添付・共有フォルダのファイルの保存。
-// - Tauri（Windows・Linux・Android）: 外部のブラウザーを経由せず、Rust（api_download）が直接保存する。終わったら
+// - Tauri（Windows・Linux・Android）: 外部のブラウザを経由せず、Rust（api_download）が直接保存する。終わったら
 //   「ダウンロードしました: 名前」と「開く」ボタンのトーストを出す（開くのは api_download_open。保存したものだけ開く）。
-// - それ以外（ブラウザーでの開発）: 従来どおり <a download>。
-// 押す場所は <a href download> のままにしてある（右クリックや中クリックは、ブラウザーの既定の動きが残る）。
+// - それ以外（ブラウザでの開発）: 従来どおり <a download>。
+// 押す場所は <a href download> のままにしてある（右クリックや中クリックは、ブラウザの既定の動きが残る）。
 // 同じファイルを続けて押したときは、取得が終わるまで 2 回目を受けない。
 
 import { devUser, getServerUrl } from './config';
@@ -16,7 +16,7 @@ export type DownloadRequest = {
   name: string;
 };
 
-/** 取得してよい API のパス（Rust の is_download_path と同じ。ここで合わなければ、ブラウザーの既定に任せる） */
+/** 取得してよい API のパス（Rust の is_download_path と同じ。ここで合わなければ、ブラウザの既定に任せる） */
 const DOWNLOADABLE = ['/api/files/', '/api/shared/'];
 
 /** 取得中のパス（同じものの二重の押しを受けない） */
@@ -24,7 +24,7 @@ const inflight = new Set<string>();
 
 /**
  * URL が、このサーバーの保存できる API のパスなら、そのパスを返す（dev_user のクエリは外す）。
- * 別のサーバー・別の経路・余分なクエリ・フラグメントは null（ブラウザーの既定に任せる）。
+ * 別のサーバー・別の経路・余分なクエリ・フラグメントは null（ブラウザの既定に任せる）。
  */
 export function downloadPath(url: string, server: string): string | null {
   let target: URL;
@@ -45,7 +45,7 @@ export function downloadPath(url: string, server: string): string | null {
   return path;
 }
 
-/** Tauri の API は、Tauri の中でだけ読む（ブラウザーの開発では読まない）。読み込みは一度だけ */
+/** Tauri の API は、Tauri の中でだけ読む（ブラウザの開発では読まない）。読み込みは一度だけ */
 let core: Promise<typeof import('@tauri-apps/api/core')> | null = null;
 
 async function invokeTauri<T>(command: string, args: unknown): Promise<T> {
@@ -92,7 +92,7 @@ export function openFailureText(err: unknown): string {
   return 'ファイルを開けませんでした';
 }
 
-/** ブラウザーの既定の保存（<a download>） */
+/** ブラウザの既定の保存（<a download>） */
 function browserDownload(url: string, name: string): void {
   const a = document.createElement('a');
   a.href = url;
@@ -114,7 +114,7 @@ export async function openDownload(handle: string): Promise<void> {
 }
 
 /**
- * ファイルを保存する。Tauri では直接保存して、トーストで知らせる。それ以外はブラウザーの既定の保存。
+ * ファイルを保存する。Tauri では直接保存して、トーストで知らせる。それ以外はブラウザの既定の保存。
  * 同じパスの取得中は、2 回目を受けない。
  */
 export async function downloadFile(req: DownloadRequest): Promise<void> {
@@ -142,7 +142,7 @@ export async function downloadFile(req: DownloadRequest): Promise<void> {
 }
 
 /**
- * <a download> の押しを受けたとき。Tauri で、このサーバーのファイルなら、ブラウザーの既定を止めて直接保存し、true を返す。
+ * <a download> の押しを受けたとき。Tauri で、このサーバーのファイルなら、ブラウザの既定を止めて直接保存し、true を返す。
  * 左以外のボタン・修飾キー付きの押しは、そのまま（既定の動き）。
  */
 export function interceptDownload(ev: MouseEvent, req: DownloadRequest): boolean {

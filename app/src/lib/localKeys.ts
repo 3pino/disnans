@@ -4,7 +4,7 @@ import { findRegisteredKey, type LocalKeyEntry } from '@3pino/app-kit-web/core/l
 // 読み書きは lib/storage.ts（getItem / setItem）を通す。ここに無いキーを使うと、test（localKeys.test.ts）が止める。
 // kind:
 // - cache: 再構成できる写し（サーバーの値の写し）。消えても困らない
-// - state: 利用者の状態（サーバー・端末・下書きなど）。消すと困る
+// - state: 利用者の状態（サーバー・デバイス・下書きなど）。消すと困る
 // - flag: 値が 1 つだけの印（例: 写真の許可を一度尋ねたか）。開発用の隠しスイッチは持たない
 // - legacy-import: 以前の保存先。読むのは一度の取り込みだけ。書かない（消さずに残す）
 // - plugin: プラグインごとのデータ（キーは disnans.plugin.<id>.data）
@@ -16,7 +16,7 @@ export type LocalKey = LocalKeyEntry<LocalKeyKind> & { scope: 'local' | 'session
 
 export const LOCAL_KEYS: readonly LocalKey[] = [
   // ---- 利用者の状態 ----
-  { key: 'disnans.server', scope: 'local', owner: 'lib/config.ts（sharedStorage も旧の値として読む）', purpose: 'サーバーの URL（ブラウザー・Android）', kind: 'state' },
+  { key: 'disnans.server', scope: 'local', owner: 'lib/config.ts（sharedStorage も旧の値として読む）', purpose: 'サーバーの URL（ブラウザ・Android）', kind: 'state' },
   { key: 'disnans.serverMove.failedAt', scope: 'local', owner: 'lib/serverMove.ts', purpose: '接続先の移転（:8080 → :8100/disnans）に失敗した時刻（しばらく再試行しない）', kind: 'state' },
   { key: 'disnans.devUser', scope: 'session', owner: 'lib/config.ts', purpose: '開発用のユーザー（DEV のみ。タブごと）', kind: 'state' },
   { key: 'disnans.updateCheckedAt', scope: 'local', owner: 'App.svelte（土台の startUpdateWatch）', purpose: '最後に更新を確かめた時刻', kind: 'state' },

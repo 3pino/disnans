@@ -38,7 +38,7 @@ object CallAudio {
       am.mode = AudioManager.MODE_IN_COMMUNICATION
       defaultOf(list(context))?.let { set(context, it.id) }
     } catch (e: Exception) {
-      // 経路を整えられなくても通話は続ける（端末の既定の経路を使う）
+      // 経路を整えられなくても通話は続ける（デバイスの既定の経路を使う）
       DiagLog.w("[call] 音の経路を整えられませんでした。デバイスの既定の経路を使います", e)
     }
   }

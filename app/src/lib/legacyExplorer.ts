@@ -62,7 +62,7 @@ function fitDirViewMap(entries: [string, DirView][]): DirViewMap {
   return out;
 }
 
-/** 以前の localStorage の保存先（読むだけ）。旧い一覧（disnans.explorer.dirs）が読めればそれ。無ければ端末全体の旧い設定を、直下（ルート）の設定として引き継ぐ */
+/** 以前の localStorage の保存先（読むだけ）。旧い一覧（disnans.explorer.dirs）が読めればそれ。無ければデバイス全体の旧い設定を、直下（ルート）の設定として引き継ぐ */
 export function legacyExplorerDirs(read: (key: string) => string | null): DirViewMap | null {
   const dirsRaw = read(LEGACY_EXPLORER_KEYS.dirs);
   if (dirsRaw !== null) {

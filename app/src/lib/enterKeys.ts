@@ -38,7 +38,7 @@ export function enterComboOf(e: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKe
   return mods[0] ?? 'enter';
 }
 
-/** ブラウザーが自分で改行を入れる組み合わせか（Enter と Shift+Enter）。それ以外は insertNewline で入れる */
+/** ブラウザが自分で改行を入れる組み合わせか（Enter と Shift+Enter）。それ以外は insertNewline で入れる */
 export function insertsNewlineByDefault(combo: EnterCombo): boolean {
   return combo === 'enter' || combo === 'shift';
 }

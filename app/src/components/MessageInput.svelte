@@ -254,7 +254,7 @@
       } else if (action === 'none') {
         e.preventDefault();
       } else if (!insertsNewlineByDefault(combo) && ta) {
-        // Ctrl+Enter・Alt+Enter はブラウザーが改行を入れないので、自分で入れる
+        // Ctrl+Enter・Alt+Enter はブラウザが改行を入れないので、自分で入れる
         e.preventDefault();
         insertNewline(ta);
       }

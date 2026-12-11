@@ -169,7 +169,7 @@ async function importModule(id: string, code: string): Promise<{ default?: unkno
  * プラグインのホスト。配布済み（サーバー）と開発中（開発用フォルダ）のプラグインを読み込み・外す。
  * デバイスごとのオンオフと、読み込みのエラーもここで持つ。
  */
-/** この端末の環境（disnans.app.platform。読むたびに、いまの値の新しい箱を返す） */
+/** このデバイスの環境（disnans.app.platform。読むたびに、いまの値の新しい箱を返す） */
 export function hostPlatform(): { tauri: boolean; os: string; linuxDesktop: boolean } {
   return { tauri: isTauri(), os: osName(), linuxDesktop: isLinuxDesktop() };
 }
@@ -227,7 +227,7 @@ export class PluginHost {
       get isMobile() {
         return ui.isMobile;
       },
-      /** この端末の環境（読み取りのみ。読むたびに、いまの値の新しい箱を返す） */
+      /** このデバイスの環境（読み取りのみ。読むたびに、いまの値の新しい箱を返す） */
       get platform() {
         return hostPlatform();
       },
@@ -332,7 +332,7 @@ export class PluginHost {
       interceptDownload: (ev, req) => interceptDownload(ev, req),
       saveBlob: async (blob, name) => {
         // Tauri（デスクトップ・Android）の保存は、まだ本体に口が無い（段 5 の後段）
-        if (isTauri()) throw new PluginError('unsupported', 'ui.saveBlob は、この環境ではまだ使えません（ブラウザーのみ）');
+        if (isTauri()) throw new PluginError('unsupported', 'ui.saveBlob は、この環境ではまだ使えません（ブラウザのみ）');
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;

@@ -3,7 +3,7 @@ import { capabilities } from '../platform';
 /**
  * 画面を切っても動き続けるための常駐（API v3 の holdBackground）。
  * Android ではフォアグラウンドサービス（notifier プラグインの call サービス。microphone 型）を動かす。
- * ほかの環境（デスクトップ・ブラウザー）ではウィンドウが裏に回っても動くので、何もしない。
+ * ほかの環境（デスクトップ・ブラウザ）ではウィンドウが裏に回っても動くので、何もしない。
  * 複数のプラグインが同時に頼んでもよいように、数えておき、最後の1つが外れたら止める。
  */
 type Held = Disnans.BackgroundOptions;

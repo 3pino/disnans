@@ -19,9 +19,9 @@ import { legacyExplorerDirs } from './legacyExplorer';
 export type Raw = Record<string, unknown>;
 
 /**
- * 設定の読み書きの結果（Rust の api_prefs / api_set_prefs と、ブラウザーの HTTP で同じ形）。
+ * 設定の読み書きの結果（Rust の api_prefs / api_set_prefs と、ブラウザの HTTP で同じ形）。
  * raw: サーバーの元のオブジェクト（保存するときの下地。知らない項目も残す）。
- * view: 表示に使う値（Rust が正規化したもの。ブラウザーでは足りない項目を既定で埋めただけ）。
+ * view: 表示に使う値（Rust が正規化したもの。ブラウザでは足りない項目を既定で埋めただけ）。
  */
 export type PrefsResult = { raw: Raw; view: Raw };
 
@@ -49,7 +49,7 @@ export const CALL_DEVICE_KEYS = ['inputId', 'output'] as const;
 /** デバイスごとの項目（サーバーのデバイスの prefs のキー） */
 export const DEVICE_KEYS = ['inputId', 'output', 'deviceKind', 'hideNavigationBar', 'hapticsEnabled', 'orientation', 'pluginsDisabled', 'pluginsDevDir', 'screenShare', 'explorerDirs'] as const;
 
-/** ユーザー共通の既定値（crates/client-core/src/view/settings.rs の DEFINITIONS と同じ。ブラウザーの表示の補完だけに使う） */
+/** ユーザー共通の既定値（crates/client-core/src/view/settings.rs の DEFINITIONS と同じ。ブラウザの表示の補完だけに使う） */
 export function userDefaults(): Raw {
   return {
     theme: 'system',
@@ -74,7 +74,7 @@ export function fillUserDefaults(raw: Raw): Raw {
   return { ...userDefaults(), ...raw, joinMode: joinModeOf(raw) };
 }
 
-/** Rust を通さない（ブラウザーの開発）ときの設定の結果。raw はそのまま、view は既定で埋めたもの */
+/** Rust を通さない（ブラウザの開発）ときの設定の結果。raw はそのまま、view は既定で埋めたもの */
 export function prefsResultOf(raw: unknown): PrefsResult {
   const o = isObject(raw) ? raw : {};
   return { raw: o, view: fillUserDefaults(o) };
@@ -92,7 +92,7 @@ export const DEVICE_DEFAULTS: Readonly<Raw> = Object.freeze({
   pluginsDevDir: null,
   // 未設定は null（既定の値は表示側で決める。保存の有無を区別するため）
   screenShare: null,
-  // フォルダごとの表示・並び順（この端末）。既定は空（決めていないフォルダは上のフォルダに従う）
+  // フォルダごとの表示・並び順（このデバイス）。既定は空（決めていないフォルダは上のフォルダに従う）
   explorerDirs: {},
 });
 

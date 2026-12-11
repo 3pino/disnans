@@ -1,6 +1,6 @@
 /**
  * 写真を撮る（カメラのモーダルで使う）。映像の1コマを JPEG にして、添付のファイルにする。
- * 端末の違い（Android の WebView・WebView2・WebKitGTK）は getUserMedia の許可の表示だけで、ここでは扱わない。
+ * デバイスの違い（Android の WebView・WebView2・WebKitGTK）は getUserMedia の許可の表示だけで、ここでは扱わない。
  */
 
 /** 写真のファイル名（写真-年月日-時分秒.jpg。ローカルの時刻） */

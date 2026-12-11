@@ -153,7 +153,7 @@ function capturePort(): ScreenCapturePort {
   get supported() {
     return capabilities().nativeScreen !== null;
   },
-  /** 通話へのネイティブ送信が使える。Android（この版の本体）だけ true。Linux・ブラウザーでは false */
+  /** 通話へのネイティブ送信が使える。Android（この版の本体）だけ true。Linux・ブラウザでは false */
   get supportsCallRelay() {
     return native();
   },
@@ -265,7 +265,7 @@ const SNAPSHOT_QUALITY = 0.85;
 
 /**
  * デスクトップの `screen_snapshot` が返すバイナリ（先頭 12 バイトのヘッダー＋RGBA）を読む。
- * Rust 側に画像のエンコーダーを入れないよう、JPEG への符号化は canvas で行う（snapshotDesktop）
+ * Rust 側に画像のエンコーダを入れないよう、JPEG への符号化は canvas で行う（snapshotDesktop）
  */
 export function decodeSnapshotBytes(buf: ArrayBuffer): { width: number; height: number; source: 'screen' | 'app'; rgba: Uint8ClampedArray } {
   if (buf.byteLength < 12) throw new MediaError('failed', '画面の画像が壊れています');

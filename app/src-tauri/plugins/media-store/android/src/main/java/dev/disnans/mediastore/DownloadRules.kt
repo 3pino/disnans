@@ -29,7 +29,7 @@ object DownloadRules {
     return if (MIME.matches(value)) value else FALLBACK_MIME
   }
 
-  /** MediaStore の保存先（content://media/.../downloads/...）だけ開く。それ以外（ほかのプロバイダー）は開かない */
+  /** MediaStore の保存先（content://media/.../downloads/...）だけ開く。それ以外（ほかのプロバイダ）は開かない */
   fun isDownloadUri(authority: String?, path: String?): Boolean =
     authority == "media" && path != null && path.startsWith("/external") && path.contains("/downloads/")
 

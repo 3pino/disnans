@@ -1,4 +1,4 @@
-// リレー用に、マイクの音を取り出す（AudioWorklet が使えなければ ScriptProcessor）。ブラウザーの API に依存するので純粋ではない
+// リレー用に、マイクの音を取り出す（AudioWorklet が使えなければ ScriptProcessor）。ブラウザの API に依存するので純粋ではない
 
 export type Capture = { stop(): void };
 

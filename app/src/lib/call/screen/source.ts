@@ -7,7 +7,7 @@ import { captureFailure, isCaptureCancelled, pickVideo, stopTracks } from './web
 
 /**
  * 共有する映像の取得元（ポート）。OS ごとの違い（getDisplayMedia / Android のネイティブ中継 / Linux の取得）は
- * ここのアダプターが持ち、共有の store は取得元がどれかを知らない。選ぶのは store を作るときの 1 回だけ（selectScreenSource）。
+ * ここのアダプタが持ち、共有の store は取得元がどれかを知らない。選ぶのは store を作るときの 1 回だけ（selectScreenSource）。
  */
 export type ScreenHooks = {
   /** 取得したフレーム（ネイティブの取得だけ。web は stream を返す） */
@@ -42,7 +42,7 @@ function failure(source: ScreenSource, error: unknown): ScreenFailure {
   return { silent: source === 'screen' && isCaptureCancelled(error), message: captureFailure(source, error) };
 }
 
-/** ブラウザー・Windows: getDisplayMedia / getUserMedia（カメラはどの環境でもここ） */
+/** ブラウザ・Windows: getDisplayMedia / getUserMedia（カメラはどの環境でもここ） */
 export class WebScreenSource implements ScreenSourcePort {
   readonly relay = false;
   canStart(source: ScreenSource): boolean {

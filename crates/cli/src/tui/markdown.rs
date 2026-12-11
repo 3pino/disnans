@@ -225,7 +225,7 @@ fn inline_cells(items: &[Inline], deco: Deco, name_of: &dyn Fn(&str) -> String) 
             Inline::Highlight { children } => {
                 out.extend(inline_cells(children, deco.with(Deco::HIGHLIGHT), name_of));
             }
-            // 下付き・上付きは、端末では文字の大きさを変えられないので、中身をそのまま出す（書式は足さない）
+            // 下付き・上付きは、ターミナルでは文字の大きさを変えられないので、中身をそのまま出す（書式は足さない）
             Inline::Sub { children } | Inline::Sup { children } => {
                 out.extend(inline_cells(children, deco, name_of));
             }

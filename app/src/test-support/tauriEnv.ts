@@ -1,4 +1,4 @@
-// テスト共通の Tauri 環境（vitest 用）。ブラウザー版は持たないので、テストは Tauri の WebView を明示して作る。
+// テスト共通の Tauri 環境（vitest 用）。ブラウザ版は持たないので、テストは Tauri の WebView を明示して作る。
 // invoke は window.__TAURI_INTERNALS__.invoke に入れる（@tauri-apps/api/core がそれを呼ぶ）。呼び出しは calls に残す。
 import { vi } from 'vitest';
 
