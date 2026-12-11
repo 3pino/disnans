@@ -948,7 +948,7 @@ dependencies = [
 
 [[package]]
 name = "disnans-client-core"
-version = "0.2.89"
+version = "0.2.90-beta.1"
 dependencies = [
  "disnans-shared",
  "fastrand",

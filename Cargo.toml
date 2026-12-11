@@ -6,7 +6,7 @@ exclude = ["app/src-tauri"]
 
 [workspace.package]
 edition = "2024"
-version = "0.2.89"
+version = "0.2.90-beta.1"
 
 # サーバーは 3pino/pino-works-server にある（CLI のテストが git で読む）。そのサーバーにも、このリポジトリの
 # disnans-shared を使わせる（プロトコルの変更を、サーバーのリリースの前にテストで確かめられる）
