@@ -302,6 +302,7 @@ pub fn run() {
             })
             .plugin(tauri_plugin_apk_updater::init())
             .plugin(tauri_plugin_haptics::init())
+            .plugin(tauri_plugin_pinohub::init())
             .plugin(tauri_plugin_media_store::init())
             .plugin(tauri_plugin_system_bars::init())
             .plugin(tauri_plugin_screen::init())

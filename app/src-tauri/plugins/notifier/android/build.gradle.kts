@@ -35,6 +35,8 @@ dependencies {
     // WebSocket クライアント（Android の標準ライブラリにはない）
     implementation("com.squareup.okhttp3:okhttp:${versions.getProperty("okhttp")}")
     implementation(project(":tauri-android"))
+    // pinohub が渡すメッセージの受け口（tauri-kit。プラグインの組み込みは tauri.settings.gradle、ここだけで試すときは android-check）
+    implementation(project(":tauri-plugin-pinohub"))
     testImplementation("junit:junit:${versions.getProperty("junit")}")
     testImplementation("com.squareup.okhttp3:mockwebserver:${versions.getProperty("okhttp")}")
 }

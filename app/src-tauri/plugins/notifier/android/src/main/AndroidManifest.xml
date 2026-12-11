@@ -35,6 +35,11 @@
     </queries>
 
     <application>
+        <!-- pinohub が渡すサーバーからのメッセージ（通知・既読）を受け取るクラス。受け口（receiver）は tauri-kit のライブラリが持つ -->
+        <meta-data
+            android:name="dev.threepino.pinohub.handler"
+            android:value="dev.disnans.notifier.DisnansPushHandler" />
+
         <!--
           共有メニューに disnans を出す。MainActivity は tauri android init の生成物（gen/）なので触らず、
           マニフェストの統合で同じ名前の activity に intent-filter を足す。

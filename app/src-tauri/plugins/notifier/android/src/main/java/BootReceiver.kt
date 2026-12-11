@@ -14,6 +14,12 @@ class BootReceiver : BroadcastReceiver() {
     val prefs = Prefs(context)
     DiagLog.i("[notify] デバイスが起動しました（有効=${prefs.enabled}）")
     if (!prefs.enabled || prefs.serverUrl.isNullOrEmpty()) return
+    // pinohub がすでに通知を渡しているなら、常駐サービスは要らない。起動直後は pinohub がまだつながっていないことが多いが、
+    // 始めたサービスは、pinohub がつながったら自分で止まる
+    if (PushRoute.viaPinohub(context)) {
+      DiagLog.i("[notify] pinohub が通知を渡すので、常駐サービスは始めません")
+      return
+    }
     try {
       NotifyService.start(context)
     } catch (ex: Exception) {

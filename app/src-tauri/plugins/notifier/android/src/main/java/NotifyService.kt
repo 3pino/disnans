@@ -29,7 +29,8 @@ import org.json.JSONObject
  */
 class NotifyService : Service() {
   companion object {
-    private const val CHANNEL_MESSAGES = "messages"
+    internal const val CHANNEL_MESSAGES = "messages"
+    private const val ROUTE_CHECK_MS = 60_000L
     private const val CHANNEL_CONNECTION = "connection"
     private const val ONGOING_ID = 1
     private const val BACKOFF_BASE_MS = 1_000L
@@ -45,6 +46,10 @@ class NotifyService : Service() {
 
     fun start(context: Context) {
       ContextCompat.startForegroundService(context, Intent(context, NotifyService::class.java))
+    }
+
+    fun stop(context: Context) {
+      context.stopService(Intent(context, NotifyService::class.java))
     }
 
     private const val ASK_OPEN_ID = 3
@@ -128,6 +133,7 @@ class NotifyService : Service() {
       { DiagLog.i("[notify] $it") },
     )
     watchNetwork()
+    handler.postDelayed(routeCheck, ROUTE_CHECK_MS)
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -148,6 +154,7 @@ class NotifyService : Service() {
     running = false
     connected = false
     handler.removeCallbacks(reconnect)
+    handler.removeCallbacks(routeCheck)
     socket?.close(1000, null)
     socket = null
     networkCallback?.let {
@@ -174,7 +181,7 @@ class NotifyService : Service() {
       .setOngoing(true)
       .setShowWhen(false)
       .setPriority(NotificationCompat.PRIORITY_MIN)
-      .setContentIntent(openAppIntent(0))
+      .setContentIntent(NotifyShow.openAppIntent(this, 0))
       .build()
 
   private fun setConnected(value: Boolean) {
@@ -308,70 +315,32 @@ class NotifyService : Service() {
   }
 
   private fun onNotify(ev: JSONObject, gen: Long) {
-    val sample = ev.optBoolean("sample", false)
-    val logId = ev.optNullableString("message_id") ?: if (sample) "sample" else "-"
-    // アプリが前面にあるときは、アプリ内の表示に任せる（サンプルは確認用なので必ず出す）
-    if (!sample && isAppInForeground()) {
-      DiagLog.i("[notify] 受信 $logId: アプリが前面なので出しません")
-      return
-    }
-
-    val title = ev.optString("title")
-    val body = ev.optString("body")
-    val messageId = ev.optNullableString("message_id")
+    val n = DisnansPush.Notify(
+      userId = "",
+      title = ev.optString("title"),
+      body = ev.optString("body"),
+      messageId = ev.optNullableString("message_id"),
+      sample = ev.optBoolean("sample", false),
+    )
     // このアカウントの既読の位置（分からなければ、取り下げ・既読の判断の対象にならない別の値）
     val key = owner.accountFor(gen) ?: NotifyPolicy.UNKNOWN_ACCOUNT
-    val prefs = Prefs(this)
-    // 既読のメッセージ、接続が切れていた間の再送や二重に届いたものは、出さない
-    if (!NotifyPolicy.shouldShow(messageId, prefs.lastRead(key), prefs.shownMessages)) {
-      DiagLog.i("[notify] 既読か表示済みなので出しません")
-      return
-    }
-    if (messageId != null) prefs.shownMessages = prefs.shownMessages + messageId
-    val id = (messageId ?: "sample-${System.currentTimeMillis()}").hashCode()
-    // タグにアカウントとメッセージ ID を入れる（再起動のあとでも、この通知だけを既読で取り下げられるように）
-    val tag = messageId?.let { NotifyPolicy.messageTag(key, it) }
-
-    val n = NotificationCompat.Builder(this, CHANNEL_MESSAGES)
-      .setSmallIcon(R.drawable.disnans_notification)
-      .setContentTitle(title)
-      .setContentText(body)
-      .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-      .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-      .setPriority(NotificationCompat.PRIORITY_HIGH)
-      .setAutoCancel(true)
-      .setContentIntent(openAppIntent(id))
-      .build()
-    try {
-      val nm = getSystemService(NotificationManager::class.java)
-      nm.notify(tag, id, n)
-      DiagLog.i("[notify] 受信 $logId: 通知を出しました（許可=${nm.areNotificationsEnabled()}）")
-    } catch (ex: SecurityException) {
-      // 通知が許可されていない
-      DiagLog.w("[notify] 受信 $logId: 通知を出せませんでした", ex)
-    }
+    NotifyShow.show(this, n, key, "ws")
   }
 
-  private fun openAppIntent(requestCode: Int): PendingIntent {
-    val intent = (packageManager.getLaunchIntentForPackage(packageName) ?: Intent()).apply {
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-      if (requestCode != 0) {
-        putExtra(EXTRA_OPEN, true)
+  /**
+   * pinohub がサーバーにつながっている間は、このサービスは要らない（pinohub が通知を渡す。同じ通知を二重に受けない）。
+   * pinohub を入れていない・止まっているときだけ、このサービスで受け取る（しばらく残す互換の経路）。
+   */
+  private val routeCheck = object : Runnable {
+    override fun run() {
+      if (stopped) return
+      if (PushRoute.viaPinohub(this@NotifyService)) {
+        DiagLog.i("[notify] pinohub が通知を渡すので、常駐サービスを止めます")
+        stopSelf()
+        return
       }
+      handler.postDelayed(this, ROUTE_CHECK_MS)
     }
-    return PendingIntent.getActivity(
-      this,
-      requestCode,
-      intent,
-      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-    )
-  }
-
-  /** アクティビティが画面に出ているか（このサービスだけが動いているときは FOREGROUND_SERVICE になる） */
-  private fun isAppInForeground(): Boolean {
-    val info = ActivityManager.RunningAppProcessInfo()
-    ActivityManager.getMyMemoryState(info)
-    return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
   }
 }
 
@@ -379,13 +348,13 @@ private fun JSONObject.optNullableString(key: String): String? =
   if (isNull(key)) null else optString(key)
 
 /** 既読の位置の保存（Prefs）を、同期の口へ */
-private class PrefsMarkers(private val prefs: Prefs) : MarkerStore {
+internal class PrefsMarkers(private val prefs: Prefs) : MarkerStore {
   override fun lastRead(account: String): String? = prefs.lastRead(account)
   override fun setLastRead(account: String, messageId: String) = prefs.setLastRead(account, messageId)
 }
 
 /** 表示中の通知（NotificationManager）を、同期の口へ。取得できなければ何もない扱い */
-private class AndroidNotes(context: Context) : NoteStore {
+internal class AndroidNotes(context: Context) : NoteStore {
   private val nm = context.getSystemService(NotificationManager::class.java)
   override fun active(): List<NotifyPolicy.ActiveNote> = try {
     nm.activeNotifications.map { NotifyPolicy.ActiveNote(it.tag, it.id) }

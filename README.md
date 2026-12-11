@@ -40,7 +40,8 @@ Windows の `.exe` と Linux の `.deb` を入れると、CLI・TUI の `disnans
 
 - 「設定」→「サンプル通知を送信」で、通知が届くか確かめられます。
 - メインチャットに投稿されると、投稿者以外の全員に通知が届きます。「サイレント送信」（送信ボタンを上へなぞって送る）では通知しません。
-- Android: 「通知を受け取っています」という通知が常に表示されますが、オフにして構いません。
+- Android: [pinohub](https://github.com/3pino/pinohub) を入れて、サーバーにつないでいれば、通知は pinohub が届けます（通知を出すのは disnans です）。このとき、「通知を受け取っています」という常駐の通知は出ません。
+- Android で pinohub を入れていない、または止まっているときは、これまでどおり disnans が自分でサーバーにつなぎます。「通知を受け取っています」という通知が常に表示されますが、オフにして構いません。
 - Linux のトレイ: システムトレイのアイコンに `libayatana-appindicator3-1` が要ります（`.deb` は依存として入れます。AppImage などでは `sudo apt install libayatana-appindicator3-1`。GNOME ではトレイを出す拡張機能「AppIndicator and KStatusNotifierItem Support」も要ります）。
 
 ### 通話

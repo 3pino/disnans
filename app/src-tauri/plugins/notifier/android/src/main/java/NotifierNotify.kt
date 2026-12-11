@@ -52,7 +52,8 @@ internal class NotifierNotify(private val bridge: NotifierBridge) {
     prefs.serverUrl = args.serverUrl
     prefs.enabled = true
     try {
-      NotifyService.start(activity)
+      // pinohub が通知を渡す間は、常駐サービスは要らない（入っていない・止まっているときだけ、これまでどおり）
+      if (PushRoute.viaPinohub(activity)) NotifyService.stop(activity) else NotifyService.start(activity)
       invoke.resolve()
     } catch (ex: Exception) {
       DiagLog.w("[notify] 常駐サービスを始められませんでした", ex)
@@ -67,8 +68,11 @@ internal class NotifierNotify(private val bridge: NotifierBridge) {
   private fun statusObject(): JSObject {
     val ret = JSObject()
     ret.put("enabled", prefs.enabled)
-    ret.put("running", NotifyService.running)
-    ret.put("connected", NotifyService.connected)
+    // pinohub が通知を渡している間は、常駐サービスと同じ。「動いている・つながっている」と答える
+    val viaPinohub = PushRoute.viaPinohub(activity)
+    ret.put("running", NotifyService.running || viaPinohub)
+    ret.put("connected", NotifyService.connected || viaPinohub)
+    ret.put("viaPinohub", viaPinohub)
     ret.put("permission", NotificationManagerCompat.from(activity).areNotificationsEnabled())
     val pm = activity.getSystemService(PowerManager::class.java)
     ret.put("batteryUnrestricted", pm.isIgnoringBatteryOptimizations(activity.packageName))

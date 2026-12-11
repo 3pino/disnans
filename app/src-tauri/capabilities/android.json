@@ -4,5 +4,5 @@
   "description": "Android 版のアップデート、システムバー、通知、画面のキャプチャ・PiP",
   "platforms": ["android"],
   "windows": ["main"],
-  "permissions": ["apk-updater:default", "haptics:default", "system-bars:default", "notifier:default", "screen:default"]
+  "permissions": ["apk-updater:default", "haptics:default", "pinohub:default", "system-bars:default", "notifier:default", "screen:default"]
 }
