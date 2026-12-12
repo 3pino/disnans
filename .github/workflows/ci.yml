@@ -59,8 +59,11 @@ jobs:
       # CLI を配置するスクリプトの単体テスト（配置の名前・ビルドの呼び出し・失敗時の動き）
       - run: node --test scripts/fetch-core-plugins.test.mjs scripts/bump-core-plugins.test.mjs ../scripts/prepare-cli.test.mjs ../scripts/notifier-permissions.test.mjs ../scripts/plugin-permissions.test.mjs ../scripts/tauri-windows-config.test.mjs ../scripts/android-background.test.mjs
       # markdown の相対リンクとアンカーが壊れていないこと
-      - run: npx --yes -p github:3pino/works#v0.14.0 check-docs
-      - run: npx --yes -p github:3pino/works#v0.14.0 check-typos
+      - run: npx --yes -p github:3pino/works#v0.15.1 check-docs
+      - run: npx --yes -p github:3pino/works#v0.15.1 check-typos
+      # The files of scripts/version-files.txt agree (run from the repository root)
+      - run: npx --yes -p github:3pino/works#v0.15.1 release-version check
+        working-directory: .
 
   # 通話の純粋部分は JVM で実行し、Android のサービスと橋渡しは実際の SDK/Tauri API でコンパイルする。
   # APK のインストール・マイクの取得・実デバイスへの接続はしない。
@@ -74,7 +77,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: 9.6.1
+          gradle-version: 9.9.2
           cache-read-only: ${{ github.ref != 'refs/heads/wip' }}
       # サーバーは 3pino/pino-works-server のリリース。版は CLI のテストと同じ（Cargo.lock の tag）
       - name: 相互接続試験用のサーバーを取る

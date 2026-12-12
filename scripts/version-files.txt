@@ -1,6 +1,8 @@
 # The files that hold the app's version (see 3pino/works docs/release.md).
-# release.yml checks them against the tag; `release-version bump` writes them.
+# release.yml checks them against the tag; `release-version bump` writes them (and both Cargo.lock files). CI checks that they agree.
+# crates/shared keeps its own version: pino-works-server reads it by tag.
 app/src-tauri/tauri.conf.json
+app/src-tauri/Cargo.toml
+app/package.json
+app/package-lock.json
 Cargo.toml
-# The app's own Cargo.lock also records the version of the workspace crates
-lock app/src-tauri

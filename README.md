@@ -118,4 +118,8 @@ GTK・GStreamer・Rust のログを `${XDG_STATE_HOME:-$HOME/.local/state}/disna
 
 開発・テスト・リリースの手順は [CONTRIBUTING.md](CONTRIBUTING.md)、文書の一覧は [docs/README.md](docs/README.md) にあります。
 
+## ライセンス
+
+MIT
+
 
