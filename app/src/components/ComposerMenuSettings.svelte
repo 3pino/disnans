@@ -84,7 +84,7 @@
   <span class="setting-list-add">
     <Button icon={Plus} aria-haspopup="menu" aria-expanded={pickerOpen} onclick={() => (pickerOpen = !pickerOpen)}>コマンドを追加</Button>
     {#if pickerOpen}
-      <Menu class="setting-list-picker" label="追加するコマンド" onclose={() => (pickerOpen = false)}>
+      <Menu class="setting-list-picker scroll" label="追加するコマンド" onclose={() => (pickerOpen = false)}>
         {#each addable as c (c.id)}
           <MenuItem class="composer-menu-settings-pick" icon={c.icon ?? Puzzle} onclick={() => add(c.id)}>
             {c.label}{#if c.source}<span class="muted setting-list-source"> · {c.source}</span>{/if}

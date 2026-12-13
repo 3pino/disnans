@@ -417,7 +417,7 @@
   {/if}
 
   {#if attach.items.length > 0 && !searching}
-    <div class="composer-upload-tray">
+    <div class="composer-upload-tray scroll-x">
       {#each attach.items as s (s.key)}
         <div class="composer-upload" class:composer-upload-failed={s.status === 'failed'} title={s.file.name}>
           {#if s.preview}
@@ -707,7 +707,6 @@
   .composer-upload-tray {
     display: flex;
     gap: var(--space-4);
-    overflow-x: auto;
     padding: var(--space-2) var(--space-1) var(--space-4);
   }
   .composer-upload {

@@ -54,7 +54,7 @@
     <AudioLines size={16} />{call.pending ? '参加中…' : call.joined ? '通話中' : '通話'}
   </span>
 
-  <div class="call-people">
+  <div class="call-people scroll-x">
     {#each people as p (p.peer)}
       {@const badges = statusBadges(p, p.localMuted)}
       {@const device = normalizeDevice(p.device)}
@@ -157,7 +157,6 @@
     gap: var(--space-5);
     min-width: 0;
     padding: var(--space-2) var(--space-3) var(--space-3) var(--space-4);
-    overflow-x: auto;
     scrollbar-width: none;
   }
   .call-person {

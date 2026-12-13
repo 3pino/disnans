@@ -99,7 +99,7 @@
   </PanelBar>
 
   <div class="call-view-body" class:call-view-body-split={hasStreams}>
-    <div class="call-view-people">
+    <div class="call-view-people scroll">
     {#if people.length === 0}
       <p class="muted call-view-empty">いま通話にいる人はいません</p>
     {:else}
@@ -223,7 +223,6 @@
   /* 参加者（と、プラグインの領域）。縦にスクロールする。映像があるときは上半分 */
   .call-view-people {
     min-height: 0;
-    overflow-y: auto;
     padding: var(--space-7);
   }
   /* 共有されている映像。本体の下半分（高さは固定） */

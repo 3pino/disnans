@@ -27,7 +27,7 @@
   {#each list as b, i (i)}
     {#if b.type === 'paragraph'}
       <p>
-        {#each embedRowSegments(b.lines, isImageEmbed) as seg, j (j)}{#if seg.kind === 'row'}<span class="embed-row">{#each seg.items as item, k (k)}<InlineNodes nodes={[item]} />{/each}</span>{:else if seg.kind === 'break'}<br />{:else}<InlineNodes nodes={seg.nodes} />{/if}{/each}{#if top && suffix && i === list.length - 1}{' '}{@render suffix()}{/if}
+        {#each embedRowSegments(b.lines, isImageEmbed) as seg, j (j)}{#if seg.kind === 'row'}<span class="embed-row scroll-x">{#each seg.items as item, k (k)}<InlineNodes nodes={[item]} />{/each}</span>{:else if seg.kind === 'break'}<br />{:else}<InlineNodes nodes={seg.nodes} />{/if}{/each}{#if top && suffix && i === list.length - 1}{' '}{@render suffix()}{/if}
       </p>
     {:else if b.type === 'code'}
       <CodeBlock text={b.text} lang={b.lang} />
@@ -86,12 +86,10 @@
     border-radius: var(--radius-sm);
     background: var(--surface-2);
     border: 1px solid var(--border);
-    overflow-x: auto;
     font-family: var(--mono);
     font-size: var(--fs-sm);
     line-height: var(--lh-body);
     white-space: pre;
-    scrollbar-width: thin;
   }
   .markdown-body :global(blockquote) {
     padding: 1px 0 1px var(--space-6);
@@ -107,7 +105,6 @@
     width: 100%;
     min-width: 0;
     margin: var(--space-2) 0;
-    overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;

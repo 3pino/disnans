@@ -13,7 +13,7 @@
   const labelOf = (v: ScreenViewEntry) => viewLabel(v, nameOf);
 </script>
 
-<ul class="call-streams-strip" aria-label="共有されている映像">
+<ul class="call-streams-strip scroll-x" aria-label="共有されている映像">
   {#each views as v (v.peer)}
     <li class="call-streams-item">
       <button type="button" class="screen-stage" data-peer={v.peer} aria-label="{labelOf(v)}を全画面で見る" onclick={() => screen.openViewer(v.peer)}>
@@ -39,7 +39,6 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
   }

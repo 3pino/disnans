@@ -81,7 +81,7 @@
     {:else if entries.length === 0}
       <p class="shared-picker-status muted">ここにはまだ何もありません</p>
     {:else}
-      <ul class="shared-picker-list">
+      <ul class="shared-picker-list scroll">
         {#each entries as e (e.path)}
           <li>
             {#if e.kind === 'dir'}
@@ -128,7 +128,6 @@
     margin: 0;
     padding: 0;
     max-height: 320px;
-    overflow-y: auto;
   }
   .shared-picker-list li {
     display: flex;

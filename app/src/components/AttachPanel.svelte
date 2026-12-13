@@ -130,7 +130,7 @@
 <div class="attach-panel" role="group" aria-label="ファイルを追加">
   <!-- 最近の画像の一覧だけがスクロールし、ボタンの行はパネルの下に残す -->
   <div
-    class="attach-panel-recent"
+    class="attach-panel-recent scroll"
     bind:this={gridEl}
     bind:clientWidth={gridWidth}
     style:grid-template-columns="repeat({fit.cols}, {fit.tile}px)"
@@ -203,7 +203,6 @@
     display: grid;
     justify-content: start;
     gap: var(--space-2);
-    overflow-y: auto;
   }
   .attach-panel-recent-item {
     padding: 0;

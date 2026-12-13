@@ -45,7 +45,7 @@
     {/if}
   </header>
 
-  <div class="timeline-panel-list">
+  <div class="timeline-panel-list scroll">
     {#each entries as e (e.message.id)}
       {@const depth = Math.min(e.depth, MAX_INDENT)}
       <div class="timeline-panel-row" class:timeline-panel-row-nested={depth > 0} style:margin-left="{depth * INDENT_PX}px">
@@ -90,7 +90,6 @@
   .timeline-panel-list {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
     padding: var(--space-4) 0;
   }
   /* 返信は、親の下に線でつなぐ */

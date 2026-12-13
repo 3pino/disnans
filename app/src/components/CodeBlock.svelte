@@ -25,7 +25,7 @@
 </script>
 
 <div class="code-block" class:code-block-copied={copied}>
-  <pre><code data-lang={lang || undefined}>{text}</code></pre>
+  <pre class="scroll-x"><code data-lang={lang || undefined}>{text}</code></pre>
   <button type="button" class="code-block-copy" aria-label={copied ? 'コピーしました' : 'コードをコピー'} title={copied ? 'コピーしました' : 'コピー'} onclick={copy}>
     {#if copied}<Check size={14} />{:else}<Copy size={14} />{/if}
   </button>

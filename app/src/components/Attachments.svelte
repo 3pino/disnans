@@ -42,7 +42,7 @@
 
 {#if images.length > 0}
   <!-- 横一列。はみ出した分は横にスクロールする（横スワイプ・Shift+ホイール・トラックパッド）。枚数の上限は無い -->
-  <div class="attachment-images">
+  <div class="attachment-images scroll-x">
     {#each images as a (a.id)}
       {@const d = dims(a)}
       <div class="attachment-item">
@@ -108,7 +108,6 @@
     width: 100%;
     min-width: 0;
     margin-top: var(--space-3);
-    overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
