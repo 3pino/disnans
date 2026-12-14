@@ -8,7 +8,7 @@
 |---|---|
 | 供給元（`Wanted`）: 同梱の `public/core-plugins/<id>/` から読む。sig は main.js の sha256 | 実装（`app/src/lib/plugins/core.ts`・`host.svelte.ts`） |
 | 同じ ID のサーバー配布・開発用のものは読まない（コアが勝つ）。オフにできない。設定の一覧には「本体に同梱」と出す | 実装・試験（`core.host.test.ts`） |
-| 版の固定: `app/core-plugins.lock.json`（repo・tag・minApiVersion・manifest・4 ファイルの sha256） | 実装。版は lock のとおり（現在は `plugin-fixplor-v0.1.10`） |
+| 版の固定: `app/core-plugins.lock.json`（repo・tag・minApiVersion・manifest・4 ファイルの sha256） | 実装。版は lock のとおり（現在は `plugin-fixplor-v0.1.11`） |
 | 取得: `app/scripts/fetch-core-plugins.mjs`。GitHub のリリースから取り、sha256・SHA256SUMS・manifest を lock と照合。違えば失敗（何も置かない・キャッシュに書かない）。キャッシュ（`app/.cache/core-plugins`）がそろって一致すれば取りに行かない | 実装・試験 10 件（`npm run test:scripts`） |
 | `predev` / `prebuild` で取る（`npm run build`・`npm run dev`・Tauri の `beforeBuildCommand` / `beforeDevCommand` の経路） | 実装 |
 | 切り替え: 内蔵の削除（API 20）。「ファイル」は fixplor の navItem（コマンド）と、全画面の view（`layout: 'full'`）だけ。読めなければ項目は出ない | 実装・試験（ナビの項目・全画面の view・旧い並びの読み替え） |
