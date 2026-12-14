@@ -16,13 +16,19 @@ export function captureFailure(source: ScreenSource, error: unknown): string {
   return source === 'camera' ? 'カメラを取得できませんでした' : '画面を取得できませんでした';
 }
 
-/** 制約を受け付けない場合だけ制約なしで試す。画面の拒否を勝手に別ソースへ替えない。 */
-export async function pickVideo(source: ScreenSource, fps: number): Promise<MediaStream> {
+export type CameraFacing = 'user' | 'environment';
+
+/**
+ * 制約を受け付けない場合だけ制約なしで試す。画面の拒否を勝手に別ソースへ替えない。
+ * カメラは facing の向きを望む（既定は外カメラ。向きの無い PC のカメラでは、制約は無視される）。
+ */
+export async function pickVideo(source: ScreenSource, fps: number, facing: CameraFacing = 'environment'): Promise<MediaStream> {
   const media = navigator.mediaDevices;
   const pick = (video: MediaTrackConstraints | boolean) => source === 'camera'
     ? media.getUserMedia({ video, audio: false })
     : media.getDisplayMedia({ video, audio: false });
-  try { return await pick({ frameRate: { ideal: fps, max: 30 } }); }
+  const frameRate = { ideal: fps, max: 30 };
+  try { return await pick(source === 'camera' ? { frameRate, facingMode: { ideal: facing } } : { frameRate }); }
   catch (error) {
     if (!(error instanceof Error) || !['OverconstrainedError', 'TypeError', 'NotSupportedError'].includes(error.name)) throw error;
     return pick(true);
@@ -38,10 +44,17 @@ export async function switchableCamera(): Promise<boolean> {
   } catch { return false; }
 }
 
-export async function oppositeCamera(stream: MediaStream, fps: number): Promise<MediaStream> {
-  const current = stream.getVideoTracks()[0]?.getSettings?.().facingMode;
+/** 映像の向き（分からなければ fallback） */
+export function facingOf(stream: MediaStream | null, fallback: CameraFacing): CameraFacing {
+  const f = stream?.getVideoTracks()[0]?.getSettings?.().facingMode;
+  return f === 'user' || f === 'environment' ? f : fallback;
+}
+
+/** 反対の向きのカメラ。current は、映像から向きが分からないときの今の向き */
+export async function oppositeCamera(stream: MediaStream, fps: number, current: CameraFacing = 'environment'): Promise<MediaStream> {
+  const now = facingOf(stream, current);
   return navigator.mediaDevices.getUserMedia({
     audio: false,
-    video: { facingMode: { exact: current === 'environment' ? 'user' : 'environment' }, frameRate: { ideal: fps, max: 30 } },
+    video: { facingMode: { exact: now === 'environment' ? 'user' : 'environment' }, frameRate: { ideal: fps, max: 30 } },
   });
 }

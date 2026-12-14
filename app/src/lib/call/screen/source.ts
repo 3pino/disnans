@@ -3,7 +3,7 @@ import { DIFF_THRESHOLD } from './diff';
 import { KEEPALIVE_FRAME_MS } from './pacing';
 import { SCREEN_FRAME, SCREEN_QUERY, SCREEN_STATE } from './receiver.svelte';
 import type { ScreenCapturePort, ScreenFrame, ScreenSettingsValue, ScreenSource } from './types';
-import { captureFailure, isCaptureCancelled, pickVideo, stopTracks } from './webCapture';
+import { captureFailure, isCaptureCancelled, pickVideo, stopTracks, type CameraFacing } from './webCapture';
 
 /**
  * 共有する映像の取得元（ポート）。OS ごとの違い（getDisplayMedia / Android のネイティブ中継 / Linux の取得）は
@@ -49,9 +49,24 @@ export class WebScreenSource implements ScreenSourcePort {
     const media = globalThis.navigator?.mediaDevices;
     return source === 'camera' ? typeof media?.getUserMedia === 'function' : typeof media?.getDisplayMedia === 'function';
   }
+  /** カメラの向き（共有を始めるときに望む向き） */
+  facing: CameraFacing = 'environment';
   async start(source: ScreenSource, settings: ScreenSettingsValue, _hooks?: ScreenHooks): Promise<ScreenAcquired> {
-    const stream = await pickVideo(source, settings.fps);
+    const stream = await pickVideo(source, settings.fps, this.facing);
     return { stream, discard: () => stopTracks(stream) };
+  }
+  tune(_patch: { quality?: number; scale?: number }): void {}
+  async stop(): Promise<void> {}
+  failure = failure;
+}
+
+/** 開いてある映像（カメラのプレビューで開いたもの）を、そのまま共有に使う取得元 */
+export class PresetStreamSource implements ScreenSourcePort {
+  readonly relay = false;
+  constructor(private readonly stream: MediaStream) {}
+  canStart(): boolean { return true; }
+  async start(): Promise<ScreenAcquired> {
+    return { stream: this.stream, discard: () => stopTracks(this.stream) };
   }
   tune(_patch: { quality?: number; scale?: number }): void {}
   async stop(): Promise<void> {}

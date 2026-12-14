@@ -2,8 +2,15 @@ import { LOCAL_VIEW } from './types';
 import type { ScreenFrame, ScreenSettingsPort, ScreenSettingsValue, ScreenShareDeps, ScreenSource } from './types';
 import { ScreenReceiver, SCREEN_QUERY, SCREEN_STATE } from './receiver.svelte';
 import { ScreenSender } from './sender';
-import { oppositeCamera, stopTracks, switchableCamera } from './webCapture';
-import { selectScreenSource, WebScreenSource, type ScreenSourcePort } from './source';
+import { facingOf, oppositeCamera, stopTracks, switchableCamera, type CameraFacing } from './webCapture';
+import { PresetStreamSource, selectScreenSource, WebScreenSource, type ScreenSourcePort } from './source';
+import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
+
+/** 最後に使ったカメラの向き（デバイスごと。次に開くカメラは、この向き） */
+export const CAMERA_FACING_KEY = 'disnans.cameraFacing';
+function readFacing(): CameraFacing {
+  try { return getItem(CAMERA_FACING_KEY) === 'user' ? 'user' : 'environment'; } catch { return 'environment'; }
+}
 
 /** 本体の通話が持つ共有。参加／退出の判断を別のプラグインへ複製しない。 */
 export class ScreenShareStore {
@@ -12,6 +19,8 @@ export class ScreenShareStore {
   source = $state<ScreenSource>('screen');
   switching = $state(false);
   canSwitchCamera = $state(false);
+  /** 次に開くカメラの向き（既定は外カメラ。切り替えると、その向きを覚える） */
+  cameraFacing = $state<CameraFacing>(readFacing());
   localStream = $state.raw<MediaStream | null>(null);
   localFrame = $state.raw<ScreenFrame | null>(null);
   viewerOpen = $state(false);
@@ -21,7 +30,7 @@ export class ScreenShareStore {
   private readonly now: () => number;
   private sender: ScreenSender | null = null;
   private readonly screenSource: ScreenSourcePort;
-  private readonly webSource: ScreenSourcePort;
+  private readonly webSource: WebScreenSource;
   private run: ScreenSourcePort | null = null;
   private epoch = 0;
   private disposed = false;
@@ -51,12 +60,23 @@ export class ScreenShareStore {
 
   toggleScreen(): Promise<void> { return this.toggle('screen'); }
   toggleCamera(): Promise<void> { return this.toggle('camera'); }
+  /** カメラの共有を、プレビューで開いた映像のまま始める（映像は、この後こちらが持ち、止めるときに閉じる） */
+  startCamera(stream: MediaStream): Promise<void> {
+    this.rememberFacing(facingOf(stream, this.cameraFacing));
+    return this.toggle('camera', stream);
+  }
+  /** 次に開くカメラの向きを覚える */
+  rememberFacing(facing: CameraFacing): void {
+    this.cameraFacing = facing;
+    try { setItem(CAMERA_FACING_KEY, facing); } catch { /* 保存できなくても、この起動の間は覚えている */ }
+  }
 
-  private async toggle(source: ScreenSource): Promise<void> {
-    if (this.disposed) return;
-    if (this.starting || (this.sharing && this.source === source)) { this.stop(); return; }
-    if (!this.deps.call.joined || !this.deps.call.listed) { this.deps.toast('通話に参加していません', 'error'); return; }
-    const from = this.sourceFor(source);
+  private async toggle(source: ScreenSource, preset: MediaStream | null = null): Promise<void> {
+    if (this.disposed) { stopTracks(preset); return; }
+    if (!preset && (this.starting || (this.sharing && this.source === source))) { this.stop(); return; }
+    if (!this.deps.call.joined || !this.deps.call.listed) { stopTracks(preset); this.deps.toast('通話に参加していません', 'error'); return; }
+    this.webSource.facing = this.cameraFacing;
+    const from = preset ? new PresetStreamSource(preset) : this.sourceFor(source);
     if (!from.canStart(source)) { this.deps.toast(source === 'screen' ? 'この環境では画面を共有できません（見ることはできます）' : 'この環境ではカメラを共有できません', 'error'); return; }
     this.stop();
     const epoch = ++this.epoch;
@@ -141,8 +161,9 @@ export class ScreenShareStore {
     this.switching = true;
     let fresh: MediaStream | null = null;
     try {
-      fresh = await oppositeCamera(old, this.runSettings.fps);
+      fresh = await oppositeCamera(old, this.runSettings.fps, this.cameraFacing);
       if (!this.current(epoch) || this.localStream !== old) { stopTracks(fresh); return; }
+      this.rememberFacing(facingOf(fresh, this.cameraFacing === 'environment' ? 'user' : 'environment'));
       const sender = this.makeSender(epoch);
       try { sender.startWeb(fresh); } catch (error) { sender.stop(); throw error; }
       this.sender?.stop();

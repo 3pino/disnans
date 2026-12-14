@@ -20,6 +20,11 @@ export type ScreenShareView = {
   readonly settings: ScreenSettingsPort;
   toggleScreen(): Promise<void>;
   toggleCamera(): Promise<void>;
+  /** 次に開くカメラの向き */
+  readonly cameraFacing: 'user' | 'environment';
+  /** プレビューで開いた映像のまま、カメラの共有を始める */
+  startCamera(stream: MediaStream): Promise<void>;
+  rememberFacing(facing: 'user' | 'environment'): void;
   switchCamera(): Promise<void>;
   stop(): void;
   openViewer(peer?: string): void;

@@ -181,6 +181,40 @@ describe('標準の共有は CallStore が直接所有する', () => {
     expect(getUserMedia.mock.calls.every(([args]) => args.audio === false)).toBe(true);
   });
 
+  it('カメラは外カメラを望んで開く。切り替えた向きを覚えて、次はその向きで開く', async () => {
+    localStorage.clear();
+    const h = make({ supported: false, supportsCallRelay: false }); await joined(h);
+    const first = videoStream(); const second = videoStream(); const third = videoStream();
+    const getUserMedia = vi.fn().mockResolvedValueOnce(first.stream).mockResolvedValueOnce(second.stream).mockResolvedValueOnce(third.stream);
+    vi.stubGlobal('navigator', { userAgent: 'fake', mediaDevices: { getUserMedia, getSupportedConstraints: () => ({ facingMode: true }),
+      enumerateDevices: async () => [{ kind: 'videoinput' }, { kind: 'videoinput' }] } });
+    // first の映像は内カメラ（facingMode: user）として返ってくる。開くときに望むのは外カメラ
+    first.track.getSettings = () => ({ facingMode: 'environment' });
+    await h.store.screen!.toggleCamera(); await flush();
+    expect(getUserMedia.mock.calls[0][0].video.facingMode).toEqual({ ideal: 'environment' });
+    await h.store.screen!.switchCamera();
+    expect(getUserMedia.mock.calls[1][0].video.facingMode).toEqual({ exact: 'user' });
+    expect(h.store.screen!.cameraFacing).toBe('user');
+    expect(localStorage.getItem('disnans.cameraFacing')).toBe('user');
+    h.store.screen!.stop();
+    await h.store.screen!.toggleCamera(); await flush();
+    expect(getUserMedia.mock.calls[2][0].video.facingMode).toEqual({ ideal: 'user' });
+  });
+
+  it('プレビューで開いた映像は、そのまま共有に使う（開き直さない）。止めると映像も閉じる', async () => {
+    const h = make({ supported: false, supportsCallRelay: false }); await joined(h);
+    const preview = videoStream();
+    const getUserMedia = vi.fn();
+    vi.stubGlobal('navigator', { userAgent: 'fake', mediaDevices: { getUserMedia, getSupportedConstraints: () => ({ facingMode: true }), enumerateDevices: async () => [] } });
+    await h.store.screen!.startCamera(preview.stream); await flush();
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(h.store.screen!.sharing).toBe(true);
+    expect(h.store.screen!.source).toBe('camera');
+    expect(h.store.screen!.localStream).toBe(preview.stream);
+    h.store.screen!.stop();
+    expect(preview.track.stop).toHaveBeenCalled();
+  });
+
   it('カメラ切替失敗では元の映像を保ち、古い track 終了は新しい共有へ作用しない', async () => {
     const h = make({ supported: false, supportsCallRelay: false }); await joined(h);
     const camera = videoStream(); const display = videoStream();

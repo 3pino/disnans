@@ -5,14 +5,22 @@
   import VideoOff from '@lucide/svelte/icons/video-off';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
   import type { ScreenShareView } from '../lib/call/screen/view';
+  import CameraSharePreview from './CameraSharePreview.svelte';
 
   // 画面共有・カメラ共有の押すボタン（通話のバーと通話の画面に置く）。
-  // 押したら共有を始める・止める（エンジンの toggleScreen / toggleCamera）。カメラの切り替えは、ここには置かない（自分の映像のカードの見出しと、自分の映像の全画面に置く）
+  // 押したら共有を始める・止める（エンジンの toggleScreen / toggleCamera）。カメラの切り替えは、ここには置かない（自分の映像のカードの見出しと、自分の映像の全画面に置く）。
+  // カメラは、始める前にプレビューを出す（向きを選んでから「共有を始める」）
   let { screen }: { screen: ScreenShareView } = $props();
 
   const sharingScreen = $derived(screen.sharing && screen.source === 'screen');
   const sharingCamera = $derived(screen.sharing && screen.source === 'camera');
   const busy = $derived(screen.starting || screen.switching);
+  let previewing = $state(false);
+
+  function cameraClick(): void {
+    if (sharingCamera) void screen.toggleCamera();
+    else previewing = true;
+  }
 </script>
 
 <div class="screen-share-controls" role="group" aria-label="画面の共有">
@@ -36,10 +44,14 @@
       icon={sharingCamera ? VideoOff : Video}
       iconSize={22}
       disabled={busy}
-      onclick={() => void screen.toggleCamera()}
+      onclick={cameraClick}
     />
   {/if}
 </div>
+
+{#if previewing}
+  <CameraSharePreview {screen} onclose={() => (previewing = false)} />
+{/if}
 
 <style>
   .screen-share-controls {
