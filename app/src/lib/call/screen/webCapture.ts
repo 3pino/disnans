@@ -28,11 +28,22 @@ export async function pickVideo(source: ScreenSource, fps: number, facing: Camer
     ? media.getUserMedia({ video, audio: false })
     : media.getDisplayMedia({ video, audio: false });
   const frameRate = { ideal: fps, max: 30 };
-  try { return await pick(source === 'camera' ? { frameRate, facingMode: { ideal: facing } } : { frameRate }); }
+  let stream: MediaStream;
+  try { stream = await pick(source === 'camera' ? { frameRate, facingMode: { ideal: facing } } : { frameRate }); }
   catch (error) {
     if (!(error instanceof Error) || !['OverconstrainedError', 'TypeError', 'NotSupportedError'].includes(error.name)) throw error;
     return pick(true);
   }
+  if (source !== 'camera') return stream;
+  // Some Android WebViews ignore an `ideal` facingMode and open the front camera. When the track reports the other side, ask for it with `exact`
+  const got = stream.getVideoTracks()[0]?.getSettings?.().facingMode;
+  if ((got === 'user' || got === 'environment') && got !== facing) {
+    // Phones open one camera at a time, so close the first before asking for the other side
+    stopTracks(stream);
+    try { return await media.getUserMedia({ video: { frameRate, facingMode: { exact: facing } }, audio: false }); }
+    catch { return pick({ frameRate }); /* No camera on that side: open whichever there is */ }
+  }
+  return stream;
 }
 
 export async function switchableCamera(): Promise<boolean> {

@@ -18,7 +18,7 @@ vi.mock('./screen/sender', () => ({ ScreenSender: class {
 
 class VideoTrack extends EventTarget {
   stop = vi.fn();
-  getSettings() { return { facingMode: 'user' }; }
+  getSettings(): MediaTrackSettings { return { facingMode: 'environment' }; }
 }
 function videoStream() {
   const track = new VideoTrack();
@@ -188,8 +188,9 @@ describe('標準の共有は CallStore が直接所有する', () => {
     const getUserMedia = vi.fn().mockResolvedValueOnce(first.stream).mockResolvedValueOnce(second.stream).mockResolvedValueOnce(third.stream);
     vi.stubGlobal('navigator', { userAgent: 'fake', mediaDevices: { getUserMedia, getSupportedConstraints: () => ({ facingMode: true }),
       enumerateDevices: async () => [{ kind: 'videoinput' }, { kind: 'videoinput' }] } });
-    // first の映像は内カメラ（facingMode: user）として返ってくる。開くときに望むのは外カメラ
-    first.track.getSettings = () => ({ facingMode: 'environment' });
+    // Opening asks for the back camera; the switched-to and the reopened streams are the front one
+    second.track.getSettings = () => ({ facingMode: 'user' });
+    third.track.getSettings = () => ({ facingMode: 'user' });
     await h.store.screen!.toggleCamera(); await flush();
     expect(getUserMedia.mock.calls[0][0].video.facingMode).toEqual({ ideal: 'environment' });
     await h.store.screen!.switchCamera();
