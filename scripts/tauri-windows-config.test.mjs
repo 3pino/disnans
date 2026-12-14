@@ -31,7 +31,7 @@ test('Windows: 窓は基本の設定に zoomHotkeysEnabled を足したもの（
 
 test('Windows: 基本の窓の項目（タイトル・大きさ・ドラッグ）が残っている', () => {
   const win = merge(base, read('tauri.windows.conf.json')).app.windows[0];
-  assert.equal(win.title, 'disnans');
+  assert.equal(win.title, 'Disnans');
   assert.equal(win.width, 1200);
   assert.equal(win.height, 800);
   assert.equal(win.minWidth, 360);
