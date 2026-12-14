@@ -73,7 +73,7 @@ GTK・GStreamer・Rust のログを `${XDG_STATE_HOME:-$HOME/.local/state}/disna
 
 ## サーバーを動かす（管理者）
 
-サーバーは [3Pino Works Server](https://github.com/3pino/pino-works-server)（3pino のアプリの共通のサーバー）です。disnans はその `/disnans` の下にあります。動かし方・環境変数・自動更新は、そちらの README を見てください。disnans だけの設定・バックアップ・障害の切り分けは [disnans の部分の説明](https://github.com/3pino/pino-works-server/blob/master/crates/disnans/README.md)。
+サーバーは [3pino Works Server](https://github.com/3pino/pino-works-server)（3pino のアプリの共通のサーバー）です。disnans はその `/disnans` の下にあります。動かし方・環境変数・自動更新は、そちらの README を見てください。disnans だけの設定・バックアップ・障害の切り分けは [disnans の部分の説明](https://github.com/3pino/pino-works-server/blob/master/crates/disnans/README.md)。
 
 - 友達を招待するには、Tailscale の管理画面でサーバー機を[ノード共有](https://tailscale.com/kb/1084/sharing)します。友達は自分の無料アカウントのままで接続できます
 
