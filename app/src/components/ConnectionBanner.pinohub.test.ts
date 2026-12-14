@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 
 // Android: 接続バナーから pinohub を開ける（サーバーへの経路は pinohub なので、たいていそちらが原因）
-const invoke = vi.fn(async () => undefined);
+const invoke = vi.fn(async (_cmd: string, _args?: unknown) => undefined);
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (cmd: string, args?: unknown) => invoke(cmd, args) }));
 let android = true;
 vi.mock('../lib/platform', async (importOriginal) => ({
