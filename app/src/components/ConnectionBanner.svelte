@@ -2,7 +2,8 @@
   import WifiOff from '@lucide/svelte/icons/wifi-off';
   import { client } from '../lib/stores/client.svelte';
   import { ui } from '../lib/stores/ui.svelte';
-  import { BANNER_SHOW_MS, BANNER_STALL_MS, CONNECTION_HINT, bannerPhase } from '../lib/connection';
+  import { BANNER_SHOW_MS, BANNER_STALL_MS, CONNECTION_HINT, bannerPhase, openPinohub } from '../lib/connection';
+  import { isAndroid } from '../lib/platform';
 
   // 切れている時間を、最初に切れた時点から数える（再接続を繰り返しても、ここはリセットしない）。
   // 一瞬の切れはちらつかないよう出さない・少し続いたら出す・長く続いたら原因と接続設定を出す
@@ -24,6 +25,8 @@
   });
 
   const detailed = $derived(client.chatDown || phase === 'stalled');
+  // Android: the server is reached through pinohub, which is usually the cause: let the user open it
+  const android = isAndroid();
 </script>
 
 {#if phase !== 'hidden'}
@@ -42,6 +45,9 @@
       <span class="connection-banner-reason">原因: {client.linkReason}</span>
     {/if}
     <button type="button" class="connection-banner-reconnect" onclick={() => client.reconnect()}>今すぐ再接続</button>
+    {#if android}
+      <button type="button" class="connection-banner-reconnect connection-banner-pinohub" onclick={() => void openPinohub()}>pinohub を開く</button>
+    {/if}
     {#if detailed}
       <button type="button" class="connection-banner-reconnect" onclick={() => ui.openSettings()}>接続設定</button>
     {/if}

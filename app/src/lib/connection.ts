@@ -27,3 +27,13 @@ export function bannerPhase(downMs: number | null): 'hidden' | 'short' | 'stalle
 export function failureReason(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
+
+/** pinohub を開く（Android。入っていなければダウンロードのページ）。サーバーへの経路は pinohub なので、つながらない原因はたいていそちら */
+export async function openPinohub(): Promise<void> {
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('plugin:pinohub|open');
+  } catch {
+    // 開けなくても、バナーのほかの操作はそのまま使える
+  }
+}
