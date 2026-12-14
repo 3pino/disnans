@@ -1,13 +1,13 @@
 {
   "fixplor": {
     "repo": "3pino/fixplor",
-    "tag": "plugin-fixplor-v0.1.10",
+    "tag": "plugin-fixplor-v0.1.11",
     "minApiVersion": 20,
     "manifest": {
       "id": "fixplor",
-      "name": "ファイル",
-      "version": "0.1.10",
-      "description": "共有フォルダのファイルエクスプローラー（fixplor と同じ部品）",
+      "name": "Fixplor",
+      "version": "0.1.11",
+      "description": "共有フォルダのファイルエクスプローラー（Fixplor と同じ部品）",
       "author": "3pino",
       "minApiVersion": 20,
       "icon": "folder",
@@ -16,9 +16,9 @@
       ]
     },
     "files": {
-      "manifest.json": "a0d072fd1b51cb72281bde1cf43ce970b7e1eb698c002530150b1f02d3c374d8",
-      "main.js": "0e2b970b73726363f33ba1a68273d63d0fa51ef905aaef2f469879b44250f0f2",
-      "styles.css": "f0af91d335303d0c6a71e5d08aab16afc298e0764b3a13727d6ddde35b98b2f7",
+      "manifest.json": "fc3f4b33c58272cee7a9be05ecf0a5d9154e7e9e8be55380d428041be1d4da1a",
+      "main.js": "aec8d511bacb7be220c7e7cd36db51381131e33e540aee83ad79b514d93ef99a",
+      "styles.css": "454044eb4346d89c1f16b479ecf19bcf061feb650add9d723b351797ce61c977",
       "icon.svg": "1df50304b6b5b89f279b32a7a58eaeace111940f8ad10122f91cd5fef6054acf"
     }
   }
