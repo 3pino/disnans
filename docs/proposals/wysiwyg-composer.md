@@ -1,8 +1,8 @@
 # 入力欄の WYSIWYG（提案）
 
-状態: **提案（未実装）。** 進め方を決めてから、段 1 から作る。
+状態: **段 1〜4 を作った（モバイルの書式ボタンを除く）。段 5（実機の確認）が残る。** 案 A（ProseMirror）で作った。
 
-いまの入力欄（`app/src/components/MessageInput.svelte`）は `<textarea>` で、`**太字**` のような記号がそのまま見える。
+もとの入力欄（今の `app/src/components/PlainInput.svelte`）は `<textarea>` で、`**太字**` のような記号がそのまま見える。
 送ったあとの表示（`MessageItem` の本文）と同じ見た目のまま書けるようにする。送る本文は、今と同じ Markdown の文字列のまま（サーバー・CLI・ほかのデバイスは変えない）。
 
 ## 形
@@ -17,6 +17,15 @@
 - 読み込み（下書き・編集）は、今の表示と同じ Rust の解析を使う。書き出しだけ新しく作り、「書き出し → 解析 → 同じ木」を試験で確かめる（表示と入力欄で、解釈が分かれないようにする）
 - メンションは 1 つの塊（消すときも 1 文字のように消える）。今の `<@id>` と名前の対応（`lib/mentions.ts`）は要らなくなる
 - 記号で書く人のために、`**` などを打つとその場で書式に変える（Markdown のショートカット）。Ctrl+B などのキーも付ける
+
+## 作ったもの
+
+- `components/MessageInput.svelte`: 設定（`richComposer`。設定の「入力欄のキー」→「書式をそのまま表示する」。既定は入）で、`RichInput`（書式の入力欄）か `PlainInput`（もとの textarea）を出す。外から使う関数は同じ
+- `lib/composer/schema.ts`: 文書の形。上の木と同じ種類だけ。段落 1 つが本文の 1 行（空の段落は空の行）
+- `lib/composer/markdown.ts`: 木 → 文書（`docFromTree`）、文書 → 本文（`bodyFromDoc`）。書式の無い記号（`*` `_` `` ` `` `[` `<b>` など）は `\` を付けて送り、文字のまま表示される。`/` で始まる 1 行（コマンド）は記号のまま渡す
+- `lib/composer/editor.ts`: 打ちながら書式にする（`**x**` `_x_` `__x__` `~~x~~` `==x==` `` `x` ``、行頭の `- ` `1. ` `> ` ```` ``` ````）、Ctrl+B・I・U・E・Shift+X、Enter（リスト・引用・コードの中で続ける・抜ける）。書式にした直後の Backspace で記号に戻る
+- 往復の試験: `crates/client-core/tests/fixtures/view/markdown_roundtrip.json`（TS の試験が書き、Rust の `view_fixtures.rs` が解析して同じ木かを見る）
+- 始めの本文（下書き・編集）を Rust の解析で読めない（Tauri の外）ときは、`PlainInput` にする
 
 ## 作り方の案
 

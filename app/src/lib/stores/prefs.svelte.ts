@@ -88,6 +88,8 @@ export class Prefs {
   /** コマンド ID → スラッシュコマンドの別名（項目がなければ元の名前） */
   readonly slashNames = $derived(this.view.slashNames as SlashAliases);
   readonly enterKeys = $derived((this.view.enterKeys ?? DEFAULT_ENTER_KEYS) as EnterKeyPrefs);
+  /** 入力欄で書式をそのまま表示する（切ると記号のまま書く入力欄） */
+  readonly richComposer = $derived(this.view.richComposer !== false);
   /** 入力欄の「＋」メニューの並び順と出す項目 */
   readonly composerMenu = $derived(this.view.composerMenu as ComposerMenuPrefs);
   /** テーマ（system・light・dark）。起動直後はデバイスのキャッシュの値 */
@@ -205,6 +207,10 @@ export class Prefs {
   /** スラッシュコマンドの別名を付ける（null で元の名前に戻す） */
   setSlashAlias(commandId: string, alias: string | null): void {
     void this.update('slashNames', setSlashAlias(this.slashNames, commandId, alias));
+  }
+
+  setRichComposer(on: boolean): void {
+    void this.update('richComposer', on);
   }
 
   setEnterAction(combo: EnterCombo, action: EnterAction): void {

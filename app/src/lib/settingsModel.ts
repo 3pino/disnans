@@ -65,6 +65,7 @@ export function userDefaults(): Raw {
     slashNames: {},
     enterKeys: { ...DEFAULT_ENTER_KEYS },
     composerMenu: { ...DEFAULT_COMPOSER_MENU },
+    richComposer: true,
   };
 }
 

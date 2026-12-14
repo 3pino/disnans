@@ -376,22 +376,44 @@ pub const SETTINGS_PAGES: &[Page] = &[
         id: "enterKeys",
         title: "入力欄のキー",
         show: BOTH,
-        sections: &[Section {
-            id: "enterKeys",
-            title: "入力欄のキー",
-            show: BOTH,
-            items: &[
-                enter_field("enterKeys.enter", "Enter", "enterKeys.enter"),
-                enter_field("enterKeys.shift", "Shift+Enter", "enterKeys.shift"),
-                enter_field("enterKeys.ctrl", "Ctrl+Enter", "enterKeys.ctrl"),
-                enter_field("enterKeys.alt", "Alt+Enter", "enterKeys.alt"),
-                Item::Note {
-                    id: "enterKeysNote",
-                    text: "メッセージの編集では「送信」が保存になります。この設定はほかのデバイスとも共有されます",
-                    show: BOTH,
-                },
-            ],
-        }],
+        sections: &[
+            Section {
+                id: "enterKeys",
+                title: "入力欄のキー",
+                show: BOTH,
+                items: &[
+                    enter_field("enterKeys.enter", "Enter", "enterKeys.enter"),
+                    enter_field("enterKeys.shift", "Shift+Enter", "enterKeys.shift"),
+                    enter_field("enterKeys.ctrl", "Ctrl+Enter", "enterKeys.ctrl"),
+                    enter_field("enterKeys.alt", "Alt+Enter", "enterKeys.alt"),
+                    Item::Note {
+                        id: "enterKeysNote",
+                        text: "メッセージの編集では「送信」が保存になります。この設定はほかのデバイスとも共有されます",
+                        show: BOTH,
+                    },
+                ],
+            },
+            Section {
+                id: "richComposer",
+                title: "書式",
+                show: GUI_ONLY,
+                items: &[
+                    Item::Field {
+                        id: "richComposer",
+                        label: "書式をそのまま表示する",
+                        icon: None,
+                        key: "richComposer",
+                        control: Control::Toggle,
+                        show: GUI_ONLY,
+                    },
+                    Item::Note {
+                        id: "richComposerNote",
+                        text: "太字やリストを、送ったあとと同じ見た目で書けます。切ると、記号のまま書く入力欄になります",
+                        show: GUI_ONLY,
+                    },
+                ],
+            },
+        ],
     },
     Page {
         id: "hotkeys",

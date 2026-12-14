@@ -219,6 +219,12 @@ pub const DEFINITIONS: &[Def] = &[
         default: DefaultValue::Json(ENTER_KEYS_DEFAULT),
     },
     Def {
+        key: "richComposer",
+        scope: Scope::User,
+        kind: Kind::Bool,
+        default: DefaultValue::Bool(true),
+    },
+    Def {
         key: "composerMenu",
         scope: Scope::User,
         kind: Kind::ComposerMenu,

@@ -50,7 +50,7 @@
 
 - [proposals/core-plugins.md](proposals/core-plugins.md): コアプラグイン（エクスプローラーのプラグイン化）
 - [proposals/tui-plugins.md](proposals/tui-plugins.md): TUI でプラグインを動かす案（JS エンジンの調査）
-- [proposals/wysiwyg-composer.md](proposals/wysiwyg-composer.md): 入力欄の WYSIWYG（送った本文と同じ見た目で書く）
+- [proposals/wysiwyg-composer.md](proposals/wysiwyg-composer.md): 入力欄の WYSIWYG（送った本文と同じ見た目で書く。作った。実機の確認が残る）
 - [proposals/ideas.md](proposals/ideas.md): 取り下げた・保留した検討
 
 ## テスト用データの説明

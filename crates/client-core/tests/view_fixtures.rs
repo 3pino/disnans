@@ -192,3 +192,25 @@ fn unknown_user_name_matches_the_fixture() {
         file["unknownUser"]
     );
 }
+
+/// The rich composer writes a body for each tree (app/src/lib/composer/markdown.test.ts makes the file).
+/// Reading that body must give the same tree back, or a message would change between typing and sending.
+#[test]
+fn composer_bodies_read_back_to_the_same_tree() {
+    let file = load("markdown_roundtrip.json");
+    let mut failures = Vec::new();
+    for case in file["cases"].as_array().expect("cases") {
+        let name = case["name"].as_str().unwrap();
+        let body = case["body"].as_str().unwrap();
+        let expected: Vec<Block> = serde_json::from_value(case["expected"].clone()).unwrap();
+        let got = markdown::parse(body);
+        if got != expected {
+            failures.push(format!(
+                "{name}: {body:?}\n  got      {}\n  expected {}",
+                json!(got),
+                case["expected"]
+            ));
+        }
+    }
+    report(failures);
+}

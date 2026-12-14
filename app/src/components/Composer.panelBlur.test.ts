@@ -19,21 +19,21 @@ afterEach(async () => {
 });
 
 describe('添付パネルを開くと、本文の入力欄はフォーカスを持たない', () => {
-  it('開いたとき textarea から blur され、本文は残る', async () => {
+  it('開いたとき入力欄から blur され、入力欄は作り直さない', async () => {
     target = document.createElement('div');
     document.body.append(target);
     instance = mount(Composer, { target, props: { placeholder: '' } });
     flushSync();
     await tick();
-    const ta = target.querySelector('textarea');
-    expect(ta).not.toBeNull();
-    ta!.value = '下書き';
-    ta!.focus();
-    expect(document.activeElement).toBe(ta);
+    // 書式をそのまま表示する入力欄（既定）
+    const editor = target.querySelector<HTMLElement>('.message-input-rich');
+    expect(editor).not.toBeNull();
+    editor!.focus();
+    expect(document.activeElement).toBe(editor);
     attachPanel.show();
     flushSync();
     await tick();
-    expect(document.activeElement).not.toBe(ta);
-    expect(target.querySelector('textarea')!.value).toBe('下書き');
+    expect(document.activeElement).not.toBe(editor);
+    expect(target.querySelector('.message-input-rich')).toBe(editor);
   });
 });

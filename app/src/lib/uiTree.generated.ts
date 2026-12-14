@@ -447,6 +447,39 @@ export const SETTINGS_PAGES: readonly UiPage[] = [
           "gui": "always",
           "tui": true
         }
+      },
+      {
+        "id": "richComposer",
+        "title": "書式",
+        "items": [
+          {
+            "type": "field",
+            "id": "richComposer",
+            "label": "書式をそのまま表示する",
+            "icon": null,
+            "key": "richComposer",
+            "control": {
+              "type": "toggle"
+            },
+            "show": {
+              "gui": "always",
+              "tui": false
+            }
+          },
+          {
+            "type": "note",
+            "id": "richComposerNote",
+            "text": "太字やリストを、送ったあとと同じ見た目で書けます。切ると、記号のまま書く入力欄になります",
+            "show": {
+              "gui": "always",
+              "tui": false
+            }
+          }
+        ],
+        "show": {
+          "gui": "always",
+          "tui": false
+        }
       }
     ],
     "show": {

@@ -1,0 +1,4378 @@
+{
+  "cases": [
+    {
+      "name": "blocks/paragraph_lines",
+      "body": "line one\nline two",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "line one"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "line two"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/paragraph_crlf",
+      "body": "a\nb\nc",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "b"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "c"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/fence",
+      "body": "```ts\nconst x = **1**;\n```",
+      "expected": [
+        {
+          "type": "code",
+          "lang": "ts",
+          "text": "const x = **1**;"
+        }
+      ]
+    },
+    {
+      "name": "blocks/fence_no_lang",
+      "body": "```\nplain\n```",
+      "expected": [
+        {
+          "type": "code",
+          "lang": "",
+          "text": "plain"
+        }
+      ]
+    },
+    {
+      "name": "blocks/fence_unclosed",
+      "body": "```\nrun\nto end\n```",
+      "expected": [
+        {
+          "type": "code",
+          "lang": "",
+          "text": "run\nto end"
+        }
+      ]
+    },
+    {
+      "name": "blocks/fence_blank_lines_indent",
+      "body": "```\n  a\n\n    b\n```",
+      "expected": [
+        {
+          "type": "code",
+          "lang": "",
+          "text": "  a\n\n    b"
+        }
+      ]
+    },
+    {
+      "name": "blocks/fence_tabs",
+      "body": "```\n\tx\n```",
+      "expected": [
+        {
+          "type": "code",
+          "lang": "",
+          "text": "\tx"
+        }
+      ]
+    },
+    {
+      "name": "blocks/quote_nested",
+      "body": "> a\n> > b\n> - c",
+      "expected": [
+        {
+          "type": "quote",
+          "children": [
+            {
+              "type": "paragraph",
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ]
+            },
+            {
+              "type": "quote",
+              "children": [
+                {
+                  "type": "paragraph",
+                  "lines": [
+                    [
+                      {
+                        "type": "text",
+                        "text": "b"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "start": 1,
+              "items": [
+                {
+                  "lines": [
+                    [
+                      {
+                        "type": "text",
+                        "text": "c"
+                      }
+                    ]
+                  ],
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/quote_plain",
+      "body": "> hello\n> world",
+      "expected": [
+        {
+          "type": "quote",
+          "children": [
+            {
+              "type": "paragraph",
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "hello"
+                  }
+                ],
+                [
+                  {
+                    "type": "text",
+                    "text": "world"
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ul",
+      "body": "- one\n- two\n- three",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "one"
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "two"
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "three"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ul_plus",
+      "body": "- a\n- b",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "b"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ol_start",
+      "body": "3. x\n4. y",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": true,
+          "start": 3,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "x"
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "y"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ol_paren",
+      "body": "1. a\n2. b",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": true,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "b"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/list_after_paragraph",
+      "body": "intro\n- a\n- b",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "intro"
+              }
+            ]
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "b"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/nested_mixed",
+      "body": "- a\n  1. b\n  2. c\n- d",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": [
+                {
+                  "type": "list",
+                  "ordered": true,
+                  "start": 1,
+                  "items": [
+                    {
+                      "lines": [
+                        [
+                          {
+                            "type": "text",
+                            "text": "b"
+                          }
+                        ]
+                      ],
+                      "children": []
+                    },
+                    {
+                      "lines": [
+                        [
+                          {
+                            "type": "text",
+                            "text": "c"
+                          }
+                        ]
+                      ],
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "d"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/nested_start",
+      "body": "1. a\n   5. b\n   6. c",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": true,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": [
+                {
+                  "type": "list",
+                  "ordered": true,
+                  "start": 5,
+                  "items": [
+                    {
+                      "lines": [
+                        [
+                          {
+                            "type": "text",
+                            "text": "b"
+                          }
+                        ]
+                      ],
+                      "children": []
+                    },
+                    {
+                      "lines": [
+                        [
+                          {
+                            "type": "text",
+                            "text": "c"
+                          }
+                        ]
+                      ],
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/shallower_closes_nested",
+      "body": "- a\n  - b\n  - c",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": [
+                {
+                  "type": "list",
+                  "ordered": false,
+                  "start": 1,
+                  "items": [
+                    {
+                      "lines": [
+                        [
+                          {
+                            "type": "text",
+                            "text": "b"
+                          }
+                        ]
+                      ],
+                      "children": []
+                    },
+                    {
+                      "lines": [
+                        [
+                          {
+                            "type": "text",
+                            "text": "c"
+                          }
+                        ]
+                      ],
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/marker_kind_new_list",
+      "body": "- a\n- b",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "b"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/blank_between_items",
+      "body": "- a\n- b",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "b"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/continuation_joins",
+      "body": "- a\n  more",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ],
+                [
+                  {
+                    "type": "text",
+                    "text": "more"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/item_with_code",
+      "body": "- item\n  ```\n  code\n  ```",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "item"
+                  }
+                ]
+              ],
+              "children": [
+                {
+                  "type": "code",
+                  "lang": "",
+                  "text": "code"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/item_inline_markup",
+      "body": "- **bold** and <@u1>",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "bold",
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "bold"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "text": " and "
+                  },
+                  {
+                    "type": "mention",
+                    "userId": "u1"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/unsupported_literal",
+      "body": "# heading\n|table|\n---",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "# heading"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "|table|"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "---"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/dash_without_space",
+      "body": "-text\n1.x",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "-text"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "1.x"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/crlf_list",
+      "body": "- a\n- b",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "b"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/mixed_document",
+      "body": "Title line\n> q **b**\n```js\nx\n```\n1. one\n2. two",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "Title line"
+              }
+            ]
+          ]
+        },
+        {
+          "type": "quote",
+          "children": [
+            {
+              "type": "paragraph",
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "q "
+                  },
+                  {
+                    "type": "bold",
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "b"
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "lang": "js",
+          "text": "x"
+        },
+        {
+          "type": "list",
+          "ordered": true,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "one"
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "two"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/file_link_in_fence_is_code",
+      "body": "```\n[[attachments/x]]\n```",
+      "expected": [
+        {
+          "type": "code",
+          "lang": "",
+          "text": "[[attachments/x]]"
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_001",
+      "body": "a\nb\n\nc",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "b"
+              }
+            ]
+          ]
+        },
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "c"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_002",
+      "body": "```ts\nconst a = **1**;\n<b>x</b>\n```\nafter",
+      "expected": [
+        {
+          "type": "code",
+          "lang": "ts",
+          "text": "const a = **1**;\n<b>x</b>"
+        },
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "after"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_003",
+      "body": "```\ncode\n```",
+      "expected": [
+        {
+          "type": "code",
+          "lang": "",
+          "text": "code"
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_004",
+      "body": "```\n  a\n\n  b\n```",
+      "expected": [
+        {
+          "type": "code",
+          "lang": "",
+          "text": "  a\n\n  b"
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_005",
+      "body": "> hello\n> - x\n> **b**\nout",
+      "expected": [
+        {
+          "type": "quote",
+          "children": [
+            {
+              "type": "paragraph",
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "hello"
+                  }
+                ]
+              ]
+            },
+            {
+              "type": "list",
+              "ordered": false,
+              "start": 1,
+              "items": [
+                {
+                  "lines": [
+                    [
+                      {
+                        "type": "text",
+                        "text": "x"
+                      }
+                    ]
+                  ],
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "lines": [
+                [
+                  {
+                    "type": "bold",
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "b"
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "out"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_006",
+      "body": "- a\n- **b**\n- c",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "bold",
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "b"
+                      }
+                    ]
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "c"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_007",
+      "body": "- list\n- list",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "list"
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "list"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_008",
+      "body": "3. a\n4. b",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": true,
+          "start": 3,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "b"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_009",
+      "body": "1. a",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": true,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_010",
+      "body": "items:\n1. a",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "items:"
+              }
+            ]
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": true,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_011",
+      "body": "- list\n- list\n- nested\n  - list\n    1. nested\n       1. ordered",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "list"
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "list"
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "nested"
+                  }
+                ]
+              ],
+              "children": [
+                {
+                  "type": "list",
+                  "ordered": false,
+                  "start": 1,
+                  "items": [
+                    {
+                      "lines": [
+                        [
+                          {
+                            "type": "text",
+                            "text": "list"
+                          }
+                        ]
+                      ],
+                      "children": [
+                        {
+                          "type": "list",
+                          "ordered": true,
+                          "start": 1,
+                          "items": [
+                            {
+                              "lines": [
+                                [
+                                  {
+                                    "type": "text",
+                                    "text": "nested"
+                                  }
+                                ]
+                              ],
+                              "children": [
+                                {
+                                  "type": "list",
+                                  "ordered": true,
+                                  "start": 1,
+                                  "items": [
+                                    {
+                                      "lines": [
+                                        [
+                                          {
+                                            "type": "text",
+                                            "text": "ordered"
+                                          }
+                                        ]
+                                      ],
+                                      "children": []
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_012",
+      "body": "1. a\n   5. b",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": true,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": [
+                {
+                  "type": "list",
+                  "ordered": true,
+                  "start": 5,
+                  "items": [
+                    {
+                      "lines": [
+                        [
+                          {
+                            "type": "text",
+                            "text": "b"
+                          }
+                        ]
+                      ],
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_013",
+      "body": "- a\n  - b\n- c",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": [
+                {
+                  "type": "list",
+                  "ordered": false,
+                  "start": 1,
+                  "items": [
+                    {
+                      "lines": [
+                        [
+                          {
+                            "type": "text",
+                            "text": "b"
+                          }
+                        ]
+                      ],
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "c"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_014",
+      "body": "- a\n1. b",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": true,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "b"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_015",
+      "body": "1. a\n2. b",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": true,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "b"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_016",
+      "body": "- a\n  b\n- c",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ],
+                [
+                  {
+                    "type": "text",
+                    "text": "b"
+                  }
+                ]
+              ],
+              "children": []
+            },
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "c"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_017",
+      "body": "- a\n  ```\n  x\n  ```",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": [
+                {
+                  "type": "code",
+                  "lang": "",
+                  "text": "x"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_018",
+      "body": "- ~~a~~ `b` [c](https://c.d)",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "strike",
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "a"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "text": " "
+                  },
+                  {
+                    "type": "code",
+                    "text": "b"
+                  },
+                  {
+                    "type": "text",
+                    "text": " "
+                  },
+                  {
+                    "type": "link",
+                    "href": "https://c.d",
+                    "text": "c"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_019",
+      "body": "# heading\n| a | b |",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "# heading"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "| a | b |"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_020",
+      "body": "-1 point",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "-1 point"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_021",
+      "body": "a\nb",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ],
+            [
+              {
+                "type": "text",
+                "text": "b"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_022",
+      "body": "**a**b_c\\_ <@x> https://q.r/s",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "bold",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "b_c_ "
+              },
+              {
+                "type": "mention",
+                "userId": "x"
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "link",
+                "href": "https://q.r/s",
+                "text": "https://q.r/s"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_023",
+      "body": "> \\*\\*x\n- \\_y\n1. z\\*\\*",
+      "expected": [
+        {
+          "type": "quote",
+          "children": [
+            {
+              "type": "paragraph",
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "**x"
+                  }
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "_y"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": true,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "z**"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_024",
+      "body": "```\n<script>\n```",
+      "expected": [
+        {
+          "type": "code",
+          "lang": "",
+          "text": "<script>"
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_025",
+      "body": "<b>\\*x</b>\\*",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "bold",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "*x"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "*"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_026",
+      "body": "_a \\*\\*b_ c\\*\\*",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "italic",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "a **b"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " c**"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_027",
+      "body": "- a\n  - ~~b~~\n    1. ==c== __d__",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "a"
+                  }
+                ]
+              ],
+              "children": [
+                {
+                  "type": "list",
+                  "ordered": false,
+                  "start": 1,
+                  "items": [
+                    {
+                      "lines": [
+                        [
+                          {
+                            "type": "strike",
+                            "children": [
+                              {
+                                "type": "text",
+                                "text": "b"
+                              }
+                            ]
+                          }
+                        ]
+                      ],
+                      "children": [
+                        {
+                          "type": "list",
+                          "ordered": true,
+                          "start": 1,
+                          "items": [
+                            {
+                              "lines": [
+                                [
+                                  {
+                                    "type": "highlight",
+                                    "children": [
+                                      {
+                                        "type": "text",
+                                        "text": "c"
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "text",
+                                    "text": " "
+                                  },
+                                  {
+                                    "type": "underline",
+                                    "children": [
+                                      {
+                                        "type": "text",
+                                        "text": "d"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              ],
+                              "children": []
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_028",
+      "body": "- e `h`\n1. i",
+      "expected": [
+        {
+          "type": "list",
+          "ordered": false,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "e "
+                  },
+                  {
+                    "type": "code",
+                    "text": "h"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": true,
+          "start": 1,
+          "items": [
+            {
+              "lines": [
+                [
+                  {
+                    "type": "text",
+                    "text": "i"
+                  }
+                ]
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/ported_block_029",
+      "body": "a **b**",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "a "
+              },
+              {
+                "type": "bold",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "b"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/plain",
+      "body": "hello world",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "hello world"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/bold",
+      "body": "a **b** c",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "a "
+              },
+              {
+                "type": "bold",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "b"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " c"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/italic_underscore_star",
+      "body": "_x_ _y_",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "italic",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "x"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "italic",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "y"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/nested_emphasis",
+      "body": "**a _b_**",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "bold",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "a "
+                  },
+                  {
+                    "type": "italic",
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "b"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/snake_case_literal",
+      "body": "snake_case_name foo_bar\\_ baz",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "snake_case_name foo_bar_ baz"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/unclosed_delimiters",
+      "body": "**open a \\* b \\* c \\*\\* x** 2<i>3</i>4",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "bold",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "open a * b * c ** x"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " 2"
+              },
+              {
+                "type": "italic",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "3"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "4"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/japanese_bold",
+      "body": "これは**太字**です",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "これは"
+              },
+              {
+                "type": "bold",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "太字"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "です"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/autolink_trims_punct",
+      "body": "see https://example.com/a?b=1.",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "see "
+              },
+              {
+                "type": "link",
+                "href": "https://example.com/a?b=1",
+                "text": "https://example.com/a?b=1"
+              },
+              {
+                "type": "text",
+                "text": "."
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/autolink_parens",
+      "body": "(https://ja.wikipedia.org/wiki/X_(Y))",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "("
+              },
+              {
+                "type": "link",
+                "href": "https://ja.wikipedia.org/wiki/X_(Y)",
+                "text": "https://ja.wikipedia.org/wiki/X_(Y)"
+              },
+              {
+                "type": "text",
+                "text": ")"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/url_underscore_not_italic",
+      "body": "https://a.com/_x_",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "link",
+                "href": "https://a.com/_x_",
+                "text": "https://a.com/_x_"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/only_http_links",
+      "body": "javascript:alert(1) xhttps://a.com https://",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "javascript:alert(1) xhttps://a.com https://"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/mention",
+      "body": "hi <@01JABC> !",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "hi "
+              },
+              {
+                "type": "mention",
+                "userId": "01JABC"
+              },
+              {
+                "type": "text",
+                "text": " !"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/mention_in_bold",
+      "body": "**<@u1>**",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "bold",
+                "children": [
+                  {
+                    "type": "mention",
+                    "userId": "u1"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/mention_underscore_id",
+      "body": "_a <@u_1> b_",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "italic",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "a "
+                  },
+                  {
+                    "type": "mention",
+                    "userId": "u_1"
+                  },
+                  {
+                    "type": "text",
+                    "text": " b"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/known_tags_work_unknown_html_is_text",
+      "body": "**x** \\<script>a\\</script>",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "bold",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "x"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " <script>a</script>"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/underline",
+      "body": "__u__ and _<u>v</u>_",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "underline",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "u"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " and "
+              },
+              {
+                "type": "italic",
+                "children": [
+                  {
+                    "type": "underline",
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "v"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/double_underscore_in_word",
+      "body": "a__b__c",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "a__b__c"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/strike",
+      "body": "~~gone~~",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "strike",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "gone"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/highlight",
+      "body": "==hi==",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "highlight",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "hi"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/inline_code_literal",
+      "body": "`**not bold**` after",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "code",
+                "text": "**not bold**"
+              },
+              {
+                "type": "text",
+                "text": " after"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/code_hides_closer",
+      "body": "<b>a </b>`b**`<b> c</b>",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "bold",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "a "
+                  }
+                ]
+              },
+              {
+                "type": "code",
+                "text": "b**"
+              },
+              {
+                "type": "bold",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": " c"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/unclosed_backtick",
+      "body": "a \\`b",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "a `b"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/backslash_escape",
+      "body": "\\*not italic\\* \\_x\\_",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "*not italic* _x_"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/escaped_closer",
+      "body": "_a \\* b_",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "italic",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "a * b"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/markdown_link",
+      "body": "[site](https://example.com)",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "link",
+                "href": "https://example.com",
+                "text": "site"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/markdown_link_parens",
+      "body": "[w](https://a.com/x_(y))",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "link",
+                "href": "https://a.com/x_(y)",
+                "text": "w"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/markdown_link_unsafe",
+      "body": "\\[bad](javascript:alert(1)) \\[e]()",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "[bad](javascript:alert(1)) [e]()"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/markdown_link_text_no_emphasis",
+      "body": "[**b**](https://a.com)",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "link",
+                "href": "https://a.com",
+                "text": "**b**"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/link_and_mention",
+      "body": "<@u1> see https://a.com",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "mention",
+                "userId": "u1"
+              },
+              {
+                "type": "text",
+                "text": " see "
+              },
+              {
+                "type": "link",
+                "href": "https://a.com",
+                "text": "https://a.com"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/file_link_alias",
+      "body": "[[attachments/photo.png|写真]]",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "fileLink",
+                "path": "attachments/photo.png",
+                "alias": "写真",
+                "embed": false
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/file_link_wiki_alias",
+      "body": "[[attachments/photo.png|写真]]",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "fileLink",
+                "path": "attachments/photo.png",
+                "alias": "写真",
+                "embed": false
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/file_link_wiki_no_alias",
+      "body": "[[docs/a.pdf]]",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "fileLink",
+                "path": "docs/a.pdf",
+                "alias": null,
+                "embed": false
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/file_link_embed_alias",
+      "body": "![[attachments/photo.png|写真]]",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "fileLink",
+                "path": "attachments/photo.png",
+                "alias": "写真",
+                "embed": true
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/file_link_embed_wiki",
+      "body": "![[attachments/photo.png]]",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "fileLink",
+                "path": "attachments/photo.png",
+                "alias": null,
+                "embed": true
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/file_link_parens_in_path",
+      "body": "[[attachments/photo (2).png|a]]",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "fileLink",
+                "path": "attachments/photo (2).png",
+                "alias": "a",
+                "embed": false
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/file_link_inside_bold",
+      "body": "見て **[[attachments/x|y]]** ね",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "見て "
+              },
+              {
+                "type": "bold",
+                "children": [
+                  {
+                    "type": "fileLink",
+                    "path": "attachments/x",
+                    "alias": "y",
+                    "embed": false
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " ね"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/file_link_unsafe_stays_text",
+      "body": "\\[x](/etc/passwd) \\[y](../z) \\[\\[C:/x]] \\[\\[a|]]",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "[x](/etc/passwd) [y](../z) [[C:/x]] [[a|]]"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/file_link_http_unchanged",
+      "body": "![x](https://a.com/p.png)",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "!"
+              },
+              {
+                "type": "link",
+                "href": "https://a.com/p.png",
+                "text": "x"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/file_link_in_code_is_text",
+      "body": "`[[attachments/x]]`",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "code",
+                "text": "[[attachments/x]]"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_001",
+      "body": "_x_",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "italic",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "x"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_002",
+      "body": "_x_",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "italic",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "x"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_003",
+      "body": "snake_case_name",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "snake_case_name"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_004",
+      "body": "foo_bar\\_ baz",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "foo_bar_ baz"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_005",
+      "body": "\\*\\*open",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "**open"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_006",
+      "body": "a \\* b \\* c",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "a * b * c"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_007",
+      "body": "\\*\\* x\\*\\*",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "** x**"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_008",
+      "body": "2<i>3</i>4",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "2"
+              },
+              {
+                "type": "italic",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "3"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "4"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_009",
+      "body": "javascript:alert(1)",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "javascript:alert(1)"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_010",
+      "body": "xhttps://a.com",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "xhttps://a.com"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_011",
+      "body": "https://",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "https://"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_012",
+      "body": "\\<img src=x onerror=alert(1)>\\<script>alert(1)\\</script>",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "<img src=x onerror=alert(1)><script>alert(1)</script>"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_013",
+      "body": "https://a.com/\">\\<script>",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "link",
+                "href": "https://a.com/",
+                "text": "https://a.com/"
+              },
+              {
+                "type": "text",
+                "text": "\"><script>"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_014",
+      "body": "__u__",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "underline",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "u"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_015",
+      "body": "a __b c__ d",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "a "
+              },
+              {
+                "type": "underline",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "b c"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " d"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_016",
+      "body": "__init__",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "underline",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "init"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_017",
+      "body": "my__var__name",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "my__var__name"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_018",
+      "body": "~~x~~",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "strike",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "x"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_019",
+      "body": "a \\~\\~ b \\~\\~ c",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "a ~~ b ~~ c"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_020",
+      "body": "\\~\\~open",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "~~open"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_021",
+      "body": "**==b==**",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "bold",
+                "children": [
+                  {
+                    "type": "highlight",
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "b"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_022",
+      "body": "a \\=\\= b",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "a == b"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_023",
+      "body": "`**x** _y_`",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "code",
+                "text": "**x** _y_"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_024",
+      "body": "`<@u1>` https://a.com",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "code",
+                "text": "<@u1>"
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "link",
+                "href": "https://a.com",
+                "text": "https://a.com"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_025",
+      "body": "<i>a </i>`b*`<i> c</i>",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "italic",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "a "
+                  }
+                ]
+              },
+              {
+                "type": "code",
+                "text": "b*"
+              },
+              {
+                "type": "italic",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": " c"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_026",
+      "body": "\\`abc",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "`abc"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_027",
+      "body": "\\_a\\_",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "_a_"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_028",
+      "body": "\\*\\*x\\*\\*",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "**x**"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_029",
+      "body": "\\`no\\`",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "`no`"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_030",
+      "body": "a\\\\b",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "a\\b"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_031",
+      "body": "_a\\_ b_",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "italic",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "a_ b"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_032",
+      "body": "[文字](https://example.com/a?b=1)です",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "link",
+                "href": "https://example.com/a?b=1",
+                "text": "文字"
+              },
+              {
+                "type": "text",
+                "text": "です"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_033",
+      "body": "[w](https://ja.wikipedia.org/wiki/X_(Y))",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "link",
+                "href": "https://ja.wikipedia.org/wiki/X_(Y)",
+                "text": "w"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_034",
+      "body": "\\[x](javascript:alert(1))",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "[x](javascript:alert(1))"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_035",
+      "body": "\\[x](ftp://a.com)",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "[x](ftp://a.com)"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_036",
+      "body": "\\[x](https://a.com\"onmouseover=1)",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "[x]("
+              },
+              {
+                "type": "link",
+                "href": "https://a.com",
+                "text": "https://a.com"
+              },
+              {
+                "type": "text",
+                "text": "\"onmouseover=1)"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_037",
+      "body": "\\[x](https://a.com b)",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "[x]("
+              },
+              {
+                "type": "link",
+                "href": "https://a.com",
+                "text": "https://a.com"
+              },
+              {
+                "type": "text",
+                "text": " b)"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_038",
+      "body": "\\[](https://a.com)",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "[]("
+              },
+              {
+                "type": "link",
+                "href": "https://a.com",
+                "text": "https://a.com"
+              },
+              {
+                "type": "text",
+                "text": ")"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_039",
+      "body": "\\[x](https://a.com",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "[x]("
+              },
+              {
+                "type": "link",
+                "href": "https://a.com",
+                "text": "https://a.com"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_040",
+      "body": "[**x**](https://a.com)",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "link",
+                "href": "https://a.com",
+                "text": "**x**"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_041",
+      "body": "_a [b*](https://a.com) c_",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "italic",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "a "
+                  },
+                  {
+                    "type": "link",
+                    "href": "https://a.com",
+                    "text": "b*"
+                  },
+                  {
+                    "type": "text",
+                    "text": " c"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/ported_inline_042",
+      "body": "[<b>x</b>](https://a.com)",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "link",
+                "href": "https://a.com",
+                "text": "<b>x</b>"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/html_tags_make_the_markdown_nodes",
+      "body": "**x** **y**",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "bold",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "x"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "bold",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "y"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/sub_and_sup",
+      "body": "H<sub>2</sub>O x<sup>n</sup>",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "H"
+              },
+              {
+                "type": "sub",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "2"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "O x"
+              },
+              {
+                "type": "sup",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "n"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/html_unclosed_stays_text",
+      "body": "\\<b>x\\</i>",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "<b>x</i>"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/html_escaped_stays_text",
+      "body": "\\<b>x\\</b>",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "<b>x</b>"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/bare_url_leaves_out_closing_bracket",
+      "body": "https://a.com/x」",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "link",
+                "href": "https://a.com/x",
+                "text": "https://a.com/x"
+              },
+              {
+                "type": "text",
+                "text": "」"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/a*b*c",
+      "body": "a\\*b\\*c",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "a*b*c"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/**not bold**",
+      "body": "\\*\\*not bold\\*\\*",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "**not bold**"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/snake_case_name",
+      "body": "snake_case_name",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "snake_case_name"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/_not italic_",
+      "body": "\\_not italic\\_",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "_not italic_"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/__init__",
+      "body": "\\__init_\\_",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "__init__"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/~~not strike~~",
+      "body": "\\~\\~not strike\\~\\~",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "~~not strike~~"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/a ~ b = c",
+      "body": "a ~ b = c",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "a ~ b = c"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/==not mark==",
+      "body": "\\=\\=not mark\\=\\=",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "==not mark=="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/`not code`",
+      "body": "\\`not code\\`",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "`not code`"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/[not](link)",
+      "body": "\\[not](link)",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "[not](link)"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/[[not file]]",
+      "body": "\\[\\[not file]]",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "[[not file]]"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/![[not embed]]",
+      "body": "!\\[\\[not embed]]",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "![[not embed]]"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/<b>not tag</b>",
+      "body": "\\<b>not tag\\</b>",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "<b>not tag</b>"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/<@notmention>",
+      "body": "\\<@notmention>",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "<@notmention>"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/a < b > c",
+      "body": "a < b > c",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "a < b > c"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/1 < 2",
+      "body": "1 < 2",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "1 < 2"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/back\\slash",
+      "body": "back\\\\slash",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "back\\slash"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/- not a list",
+      "body": "\\- not a list",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "- not a list"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/* not a list",
+      "body": "\\* not a list",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "* not a list"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/+ not a list",
+      "body": "\\+ not a list",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "+ not a list"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/1. not a list",
+      "body": "1\\. not a list",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "1. not a list"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/2) not a list",
+      "body": "2\\) not a list",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "2) not a list"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/> not a quote",
+      "body": "\\> not a quote",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "> not a quote"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/```not a fence",
+      "body": "\\`\\`\\`not a fence",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "```not a fence"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/  - indented",
+      "body": "  \\- indented",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "  - indented"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/end with *",
+      "body": "end with \\*",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "end with *"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/mid*dle",
+      "body": "mid\\*dle",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "mid*dle"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text/日本語_テキスト",
+      "body": "日本語_テキスト",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "日本語_テキスト"
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}
