@@ -143,7 +143,7 @@ export async function clearDiagLog(): Promise<void> {
 
 /** 書き出す全文。context は先頭に載せる項目（版・サーバー・通知の状態など） */
 export async function buildDiagReport(context: [string, string][]): Promise<string> {
-  const out: string[] = ['disnans 診断ログ', `作成: ${new Date().toString()}`];
+  const out: string[] = ['Disnans 診断ログ', `作成: ${new Date().toString()}`];
   for (const [name, value] of context) out.push(`${name}: ${value}`);
   out.push(`UA: ${userAgentForLog()}`);
   out.push(`画面: ${window.innerWidth}x${window.innerHeight} @${window.devicePixelRatio}`);

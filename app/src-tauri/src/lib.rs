@@ -117,7 +117,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let quit = MenuItemBuilder::with_id("tray-quit", "終了").build(app)?;
     let menu = MenuBuilder::new(app).items(&[&open, &quit]).build()?;
     let mut tray = TrayIconBuilder::with_id("main")
-        .tooltip("disnans")
+        .tooltip("Disnans")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {

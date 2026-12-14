@@ -64,7 +64,7 @@
 <div id="setup" class="setup">
   <form class="setup-card" onsubmit={submit}>
     <div class="setup-logo"><AppIcon size={40} /></div>
-    <h1 class="setup-title">disnans へようこそ</h1>
+    <h1 class="setup-title">Disnans へようこそ</h1>
     <p class="muted setup-intro">
       接続するサーバーのアドレスを入力してください。Tailscale の IP アドレスか MagicDNS の名前が使えます。
     </p>

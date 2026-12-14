@@ -148,7 +148,7 @@ object DiagReport {
     val send = Intent(Intent.ACTION_SEND).apply {
       type = "text/plain"
       putExtra(Intent.EXTRA_STREAM, uri)
-      putExtra(Intent.EXTRA_SUBJECT, "disnans の診断ログ")
+      putExtra(Intent.EXTRA_SUBJECT, "Disnans の診断ログ")
       // 共有のシートのプレビューと、受け取り側への読み取りの許可
       clipData = ClipData.newRawUri(safe, uri)
       addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

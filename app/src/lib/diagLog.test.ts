@@ -12,7 +12,7 @@ describe('診断ログ（Android 以外は localStorage に残す）', () => {
     diagLog('info', '[notify] 受信');
     diagLog('warn', '[call] 切れました\n2 行目');
     const text = await buildDiagReport([['版', 'v1.2.3']]);
-    expect(text).toContain('disnans 診断ログ');
+    expect(text).toContain('Disnans 診断ログ');
     expect(text).toContain('版: v1.2.3');
     expect(text).toMatch(/\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} I \[notify\] 受信/);
     // 改行は 1 行にまとめる

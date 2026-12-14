@@ -70,7 +70,7 @@ class NotifyService : Service() {
       val n = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
         .setSmallIcon(R.drawable.disnans_notification)
         .setContentTitle("通知を受け取れていません")
-        .setContentText("disnans を開くと、通知の受け取りを再開します")
+        .setContentText("Disnans を開くと、通知の受け取りを再開します")
         .setAutoCancel(true)
         .setContentIntent(pi)
         .build()

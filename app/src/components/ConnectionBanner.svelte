@@ -46,7 +46,7 @@
     {/if}
     <button type="button" class="connection-banner-reconnect" onclick={() => client.reconnect()}>今すぐ再接続</button>
     {#if android}
-      <button type="button" class="connection-banner-reconnect connection-banner-pinohub" onclick={() => void openPinohub()}>pinohub を開く</button>
+      <button type="button" class="connection-banner-reconnect connection-banner-pinohub" onclick={() => void openPinohub()}>Pinohub を開く</button>
     {/if}
     {#if detailed}
       <button type="button" class="connection-banner-reconnect" onclick={() => ui.openSettings()}>接続設定</button>

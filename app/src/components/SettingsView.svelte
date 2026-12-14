@@ -286,7 +286,7 @@
     </div>
     {#if devUser}<p class="muted settings-small-text">開発ユーザー: {devUser}</p>{/if}
   {:else if item.id === 'version'}
-    <UpdateSettings {updater} appName="disnans" notify={(text) => ui.toast(text)} />
+    <UpdateSettings {updater} appName="Disnans" notify={(text) => ui.toast(text)} />
   {:else if item.id === 'hotkeys'}
     <HotkeySettings />
   {:else if item.id === 'navBar'}

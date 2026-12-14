@@ -40,7 +40,7 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-const pinohubButton = () => [...target!.querySelectorAll('button')].find((b) => b.textContent?.includes('pinohub を開く'));
+const pinohubButton = () => [...target!.querySelectorAll('button')].find((b) => b.textContent?.includes('Pinohub を開く'));
 
 describe('接続バナーの pinohub を開く', () => {
   it('Android では、切れてすぐの段階から出て、押すと pinohub を開く', async () => {
