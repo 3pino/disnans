@@ -1,5 +1,5 @@
 // 共有フォルダの項目の URL（一覧・拡大表示・サムネイルの共通）。見た目は持たない。
-import { fileUrl, sharedFileUrl } from './config';
+import { apiUrl, fileUrl, sharedFileUrl } from './config';
 import { isImage, isPdf } from './fileLink';
 import { PDF_THUMB_MAX_BYTES } from '@3pino/viewer-kit-web/viewers/pdfThumb';
 import type { SharedEntry } from './protocol/SharedEntry';
@@ -21,6 +21,32 @@ export function readUrl(e: SharedEntry, thumb = false): string {
 export function thumbUrl(e: SharedEntry): string | null {
   if (e.kind === 'dir' || !isImage(e.name, e.mime)) return null;
   return readUrl(e, true);
+}
+
+/**
+ * このサーバーが作る PDF のサムネイル（1 ページ目の WebP）の URL。`pdfUrl` は、その PDF を読む URL（`readUrl` が返す形）。
+ * 添付（`/api/files/<ID>`）は `/thumb`、共有フォルダ（`/api/shared/<パス>`）は `?thumb=1`。このサーバーのファイルでない URL は null（自分で描く）。
+ */
+export function serverPdfThumbUrl(pdfUrl: string): string | null {
+  try {
+    const here = typeof location === 'undefined' ? undefined : location.href;
+    const url = new URL(pdfUrl, here);
+    if (url.origin !== new URL(apiUrl('/'), here).origin) return null;
+    const files = new URL(apiUrl('/api/files/'), here).pathname;
+    const shared = new URL(apiUrl('/api/shared/'), here).pathname;
+    const path = url.pathname;
+    if (path.startsWith(files) && path.length > files.length && !path.slice(files.length).includes('/')) {
+      url.pathname = `${path}/thumb`;
+      return url.toString();
+    }
+    if (path.startsWith(shared) && path.length > shared.length) {
+      url.searchParams.set('thumb', '1');
+      return url.toString();
+    }
+  } catch {
+    // 解釈できない URL は、このサーバーのものではない
+  }
+  return null;
 }
 
 /** PDF のサムネイルの元（1 ページ目を描く）。大きすぎる PDF・PDF でなければ無し */

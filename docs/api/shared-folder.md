@@ -26,7 +26,7 @@
 | メソッド | パス | 内容 |
 |---|---|---|
 | GET | `/api/shared` | 直下の一覧（`SharedListing`） |
-| GET | `/api/shared/{パス}` | フォルダなら一覧、ファイルなら中身（`Range` 可、ファイルの種類は拡張子で決まる） |
+| GET | `/api/shared/{パス}` | フォルダなら一覧、ファイルなら中身（`Range` 可、ファイルの種類は拡張子で決まる）。`?thumb=1` を付けると、PDF の 1 ページ目のサムネイル（WebP。初めて頼まれたときに作り、ファイルが変わると作り直す。PDF でない・作れないなら `404`） |
 | PUT | `/api/shared/{パス}` | 本文をそのパスのファイルにする（作成・上書き。本文は任意の大きさ）。親のフォルダがなければ `409 parent_missing`。結果は `SharedEntry` |
 | DELETE | `/api/shared/{パス}` | 削除（フォルダは中身ごと）。`204` |
 | POST | `/api/shared` | フォルダの作成・移動・コピー。body は `SharedOp`: `{ op: "mkdir", path }` / `{ op: "move", from, to, overwrite? }` / `{ op: "copy", from, to, overwrite? }`（`overwrite` は省略で `false`）。結果は `SharedEntry` |
