@@ -61,7 +61,9 @@ jobs:
       # markdown の相対リンクとアンカーが壊れていないこと
       - run: npx --yes -p github:3pino/works#v0.17.1 check-docs
       - run: npx --yes -p github:3pino/works#v0.17.1 check-typos
+      # This repository agrees with its entry in 3pino/works apps.json (run from the repository root)
       - run: npx --yes -p github:3pino/works#v0.17.1 check-app disnans
+        working-directory: .
       # The files of scripts/version-files.txt agree (run from the repository root)
       - run: npx --yes -p github:3pino/works#v0.17.1 release-version check
         working-directory: .
