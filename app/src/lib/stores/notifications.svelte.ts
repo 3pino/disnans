@@ -111,14 +111,6 @@ class Notifications {
     }
   }
 
-  async openBatterySettings(): Promise<void> {
-    try {
-      await invokeNative('notifier', 'open_battery_settings');
-    } catch (e) {
-      ui.toast(`設定を開けませんでした: ${errorMessage(e)}`, 'error');
-    }
-  }
-
   /** サーバー経由で自分に通知を送る（通知が届くまでの経路をまとめて確認する） */
   async sendSample(): Promise<void> {
     this.sendingSample = true;

@@ -196,7 +196,4 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
 
   @PermissionCallback
   private fun permissionCallback(invoke: Invoke) = notifications.permissionResult(invoke)
-
-  @Command
-  fun openBatterySettings(invoke: Invoke) = notifications.openBatterySettings(invoke)
 }

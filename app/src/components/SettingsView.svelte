@@ -1,8 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import Bell from '@lucide/svelte/icons/bell';
-  import BellOff from '@lucide/svelte/icons/bell-off';
-  import BatteryCharging from '@lucide/svelte/icons/battery-charging';
   import Send from '@lucide/svelte/icons/send';
   import Server from '@lucide/svelte/icons/server';
   import Camera from '@lucide/svelte/icons/camera';
@@ -17,6 +15,8 @@
   import Menu from '@3pino/ui-kit-web/Menu.svelte';
   import MenuItem from '@3pino/ui-kit-web/MenuItem.svelte';
   import TextInput from '@3pino/ui-kit-web/TextInput.svelte';
+  import SettingChecks from '@3pino/app-kit-web/android/SettingChecks.svelte';
+  import type { SettingId } from '@3pino/app-kit-web/android';
   import UpdateSettings from '@3pino/app-kit-web/updater/UpdateSettings.svelte';
   import StatusLine from '@3pino/ui-kit-web/StatusLine.svelte';
   import PluginSettings from './PluginSettings.svelte';
@@ -78,6 +78,16 @@
   const subPage = $derived(ui.settingsSub ? settingsPage(ui.settingsSub) : undefined);
 
   const perm = $derived(notifications.permission);
+
+  // Android の通知に要る設定。足りないものは「直す」で、Shizuku を通して付ける（設定画面へは案内しない）
+  const ANDROID_SETTINGS: { id: SettingId; name: string; description?: string }[] = [
+    { id: 'notifications', name: '通知の許可' },
+    {
+      id: 'battery',
+      name: '電池の最適化から除外',
+      description: '省電力中も接続が切れにくくなり、通知が遅れにくくなります',
+    },
+  ];
   const android = $derived(notifications.android);
 
   const changed = $derived(name.trim() !== '' && name.trim() !== client.me?.display_name);
@@ -250,19 +260,13 @@
     <ThemeSettings />
   {:else if item.id === 'notifications'}
     {#if notifications.backend === 'android'}
-      {#if android && !android.permission}
-        <StatusLine kind="warn" icon={BellOff}>通知が許可されていません</StatusLine>
-        <Button onclick={() => notifications.requestPermission()}>
-          <Bell size={15} />通知を許可する
-        </Button>
-      {:else if android && !android.connected}
+      <SettingChecks
+        items={ANDROID_SETTINGS}
+        notify={(text, kind) => ui.toast(text, kind)}
+        onchange={() => void notifications.refresh()}
+      />
+      {#if android && android.permission && !android.connected}
         <StatusLine kind="muted" busy>通知用の接続を再試行しています…</StatusLine>
-      {/if}
-      {#if android && !android.batteryUnrestricted}
-        <p class="muted settings-small-text">電池の最適化を解除すると、省電力中も接続が切れにくくなり、通知が遅れにくくなります。</p>
-        <Button onclick={() => notifications.openBatterySettings()}>
-          <BatteryCharging size={15} />電池の最適化を解除
-        </Button>
       {/if}
     {:else if perm === 'denied'}
       <p class="muted settings-small-text">通知はブロックされています。OS の設定から許可できます。</p>

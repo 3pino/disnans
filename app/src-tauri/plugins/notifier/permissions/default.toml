@@ -18,7 +18,6 @@ permissions = [
   "allow-take-shared",
   "allow-status",
   "allow-request-permission",
-  "allow-open-battery-settings",
   "allow-set-orientation",
   "allow-set-keep-web-view",
   "allow-diag-log",

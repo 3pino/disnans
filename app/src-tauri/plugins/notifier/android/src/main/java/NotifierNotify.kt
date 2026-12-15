@@ -1,17 +1,14 @@
 package dev.disnans.notifier
 
-import android.annotation.SuppressLint
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
-import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import app.tauri.PermissionState
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 
-/** 常駐サービス（通知を受け取る）・通知の許可・通知から開いたときの行き先・電池の制限 */
+/** 常駐サービス（通知を受け取る）・通知の許可・通知から開いたときの行き先（電池の最適化は、tauri-plugin-shizuku の「直す」で外す） */
 internal class NotifierNotify(private val bridge: NotifierBridge) {
   private val activity get() = bridge.activity
   private val prefs get() = bridge.prefs
@@ -93,21 +90,6 @@ internal class NotifierNotify(private val bridge: NotifierBridge) {
   /** 許可の結果（@PermissionCallback から） */
   fun permissionResult(invoke: Invoke) {
     invoke.resolve(statusObject())
-  }
-
-  /** 電池の最適化の対象から外すよう求める。省電力で接続が切られにくくなる */
-  @SuppressLint("BatteryLife")
-  fun openBatterySettings(invoke: Invoke) {
-    try {
-      val intent = Intent(
-        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-        Uri.parse("package:${activity.packageName}")
-      )
-      activity.startActivity(intent)
-      invoke.resolve()
-    } catch (ex: Exception) {
-      invoke.reject(ex.message)
-    }
   }
 
   companion object {

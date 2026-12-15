@@ -15,7 +15,6 @@ const COMMANDS: &[&str] = &[
     "take_shared",
     "status",
     "request_permission",
-    "open_battery_settings",
     "take_launch_target",
     "register_listener",
     "remove_listener",
