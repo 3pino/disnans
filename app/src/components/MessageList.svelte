@@ -9,6 +9,7 @@
   import { dayLabel, sameDay } from '../lib/format';
   import { CONNECTION_HINT } from '../lib/connection';
   import { isContinuation } from '../lib/messageRows';
+  import { JUMP_EVENT } from '../lib/jump';
   import { ui } from '../lib/stores/ui.svelte';
   import { client } from '../lib/stores/client.svelte';
   import { firstUnread, page, registerUnreadView, takePendingJump, unread } from '../lib/stores/unread.svelte';
@@ -112,6 +113,18 @@
     // 上に足した分だけずらして、見ている位置を保つ
     if (scroller) scroller.scrollTop += scroller.scrollHeight - h;
   }
+
+  // 別のメッセージへ移動する（検索の結果・返信の引用）。下に張り付いたままだと、移動の途中で下へ戻されてしまう
+  $effect(() => {
+    const el = scroller;
+    if (!el) return;
+    const release = () => {
+      atBottom = false;
+      anchor = null;
+    };
+    el.addEventListener(JUMP_EVENT, release);
+    return () => el.removeEventListener(JUMP_EVENT, release);
+  });
 
   // 自分が送ったときは必ず下へ
   let lastPending = 0;

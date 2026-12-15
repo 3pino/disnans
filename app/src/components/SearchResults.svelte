@@ -135,6 +135,9 @@
     }
     const timeline = client.timeline();
     await until(() => timeline.loaded || !!timeline.error);
+    // 開き直した一覧の最初の描画（下へのスクロール・大きさの測り直し）が終わってから動かす。先に動かすと、下へ戻される
+    await tick();
+    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
     await jumpToMessage(target, timeline, hit.id);
   }
 
@@ -183,7 +186,7 @@
 
       <!-- 状態の表示は一番下（入力欄のすぐ上）に出す -->
       {#if !search.active}
-        <div class="search-results-note">言葉を入力すると、メッセージを絞り込みます。</div>
+        <!-- 入力が空のときは何も出さない -->
       {:else if search.hits.length === 0 && !search.error}
         {#if search.loading || search.shown !== search.query.trim()}
           <div class="search-results-note"><LoaderCircle size={18} class="spin" />&nbsp;検索しています…</div>

@@ -1,4 +1,5 @@
-// The rich composer's document: the same kinds of blocks and inlines as the message tree (lib/markdown.ts).
+// The rich composer's document: the same kinds of blocks and inlines as the message tree (lib/markdown.ts),
+// except that the inline formats written with symbols stay as symbols in the text.
 // Each top-level paragraph is one line of the body, so Enter makes a new line as in the plain input.
 import { Schema, type MarkSpec, type NodeSpec } from 'prosemirror-model';
 
@@ -88,15 +89,10 @@ const marks: Record<string, MarkSpec> = {
     ],
     toDOM: (mark) => ['a', { href: mark.attrs.href, class: 'composer-link', rel: 'noopener noreferrer' }, 0],
   },
-  bold: { parseDOM: [{ tag: 'b' }, { tag: 'strong' }], toDOM: () => ['strong', 0] },
-  italic: { parseDOM: [{ tag: 'i' }, { tag: 'em' }], toDOM: () => ['em', 0] },
-  underline: { parseDOM: [{ tag: 'u' }], toDOM: () => ['u', 0] },
-  strike: { parseDOM: [{ tag: 's' }, { tag: 'del' }, { tag: 'strike' }], toDOM: () => ['s', 0] },
-  highlight: { parseDOM: [{ tag: 'mark' }], toDOM: () => ['mark', 0] },
+  // Bold, italic, underline, strike, highlight and inline code are not marks: the document keeps their symbols (`**x**`) as text,
+  // and lib/composer/live.ts draws them (the symbols stay in the text, so typing never depends on the keyboard's input events)
   sub: { excludes: 'sup', parseDOM: [{ tag: 'sub' }], toDOM: () => ['sub', 0] },
   sup: { excludes: 'sub', parseDOM: [{ tag: 'sup' }], toDOM: () => ['sup', 0] },
-  // Inline code can sit inside bold and the like (`**a `b` c**`), but not inside a link
-  code: { excludes: 'code link', parseDOM: [{ tag: 'code' }], toDOM: () => ['code', 0] },
 };
 
 /** The name a file link shows: its alias, or the last part of its path */

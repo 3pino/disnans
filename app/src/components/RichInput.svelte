@@ -411,9 +411,38 @@
     padding: 0;
     background: none;
   }
-  .message-input-rich-host :global(.message-input-rich mark) {
+  /* 書式（lib/composer/live.ts）。記号は文字として残っていて、カーソルのある行だけ見せる */
+  .message-input-rich-host :global(.md-bold) {
+    font-weight: var(--fw-bold, 700);
+  }
+  .message-input-rich-host :global(.md-italic) {
+    font-style: italic;
+  }
+  .message-input-rich-host :global(.md-underline) {
+    text-decoration: underline;
+  }
+  .message-input-rich-host :global(.md-strike) {
+    text-decoration: line-through;
+  }
+  .message-input-rich-host :global(.md-highlight) {
     background: var(--highlight, color-mix(in srgb, var(--accent) 25%, transparent));
     color: inherit;
+  }
+  .message-input-rich-host :global(.md-code) {
+    font-family: var(--font-mono, monospace);
+    font-size: 0.92em;
+    background: var(--surface-2, var(--surface));
+    border-radius: 3px;
+  }
+  .message-input-rich-host :global(.md-mark) {
+    display: none;
+  }
+  .message-input-rich-host :global(.message-input-rich.ProseMirror-focused .md-active .md-mark) {
+    display: inline;
+    color: var(--text-muted);
+    font-weight: normal;
+    font-style: normal;
+    text-decoration: none;
   }
   .message-input-rich-host :global(.composer-mention),
   .message-input-rich-host :global(.composer-file) {

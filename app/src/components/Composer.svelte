@@ -454,7 +454,7 @@
         bind:this={searchEl}
         value={messageSearch.query}
         oninput={(e) => messageSearch.setQuery(e.currentTarget.value)}
-        placeholder="メッセージを検索（空白で区切ると、すべて含むものを探します）"
+        placeholder="メッセージを検索"
         aria-label="メッセージを検索"
         autocomplete="off"
         spellcheck="false"
@@ -488,7 +488,8 @@
     />
   {/if}
 
-  <div class="composer-row" class:composer-row-hidden={searching}>
+  <!-- 「ファイルを追加」を開いている間は入力欄を出さない（キーボードを出さず、パネルが画面を埋めて nav-bar がずれるのを防ぐ。閉じると戻る） -->
+  <div class="composer-row" class:composer-row-hidden={searching || attachPanel.open}>
     <div class="composer-plus">
       <IconButton
         class="composer-plus-button"

@@ -5,8 +5,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import type { Block } from '../markdown';
-import { bodyFromDoc, docFromText, docFromTree, inlineTree } from './markdown';
+import type { Block, Inline } from '../markdown';
+import { bodyFromDoc, docFromText, docFromTree } from './markdown';
 import { schema } from './schema';
 
 const DIR = fileURLToPath(new URL('../../../../crates/client-core/tests/fixtures/view/', import.meta.url));
@@ -54,13 +54,13 @@ function roundtripCases(): { name: string; body: string; expected: Block[] }[] {
   for (const c of md.inline) {
     // A line of only spaces is no message (the body is trimmed when it is sent)
     if ((c.expected as unknown[]).length === 0 || c.input.trim() === '') continue;
-    const doc = docFromTree([{ type: 'paragraph', lines: [c.expected as never] }], (id) => id);
-    // The document keeps formats as a set, so `==**b**==` comes back as `**==b==**`: expect the document's own tree
-    const expected: Block[] = [{ type: 'paragraph', lines: [inlineTree(doc.firstChild!)] }];
-    out.push({ name: `inline/${c.name}`, body: bodyFromDoc(doc), expected });
+    const expected: Block[] = [{ type: 'paragraph', lines: [c.expected as never] }];
+    out.push({ name: `inline/${c.name}`, body: bodyFromDoc(docFromTree(expected, (id) => id)), expected });
   }
+  // The document keeps symbols as text, so text that must stay text is written with its escapes when it comes from a tree
   for (const text of TEXTS) {
-    out.push({ name: `text/${text}`, body: bodyFromDoc(docFromText(text)), expected: [{ type: 'paragraph', lines: [[{ type: 'text', text }]] }] });
+    const expected: Block[] = [{ type: 'paragraph', lines: [[{ type: 'text', text }]] }];
+    out.push({ name: `text/${text}`, body: bodyFromDoc(docFromTree(expected, (id) => id)), expected });
   }
   return out;
 }
@@ -74,15 +74,26 @@ describe('composer markdown', () => {
     expect(readFileSync(file, 'utf8')).toBe(text);
   });
 
-  it('writes formats with their usual marks', () => {
-    const p = (...content: ReturnType<typeof schema.text>[]) => schema.node('doc', null, [schema.node('paragraph', null, content)]);
-    const m = (name: string) => schema.marks[name].create();
-    expect(bodyFromDoc(p(schema.text('a '), schema.text('b', [m('bold')]), schema.text(' c')))).toBe('a **b** c');
-    expect(bodyFromDoc(p(schema.text('x', [m('italic')])))).toBe('_x_');
-    expect(bodyFromDoc(p(schema.text('ab'), schema.text('c', [m('italic')])))).toBe('ab<i>c</i>');
-    expect(bodyFromDoc(p(schema.text('n', [m('code')])))).toBe('`n`');
-    expect(bodyFromDoc(p(schema.text('a`b', [m('code')])))).toBe('<code>a`b</code>');
-    expect(bodyFromDoc(p(schema.text(' x ', [m('bold')])))).toBe('<b> x </b>');
+  it('keeps the symbols of formats as text, and sends them as they are', () => {
+    const read = (body: Block[]) => docFromTree(body, (id) => id).firstChild!.textContent;
+    const line = (...inlines: Inline[]): Block[] => [{ type: 'paragraph', lines: [inlines] }];
+    const t = (text: string): Inline => ({ type: 'text', text });
+    expect(read(line(t('a '), { type: 'bold', children: [t('b')] }, t(' c')))).toBe('a **b** c');
+    expect(read(line({ type: 'italic', children: [t('x')] }))).toBe('_x_');
+    expect(read(line(t('ab'), { type: 'italic', children: [t('c')] }))).toBe('ab<i>c</i>');
+    expect(read(line({ type: 'code', text: 'n' }))).toBe('`n`');
+    expect(read(line({ type: 'code', text: 'a`b' }))).toBe('<code>a`b</code>');
+    expect(read(line({ type: 'bold', children: [t(' x ')] }))).toBe('<b> x </b>');
+    expect(read(line(t('a*b')))).toBe('a\\*b');
+    // What is typed goes out as it is
+    expect(bodyFromDoc(docFromText('a **b** `c` *d*'))).toBe('a **b** `c` *d*');
+  });
+
+  it('keeps links and sub as marks', () => {
+    const doc = docFromTree([{ type: 'paragraph', lines: [[{ type: 'link', href: 'https://a.b/', text: 'x' }, { type: 'sub', children: [{ type: 'text', text: 'y' }] }]] }], (id) => id);
+    expect(doc.firstChild!.child(0).marks.map((m) => m.type.name)).toEqual(['link']);
+    expect(doc.firstChild!.child(1).marks.map((m) => m.type.name)).toEqual(['sub']);
+    expect(bodyFromDoc(doc)).toBe('[x](https://a.b/)<sub>y</sub>');
   });
 
   it('keeps empty lines and lines with spaces', () => {

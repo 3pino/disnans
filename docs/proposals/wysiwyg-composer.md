@@ -22,8 +22,9 @@
 
 - `components/MessageInput.svelte`: 設定（`richComposer`。設定の「入力欄のキー」→「書式をそのまま表示する」。既定は入）で、`RichInput`（書式の入力欄）か `PlainInput`（もとの textarea）を出す。外から使う関数は同じ
 - `lib/composer/schema.ts`: 文書の形。上の木と同じ種類だけ。段落 1 つが本文の 1 行（空の段落は空の行）
-- `lib/composer/markdown.ts`: 木 → 文書（`docFromTree`）、文書 → 本文（`bodyFromDoc`）。書式の無い記号（`*` `_` `` ` `` `[` `<b>` など）は `\` を付けて送り、文字のまま表示される。`/` で始まる 1 行（コマンド）は記号のまま渡す
-- `lib/composer/editor.ts`: 打ちながら書式にする（`**x**` `_x_` `__x__` `~~x~~` `==x==` `` `x` ``、行頭の `- ` `1. ` `> ` ```` ``` ````）、Ctrl+B・I・U・E・Shift+X、Enter（リスト・引用・コードの中で続ける・抜ける）。書式にした直後の Backspace で記号に戻る
+- `lib/composer/markdown.ts`: 木 → 文書（`docFromTree`）、文書 → 本文（`bodyFromDoc`）。太字・斜体・下線・取り消し線・マーカー・コードは、**記号（`**x**` など）を文字のまま文書に持つ**（マークにしない）。木から読み込むときは、書式の無い記号に `\` を付けて文字として保ち、本文へは文書の文字をそのまま書く。リンク・下付き・上付きだけがマーク
+- `lib/composer/live.ts`: 行の文字から書式（`**x**` `_x_` `__x__` `~~x~~` `==x==` `` `x` ``）を見つけ、装飾（decoration）で描く。記号はカーソルのある行だけ見せ、他の行では隠す。文書は変えないので、Android のキーボードの入力でも、打ち込みの規則（input rule）の発火に頼らない。Ctrl+B などは、選択範囲に記号を付け外しする
+- `lib/composer/editor.ts`: 行頭の `- ` `1. ` `> ` ```` ``` ```` を打ちながらブロックにする、Ctrl+B・I・U・E・Shift+X（記号の付け外し）、Enter（リスト・引用・コードの中で続ける・抜ける）。書式にした直後の Backspace で記号に戻る
 - 往復の試験: `crates/client-core/tests/fixtures/view/markdown_roundtrip.json`（TS の試験が書き、Rust の `view_fixtures.rs` が解析して同じ木かを見る）
 - 始めの本文（下書き・編集）を Rust の解析で読めない（Tauri の外）ときは、`PlainInput` にする
 

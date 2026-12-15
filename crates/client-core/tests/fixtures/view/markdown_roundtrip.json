@@ -2392,7 +2392,7 @@
     },
     {
       "name": "inline/underline",
-      "body": "__u__ and _<u>v</u>_",
+      "body": "__u__ and __<i>v</i>__",
       "expected": [
         {
           "type": "paragraph",
@@ -2412,10 +2412,10 @@
                 "text": " and "
               },
               {
-                "type": "italic",
+                "type": "underline",
                 "children": [
                   {
-                    "type": "underline",
+                    "type": "italic",
                     "children": [
                       {
                         "type": "text",
@@ -2514,7 +2514,7 @@
     },
     {
       "name": "inline/code_hides_closer",
-      "body": "<b>a </b>`b**`<b> c</b>",
+      "body": "**a `b**` c**",
       "expected": [
         {
           "type": "paragraph",
@@ -2526,16 +2526,11 @@
                   {
                     "type": "text",
                     "text": "a "
-                  }
-                ]
-              },
-              {
-                "type": "code",
-                "text": "b**"
-              },
-              {
-                "type": "bold",
-                "children": [
+                  },
+                  {
+                    "type": "code",
+                    "text": "b**"
+                  },
                   {
                     "type": "text",
                     "text": " c"
@@ -3300,17 +3295,17 @@
     },
     {
       "name": "inline/ported_inline_021",
-      "body": "**==b==**",
+      "body": "==**b**==",
       "expected": [
         {
           "type": "paragraph",
           "lines": [
             [
               {
-                "type": "bold",
+                "type": "highlight",
                 "children": [
                   {
-                    "type": "highlight",
+                    "type": "bold",
                     "children": [
                       {
                         "type": "text",
@@ -3387,7 +3382,7 @@
     },
     {
       "name": "inline/ported_inline_025",
-      "body": "<i>a </i>`b*`<i> c</i>",
+      "body": "_a `b*` c_",
       "expected": [
         {
           "type": "paragraph",
@@ -3399,16 +3394,11 @@
                   {
                     "type": "text",
                     "text": "a "
-                  }
-                ]
-              },
-              {
-                "type": "code",
-                "text": "b*"
-              },
-              {
-                "type": "italic",
-                "children": [
+                  },
+                  {
+                    "type": "code",
+                    "text": "b*"
+                  },
                   {
                     "type": "text",
                     "text": " c"

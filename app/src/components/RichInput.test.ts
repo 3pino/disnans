@@ -45,7 +45,8 @@ describe('RichInput', () => {
     ];
     const { api, dom } = await render({ tree });
     expect(api.getBody()).toBe('**a** b\n- c');
-    expect(dom.querySelector('strong')?.textContent).toBe('a');
+    // The symbols stay in the text; the format is drawn over the inside
+    expect(dom.querySelector('.md-bold')?.textContent).toBe('a');
   });
 
   it('shows the placeholder only while empty', async () => {
@@ -98,12 +99,12 @@ describe('RichInput', () => {
     expect(oncancel).toHaveBeenCalledTimes(1);
   });
 
-  it('gives a command as typed, without escapes', async () => {
+  it('gives what is typed as it is, symbols included', async () => {
     const { api } = await render({ commands: true });
     api.appendText('/remind 1h *x*');
     expect(api.getBody()).toBe('/remind 1h *x*');
     api.clear();
-    api.appendText('a*b');
-    expect(api.getBody()).toBe('a\\*b');
+    api.appendText('a *b* **c**');
+    expect(api.getBody()).toBe('a *b* **c**');
   });
 });

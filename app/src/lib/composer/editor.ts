@@ -1,41 +1,17 @@
-// The rich composer's editing: keys, typing shortcuts (`**x**`, `- `, `> `, ```), and what Enter does.
+// The rich composer's editing: keys, typing shortcuts (`- `, `> `, ```), and what Enter does.
+// Inline formats (`**x**`) are not typing shortcuts: their symbols stay in the text and lib/composer/live.ts draws them.
 // The component (components/RichInput.svelte) puts these on its view; they do not touch the DOM themselves.
-import { baseKeymap, chainCommands, liftEmptyBlock, newlineInCode, splitBlock, toggleMark } from 'prosemirror-commands';
+import { baseKeymap, chainCommands, liftEmptyBlock, newlineInCode, splitBlock } from 'prosemirror-commands';
 import { history, redo, undo } from 'prosemirror-history';
-import { InputRule, inputRules, textblockTypeInputRule, undoInputRule, wrappingInputRule } from 'prosemirror-inputrules';
+import { inputRules, textblockTypeInputRule, undoInputRule, wrappingInputRule } from 'prosemirror-inputrules';
 import { keymap } from 'prosemirror-keymap';
-import type { MarkType, Node as PMNode } from 'prosemirror-model';
+import type { Node as PMNode } from 'prosemirror-model';
 import { liftListItem, sinkListItem, splitListItem } from 'prosemirror-schema-list';
 import { EditorState, TextSelection, type Command, type Plugin } from 'prosemirror-state';
+import { livePreview, toggleSymbol } from './live';
 import { schema } from './schema';
 
-/**
- * `**x**` and the like turn into the format as the closing mark is typed.
- * open and close are the delimiters, notBefore the characters that may not come just before the opening one
- */
-function markRule(open: string, close: string, notBefore: string, type: MarkType, innerRe = `[^${esc(close[0])}\\s](?:[^${esc(close[0])}]*[^${esc(close[0])}\\s])?`): InputRule {
-  const re = new RegExp(`(^|[^${notBefore}\\\\])${esc(open)}(${innerRe})${esc(close)}$`, 'u');
-  return new InputRule(re, (state, match, start, end) => {
-    const inner = match[2];
-    const openFrom = start + match[1].length;
-    const innerFrom = openFrom + open.length;
-    const innerTo = innerFrom + inner.length;
-    // A mention or a file in the middle counts as one character, as in the document
-    if (innerTo > end || state.doc.textBetween(innerFrom, innerTo, undefined, '￼') !== inner) return null;
-    const tr = state.tr;
-    // The last character of the closing mark is the one being typed: it never reaches the document
-    tr.delete(innerTo, end);
-    tr.addMark(innerFrom, innerTo, type.create());
-    tr.delete(openFrom, innerFrom);
-    tr.removeStoredMark(type);
-    return tr;
-  });
-}
-
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 export function typingRules(): Plugin {
-  const m = schema.marks;
   return inputRules({
     rules: [
       wrappingInputRule(/^\s*([-+*])\s$/, schema.nodes.bullet_list),
@@ -47,13 +23,6 @@ export function typingRules(): Plugin {
       ),
       wrappingInputRule(/^\s*>\s$/, schema.nodes.blockquote),
       textblockTypeInputRule(/^```([A-Za-z0-9_+-]*)\s$/, schema.nodes.code_block, (match) => ({ lang: match[1] })),
-      markRule('**', '**', '*', m.bold),
-      markRule('__', '__', '_\\p{L}\\p{N}', m.underline),
-      markRule('~~', '~~', '~', m.strike),
-      markRule('==', '==', '=', m.highlight),
-      markRule('*', '*', '*', m.italic),
-      markRule('_', '_', '_\\p{L}\\p{N}', m.italic),
-      markRule('`', '`', '`', m.code, '[^`]+'),
     ],
   });
 }
@@ -110,17 +79,16 @@ const inList: Command = (state) => {
 };
 
 export function keys(): Plugin[] {
-  const m = schema.marks;
   return [
     keymap({
       'Mod-z': undo,
       'Mod-y': redo,
       'Shift-Mod-z': redo,
-      'Mod-b': toggleMark(m.bold),
-      'Mod-i': toggleMark(m.italic),
-      'Mod-u': toggleMark(m.underline),
-      'Mod-e': toggleMark(m.code),
-      'Shift-Mod-x': toggleMark(m.strike),
+      'Mod-b': toggleSymbol('**'),
+      'Mod-i': toggleSymbol('_'),
+      'Mod-u': toggleSymbol('__'),
+      'Mod-e': toggleSymbol('`'),
+      'Shift-Mod-x': toggleSymbol('~~'),
       Backspace: undoInputRule,
       // Tab moves focus as usual, except in a list, where it nests the item
       Tab: (state, dispatch) => inList(state) && sinkListItem(schema.nodes.list_item)(state, dispatch),
@@ -131,7 +99,7 @@ export function keys(): Plugin[] {
 }
 
 export function editorState(doc: PMNode, extra: Plugin[] = []): EditorState {
-  return EditorState.create({ doc, plugins: [...extra, history(), typingRules(), ...keys()] });
+  return EditorState.create({ doc, plugins: [...extra, history(), typingRules(), livePreview(), ...keys()] });
 }
 
 /** True when the document has nothing in it (one empty line) */

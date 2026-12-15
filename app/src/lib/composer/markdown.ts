@@ -59,42 +59,54 @@ function blockToNodes(block: Block, nameOf: (id: string) => string): PMNode[] {
   }
 }
 
-const WRAP_MARKS = {
-  bold: 'bold',
-  italic: 'italic',
-  underline: 'underline',
-  strike: 'strike',
-  highlight: 'highlight',
-  sub: 'sub',
-  sup: 'sup',
-} as const;
-
-function inlinesToNodes(inlines: Inline[], marks: readonly Mark[], nameOf: (id: string) => string): PMNode[] {
+/**
+ * The nodes for a line's inlines. Bold, italic and the like come as their symbols (`**x**`, written the way the writer below writes them,
+ * so that Rust's parser reads the body back to the same tree) and text keeps its escapes (`\*`): the composer draws them (lib/composer/live.ts).
+ * Only links, sub and sup are marks. before and after are the characters just around the inlines
+ */
+function inlinesToNodes(inlines: Inline[], marks: readonly Mark[], nameOf: (id: string) => string, before?: string, after?: string): PMNode[] {
   const out: PMNode[] = [];
-  for (const it of inlines) {
-    switch (it.type) {
-      case 'text':
-        if (it.text) out.push(schema.text(it.text, marks));
-        break;
-      case 'code':
-        if (it.text) out.push(schema.text(it.text, [schema.marks.code.create()]));
-        break;
-      case 'link':
-        if (it.text) out.push(schema.text(it.text, schema.marks.link.create({ href: it.href }).addToSet(marks)));
-        break;
-      case 'mention':
-        out.push(schema.node('mention', { id: it.userId, label: nameOf(it.userId) }, undefined, marks));
-        break;
-      case 'fileLink':
-        out.push(schema.node('file_link', { path: it.path, alias: it.alias, embed: it.embed }, undefined, marks));
-        break;
-      default: {
-        const mark = schema.marks[WRAP_MARKS[it.type]].create();
-        out.push(...inlinesToNodes(it.children, mark.addToSet(marks), nameOf));
-      }
+  let prev = before;
+  inlines.forEach((it, i) => {
+    const next = i + 1 < inlines.length ? firstChar(inlines[i + 1]) : after;
+    const start = out.length;
+    out.push(...inlineToNodes(it, marks, nameOf, prev, next));
+    prev = lastCharOf(out.slice(start)) ?? prev;
+  });
+  return out;
+}
+
+/** The last character as written of nodes (to see what comes before the next inline) */
+function lastCharOf(nodes: PMNode[]): string | undefined {
+  const last = nodes[nodes.length - 1];
+  if (!last) return undefined;
+  if (last.isText) return last.marks.some((m) => m.type.name === 'link') ? ')' : last.text![last.text!.length - 1];
+  return last.type.name === 'mention' ? '>' : ']';
+}
+
+function inlineToNodes(it: Inline, marks: readonly Mark[], nameOf: (id: string) => string, before: string | undefined, after: string | undefined): PMNode[] {
+  const text = (s: string, m: readonly Mark[] = marks) => (s ? [schema.text(s, m)] : []);
+  switch (it.type) {
+    case 'text':
+      return text(escapeText(it.text, before, after));
+    case 'code':
+      return text(it.text.includes('`') ? `<code>${it.text}</code>` : '`' + it.text + '`');
+    case 'link':
+      return text(it.text, schema.marks.link.create({ href: it.href }).addToSet(marks));
+    case 'mention':
+      return [schema.node('mention', { id: it.userId, label: nameOf(it.userId) }, undefined, marks)];
+    case 'fileLink':
+      return [schema.node('file_link', { path: it.path, alias: it.alias, embed: it.embed }, undefined, marks)];
+    case 'sub':
+    case 'sup':
+      return inlinesToNodes(it.children, schema.marks[it.type].create().addToSet(marks), nameOf, before, after);
+    default: {
+      const delim = delimiterFor(it, before, after);
+      if (delim !== null) return [...text(delim), ...inlinesToNodes(it.children, marks, nameOf, delim[delim.length - 1], delim[0]), ...text(delim)];
+      const tag = TAGS[it.type];
+      return [...text(`<${tag}>`), ...inlinesToNodes(it.children, marks, nameOf, '>', '<'), ...text(`</${tag}>`)];
     }
   }
-  return out;
 }
 
 // ---- document → body ----
@@ -113,7 +125,7 @@ function blockLines(parent: PMNode): string[] {
 function nodeLines(node: PMNode): string[] {
   switch (node.type.name) {
     case 'paragraph':
-      return [lineStart(inlineMarkdown(inlineTree(node)))];
+      return [lineStart(inlineMarkdown(inlineTree(node), undefined, undefined, true))];
     case 'code_block': {
       const text = node.textContent;
       return ['```' + (node.attrs.lang as string), ...(text === '' ? [] : text.split('\n')), '```'];
@@ -151,7 +163,7 @@ function lineStart(line: string): string {
 
 type Leaf = { node: PMNode; marks: readonly Mark[] };
 
-const WRAP_ORDER = ['bold', 'italic', 'underline', 'strike', 'highlight', 'sub', 'sup'] as const;
+const WRAP_ORDER = ['sub', 'sup'] as const;
 type WrapName = (typeof WRAP_ORDER)[number];
 
 /** The paragraph's content as a tree of the same kind the parser makes (marks become nested wraps) */
@@ -206,7 +218,6 @@ function leafInline(leaf: Leaf): Inline {
   if (node.type.name === 'mention') return { type: 'mention', userId: node.attrs.id as string };
   if (node.type.name === 'file_link')
     return { type: 'fileLink', path: node.attrs.path as string, alias: node.attrs.alias as string | null, embed: node.attrs.embed as boolean };
-  if (leaf.marks.some((m) => m.type.name === 'code')) return { type: 'code', text: node.text ?? '' };
   return { type: 'text', text: node.text ?? '' };
 }
 
@@ -259,24 +270,45 @@ function plain(inlines: Inline[]): string {
     .join('');
 }
 
-const TAGS: Record<WrapName, string> = { bold: 'b', italic: 'i', underline: 'u', strike: 's', highlight: 'mark', sub: 'sub', sup: 'sup' };
-const DELIMS: Partial<Record<WrapName, string>> = { bold: '**', italic: '_', underline: '__', strike: '~~', highlight: '==' };
+type WrapType = 'bold' | 'italic' | 'underline' | 'strike' | 'highlight' | 'sub' | 'sup';
+const TAGS: Record<WrapType, string> = { bold: 'b', italic: 'i', underline: 'u', strike: 's', highlight: 'mark', sub: 'sub', sup: 'sup' };
+const DELIMS: Partial<Record<WrapType, string>> = { bold: '**', italic: '_', underline: '__', strike: '~~', highlight: '==' };
 
-/** Writes inlines as the body's Markdown. before is the character written just before them */
-export function inlineMarkdown(inlines: Inline[], before?: string, after?: string): string {
+/** The symbol that writes a wrap (`**` for bold), or null when it has to be a tag (`<b> x </b>`: edges with spaces, or a symbol that would read wrongly next to its neighbours) */
+function delimiterFor(it: Extract<Inline, { children: Inline[] }>, before: string | undefined, after: string | undefined): string | null {
+  const text = plain(it.children);
+  const delim = DELIMS[it.type];
+  if (delim === undefined) return null;
+  const edgesOk = text !== '' && !isSpace(text[0]) && !isSpace(text[text.length - 1]);
+  const underscore = delim.startsWith('_');
+  const ok =
+    edgesOk &&
+    // `_` and `__` open and close only away from words (snake_case stays text)
+    (!underscore || (!isWord(before) && !isWord(after))) &&
+    // The same character on both sides would read as a longer delimiter
+    before !== delim[0] &&
+    after !== delim[0];
+  return ok ? delim : null;
+}
+
+/**
+ * Writes inlines as the body's Markdown. before is the character written just before them.
+ * raw: the text is written as it is (the composer keeps the symbols it needs in its text, so it escapes nothing)
+ */
+export function inlineMarkdown(inlines: Inline[], before?: string, after?: string, raw = false): string {
   let out = '';
   inlines.forEach((it, i) => {
     const prev = out === '' ? before : out[out.length - 1];
     const next = i + 1 < inlines.length ? firstChar(inlines[i + 1]) : after;
-    out += inlineOne(it, prev, next);
+    out += inlineOne(it, prev, next, raw);
   });
   return out;
 }
 
-function inlineOne(it: Inline, before: string | undefined, after: string | undefined): string {
+function inlineOne(it: Inline, before: string | undefined, after: string | undefined, raw: boolean): string {
   switch (it.type) {
     case 'text':
-      return escapeText(it.text, before, after);
+      return raw ? it.text : escapeText(it.text, before, after);
     case 'code':
       return it.text.includes('`') ? `<code>${it.text}</code>` : '`' + it.text + '`';
     case 'link':
@@ -287,21 +319,10 @@ function inlineOne(it: Inline, before: string | undefined, after: string | undef
     case 'fileLink':
       return `${it.embed ? '!' : ''}[[${it.path}${it.alias ? `|${it.alias}` : ''}]]`;
     default: {
-      const text = plain(it.children);
-      const delim = DELIMS[it.type];
-      const edgesOk = text !== '' && !isSpace(text[0]) && !isSpace(text[text.length - 1]);
-      const underscore = delim?.startsWith('_') ?? false;
-      const delimOk =
-        delim !== undefined &&
-        edgesOk &&
-        // `_` and `__` open and close only away from words (snake_case stays text)
-        (!underscore || (!isWord(before) && !isWord(after))) &&
-        // The same character on both sides would read as a longer delimiter
-        before !== delim[0] &&
-        after !== delim[0];
-      if (delimOk) return delim + inlineMarkdown(it.children, delim[delim.length - 1], delim[0]) + delim;
+      const delim = delimiterFor(it, before, after);
+      if (delim !== null) return delim + inlineMarkdown(it.children, delim[delim.length - 1], delim[0], raw) + delim;
       const tag = TAGS[it.type];
-      return `<${tag}>${inlineMarkdown(it.children, '>', '<')}</${tag}>`;
+      return `<${tag}>${inlineMarkdown(it.children, '>', '<', raw)}</${tag}>`;
     }
   }
 }

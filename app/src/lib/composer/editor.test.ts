@@ -37,25 +37,21 @@ function enter(v: EditorView): void {
 const body = (v: EditorView) => bodyFromDoc(v.state.doc);
 
 describe('typing shortcuts', () => {
-  it('turns **x** and the like into formats', () => {
+  it('keeps the symbols of **x** and the like in the text', () => {
     const v = editor();
     type(v, 'a **b** _c_ ~~d~~ ==e== `f` __g__ *h*');
-    expect(body(v)).toBe('a **b** _c_ ~~d~~ ==e== `f` __g__ _h_');
-    expect(v.state.doc.firstChild!.child(1).marks.map((m) => m.type.name)).toEqual(['bold']);
+    expect(v.state.doc.textContent).toBe('a **b** _c_ ~~d~~ ==e== `f` __g__ *h*');
+    expect(body(v)).toBe('a **b** _c_ ~~d~~ ==e== `f` __g__ *h*');
   });
 
-  it('leaves words with underscores as they are', () => {
-    const v = editor();
-    type(v, 'snake_case_name');
-    expect(v.state.doc.textContent).toBe('snake_case_name');
-    expect(body(v)).toBe('snake_case_name');
-  });
-
-  it('continues without the format after the closing mark', () => {
-    const v = editor();
-    type(v, '**b** c');
-    const p = v.state.doc.firstChild!;
-    expect(p.child(p.childCount - 1).marks).toEqual([]);
+  it('wraps the selection with Mod-b and takes it off again', () => {
+    const v = editor('ab');
+    v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, 1, 3)));
+    const key = () => v.someProp('handleKeyDown', (f) => f(v, new KeyboardEvent('keydown', { key: 'b', ctrlKey: true })));
+    key();
+    expect(body(v)).toBe('**ab**');
+    key();
+    expect(body(v)).toBe('ab');
   });
 
   it('starts lists, quotes and code blocks at the start of a line', () => {
