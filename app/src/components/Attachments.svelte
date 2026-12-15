@@ -9,6 +9,7 @@
   import { bodyAttachmentNames, isImage } from '../lib/fileLink';
   import { ui } from '../lib/stores/ui.svelte';
   import { chatGallery } from '../lib/chatGallery';
+  import { textLightboxItem } from '../lib/viewers';
 
   // 本文に埋め込まれた添付は、本文の中（FileLink）で出す。ここは本文に無い添付（送信の途中の仮表示など）だけを出す
   let {
@@ -67,7 +68,16 @@
   <div class="attachment-files">
     {#each files as a (a.id)}
       <div class="attachment-item">
-        <a class="attachment-file" href={fileUrl(a.id)} download={a.file_name} target="_blank" rel="noopener" onclick={(ev) => interceptDownload(ev, { url: fileUrl(a.id), name: a.file_name })}>
+        <a class="attachment-file" href={fileUrl(a.id)} download={a.file_name} target="_blank" rel="noopener" onclick={(ev) => {
+            // 文字のファイルは拡大表示で（色付き）。保存はそこのボタンから
+            const item = textLightboxItem(a.file_name, fileUrl(a.id), a.mime);
+            if (item) {
+              ev.preventDefault();
+              ui.openLightbox(item);
+              return;
+            }
+            interceptDownload(ev, { url: fileUrl(a.id), name: a.file_name });
+          }}>
           <FileIcon size={18} />
           <span class="attachment-file-name">{a.file_name}</span>
           <span class="attachment-file-size">{formatSize(a.size)}</span>

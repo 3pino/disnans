@@ -15,6 +15,7 @@
   import { parentOf } from '../lib/sharedPath';
   import { chatGallery } from '../lib/chatGallery';
   import { linkOpener } from '../lib/linkOpener.svelte';
+  import { textLightboxItem } from '../lib/viewers';
 
   // 本文のファイルリンク（`[別名](パス)`）と埋め込み（`![…](パス)`）。どちらも共有フォルダのパスを今の一覧と突き合わせて表す。
   // 見た目は仮（利用者の確認を取る）。判断の決まりは lib/fileLink.ts
@@ -73,6 +74,13 @@
         open(path, alias);
         return;
       }
+      // 文字のファイルは拡大表示で（色付き）。保存はそこのボタンから
+      const item = textLightboxItem(view.name, view.href);
+      if (item) {
+        ev.preventDefault();
+        ui.openLightbox(item);
+        return;
+      }
       interceptDownload(ev, { url: view.href, name: view.name });
     }}>{view.text}</a
   >
@@ -88,7 +96,22 @@
     <img class="file-link-embed-image-img" src={view.src} alt={view.alt} loading="lazy" decoding="async" onerror={() => (broken = true)} />
   </button>
 {:else if view.kind === 'embedFile'}
-  <a class="file-link-card" href={view.href} download={view.name} target="_blank" rel="noopener" onclick={(ev) => interceptDownload(ev, { url: view.href, name: view.name })}>
+  <a
+    class="file-link-card"
+    href={view.href}
+    download={view.name}
+    target="_blank"
+    rel="noopener"
+    onclick={(ev) => {
+      const item = textLightboxItem(view.name, view.href);
+      if (item) {
+        ev.preventDefault();
+        ui.openLightbox(item);
+        return;
+      }
+      interceptDownload(ev, { url: view.href, name: view.name });
+    }}
+  >
     <FileIcon size={18} />
     <span class="file-link-card-name">{view.name}</span>
     <span class="file-link-card-size">{formatSize(view.size)}</span>

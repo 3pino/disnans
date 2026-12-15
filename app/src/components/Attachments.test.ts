@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import Attachments from './Attachments.svelte';
 import type { Attachment } from '../lib/protocol/Attachment';
+import { ui } from '../lib/stores/ui.svelte';
 
 // 本文に埋め込まれた添付は、別枠に出さない（本文の中で出す）。本文に無い添付だけ別枠に出す
 let instance: ReturnType<typeof mount> | undefined;
@@ -12,6 +13,8 @@ afterEach(async () => {
   target?.remove();
   instance = undefined;
   target = undefined;
+  ui.lightbox = null;
+  ui.lightboxGallery = null;
 });
 
 const att = (id: string, name: string, mime: string, over: Partial<Attachment> = {}): Attachment => ({
@@ -60,6 +63,22 @@ describe('添付の別枠', () => {
   it('削除された添付も、本文に残っていれば別枠に出さない（本文の中で「削除されたファイル」と出す）', () => {
     const el = render([att('1', 'old.pdf', 'application/pdf', { deleted: true })], '![[attachments/old.pdf]]');
     expect(el.querySelector('.attachment-file-deleted')).toBeNull();
+  });
+
+  it('文字のファイルを押すと、拡大表示で開く（保存ではない）。他のファイルはこれまでどおり', () => {
+    const el = render([att('1', 'script.ahk', 'application/octet-stream'), att('2', 'data.zip', 'application/zip')], '');
+    const [text, zip] = [...el.querySelectorAll<HTMLAnchorElement>('.attachment-file')];
+    const ev = new MouseEvent('click', { bubbles: true, cancelable: true });
+    text.dispatchEvent(ev);
+    flushSync();
+    expect(ev.defaultPrevented).toBe(true);
+    expect(ui.lightbox).toMatchObject({ alt: 'script.ahk', kind: 'text' });
+    expect(ui.lightbox?.src).toContain('/api/files/1');
+    ui.lightbox = null;
+    zip.addEventListener('click', (e) => e.preventDefault()); // do not follow the link in jsdom
+    zip.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    flushSync();
+    expect(ui.lightbox).toBeNull();
   });
 
   it('本文の中でも、別枠でも、添付に「…」（名前の変更・削除）は付けない。操作はエクスプローラーで行う', () => {

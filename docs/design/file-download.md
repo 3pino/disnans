@@ -25,6 +25,8 @@
 
 ## 開く
 
+- 文字のファイル（種類か拡張子が文字と分かる。`lib/viewers.ts` の `textLightboxItem`）の添付・ファイルリンクは、押すと保存ではなく拡大表示（色付き）で開く。保存は、拡大表示のダウンロードのボタンから（上の経路）。プラグインの「開く」の口があれば、そちらが先。
+
 - 「開く」は、この実行で保存したものだけを、ハンドル（`dl1`…）で指す。任意のパスは開かない（開くのは Rust の保存済みの一覧だけ）。
 - デスクトップ: `tauri-plugin-opener` の `open_path`（Rust から呼ぶので、WebView の権限は増えない）。
 - Android: Kotlin の `openDownload` が、MediaStore の保存先の uri だけを ACTION_VIEW で開く（読み取りの権限だけを付ける）。
