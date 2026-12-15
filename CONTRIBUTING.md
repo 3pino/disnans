@@ -86,7 +86,7 @@ GitHub Actions が Android / Windows / Linux 版をビルドし、Releases に�
 2. pino-works-server で `disnans-shared` のタグを上げ、サーバーを直してリリースする
 3. ここで `crates/cli/Cargo.toml` の pino-works-server のタグを上げる
 
-### 同梱のコアプラグイン（fixplor）の版上げ
+### 同梱のコアプラグイン（Fixplor）の版上げ
 
 同梱の「ファイル」（fixplor）は `app/core-plugins.lock.json` の版で固定しています（sha256 で確かめて取るため）。新しい版に上げるには:
 

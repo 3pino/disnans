@@ -1,4 +1,4 @@
-# disnans
+# Disnans
 
 Discord 代替の SNS
 

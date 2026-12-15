@@ -1,4 +1,4 @@
-# disnans API: REST
+# Disnans API: REST
 
 型の定義は `crates/shared/src/lib.rs`（TypeScript 版は `app/src/lib/protocol/`、自動生成）。
 すべてのパスは `/api` から始まる（サーバーの URL の後ろにつなぐ。本番の URL は `http://<サーバー>:8100/disnans` のようにパスを含む）。JSON のフィールド名は snake_case。

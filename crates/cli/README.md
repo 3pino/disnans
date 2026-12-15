@@ -1,4 +1,4 @@
-# disnans CLI
+# Disnans CLI
 
 `disnans` は Linux / Windows 向けの CLI/TUI クライアント。コマンドは下の「現在使えるコマンド」にあります。Windows インストーラと Linux `.deb` に同梱しています（AppImage は PATH への登録を行いません）。共通部品の境界は [`crates/client-core/README.md`](../client-core/README.md)を参照してください。
 

@@ -268,8 +268,10 @@ pub fn run() {
     // fs / clipboard-manager: Linux でのファイルのドロップ（capabilities/linux.json）、クリップボードの画像とピクチャのフォルダの読み込み（capabilities/desktop.json）
     #[cfg(desktop)]
     {
+        // main ウィンドウは、前に終わったときの大きさ・位置・最大化で開く
         builder = builder
             .with_updater()
+            .with_window_state()
             .plugin(tauri_plugin_notification::init())
             .plugin(tauri_plugin_dialog::init())
             .plugin(tauri_plugin_fs::init())

@@ -1,4 +1,4 @@
-# disnans API: WebSocket
+# Disnans API: WebSocket
 
 REST と認証・エラーは [rest.md](rest.md)。型の定義は `crates/shared/src/lib.rs`（TypeScript 版は `app/src/lib/protocol/`、自動生成）。
 
