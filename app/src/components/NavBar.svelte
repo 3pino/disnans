@@ -66,10 +66,3 @@
   selected={current}
   onselect={select}
 />
-
-<style>
-  /* 画面の下に出すので、ナビゲーションバー（Android の edge-to-edge など）の分を空ける（左に出すときは要らない） */
-  :global(.nav-bar.app-nav-bar:not(.nav-bar-side)) {
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-</style>

@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
-  import { externalLinkHref } from '@3pino/app-kit-web/core/externalLink';
+  import { onMount } from 'svelte';
   import Setup from './components/Setup.svelte';
   import Shell from './components/Shell.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
@@ -8,10 +7,8 @@
   import Lightbox from './components/Lightbox.svelte';
   import { applyServerUrl, needsServerSetup, getServerUrl } from './lib/config';
   import { moveLegacyServer, movedServerUrl } from './lib/serverMove';
-  import { isAndroid, isTauri } from './lib/platform';
   import { didInitializeWithLegacyFallback, getDesktopSharedStorage, initializeDesktopStorage, isDesktopStorageSupported } from './lib/desktopStorage';
   import { flushDraftSaves } from './lib/drafts';
-  import { startViewportSync, startZoomGuard } from '@3pino/app-kit-web/core/viewport';
   import { client } from './lib/stores/client.svelte';
   import { ui } from './lib/stores/ui.svelte';
   import { orientation } from './lib/stores/orientation.svelte';
@@ -22,10 +19,8 @@
   import { notifications } from './lib/stores/notifications.svelte';
   import { startShareReceiver } from './lib/share';
   import { pluginHost } from './lib/plugins/host.svelte';
-  import { isBackKey, startBackNav } from '@3pino/app-kit-web/core/backNav';
   import { startDropGuard } from '@3pino/app-kit-web/core/dropGuard';
-  import { startContextMenuGuard } from '@3pino/app-kit-web/core/contextMenu';
-  import { startUpdateWatch } from '@3pino/app-kit-web/updater';
+  import { startAppShell } from '@3pino/app-kit-web/shell';
   import { updater } from './lib/stores/updater.svelte';
   import { startHapticsPreferences } from './lib/haptics';
 
@@ -131,37 +126,18 @@
     };
   });
 
-  // キーボードを出したときも、アプリの高さを見えている高さに合わせる。拡大（ピンチ・Ctrl+ホイールなど）は止める
-  onMount(() => {
-    const stopViewport = startViewportSync();
-    const stopZoom = startZoomGuard();
-    return () => {
-      stopViewport();
-      stopZoom();
-    };
-  });
-
-  // PC の Alt+←: Android の戻るボタンと同じく、遷移の履歴を1つ戻る（ui.back。Android では戻るボタンを使う）
-  onMount(() => {
-    if (isAndroid()) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (!isBackKey(e)) return;
-      e.preventDefault();
-      ui.back();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
-
-  // ファイルをどこに落としても、WebView がファイルへ移動しない（受け取りは ChatView が行う）
-  onMount(() => startDropGuard());
-
-  // 右クリックの WebView の既定のメニュー（更新・保存・印刷など）は出さない。入力欄の中は残す（アプリの独自の右クリックはそのまま動く）
-  onMount(() => startContextMenuGuard());
-
-  // アプリのアップデートを裏で確認し、新しい版があれば知らせる（Tauri 版だけ）
-  onMount(() =>
-    startUpdateWatch({
+  // 画面の枠の起動（app-kit-web の startAppShell）: 見えている高さへの追従と拡大の禁止、WebView の右クリックのメニューを出さない、
+  // アップデートの確認、外部リンクは既定のブラウザ、Ctrl+Shift+I で開発者ツール（デスクトップのみ）、PC の Alt+← で戻る、
+  // 戻る操作（Android の戻るボタン）で遷移の履歴を1つずつ戻る（画像の全画面 → プラグインの層 → 来た画面。lib/navHistory.ts）。
+  // チャットのトップで何も開いていなければ、履歴が尽きてアプリが裏に回る。履歴に沿うのはモバイルの表示か Android のときだけ
+  startAppShell({
+    nav: { depth: () => ui.backDepth(), back: () => ui.back() },
+    depthKey: 'disnansDepth',
+    backNav: 'mobile',
+    isMobile: () => ui.isMobile,
+    backKey: 'always',
+    devtoolsF12: false,
+    update: {
       updater,
       keyPrefix: 'disnans',
       notify: (version) =>
@@ -173,46 +149,11 @@
             setTimeout(() => document.querySelector('.settings-app')?.scrollIntoView({ block: 'start' }), 0);
           },
         }),
-    }),
-  );
-
-  // 配布版でも Ctrl+Shift+I で開発者ツールを開く（デスクトップのみ）
-  onMount(() => {
-    if (!isTauri() || isAndroid()) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'i')) {
-        e.preventDefault();
-        void import('@tauri-apps/api/core').then(({ invoke }) => invoke('open_devtools'));
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    },
   });
 
-  onMount(() => {
-    // 外部リンクは既定のブラウザ（OS）で開く
-    // 押した場所の処理が既定の動作を止めた（preventDefault）リンクは開かない（lib/externalLink.ts）
-    const onClick = (e: MouseEvent) => {
-      const href = externalLinkHref(e, location.origin);
-      if (!href) return;
-      e.preventDefault();
-      void import('@tauri-apps/plugin-opener').then((m) => m.openUrl(href));
-    };
-    document.addEventListener('click', onClick);
-    return () => document.removeEventListener('click', onClick);
-  });
-
-  // 戻る操作（Android の戻るボタン）で、遷移の履歴を1つずつ戻る（画像の全画面 → プラグインの層 → 来た画面。lib/navHistory.ts）。
-  // チャットのトップで何も開いていなければ、履歴が尽きてアプリが裏に回る。モバイルの表示か Android のときだけ使う
-  $effect(() => {
-    if (!ui.isMobile && !isAndroid()) return;
-    const nav = startBackNav({ depth: () => ui.backDepth(), back: () => ui.back() }, history, window, { depthKey: 'disnansDepth' });
-    $effect(() => {
-      void ui.backDepth();
-      untrack(() => nav.sync());
-    });
-    return () => nav.stop();
-  });
+  // ファイルをどこに落としても、WebView がファイルへ移動しない（受け取りは ChatView が行う）
+  onMount(() => startDropGuard());
 
   // 設定のタブを離れたら、プラグインの設定画面と設定のサブページは閉じる
   $effect(() => {

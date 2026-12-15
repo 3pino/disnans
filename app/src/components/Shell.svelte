@@ -114,18 +114,14 @@
   .shell-root:has(:global(.call-bar, .plugin-status-item > :not(:empty))) :global(.top-bar) {
     padding-top: var(--space-2);
   }
+  /* 画面の枠（.shell・.shell-mobile・広い画面でナビを左の列へ）は design-system の共通の形。ここでは上の枠の下に置く分だけ */
   .shell {
     flex: 1;
     min-height: 0;
-    display: grid;
-    grid-template-columns: var(--nav-side-w) minmax(0, 1fr);
+    height: auto;
   }
   .shell.shell-with-panel:not(.shell-mobile) {
     grid-template-columns: var(--nav-side-w) minmax(320px, 1fr) minmax(320px, var(--panel-w));
-  }
-  /* 広い画面では、ナビゲーションバーを左の列に置く（DOM の並びは下の横並びのままにしておき、順だけ変える） */
-  .shell:not(.shell-mobile) > :global(.app-nav-bar) {
-    order: -1;
   }
   .shell-settings {
     min-width: 0;
@@ -163,10 +159,6 @@
   }
 
   /* モバイル */
-  .shell.shell-mobile {
-    display: flex;
-    flex-direction: column;
-  }
   .shell-mobile .shell-main-chat,
   .shell-mobile .shell-settings,
   .shell-mobile .shell-call {
