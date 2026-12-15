@@ -724,8 +724,8 @@ dependencies = [
 
 [[package]]
 name = "disnans-server"
-version = "0.3.7"
-source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.7#0044e589e5417b5cac34b1e100332d9aebab2236"
+version = "0.3.8"
+source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.8#c28a766693fc766ff4b189c7da869e769e6a97c2"
 dependencies = [
  "axum",
  "bytes",
@@ -2651,8 +2651,8 @@ dependencies = [
 
 [[package]]
 name = "server-kit"
-version = "0.3.7"
-source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.7#0044e589e5417b5cac34b1e100332d9aebab2236"
+version = "0.3.8"
+source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.8#c28a766693fc766ff4b189c7da869e769e6a97c2"
 dependencies = [
  "axum",
  "http-body-util",
@@ -2661,6 +2661,7 @@ dependencies = [
  "percent-encoding",
  "serde",
  "serde_json",
+ "sqlx",
  "tokio",
  "tracing",
 ]
