@@ -12,44 +12,7 @@
   --chat-image-single-max: 320px;
 }
 
-/* 設定の行。アイコン・名前（と説明）・操作は、行の中で縦に中央にそろえる。
-   横に並ぶ幅（名前の実幅 + 操作の実幅 + 間隔）があるときは、名前と操作を同じ段に置く。足りないときだけ操作を次の段へ回す。
-   幅の閾値（コンテナクエリ）は使わず、流し込みの折り返しで決める。説明は名前の下（同じ欄の中）。
-   DOM（.setting-row-info の中の name / description）はプラグインの ui.setting と共通 */
-.setting-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--space-6);
-  row-gap: var(--space-3);
-}
-/* タッチのデバイスでは、押した行が、前の画面へ戻ったあとも :hover の明るい色のまま残る（最後に触った要素を hover とみなす）。押している間（:active）だけ色をつける */
-@media (hover: none) {
-  .setting-row-button:hover:not(:active):not(:focus-visible) {
-    background: transparent;
-  }
-}
-.setting-row > .setting-row-icon {
-  flex: none;
-}
-/* 名前の欄は、名前の実幅（max-content）で段を決める。説明は名前の幅に合わせて折り返す（説明の長さは段の決め方に入れない） */
-.setting-row-info {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.setting-row-description {
-  margin-top: var(--space-1);
-  width: 0;
-  min-width: 100%;
-}
-.setting-row-control {
-  position: relative;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  margin-left: auto;
-}
+/* 設定の行（.setting-row）は design-system の共通の形（折り返す）。ここには disnans だけの削除モードを置く */
 /* 削除モードの × は、操作部品の上に重ねる（行の高さを変えない）。削除だと分かる色 */
 .setting-row-delete {
   position: absolute;
