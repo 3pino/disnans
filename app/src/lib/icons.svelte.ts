@@ -2,8 +2,8 @@
 //   1. 本体の独自のアイコン（disnans-logo。ここで定義する）
 //   2. プラグインが登録したもの（addIcon、プラグインの icon.svg は plugin:<id>）
 //   3. Lucide
-// ここは、これまでの取り込み先を変えないための入口で、本体の独自のアイコンを定義する。
-// disnans-logo を使う部品（AppIcon・NavBar）は、この入口を取り込んで、定義されてから描くようにする
+// ここは、これまでの取り込み先を変えないための再エクスポート元で、本体の独自のアイコンを定義する。
+// disnans-logo を使う部品（AppIcon・NavBar）は、このモジュールを取り込んで、定義されてから描くようにする
 import { defineBuiltinIcon } from '@3pino/ui-kit-web/icons';
 
 export * from '@3pino/ui-kit-web/icons';

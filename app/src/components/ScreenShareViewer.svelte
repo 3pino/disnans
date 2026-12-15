@@ -21,12 +21,12 @@
 
   // 共有の全画面の表示（重ねて開く）。写真の拡大表示（Lightbox）と同じ部品（LightboxView）に、ライブの映像を載せる。
   // 拡大・移動（ピンチ・ダブルタップ・ホイール・ドラッグ）と、上のバー・デバイスの安全域（ノッチ）は、写真の拡大表示と同じもの。
-  // 戻る（Android）と Esc で閉じる。小窓（Android は本体の PiP、デスクトップは canvas の映像）と全画面（Android は没入、ほかは Fullscreen API）。
+  // 戻る（Android）と Esc で閉じる。小窓（Android は本体の PiP、デスクトップは canvas の映像）と全画面（Android は没入、他は Fullscreen API）。
   // 共有者が止めた・いなくなったら閉じる。映像が無いあいだは「映像を待っています」
 
   let { screen, nameOf, pip = null, myUserId = null }: { screen: ScreenShareView; nameOf: (userId: string) => string; pip?: ScreenPipPort | null; myUserId?: string | null } = $props();
 
-  // 見られる映像（自分のこのデバイス > 自分の別のデバイス > ほかの人）。選ばれているもの（無ければ先頭の相手）を出す
+  // 見られる映像（自分のこのデバイス > 自分の別のデバイス > 他の人）。選ばれているもの（無ければ先頭の相手）を出す
   const views = $derived(orderViews(screen, myUserId));
   const current = $derived(views.find((v) => v.peer === screen.selectedPeer) ?? views.find((v) => !v.local) ?? null);
   const open = $derived(screen.viewerOpen && current !== null);
@@ -55,7 +55,7 @@
   /** いま表示している画像の要素（小窓の映像の元） */
   const shownImage = (): HTMLImageElement | null => root?.querySelector<HTMLImageElement>('.lightbox-slide-current .image-viewer-image') ?? null;
 
-  // 見る映像が無くなったら閉じる（ほかにあれば、ほかへ）
+  // 見る映像が無くなったら閉じる（他にあれば、他へ）
   $effect(() => {
     if (screen.viewerOpen && current === null) screen.closeViewer();
   });
@@ -204,7 +204,7 @@
       const made = await startWebPip(imgEl, () => {
         if (web === made) stopWeb();
       });
-      // 始まる前に閉じていた・ほかで止めた場合は、今できた小窓を直ちに片付ける
+      // 始まる前に閉じていた・他で止めた場合は、今できた小窓を直ちに片付ける
       if (mine !== session || !open) {
         made.close();
         return;
@@ -222,7 +222,7 @@
 
   const pipAvailable = $derived((pip?.supported ?? false) || webPipAvailable());
 
-  /** 自分のカメラを押したとき。映像の上なら、Android は没入の切り替え、ほかは閉じる。映像の外は閉じる */
+  /** 自分のカメラを押したとき。映像の上なら、Android は没入の切り替え、他は閉じる。映像の外は閉じる */
   function onCameraTap(e: MouseEvent): void {
     if (android && (e.target as HTMLElement).tagName === 'VIDEO') void toggleFullscreen();
     else close();
@@ -269,7 +269,7 @@
     {/snippet}
     {#snippet empty()}
       {#if localCamera && screen.localStream}
-        <!-- 自分のカメラ（動画）。映像を押すと、Android は没入、ほかは閉じる。映像の外を押すと閉じる -->
+        <!-- 自分のカメラ（動画）。映像を押すと、Android は没入、他は閉じる。映像の外を押すと閉じる -->
         <div class="screen-viewer-camera" role="presentation" onclick={onCameraTap}>
           <video class="screen-viewer-camera-video" use:videoStream={screen.localStream} muted playsinline aria-label="自分のカメラ"></video>
         </div>

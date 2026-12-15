@@ -1,7 +1,7 @@
 // disnans.ui の部品を、共有の UI 部品（@3pino/ui-kit-web の Svelte の部品）を mount して作るための道具。
 // プラグインには、できあがった DOM の要素を渡す。Svelte の外で使われる要素なので、次のことをここで決める:
 //  - 中身（文字・プラグインの要素）の入れ方: 文字は文字として（Slot.svelte）。要素は印を描いて、載せ終わったあとに入れ替える
-//  - 後始末: mount したものは unmount しないと、Svelte が持つ購読（アイコンの更新・イベントの受け口）が残る。
+//  - 後始末: mount したものは unmount しないと、Svelte が持つ購読（アイコンの更新・イベントのリスナー）が残る。
 //    重ねて出すもの（メニュー・モーダル）は ui.ts が明示的に閉じる。ふつうの要素は、画面から外れたものを時間をおいて片付ける（下の「registry」）
 
 import { flushSync, mount, unmount, untrack, type Component } from 'svelte';
@@ -56,7 +56,7 @@ function run(Comp: Component<any>, props: Record<string, unknown>, target: HTMLE
   const before = new Set(target.children);
   // 呼び出しが Svelte の効果の中（view の組み立てなど）でも、その効果の依存にしない
   const app = untrack(() => mount(Comp, { target, props }));
-  // 載せたもの（target に増えた要素）だけをきれいにする（target が body のときも、ほかには触らない）
+  // 載せたもの（target に増えた要素）だけをきれいにする（target が body のときも、他には触らない）
   for (const child of target.children) if (!before.has(child)) tidyClasses(child);
   resolveSlots(target);
   try {

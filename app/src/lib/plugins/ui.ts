@@ -1,6 +1,6 @@
 // disnans.ui: 本体と同じ見た目の部品を DOM の要素で渡す。
 // 部品は共有の UI 部品（@3pino/ui-kit-web の Svelte の部品）を、ここで mount して作る（ui/*.svelte が、プラグインの引数を部品に渡す薄い包み）。
-// 見た目の正は @3pino/design-system のクラス。ここは、プラグインから呼ばれる形（引数の確かめ・エラーの種類）と、
+// 見た目の正は @3pino/design-system のクラス。ここは、プラグインから呼ばれる形（引数の確認・エラーの種類）と、
 // 本体の機能（トースト・確認・戻る・没入）、mount したものの後始末（ui/mount.ts）をつなぐ
 
 import Divider from '@3pino/ui-kit-web/Divider.svelte';
@@ -64,7 +64,7 @@ export type UiDeps = {
 
 type Cleanup = () => void;
 
-/** OS ドロップの口が無いときの口（どれも unsupported） */
+/** OS ドロップの機能が無いときの代替実装（どれも unsupported） */
 function unsupportedOsDrop(): Disnans.OsDropPort {
   const no = (): never => {
     throw unsupported('ui.osDrop');
@@ -84,7 +84,7 @@ function unsupported(what: string): PluginError {
   return new PluginError('unsupported', `${what} は、この環境では使えません`);
 }
 
-// ---- プラグインが渡す値の確かめ（文字は文字として入れる。HTML としては読まない） ----
+// ---- プラグインが渡す値の確認（文字は文字として入れる。HTML としては読まない） ----
 
 /** disnans.ui のメソッドの、オプションの型 */
 type Opts<K extends keyof Disnans.Ui> = NonNullable<Parameters<Extract<Disnans.Ui[K], (...a: never[]) => unknown>>[0]>;
@@ -503,7 +503,7 @@ export function createUi(deps: UiDeps): Disnans.Ui {
       deps.openSearch(query);
     },
 
-    // 非同期の口は、失敗を必ず Promise の拒否で返す（同期に投げない）
+    // 非同期の API は、失敗を必ず Promise の拒否で返す（同期に投げない）
     async download(req) {
       const o = requireOpts<{ url: string; name: string }>(req, 'ui.download');
       const url = requireText(o.url, 'url');

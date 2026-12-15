@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicInteger
 // 実行の中心（純粋な JVM。Android・OkHttp・AudioRecord には依存しない）。
 //
 // 規則:
-// - 状態機械（NativeCallCore）は、制御のスレッド（control の 1 本）でだけ動く。ほかのスレッドからは入力を積むだけ。
+// - 状態機械（NativeCallCore）は、制御のスレッド（control の 1 本）でだけ動く。他のスレッドからは入力を積むだけ。
 // - 効果（命令）の中で新しい入力が生まれても、制御のスレッドの中では再入しない（キューに積んで、後で処理する）。
 // - 録音・経路・サービスの通知など時間のかかるものは io のスレッドで行い、結果を制御のスレッドへ戻す。
 // - 保存（wanted）は制御のスレッドで同期に書く。停止は、保存が終わってから戻る（ACK）。
@@ -24,7 +24,7 @@ interface NativeCallStore {
   fun commitSettings(settings: NativeCallSettings): Boolean
   fun commitSession(status: NativeCallStatus, localMuted: Set<String>, muteByDeafen: Boolean): Boolean
   fun commitWanted(config: CallSessionConfig, status: NativeCallStatus, localMuted: Set<String>, muteByDeafen: Boolean): Boolean
-  /** 保存された通話（wanted と接続の情報）を消す。書けたら true。書けなかったら false（状態は確かめられない） */
+  /** 保存された通話（wanted と接続の情報）を消す。書けたら true。書けなかったら false（状態は確認できない） */
   fun clearWanted(): Boolean
 }
 
@@ -110,7 +110,7 @@ data class NotificationDecision(
   val clearWanted: Boolean,
   /** サービスを止めてよいか（効かせるものが無い） */
   val stopService: Boolean,
-  /** エンジンが無いときの、保存された通話へのミュート・スピーカーミュート（保存してから、確かめて再開する） */
+  /** エンジンが無いときの、保存された通話へのミュート・スピーカーミュート（保存してから、確認して再開する） */
   val coldControl: NotificationAction? = null,
   /** 保存が確かに書けたか。書けなかったら false（操作は止まり、失敗として報告する） */
   val durable: Boolean = true,
@@ -170,7 +170,7 @@ object NativeCallIntents {
       return NotificationDecision(accepted = true, forward = null, clearWanted = true, stopService = true)
     }
     if (matches && (action == NotificationAction.MUTE || action == NotificationAction.DEAFEN)) {
-      // ミュートの操作は、保存を書いてから、正規の再開（権限を確かめる）で通話を戻す。通話の権利は消さない
+      // ミュートの操作は、保存を書いてから、正規の再開（権限を確認する）で通話を戻す。通話の権利は消さない
       return NotificationDecision(accepted = true, forward = null, clearWanted = false, stopService = false, coldControl = action)
     }
     return NotificationDecision(accepted = false, forward = null, clearWanted = false, stopService = true)
@@ -230,7 +230,7 @@ class NativeCallRuntime(
   private val io: ExecutorService,
   /** 状態と中継の通知。呼ばれるのは制御のスレッド（受け側は別のスレッドへ渡すこと） */
   private val publish: (NativeCallEvent) -> Unit,
-  /** マイクの許可がいまあるか（既定は許可。実機では Host が ContextCompat で確かめる） */
+  /** マイクの許可がいまあるか（既定は許可。実機では Host が ContextCompat で確認する） */
   private val micPermitted: () -> Boolean = { true },
   private val log: RuntimeLog,
   peerFactory: () -> String,
@@ -280,15 +280,15 @@ class NativeCallRuntime(
   private var selfRmsAt = Long.MIN_VALUE
   private var levelTickArmed = false
   private var diagArmed = false
-  /** 保存された通話を消せたか確かめられていない（書けなかった）。true のあいだは再開しない */
+  /** 保存された通話を消せたか確認できていない（書けなかった）。true のあいだは再開しない */
   private var savedUnconfirmed = false
-  /** 止めたが、まだ解放を確かめていない録音（解放まで、新しい録音は開かない） */
+  /** 止めたが、まだ解放を確認していない録音（解放まで、新しい録音は開かない） */
   private val retiring = ArrayList<AudioRun>()
   /** 録音の開始の作業の取り消し番号。取り消されたものは、資源を開かずに終わる */
   private var audioTokenSeq = 0L
   @Volatile private var audioToken = 0L
 
-  // ---- 外からの入り口（呼び出しは制御のスレッドの外から。結果を待つ） ----
+  // ---- 外からの呼び出し（制御のスレッドの外から。結果を待つ） ----
 
   /**
    * 準備（ここで通話の ID を登録する。権限の確認より前。資源は動かさない）。
@@ -603,7 +603,7 @@ class NativeCallRuntime(
   // ---- 保存 ----
 
   /**
-   * 保存された通話を消す（数回試す）。書けたら true。書けなかったら、保存は確かめられない（savedUnconfirmed）。
+   * 保存された通話を消す（数回試す）。書けたら true。書けなかったら、保存は確認できない（savedUnconfirmed）。
    * その間は、再開もせず、新しい通話の準備も、消せるまで拒否する。
    */
   private fun clearSaved(): Boolean {
@@ -631,7 +631,7 @@ class NativeCallRuntime(
     post { step(Input.WantedCommitted(cfg.session, f.attempt, ok)) }
   }
 
-  // ---- 通信（試みごとに、応答の持ち主を確かめる） ----
+  // ---- 通信（試みごとに、応答の持ち主を確認する） ----
 
   private fun connect(serverUrl: String, devUser: String?) {
     val s = sessionNow ?: return
@@ -738,7 +738,7 @@ class NativeCallRuntime(
     val runId = runSeq
     val previous = audioPort
     audioPort = null
-    // 前の録音は、解放を確かめるまで保持する（上限の待ちを越えたら、新しい録音は開かない）
+    // 前の録音は、解放を確認するまで保持する（上限の待ちを越えたら、新しい録音は開かない）
     previous?.let { retire(it) }
     currentRun = runId
     runSession = s
@@ -885,7 +885,7 @@ class NativeCallRuntime(
     peers.addAll(next)
   }
 
-  /** マイクのスレッドから呼ぶ。録音の番号と、送ってよい状態は制御のスレッドで確かめる */
+  /** マイクのスレッドから呼ぶ。録音の番号と、送ってよい状態は制御のスレッドで確認する */
   private fun sendFromAudio(runId: Long, seq: Long, pcm: ByteArray) {
     if (pendingAudio.incrementAndGet() > MAX_PENDING_AUDIO) {
       pendingAudio.decrementAndGet()

@@ -11,7 +11,7 @@ class PendingCapture<I : Any, P>(val invoke: I, val captureId: Long, val payload
 class CaptureGate<I : Any, P> {
   private var pending: PendingCapture<I, P>? = null
 
-  /** 要求を待ちにする。false は、ほかの要求が待っている（busy） */
+  /** 要求を待ちにする。false は、他の要求が待っている（busy） */
   @Synchronized
   fun begin(invoke: I, captureId: Long, payload: P): Boolean {
     if (pending != null) return false

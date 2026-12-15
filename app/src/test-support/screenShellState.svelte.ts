@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import type { ScreenShareView } from '../lib/call/screen/view';
 
-/** Shell の実際の共有ビューを動かす試験の口。コマンド起動や音声・画像取得は行わない。 */
+/** Shell の実際の共有ビューを動かす試験用の状態。コマンド起動や音声・画像取得は行わない。 */
 export const state = $state({ paletteOpen: false, screen: null as ScreenShareView | null });
 export const commands = {
   get paletteOpen() { return state.paletteOpen; },

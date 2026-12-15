@@ -3,7 +3,7 @@ package dev.disnans.screen
 import kotlin.math.max
 
 /**
- * 256 色の代表色（メディアンカット）。JS の app/src/lib/call/screen/quantize.ts と同じ計算（同じ golden で確かめる）。
+ * 256 色の代表色（メディアンカット）。JS の app/src/lib/call/screen/quantize.ts と同じ計算（同じ golden で確認する）。
  * 決定的で有界: 標本は最大 SAMPLE_MAX 画素、分割は広い軸の中央、平均は整数の四捨五入、
  * 画素から代表色へは 5 bit ずつのキャッシュ（32768 × 256 まで）。アルファは変えない。
  * Android に依存しない純粋な計算（JVM の単体試験で動く）。

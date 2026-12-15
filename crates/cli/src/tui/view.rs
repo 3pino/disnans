@@ -1096,7 +1096,7 @@ mod tests {
         }));
     }
 
-    /// 画像の要求・平均色・配置まで、描画の経路を通しで確かめる。
+    /// 画像の要求・平均色・配置まで、描画の経路を通しで確認する。
     #[test]
     fn avatars_and_thumbnails_are_requested_colored_and_placed() {
         let mut app = app();

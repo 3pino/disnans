@@ -13,7 +13,7 @@ use crossterm::terminal::{
     supports_keyboard_enhancement,
 };
 
-/// 復元の各操作。テストで順序を確かめるため抽象化している。
+/// 復元の各操作。テストで順序を確認するため抽象化している。
 pub trait TermOps {
     fn pop_keyboard_flags(&mut self) -> io::Result<()>;
     fn disable_paste(&mut self) -> io::Result<()>;

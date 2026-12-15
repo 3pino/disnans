@@ -38,7 +38,7 @@ export type AppCommand = {
   source?: string;
   /**
    * ホットキーが効く条件（省略すると常に）。特定の画面・状態でだけ使うキー（Esc で選択モードを解除など）に使う。
-   * 条件に合わないときは、そのキーをほかに渡す（止めない）
+   * 条件に合わないときは、そのキーを他に渡す（止めない）
    */
   when?: () => boolean;
   run(ctx: CommandContext): void | Promise<void>;
@@ -160,7 +160,7 @@ export function removeHotkey(list: string[], text: string): string[] {
 }
 
 /**
- * 同じホットキーになっているコマンド。コマンド ID → ぶつかっているほかのコマンド（登録順）。
+ * 同じホットキーになっているコマンド。コマンド ID → ぶつかっている他のコマンド（登録順）。
  * どれか1つでも同じキーがあればぶつかる。ぶつかっていないコマンドは入らない
  */
 export function findHotkeyConflicts(list: AppCommand[], overrides: HotkeyOverrides): Map<string, AppCommand[]> {

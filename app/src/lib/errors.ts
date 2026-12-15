@@ -1,6 +1,6 @@
 // サーバーのエラーコード → 表示用の文言
 const MESSAGES: Record<string, string> = {
-  unauthorized: '認証できませんでした。Tailscale に接続しているか確かめてください',
+  unauthorized: '認証できませんでした。Tailscale に接続しているか確認してください',
   not_found: '見つかりませんでした',
   internal: 'サーバーでエラーが起きました',
   invalid_event: '不正な操作です',

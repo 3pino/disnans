@@ -518,7 +518,7 @@ pub enum ClientEvent {
     /// 通話の参加者を通話から外す（`peer` は外す接続の ID）。外された接続には `call.kicked` が届く。
     #[serde(rename = "call.kick")]
     CallKick { peer: String },
-    /// 通話のシグナリング・音声を、ほかの参加者全員に中継する（保存しない）。参加者だけが送れる。
+    /// 通話のシグナリング・音声を、他の参加者全員に中継する（保存しない）。参加者だけが送れる。
     #[serde(rename = "call.emit")]
     CallEmit {
         name: String,
@@ -567,7 +567,7 @@ pub enum ServerEvent {
         /// 「サンプル通知を送信」で送ったもの。アプリを表示中でもシステム通知を出す。
         sample: bool,
         /// 接続が切れていた間の通知を、接続し直したときに再送したもの（直近の分だけ）。
-        /// 受け取るクライアントは、表示済みかどうかを message_id で確かめてから出すこと。
+        /// 受け取るクライアントは、表示済みかどうかを message_id で確認してから出すこと。
         #[serde(default)]
         replayed: bool,
     },

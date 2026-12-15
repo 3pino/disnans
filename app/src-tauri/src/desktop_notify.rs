@@ -97,7 +97,7 @@ fn show(app: &AppHandle, title: &str, body: &str) -> Result<(), String> {
         .action(DEFAULT_ACTION, "開く")
         .show()
         .map_err(|e| e.to_string())?;
-    // 押されるか閉じられるまで待つ。待つだけのスレッドなので、ほかの処理は止めない
+    // 押されるか閉じられるまで待つ。待つだけのスレッドなので、他の処理は止めない
     let app = app.clone();
     std::thread::spawn(move || {
         handle.wait_for_action(|action| {

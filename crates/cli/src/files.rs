@@ -138,7 +138,7 @@ pub async fn get(
     let client = RestClient::new(server, dev_user)?;
     let path = norm(&args.path, false)?;
     let to_stdout = args.dest.as_deref() == Some("-");
-    // 保存先は、サーバーへ行く前に決めて確かめる。
+    // 保存先は、サーバーへ行く前に決めて確認する。
     let dest: Option<PathBuf> = if to_stdout {
         None
     } else {

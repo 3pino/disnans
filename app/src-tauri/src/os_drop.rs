@@ -74,7 +74,7 @@ pub struct ListingOut {
     skipped: Vec<String>,
 }
 
-/// 根を確かめて覚える（fs の正規化・メタデータを使うので、GUI のスレッドでは行わない）。
+/// 根を確認して覚える（fs の正規化・メタデータを使うので、GUI のスレッドでは行わない）。
 /// 戻り値は覚えた ID（失敗なら覚えていない）と、知らせる内容。
 fn register(
     state: &OsDropState,

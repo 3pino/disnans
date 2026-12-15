@@ -2,7 +2,7 @@
 //! - デバイス ID は `LocalStore` が surface `tui` ごとに決める。
 //! - 起動時の登録は、サーバーの一覧に無いときだけ（名前は黙って書き換えない）。失敗しても起動は続ける。
 //! - このデバイス自身は削除しない（この画面に削除は無い）。
-//! - 保存は「読む → 1 項目だけ変える → まるごと書く」。ほかの項目（GUI や新しい版のもの）は残す。
+//! - 保存は「読む → 1 項目だけ変える → まるごと書く」。他の項目（GUI や新しい版のもの）は残す。
 
 use disnans_client_core::view::settings::{
     Scope, device_defaults, normalize_device_prefs, normalize_user_prefs,

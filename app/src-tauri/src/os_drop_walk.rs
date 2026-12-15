@@ -2,8 +2,8 @@
 //!
 //! 許可の範囲は「ドロップされた根（root）の中だけ」。根は、ドロップのイベントで受けたパスから作る（JS が任意のパスを渡すことはない）。
 //! シンボリックリンクは辿らない（列挙から外し、読取は拒む）。読むのは通常のファイルだけ。
-//! 列挙のたびに、根と各フォルダが今も根の中にあり、リンクに置き換わっていないかを確かめる（ドロップの後に変わりうるため）。
-//! 読取は、開いた実物（ハンドル）の場所を /proc で確かめてから、同じハンドルを読む（開き直さない）。Linux のみ。
+//! 列挙のたびに、根と各フォルダが今も根の中にあり、リンクに置き換わっていないかを確認する（ドロップの後に変わりうるため）。
+//! 読取は、開いた実物（ハンドル）の場所を /proc で確認してから、同じハンドルを読む（開き直さない）。Linux のみ。
 
 use std::collections::HashSet;
 use std::fs;
@@ -14,7 +14,7 @@ use std::path::{Component, Path, PathBuf};
 pub const MAX_ENTRIES: usize = 50_000;
 /// フォルダの深さの上限。
 pub const MAX_DEPTH: usize = 32;
-/// 1 回のドロップで受ける根の数の上限（列挙の上限より小さいこと。下で確かめる）。
+/// 1 回のドロップで受ける根の数の上限（列挙の上限より小さいこと。下で確認する）。
 pub const MAX_ROOTS: usize = 512;
 const _: () = assert!(MAX_ROOTS <= MAX_ENTRIES);
 /// 1 つのファイルを読む上限（バイト）。超えるものは読まない（メモリに全部載せないため）。
@@ -66,7 +66,7 @@ pub enum ReadError {
 
 /// 1 つの名前（区切りの間の部分）が決まりに合うか。
 /// 空・`.`・`..`・`/` `\` `:` NUL を含むものは拒む（Windows の区切りやドライブの指定として働かないように）。
-/// Normal な 1 要素だけであることも確かめる。
+/// Normal な 1 要素だけであることも確認する。
 pub fn valid_segment(s: &str) -> bool {
     if s.is_empty() || s == "." || s == ".." {
         return false;
@@ -260,7 +260,7 @@ fn walk_dir(
     if depth > w.max_depth {
         return Err(WalkError::TooDeep);
     }
-    // このフォルダが今も根の中の普通のフォルダか（列挙の直前に確かめる）
+    // このフォルダが今も根の中の普通のフォルダか（列挙の直前に確認する）
     let meta = fs::symlink_metadata(dir).map_err(|_| WalkError::Changed)?;
     if meta.file_type().is_symlink() || !meta.is_dir() {
         return Err(WalkError::Changed);
@@ -318,7 +318,7 @@ fn walk_dir(
     Ok(())
 }
 
-/// rel の先頭（根の名前）から根を探す。rel の形は確かめてから
+/// rel の先頭（根の名前）から根を探す。rel の形は確認してから
 fn root_for<'a>(roots: &'a [Root], rel: &str) -> Result<&'a Root, ReadError> {
     let first = rel.split('/').next().unwrap_or("");
     roots
@@ -328,7 +328,7 @@ fn root_for<'a>(roots: &'a [Root], rel: &str) -> Result<&'a Root, ReadError> {
 }
 
 /// rel（根の名前から始まる、`/` の区切り）を、根の中の実在する通常のファイルのパスにする。
-/// 区切りごとに決まりを確かめる（`..`・空・Windows の区切りやドライブ・途中のシンボリックリンク・根の外は拒む）。
+/// 区切りごとに決まりを確認する（`..`・空・Windows の区切りやドライブ・途中のシンボリックリンク・根の外は拒む）。
 /// これは前もっての確認。最後の確認は、開いたハンドルで行う（`read_file_limited`）。
 pub fn resolve(roots: &[Root], rel: &str) -> Result<PathBuf, ReadError> {
     let parts: Vec<&str> = rel.split('/').collect();
@@ -369,8 +369,8 @@ fn inside(real: &Path, root: &Root) -> bool {
 }
 
 /// 最後の確認つきで開く（Linux）。最後の要素はリンクを辿らず（O_NOFOLLOW）、
-/// 開いたハンドルの実際の場所を /proc/self/fd で確かめる（祖先のリンクをたどった先も含む）。根の外なら、読まずに拒む。
-/// 確かめるのと読むのは同じハンドル（開き直さない）。非ブロッキングなので、FIFO などで止まらない。
+/// 開いたハンドルの実際の場所を /proc/self/fd で確認する（祖先のリンクをたどった先も含む）。根の外なら、読まずに拒む。
+/// 確認するのと読むのは同じハンドル（開き直さない）。非ブロッキングなので、FIFO などで止まらない。
 #[cfg(target_os = "linux")]
 fn open_confined(path: &Path, root: &Root) -> Result<fs::File, ReadError> {
     use std::os::fd::AsRawFd;
@@ -409,7 +409,7 @@ pub fn read_file(roots: &[Root], rel: &str) -> Result<Vec<u8>, ReadError> {
     read_file_limited(roots, rel, MAX_READ_BYTES)
 }
 
-/// 根の中のファイルを読む（上限 limit バイト）。開いたハンドルで確かめ、同じハンドルを上限つきで読む
+/// 根の中のファイルを読む（上限 limit バイト）。開いたハンドルで確認し、同じハンドルを上限つきで読む
 /// （読んでいる間に大きくなったファイルを無制限に読まない）。
 pub fn read_file_limited(roots: &[Root], rel: &str, limit: u64) -> Result<Vec<u8>, ReadError> {
     let path = resolve(roots, rel)?;
@@ -649,7 +649,7 @@ mod tests {
     #[cfg(not(target_os = "linux"))]
     #[test]
     fn native_reads_are_refused_outside_linux() {
-        // 列挙は動く。読みは、開いたものの場所を /proc で確かめられない環境では行わない（安全と称さない）
+        // 列挙は動く。読みは、開いたものの場所を /proc で確認できない環境では行わない（安全と称さない）
         let s = Scratch::new("nonlinux");
         let f = s.path().join("note.txt");
         write(&f, "hi");

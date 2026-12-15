@@ -10,7 +10,7 @@ export function href(e: SharedEntry): string {
 
 /**
  * 読む元の URL（画像・PDF・拡大表示の共通）。ゴミ箱の中の項目（trash あり）は、消えた添付の ID を使わず、
- * いつも共有フォルダのパスで読む（.trash の中身は読める）。ふつうの添付は ID の URL（縮小版は thumb）。ほかは共有フォルダのパス
+ * いつも共有フォルダのパスで読む（.trash の中身は読める）。ふつうの添付は ID の URL（縮小版は thumb）。他は共有フォルダのパス
  */
 export function readUrl(e: SharedEntry, thumb = false): string {
   if (!e.trash && e.file_id) return fileUrl(e.file_id, thumb);

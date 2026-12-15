@@ -15,7 +15,7 @@ export function isCorePlugin(id: string): boolean {
   return Object.hasOwn(LOCK, id);
 }
 
-/** 同梱の manifest（設定の一覧・版の確かめに使う。lock と同じ中身） */
+/** 同梱の manifest（設定の一覧・版の確認に使う。lock と同じ中身） */
 export function coreManifest(id: string): Manifest | null {
   return LOCK[id]?.manifest ?? null;
 }

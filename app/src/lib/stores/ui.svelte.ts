@@ -210,7 +210,7 @@ class Ui {
     return this.tab === 'call' && !isFullPanel(this.panel);
   }
 
-  /** タブを開くとき、いまのパネルを閉じるか。広い画面のほかのパネルは残す。エクスプローラーは通話・設定と場所を取り合うので閉じる */
+  /** タブを開くとき、いまのパネルを閉じるか。広い画面の他のパネルは残す。エクスプローラーは通話・設定と場所を取り合うので閉じる */
   private closesPanelOnTab(): boolean {
     return !this.isMobile || isFullPanel(this.panel);
   }

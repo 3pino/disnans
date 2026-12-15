@@ -14,7 +14,7 @@ import { errorMessage } from './types';
  *   - `not_found`: 本体の中に、指定されたもの（view の種類など）がない
  *   - `stopped`: プラグインが外された、またはセッションがもう使えない
  *   - `unsupported`: この環境では使えない（例: 画面を撮る機能が無い環境）
- *   - `busy`: ほかの機能が同じ OS の取得を使っている
+ *   - `busy`: 他の機能が同じ OS の取得を使っている
  *   - `stop_unconfirmed`: 画像取得の停止を確認できない（所有者から再停止する）
  *   - `permission_denied`: manifest.json の permissions に無い権限の API を呼んだ（例: 共有フォルダは "files"）
  *   - `failed`: 上のどれでもない、本体側の失敗
@@ -50,7 +50,7 @@ export class PluginError extends Error {
 
 /** Session.update が他の人の更新とぶつかったときのエラー（disnans.VersionConflictError。PluginError の一種） */
 export class VersionConflictError extends PluginError {
-  constructor(message = 'ほかの人の更新とぶつかりました') {
+  constructor(message = '他の人の更新とぶつかりました') {
     super(VERSION_CONFLICT, message);
     this.name = 'VersionConflictError';
   }

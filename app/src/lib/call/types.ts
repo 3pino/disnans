@@ -70,7 +70,7 @@ export type PeerView = { speaking: boolean; localMuted: boolean };
 
 
 /**
- * エンジンが読み書きする、通話の状態の窓口（実体は CallStore）。
+ * エンジンが読み書きする、通話の状態のインターフェース（実体は CallStore）。
  * 状態の持ち主は CallStore。エンジンは「音声とシグナリング」だけを持ち、状態の変更はここへ書く。
  */
 export interface CallHost {

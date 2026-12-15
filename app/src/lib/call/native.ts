@@ -73,7 +73,7 @@ export type NativeEvent = { kind: 'state'; snapshot: NativeSnapshot } | ({ kind:
 
 /** ネイティブへの橋（本番は nativePort.ts。テストでは偽物）。すべて論理セッションの token で守る */
 export interface NativeCallPort {
-  /** 受け付けた snapshot を返す（参加の完了は待たない。参加は state イベントで確かめる） */
+  /** 受け付けた snapshot を返す（参加の完了は待たない。参加は state イベントで確認する） */
   start(args: NativeStartArgs): Promise<NativeSnapshot>;
   stop(session: string, reason: string): Promise<void>;
   /** 読むだけ。サービスやマイクを始めない */

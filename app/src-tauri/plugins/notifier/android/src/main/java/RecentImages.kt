@@ -100,7 +100,7 @@ object RecentImages {
     return out
   }
 
-  /** 写真の本体（base64）。MediaStore の画像だけ読む（ほかの provider の URI は受け付けない） */
+  /** 写真の本体（base64）。MediaStore の画像だけ読む（他の provider の URI は受け付けない） */
   fun read(context: Context, id: String): JSObject {
     val uri = Uri.parse(id)
     if (uri.scheme != "content" || uri.authority != MEDIA_AUTHORITY) {
@@ -110,7 +110,7 @@ object RecentImages {
     return body(resolver, uri, displayName(resolver, uri) ?: uri.lastPathSegment ?: "image", resolver.getType(uri))
   }
 
-  /** クリップボードの画像（content URI）の本体（base64）。呼び出し側が画像の MIME を確かめた URI だけ渡す */
+  /** クリップボードの画像（content URI）の本体（base64）。呼び出し側が画像の MIME を確認した URI だけ渡す */
   fun clipboard(context: Context, uri: Uri, mime: String): JSObject {
     val resolver = context.contentResolver
     val name = displayName(resolver, uri) ?: "clipboard.${extensionOf(mime)}"

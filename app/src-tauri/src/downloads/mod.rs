@@ -6,7 +6,7 @@
 //! - Android: いったんキャッシュの一時ファイルへ書き、Kotlin（media-store プラグイン）が MediaStore の Downloads へ移す。
 //! - 「開く」は、この実行で保存したものだけ（ハンドルで引く）。任意のパスは開かない。
 //!
-//! 純粋な部分（パスの検査・ファイル名・型・番号付け）はテストする。保存先の実際の動作は OS で確かめる。
+//! 純粋な部分（パスの検査・ファイル名・型・番号付け）はテストする。保存先の実際の動作は OS で確認する。
 
 use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
@@ -147,7 +147,7 @@ fn io_failure(err: &std::io::Error) -> ReadFailure {
 
 // ---- 保存 ----
 
-/// 同じ名前が無いことを確かめて、新しいファイルとして作る（作るのと予約は同時。上書きはしない）
+/// 同じ名前が無いことを確認して、新しいファイルとして作る（作るのと予約は同時。上書きはしない）
 fn reserve(dir: &Path, name: &str) -> Result<(PathBuf, File), ReadFailure> {
     for n in 1..=MAX_NAME_TRIES {
         let path = dir.join(candidate_name(name, n));

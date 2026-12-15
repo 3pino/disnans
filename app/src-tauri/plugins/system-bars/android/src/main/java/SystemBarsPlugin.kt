@@ -90,7 +90,7 @@ class SystemBarsPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  // ほかのアプリから戻ったときなどに、システムがバーを出し直すことがあるので、かけ直す。
+  // 他のアプリから戻ったときなどに、システムがバーを出し直すことがあるので、かけ直す。
   // onResume(activity) は AppCompatActivity が要り、このプラグインからは見えないので古いほうを使う
   @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
   override fun onResume() {

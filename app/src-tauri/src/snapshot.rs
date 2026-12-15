@@ -100,7 +100,7 @@ mod linux {
             let _ = tx.try_send(Ok(shot));
             return;
         }
-        // Wayland などでは、ほかのアプリの画面をダイアログなしで撮る方法がないので、disnans 自身の画面にする
+        // Wayland などでは、他のアプリの画面をダイアログなしで撮る方法がないので、disnans 自身の画面にする
         webview.snapshot(SnapshotRegion::Visible, SnapshotOptions::NONE, None::<&gdk::gio::Cancellable>, move |res| {
             let shot = match res {
                 Ok(surface) => surface_to_shot(&surface).ok_or_else(|| "画面を画像にできませんでした".to_string()),
@@ -112,7 +112,7 @@ mod linux {
 
     /// X11 のルートウィンドウから主モニターの範囲を撮る。X11 でない・撮れない・真っ黒なら None
     fn capture_x11_monitor() -> Option<Shot> {
-        // Wayland のセッションでは、XWayland 経由で X11 として動いていてもルートウィンドウにほかのアプリは写らない
+        // Wayland のセッションでは、XWayland 経由で X11 として動いていてもルートウィンドウに他のアプリは写らない
         if std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty()) {
             return None;
         }

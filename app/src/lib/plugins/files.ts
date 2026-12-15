@@ -9,7 +9,7 @@ import { readUrl } from '../sharedUrls';
 /** manifest.json の permissions に入れると使える、共有フォルダの権限（disnans.Plugin の files） */
 export const PERMISSION_FILES = 'files';
 
-/** 共有フォルダの変更（`files.changed`）を受け取る口。解除関数を返す */
+/** 共有フォルダの変更（`files.changed`）を受け取る購読関数。解除関数を返す */
 export type FilesChangedSubscribe = (cb: (path: string) => void) => () => void;
 
 /** move / copy の任意の指定 */

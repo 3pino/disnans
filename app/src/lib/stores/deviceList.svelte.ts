@@ -54,7 +54,7 @@ export class DeviceList {
   /** 名前変更・削除の前の確認。理由があれば文言を返す（null なら送ってよい） */
   private refusal(): string | null {
     if (this.loading) return '一覧を読み込み中です。読み込みが終わってから操作してください';
-    if (this.busy !== null) return 'ほかの操作が終わってから、もう一度操作してください';
+    if (this.busy !== null) return '他の操作が終わってから、もう一度操作してください';
     if (this.listedScope === null) return '一覧を読み直してから操作してください';
     if (this.listedScope !== this.deps.scope()) {
       this.clear();
@@ -87,7 +87,7 @@ export class DeviceList {
     }
   }
 
-  /** 名前を変える（空欄は受けない）。このデバイスは既存の名前変更（ローカルも直す）、ほかは名前だけ送る */
+  /** 名前を変える（空欄は受けない）。このデバイスは既存の名前変更（ローカルも直す）、他は名前だけ送る */
   async rename(id: string, name: string): Promise<boolean> {
     const api = this.deps.api;
     const trimmed = name.trim();

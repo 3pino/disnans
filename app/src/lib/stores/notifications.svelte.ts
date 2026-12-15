@@ -119,7 +119,7 @@ class Notifications {
     }
   }
 
-  /** サーバー経由で自分に通知を送る（通知が届くまでの経路をまとめて確かめる） */
+  /** サーバー経由で自分に通知を送る（通知が届くまでの経路をまとめて確認する） */
   async sendSample(): Promise<void> {
     this.sendingSample = true;
     try {

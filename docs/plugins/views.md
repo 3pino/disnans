@@ -131,7 +131,7 @@ async saveResult() {
       // ぶつかった。session.state は最新になっているので、ループの頭でもう一度考える
     }
   }
-  disnans.ui.toast('ほかの更新とぶつかったため、振れませんでした', 'error');
+  disnans.ui.toast('他の更新とぶつかったため、振れませんでした', 'error');
 }
 ```
 
@@ -143,14 +143,14 @@ async roll() {
     const ok = await disnans.ui.confirm({ title: '2d6 を振りますか？', body: '振れるのは1回だけです。', okLabel: '振る' });
     if (!ok) return;
   }
-  this.session.emit('shake');      // ほかの人の画面でも揺らす（→ 一時的なイベント）
+  this.session.emit('shake');      // 他の人の画面でも揺らす（→ 一時的なイベント）
   this.startShaking(/* ... */);     // 自分の画面は自分で揺らす
   await sleep(700);
   await this.saveResult();
 }
 ```
 
-ゲームでは「自分の番か」「その手はまだ有効か」を、やり直しのたびに最新の state で確かめてください。
+ゲームでは「自分の番か」「その手はまだ有効か」を、やり直しのたびに最新の state で確認してください。
 友達同士なので、チート対策は考えません（state は誰でも書き換えられます）。
 
 ### エラー（disnans.PluginError、v14）
@@ -168,7 +168,7 @@ async roll() {
 | `unsupported` | この環境では使えない（例: 画面を撮る機能のない環境） |
 | `permission_denied` | manifest.json の `permissions` に無い権限の API を呼んだ（例: 共有フォルダは `files`）（v15） |
 | `failed` | 上のどれでもない、本体側の失敗 |
-| そのほか | サーバーのエラーは、サーバーの code をそのまま使う（例: `not_found`、`invalid_plugin_id`） |
+| その他 | サーバーのエラーは、サーバーの code をそのまま使う（例: `not_found`、`invalid_plugin_id`） |
 
 ```js
 try {

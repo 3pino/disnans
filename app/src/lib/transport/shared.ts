@@ -12,7 +12,7 @@ import { HttpError } from './httpError';
 import { sharedPath } from '../sharedPath';
 
 /**
- * 共有フォルダ（`/api/shared`）の HTTP の口。Rust の経路は無く、どの環境も fetch で呼ぶ
+ * 共有フォルダ（`/api/shared`）の HTTP API。Rust の経路は無く、どの環境も fetch で呼ぶ
  * （プラグインのファイルと同じ。Tauri でも WebView から直接サーバーへ行く）。
  * パスは共有フォルダからの相対（`docs/a.txt`）。区切りごとに URL の形にする。
  */
@@ -23,12 +23,12 @@ export function sharedUrl(path: string): string {
 export interface SharedApi {
   /** フォルダの中身（path が空なら直下） */
   list(path: string): Promise<SharedEntry[]>;
-  /** ファイルの中身（フォルダを指すと、一覧の JSON が返る。呼ぶ側でフォルダかを確かめてから） */
+  /** ファイルの中身（フォルダを指すと、一覧の JSON が返る。呼ぶ側でフォルダかを確認してから） */
   read(path: string): Promise<Blob>;
   /** 作成・上書き（親のフォルダがなければ 409 parent_missing） */
   write(path: string, body: Blob | ArrayBuffer | string): Promise<SharedEntry>;
   mkdir(path: string): Promise<SharedEntry>;
-  /** 永久に削除する（既存の口。エクスプローラーはゴミ箱を使う） */
+  /** 永久に削除する（既存の API。エクスプローラーはゴミ箱を使う） */
   remove(path: string): Promise<void>;
   /** ゴミ箱へ入れる（フォルダ・ファイル・添付）。入った項目を返す */
   trash(path: string): Promise<SharedTrashEntry>;
@@ -101,7 +101,7 @@ export function sharedSizePath(path: string): string {
 
 /**
  * ファイルを共有フォルダへ送る（作成・上書き）。進みを出すため XHR で送る（fetch は送信の進みが取れない）。
- * onProgress は 0〜1。中止できる（呼ぶ側へは aborted を返す）。同名は黙って上書きするので、呼ぶ前に確かめる（sharedOps.planUpload）
+ * onProgress は 0〜1。中止できる（呼ぶ側へは aborted を返す）。同名は黙って上書きするので、呼ぶ前に確認する（sharedOps.planUpload）
  */
 export function uploadShared(
   path: string,

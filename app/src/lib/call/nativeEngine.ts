@@ -52,7 +52,7 @@ export class NativeCallEngine implements CallEngine {
       onSnapshot: (s) => this.apply(s),
       onRelay: (r) => this.onRelay(r),
       onStartFailed: (code) => this.onStartFailed(code),
-      onStartUnknown: (code) => h.deps.toast(`通話の状態を確かめられません（コード: ${code}）。通話が続いていれば「通話から抜ける」で止めてください`, 'error'),
+      onStartUnknown: (code) => h.deps.toast(`通話の状態を確認できません（コード: ${code}）。通話が続いていれば「通話から抜ける」で止めてください`, 'error'),
       onStopped: () => this.resetView(),
       onStopFailed: () => h.deps.toast('通話を終えられませんでした。もう一度お試しください', 'error'),
     });
@@ -66,7 +66,7 @@ export class NativeCallEngine implements CallEngine {
     try {
       await this.session.adopt().catch(() => console.warn('[call] ネイティブの通話の状態を読めませんでした'));
     } finally {
-      // 読み込みの前後に接続先が変わっていても、採用のあとに一度だけ確かめる（以後は、変わったときの知らせに任せる）
+      // 読み込みの前後に接続先が変わっていても、採用のあとに一度だけ確認する（以後は、変わったときの知らせに任せる）
       this.checkAfterBoot();
     }
   }
@@ -132,7 +132,7 @@ export class NativeCallEngine implements CallEngine {
   /** ネイティブ所有の通話は、チャットの接続が切れても（再接続を含め）止めない。表示はネイティブの linkUp に従う */
   onLink(): void {}
 
-  /** ネイティブへ参加を頼む。画面は、ネイティブが受け付けた状態（joining）と、確かめた参加（joined）に従う */
+  /** ネイティブへ参加を頼む。画面は、ネイティブが受け付けた状態（joining）と、確認した参加（joined）に従う */
   async join(): Promise<void> {
     const h = this.h;
     const s = this.session;
@@ -154,7 +154,7 @@ export class NativeCallEngine implements CallEngine {
         settings: this.settings(),
         localMuted: [],
       });
-      // 読み込みで回復中の通話を採用していたら、その接続先と今の接続先を一度だけ確かめる
+      // 読み込みで回復中の通話を採用していたら、その接続先と今の接続先を一度だけ確認する
       this.checkAfterBoot();
     } finally {
       this.booting = false;

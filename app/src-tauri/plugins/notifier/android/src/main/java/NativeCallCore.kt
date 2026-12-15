@@ -181,7 +181,7 @@ class NativeCallCore(private val newPeer: () -> String, initialGeneration: Long 
   /** 音の送信を許してよいか（録音の中でも、参加して一覧に載り、ミュートでないとき） */
   fun canSendAudio(): Boolean = phase == CallPhase.JOINED && listed && !muted && audioRunning
 
-  /** この通話のサービスの開始を待っているか（開始の命令への応答の確かめ） */
+  /** この通話のサービスの開始を待っているか（開始の命令への応答の確認） */
   fun awaitingServiceStart(session: String): Boolean = session == this.session && phase == CallPhase.STARTING
 
   /** 通話の ID（無ければ null）。通信の層が、受け取った入力がどの通話のものかを見るのに使う */
@@ -454,7 +454,7 @@ class NativeCallCore(private val newPeer: () -> String, initialGeneration: Long 
     arm(TimerKey.ALIVE, ALIVE_MS)
   }
 
-  /** この保存の番号がまだ有効か（保存を実行する直前に、呼ぶ側が確かめる） */
+  /** この保存の番号がまだ有効か（保存を実行する直前に、呼ぶ側が確認する） */
   fun wantedAttemptCurrent(attempt: Long): Boolean = attempt != 0L && attempt == pendingWanted && session != null
 
   private fun audioFailed(s: String, reason: String) {

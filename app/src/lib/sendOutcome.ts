@@ -39,7 +39,7 @@ export function unknownReasonText(reason: UnknownReason): string {
 /**
  * サーバーが、同じ client_id の送信を「投稿されていない」と保証して返すコード。
  * crates/client-core/src/ws.rs の REJECTED_CODES と同じ一覧（変えるときは両方）。
- * ほかのコードは、サーバーが投稿後に返すことがありうるので「結果不明」として扱う。
+ * 他のコードは、サーバーが投稿後に返すことがありうるので「結果不明」として扱う。
  */
 export const REJECTED_SEND_CODES: readonly string[] = [
   'empty_message',

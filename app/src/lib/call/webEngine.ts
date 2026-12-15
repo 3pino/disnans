@@ -10,7 +10,7 @@ import type { CallEngine, CallHost } from './types';
 // WebView 所有の通話。参加・退出・ミュートと、サーバーの call.*（参加者の一覧・音声の中継・kick・生存）を受け持つ。
 // 音の経路は WebAudio（webAudio.ts）。音声は全員のあいだをサーバー経由（call.emit の audio。16kHz モノラル PCM）で流す（WebRTC は使わない）。
 
-/** 参加を送ったあと、サーバーの参加者一覧に自分が居るかを確かめるまでの時間（診断用） */
+/** 参加を送ったあと、サーバーの参加者一覧に自分が居るかを確認するまでの時間（診断用） */
 const LISTED_CHECK_MS = 3000;
 /** 参加中であることを知らせる間隔（サーバーは ALIVE_TIMEOUT の 20 秒届かなければ外す） */
 const ALIVE_MS = 5000;
@@ -106,7 +106,7 @@ export class WebCallEngine implements CallEngine {
   }
 
   /**
-   * 診断: 入る（call.join）を送って少し後に、サーバーの参加者一覧に自分が居るか確かめる。
+   * 診断: 入る（call.join）を送って少し後に、サーバーの参加者一覧に自分が居るかを確認する。
    * 居なければ、入れなかった（拒否・未達・外された）ので、console.warn に残す。
    */
   private checkListed(): void {
@@ -425,7 +425,7 @@ export class WebCallEngine implements CallEngine {
   async adopt(): Promise<void> {}
   onServerChanged(): void {}
 
-  /** 参加したとき、前に選んだ出力先に戻す（Web は参加時に自分で呼ぶ。外から呼ぶ入口） */
+  /** 参加したとき、前に選んだ出力先に戻す（Web は参加時に自分で呼ぶ。外部呼び出し用のメソッド） */
   async restoreOutputs(): Promise<void> {
     await this.h.outputControl.restore();
   }

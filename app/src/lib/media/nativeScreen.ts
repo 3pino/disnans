@@ -77,7 +77,7 @@ let retirement: Retirement | null = null;
 
 // ---- 通話へのネイティブ送信。フロントエンドと Android のネイティブは同じ APK に入るので、Android なら使える ----
 
-/** 名前・状態の決まり（本体へ渡す前に、JS で確かめる）。違うものは invalid_argument */
+/** 名前・状態の決まり（本体へ渡す前に、JS で確認する）。違うものは invalid_argument */
 const RELAY_RESERVED_NAMES = new Set(['audio']);
 const RELAY_STATE_MAX_BYTES = 256;
 
@@ -102,7 +102,7 @@ function relayState(v: unknown): Record<string, string | number | boolean> {
   return out;
 }
 
-/** callRelay を確かめて、本体に渡す形にそろえる（名前が 3 つとも違うこと） */
+/** callRelay を確認して、本体に渡す形にそろえる（名前が 3 つとも違うこと） */
 export function validateCallRelay(r: unknown): CallRelay {
   if (typeof r !== 'object' || r === null || Array.isArray(r)) throw new MediaError('invalid_argument', 'callRelay はオブジェクトにしてください');
   const o = r as Record<string, unknown>;
@@ -159,8 +159,8 @@ function capturePort(): ScreenCapturePort {
   },
   async start(opts, onFrame) {
     if (!api.supported) throw new MediaError('unsupported', 'この環境では使えません');
-    if ((capturing && captureOwner !== owner) || (retirement && retirement.owner !== owner)) throw new MediaError('busy', 'ほかの機能が画面を取得しています');
-    // 通話への送信は Android だけ。ほかで頼まれたら、黙って別の経路に替えず、そのまま失敗させる
+    if ((capturing && captureOwner !== owner) || (retirement && retirement.owner !== owner)) throw new MediaError('busy', '他の機能が画面を取得しています');
+    // 通話への送信は Android だけ。他で頼まれたら、黙って別の経路に替えず、そのまま失敗させる
     const relay = opts.callRelay === undefined ? null : validateCallRelay(opts.callRelay);
     if (relay && !native()) throw new MediaError('unsupported', 'この環境では通話へ直接送れません（Android だけ対応しています）');
     const mine = ++request;
@@ -170,7 +170,7 @@ function capturePort(): ScreenCapturePort {
       await retirement.pending;
     }
     if (mine !== request) throw new DOMException('画面の共有は終了しました', 'AbortError');
-    if ((capturing && captureOwner !== owner) || (retirement && retirement.owner !== owner)) throw new MediaError('busy', 'ほかの機能が画面を取得しています');
+    if ((capturing && captureOwner !== owner) || (retirement && retirement.owner !== owner)) throw new MediaError('busy', '他の機能が画面を取得しています');
     capturing = true;
     captureOwner = owner;
     const seq = ++captureSeq;

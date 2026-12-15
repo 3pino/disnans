@@ -1,5 +1,5 @@
 //! 256 色の代表色（メディアンカット）。JS の app/src/lib/call/screen/quantize.ts と Kotlin の ScreenQuantizer と同じ計算。
-//! 同じ golden（plugins/screen/android/src/test/resources/screen-quantize/quantize-v1.json）で確かめる。
+//! 同じ golden（plugins/screen/android/src/test/resources/screen-quantize/quantize-v1.json）で確認する。
 //! 決定的で有界: 標本は最大 SAMPLE_MAX 画素（等間隔）、分割は広い軸の中央、平均は整数の四捨五入、
 //! 画素から代表色へは 5 bit ずつのキャッシュ（32768 × 256 まで）。色相の保証はしない（TS 側と同じ）。
 //! 純粋な計算だけ（Tauri・GStreamer に依存しない）。linux_capture.rs から #[path] で読む。

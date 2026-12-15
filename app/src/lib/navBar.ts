@@ -13,7 +13,7 @@ export const NAV_SEARCH_ID = 'app:search';
 /**
  * ナビバーで選んでいる項目。
  * 開いている view を、その view を開くコマンド（ui.navItem で登録したもの）が持っていれば、その項目が選ばれる（viewCommand）。
- * そのほかはタブ（チャット・設定・通話）の項目
+ * その他はタブ（チャット・設定・通話）の項目
  */
 export function navActiveId(state: { tab: string; viewCommand?: string | null }): string {
   if (state.viewCommand) return state.viewCommand;
@@ -34,7 +34,7 @@ export const NAV_REQUIRED_IDS: readonly string[] = [NAV_CHAT_ID, NAV_SETTINGS_ID
 /** 既定の並び */
 export const DEFAULT_NAV_ITEMS: readonly string[] = [NAV_CHAT_ID, NAV_SETTINGS_ID];
 
-/** 出す項目を、並びの順に返す。本体の2つは常に出し、ほかは登録されている（available に入っている）ものだけ */
+/** 出す項目を、並びの順に返す。本体の2つは常に出し、他は登録されている（available に入っている）ものだけ */
 export function visibleNavItems(list: readonly string[], available: ReadonlySet<string>): string[] {
   return list.filter((id) => !NAV_REMOVED_IDS.includes(id) && (available.has(id) || NAV_BUILTIN_IDS.includes(id)));
 }

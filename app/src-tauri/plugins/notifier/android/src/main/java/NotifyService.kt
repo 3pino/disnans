@@ -347,13 +347,13 @@ class NotifyService : Service() {
 private fun JSONObject.optNullableString(key: String): String? =
   if (isNull(key)) null else optString(key)
 
-/** 既読の位置の保存（Prefs）を、同期の口へ */
+/** 既読の位置の保存（Prefs）を、同期のインターフェースへ */
 internal class PrefsMarkers(private val prefs: Prefs) : MarkerStore {
   override fun lastRead(account: String): String? = prefs.lastRead(account)
   override fun setLastRead(account: String, messageId: String) = prefs.setLastRead(account, messageId)
 }
 
-/** 表示中の通知（NotificationManager）を、同期の口へ。取得できなければ何もない扱い */
+/** 表示中の通知（NotificationManager）を、同期のインターフェースへ。取得できなければ何もない扱い */
 internal class AndroidNotes(context: Context) : NoteStore {
   private val nm = context.getSystemService(NotificationManager::class.java)
   override fun active(): List<NotifyPolicy.ActiveNote> = try {

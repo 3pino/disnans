@@ -7,7 +7,7 @@
   import { callSettings } from '../lib/call/settings.svelte';
   import { audio } from '../lib/plugins/audio';
 
-  // 設定の「通話」の機器の行（設定の木の Slot `callDevices`。ほかの行は木の Field が描く）。
+  // 設定の「通話」の機器の行（設定の木の Slot `callDevices`。他の行は木の Field が描く）。
   // 機器はこのデバイスだけに保存する（lib/call/settings.svelte.ts）
   // Android のネイティブ所有の通話は、マイクをネイティブ（Android の通話用の入力）が選ぶ。Web の機器の一覧は使わず、保存した値も消さない
 

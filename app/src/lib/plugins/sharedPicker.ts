@@ -1,5 +1,5 @@
 // disnans.ui.pickSharedFiles: 共有フォルダの選ぶ画面（components/SharedPicker.svelte）を開き、選んだ項目を返す。取り消しは null。
-// 画面は本体に 1 つ mount して、選んだら外す（プラグインの権限は、呼ぶ側の files が決める。この口は files を要求しない）
+// 画面は本体に 1 つ mount して、選んだら外す（プラグインの権限は、呼ぶ側の files が決める。この API は files を要求しない）
 
 import { mount, unmount, untrack } from 'svelte';
 import SharedPicker from '../../components/SharedPicker.svelte';

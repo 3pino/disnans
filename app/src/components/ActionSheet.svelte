@@ -40,7 +40,7 @@
         <button
           type="button"
           class="action-sheet-reaction action-sheet-more-reactions"
-          aria-label="ほかのリアクション"
+          aria-label="他のリアクション"
           onclick={() => {
             onclose();
             onmorereactions();

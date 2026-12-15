@@ -12,9 +12,9 @@ use futures_util::{
     stream::{self, StreamExt},
 };
 
-/// アップロードの中止口（呼び出し側が持つ。`abort()` で中止する）。
+/// アップロードの中止のハンドル（呼び出し側が持つ。`abort()` で中止する）。
 pub use futures_util::future::AbortHandle as UploadAbortHandle;
-/// アップロードに渡す中止の受け口（`RestClient::upload_file` の引数）。
+/// アップロードに渡す中止の受信側（`RestClient::upload_file` の引数）。
 pub use futures_util::future::AbortRegistration as UploadAbortRegistration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -254,7 +254,7 @@ impl RestClient {
 // ---- 共有フォルダ（`/api/shared`） ----
 
 /// 共有フォルダのパス（`a/b.txt`）を整える。区切りは `/` だけ。先頭・末尾・連続の `/` と `.` は捨て、
-/// `..` や空の名前は拒否する（そのほかの検査はサーバーが行う）。空なら共有フォルダの直下。
+/// `..` や空の名前は拒否する（その他の検査はサーバーが行う）。空なら共有フォルダの直下。
 pub fn shared_path(path: &str) -> Result<String, String> {
     let mut parts = Vec::new();
     for part in path.split('/') {
@@ -410,7 +410,7 @@ fn send_failure(err: &reqwest::Error, idempotent: bool) -> ReadFailure {
         ReadFailure::new(
             None,
             "unknown_outcome",
-            "結果を確かめられませんでした（送信されたかは分かりません）",
+            "結果を確認できませんでした（送信されたかは分かりません）",
         )
     } else {
         transport_failure(err, None)

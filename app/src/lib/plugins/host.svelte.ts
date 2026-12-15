@@ -331,7 +331,7 @@ export class PluginHost {
       download: (req) => downloadFile(req),
       interceptDownload: (ev, req) => interceptDownload(ev, req),
       saveBlob: async (blob, name) => {
-        // Tauri（デスクトップ・Android）の保存は、まだ本体に口が無い（段 5 の後段）
+        // Tauri（デスクトップ・Android）の保存は、まだ本体に API が無い（段 5 の後段）
         if (isTauri()) throw new PluginError('unsupported', 'ui.saveBlob は、この環境ではまだ使えません（ブラウザのみ）');
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');

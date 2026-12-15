@@ -183,7 +183,7 @@ pub struct UploadItem {
     pub total: u64,
 }
 
-/// 進行中のアップロードの中止口。`start` の前に `abort` が届いたら、その ID は開始せず中止にする。
+/// 進行中のアップロードの中止の管理。`start` の前に `abort` が届いたら、その ID は開始せず中止にする。
 #[derive(Default)]
 pub struct UploadRegistry {
     state: Mutex<UploadState>,
@@ -204,7 +204,7 @@ impl UploadRegistry {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// 中止口を作って登録する。使用中の ID なら `invalid_request`。先に中止されていれば `aborted`。
+    /// 中止ハンドルを作って登録する。使用中の ID なら `invalid_request`。先に中止されていれば `aborted`。
     pub fn start(&self, id: &str) -> Result<UploadAbortRegistration, ReadFailure> {
         let mut state = self.lock();
         if state.cancelled.remove(id) {

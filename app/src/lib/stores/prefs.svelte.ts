@@ -37,7 +37,7 @@ function loadCache(): { raw?: Raw; view?: Raw } {
   }
 }
 
-/** composerMenu を新しい版へ移す（移した値を返す。保存は呼び出し側）。ほかの項目はそのまま */
+/** composerMenu を新しい版へ移す（移した値を返す。保存は呼び出し側）。他の項目はそのまま */
 function migrateRaw(v: Raw): { value: Raw; changed: boolean } {
   const m = migrateComposerMenu(v.composerMenu);
   return { value: { ...v, composerMenu: m.value }, changed: m.changed };
@@ -103,7 +103,7 @@ export class Prefs {
   /** 通話の設定のうち、ユーザー共通のもの（機器の項目は含まない） */
   readonly callUser = $derived(callUserOf(this.view));
 
-  /** 接続を始めたあとに1回呼ぶ。hello のたびにサーバーから読み直し、ほかのデバイスでの変更を受け取る */
+  /** 接続を始めたあとに1回呼ぶ。hello のたびにサーバーから読み直し、他のデバイスでの変更を受け取る */
   start(): void {
     if (this.started) return;
     this.started = true;

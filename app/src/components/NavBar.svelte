@@ -17,7 +17,7 @@
 
   // 狭い画面（Android など）では画面の下に横に並べ、広い画面では左に縦に並べる（向きは .nav-bar-side。見た目は ui/NavBar）。
   // 並びと出す項目はデバイスごとの設定（lib/stores/navBar.svelte.ts）。チャット・設定は本体の項目で、
-  // ほかのコマンド（プラグインなど）は押すとそのコマンドを実行する。
+  // 他のコマンド（プラグインなど）は押すとそのコマンドを実行する。
   // 選んでいる項目は、いま見せている画面（タブ）に合わせる
 
   // 選んでいる項目（開いている view を開くコマンド、またはチャット・設定・通話のどれか。規則は lib/navBar.ts の navActiveId）
@@ -27,7 +27,7 @@
   const available = $derived(new Set(commandList().map((c) => c.id)));
   const ids = $derived(visibleNavItems(navBar.items, available));
 
-  /** 項目の見た目。表示名は設定どおり（lib/navBar.ts の navItemLabel）。本体の3つは専用のアイコンとバッジ、ほかはコマンドのアイコン */
+  /** 項目の見た目。表示名は設定どおり（lib/navBar.ts の navItemLabel）。本体の3つは専用のアイコンとバッジ、他はコマンドのアイコン */
   function toItem(id: string): NavBarItem | null {
     const c = findCommand(id);
     if (!c && !NAV_BUILTIN_IDS.includes(id)) return null;

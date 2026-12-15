@@ -268,7 +268,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
         host = h
         relay = h
         relayCaptureId = id
-        // 投影を始める直前にも、通話を確かめる（許可から始めるまでのあいだの変化を見逃さない）
+        // 投影を始める直前にも、通話を確認する（許可から始めるまでのあいだの変化を見逃さない）
         val again = ShareRelayHost.readBinding(activity)
         if (!RelayPolicy.revalidate(rr.binding, again)) {
           stopRelay("call_changed")
@@ -356,7 +356,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
       relay?.notePreviewSuppressed()
       return
     }
-    // 見せる前の確かめ（前面か・番号・中継の状態）は、画面のスレッドの中で行う（後から変わっていても、古い画像を出さない）
+    // 見せる前の確認（前面か・番号・中継の状態）は、画面のスレッドの中で行う（後から変わっていても、古い画像を出さない）
     activity.runOnUiThread {
       if (webView == null || !hasListener("capture_frame")) return@runOnUiThread
       // 今の画面の画像だけを見せる（撮りが替わっていたら、古い画像は捨てる）
@@ -393,7 +393,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
 
   /**
    * disnans 自身の画面（Activity のウィンドウ）を 1 枚だけ撮って JPEG の base64 で返す。
-   * MediaProjection は使わないので、許可のダイアログも通知欄の常駐も出ない（ほかのアプリの画面は撮れない）。
+   * MediaProjection は使わないので、許可のダイアログも通知欄の常駐も出ない（他のアプリの画面は撮れない）。
    * Android 8 以降は PixelCopy（WebView のハードウェア描画も写る）。PixelCopy が失敗した・真っ黒（空）だったとき、
    * Android 8 未満は View を Canvas に描く（ハードウェア描画の部分は写らないことがある）。
    * 失敗の理由は文言に入れて reject する（JS 側はそのまま利用者に見せる）。応答は必ず 1 回だけ返す

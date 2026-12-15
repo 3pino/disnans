@@ -17,7 +17,7 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
 /**
- * ネイティブの通話の入口（プラグイン・サービス・通知から使う）。実行の中心は [NativeCallRuntime]（純粋な JVM）。
+ * ネイティブの通話の公開 API（プラグイン・サービス・通知から使う）。実行の中心は [NativeCallRuntime]（純粋な JVM）。
  * ここでは、デバイスの資源（OkHttp・AudioRecord・経路・サービス・保存・タイマー）を、その実装へつなぐだけ。
  *
  * 規則:
@@ -68,7 +68,7 @@ object NativeCallHost {
     r
   }
 
-  // ---- 公開の入口（プラグインから） ----
+  // ---- 公開の API（プラグインから） ----
 
   /** 開始の準備。通話の ID を先に登録する（権限の確認より前）。他の通話があれば false。資源は動かさない */
   fun prepare(context: Context, session: String, start: NativeCallStartArgs): Boolean =
@@ -148,7 +148,7 @@ object NativeCallHost {
     return attempt(false) { rt(context).adopt(granted) }
   }
 
-  /** サービスが前景になるとき。その番号を返す（壊されたときに、自分の通話かどうかの確かめに使う） */
+  /** サービスが前景になるとき。その番号を返す（壊されたときに、自分の通話かどうかの確認に使う） */
   fun servicePromoted(context: Context, session: String): Long = attempt(0L) { rt(context).servicePromoted(session) }
 
   /** 前景にできたかどうか（開始の命令への応答） */

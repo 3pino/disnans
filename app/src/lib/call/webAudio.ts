@@ -243,7 +243,7 @@ export class WebAudio {
     this.keepContextRunning();
   }
 
-  /** マイクの状態変化（mute / unmute / ended）を 1 回ずつ記録する。ended は途中で止まった（OS やほかのアプリに取られた）ことで、stop() では発火しない */
+  /** マイクの状態変化（mute / unmute / ended）を 1 回ずつ記録する。ended は途中で止まった（OS や他のアプリに取られた）ことで、stop() では発火しない */
   private watchMicTracks(stream: MediaStream): void {
     this.detachMicWatch();
     for (const track of stream.getAudioTracks()) {
@@ -490,7 +490,7 @@ export class WebAudio {
     return this.h.settings.limiter ? clampLimitDb(this.h.settings.limitDb) : null;
   }
 
-  /** 受け取りの出口。合計を抑える段があれば、いまの上限に合わせて返す（無ければ出力先に直接） */
+  /** 受信音声の出力先。合計を抑える段があれば、いまの上限に合わせて返す（無ければ出力先に直接） */
   private receiveOut(ctx: AudioContext, db: number | null): AudioNode {
     if (typeof ctx.createWaveShaper !== 'function') return ctx.destination;
     if (!this.limitBus) {

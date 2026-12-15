@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import type { ScreenShareView } from '../lib/call/screen/view';
 import type { ScreenSharer } from '../lib/call/screen/types';
 
-/** 画面共有の偽物（テスト用）。値は作るたびに新しく。変えたら、部品を作り直して確かめる */
+/** 画面共有の偽物（テスト用）。値は作るたびに新しく。変えたら、部品を作り直して確認する */
 export function fakeScreen(over: Partial<ScreenShareView> = {}): ScreenShareView & Record<string, ReturnType<typeof vi.fn>> {
   const settingsValue = { fps: 5 as const, quality: 'p720' as const, color: 'full' as const };
   return {

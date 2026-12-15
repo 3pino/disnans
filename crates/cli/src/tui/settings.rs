@@ -121,7 +121,7 @@ impl Row {
     }
 }
 
-/// prefs のほかに画面に出す情報。
+/// prefs の他に画面に出す情報。
 #[derive(Debug, Clone, Copy)]
 pub struct Info<'a> {
     pub server: &'a str,
@@ -386,7 +386,7 @@ pub fn to_save(row: &Row, input: &str, loaded: &Loaded) -> Result<Save, String> 
             };
             let value = match sub {
                 None => value,
-                // オブジェクトの中の 1 項目だけを変え、ほかは今の値のまま残す。
+                // オブジェクトの中の 1 項目だけを変え、他は今の値のまま残す。
                 Some(sub) => {
                     let current = prefs_of(loaded, def.scope)
                         .get(def.key)

@@ -139,7 +139,7 @@ pub struct MessageDraft {
 }
 
 impl MessageDraft {
-    /// 書き込む前に確かめる引数。空の ID は null にすべきなので拒否する。
+    /// 書き込む前に確認する引数。空の ID は null にすべきなので拒否する。
     /// 本文の空や長さは `SendRequest` の検証（`notSent`）に任せる。
     fn into_request(self) -> Result<(String, SendRequest), ReadFailure> {
         if self.client_id.trim().is_empty() {
@@ -373,7 +373,7 @@ fn connect_failure(err: WsError) -> ReadFailure {
     }
 }
 
-/// 開発用ユーザーは表示可能な ASCII だけ（core と同じ規則）。接続を止める前に確かめる。
+/// 開発用ユーザーは表示可能な ASCII だけ（core と同じ規則）。接続を止める前に確認する。
 fn check_dev_user(user: Option<&str>) -> Result<(), ReadFailure> {
     match user {
         Some(user)
@@ -451,7 +451,7 @@ struct HubState {
     connecting: Option<Box<dyn FnOnce() + Send>>,
     /// 起動中のセッション。
     active: Option<Active>,
-    /// `Active` に振る番号（pump が自分のセッションかを確かめる）。
+    /// `Active` に振る番号（pump が自分のセッションかを確認する）。
     next_id: u64,
 }
 
@@ -547,7 +547,7 @@ impl ChatHub {
         Ok(outcome.into())
     }
 
-    /// ack の無いイベントを送る（契約 §8.6）。種類を確かめてから、セッションの有無を見て書く。
+    /// ack の無いイベントを送る（契約 §8.6）。種類を確認してから、セッションの有無を見て書く。
     /// 自動では再送しない。戻り値 `Ok` は書込んだ、の意味（結果はストリームで届く）。
     pub async fn emit(&self, event: ClientEvent) -> Result<(), ChatCommandError> {
         check_emit_kind(&event)?;

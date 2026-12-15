@@ -22,7 +22,7 @@ export function formatFull(ts: number): string {
   return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日(${WEEK[d.getDay()]}) ${formatTime(ts)}`;
 }
 
-/** 短い時刻（今日は時刻だけ、昨日は「昨日」、ほかは月/日。年が違えば年も） */
+/** 短い時刻（今日は時刻だけ、昨日は「昨日」、他は月/日。年が違えば年も） */
 export function formatStamp(ts: number, now: number): string {
   const diff = Math.round((startOfDay(now) - startOfDay(ts)) / 86_400_000);
   if (diff === 0) return formatTime(ts);

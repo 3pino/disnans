@@ -81,7 +81,7 @@
       required
     />
     {#if error}
-      <p class="setup-error">接続できませんでした: {error}<br />Tailscale に接続しているか確かめてください。</p>
+      <p class="setup-error">接続できませんでした: {error}<br />Tailscale に接続しているか確認してください。</p>
     {/if}
     <Button type="submit" variant="primary" class="setup-connect" disabled={checking || !url.trim()}>
       {#if checking}<LoaderCircle size={16} class="spin" />{/if}

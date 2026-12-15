@@ -67,7 +67,7 @@
 
   /**
    * 点がこのチャットの一番手前にあるか。矩形だけでは、前に出ているエクスプローラーや画面の下にあるチャットも当たるため、
-   * 点の位置で一番手前の要素がこのチャットの中にあるかも確かめる（前に出ているものへ落としたら、チャットへ添付しない）
+   * 点の位置で一番手前の要素がこのチャットの中にあるかも確認する（前に出ているものへ落としたら、チャットへ添付しない）
    */
   function overChat(p: { x: number; y: number }, el: HTMLElement): boolean {
     if (!pointInRect(p, el.getBoundingClientRect())) return false;

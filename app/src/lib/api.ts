@@ -23,7 +23,7 @@ const writes = bootWriteApi();
 
 export const api = {
   me: () => reads.me(),
-  /** 初回設定で、保存前のサーバー URL に接続できるか確かめる */
+  /** 初回設定で、保存前のサーバー URL に接続できるか確認する */
   probe: (base: string) => request<User>('GET', '/api/me', undefined, base, READ),
   updateMe: (body: UpdateMe) => writes.write.updateMe(body),
   /** 自分のアバターを設定する（サーバーで中央を正方形に切り抜き、256px の WebP にする） */

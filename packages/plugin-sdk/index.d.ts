@@ -231,7 +231,7 @@ declare global {
      * 本体が投げる例外（API v14）。`code` は機械向けの語。
      * サーバーのエラーは、サーバーの code をそのまま使う（例: `not_found`）。本体側の失敗は次のどれか:
      * `disconnected`（サーバーに届かなかった）、`not_loaded`（読み込まれていない）、`invalid_argument`（値が正しくない）、
-     * `not_found`（指定されたものがない）、`stopped`（外された・もう使えない）、`unsupported`（この環境では使えない）、`busy`（他の機能が取得中）、`stop_unconfirmed`（画像取得の停止未確認）、`permission_denied`（権限がない・v15）、`failed`（そのほか）
+     * `not_found`（指定されたものがない）、`stopped`（外された・もう使えない）、`unsupported`（この環境では使えない）、`busy`（他の機能が取得中）、`stop_unconfirmed`（画像取得の停止未確認）、`permission_denied`（権限がない・v15）、`failed`（その他）
      */
     class PluginError extends Error {
       readonly code: string;
@@ -300,7 +300,7 @@ declare global {
        * アイコンを登録する。以後、アイコン名を受け取るところ（ui.icon、ComposerAction.icon など）で使える。
        * svg は `<svg>` まるごとか、中身だけ（`<path d="..."/>` など）。viewBox は 24x24 を想定し、
        * 既定は `fill="none" stroke="currentColor" stroke-width="2"`（Lucide と同じ）。外すときに自動で消える。
-       * 名前はほかのプラグインとぶつからないように、プラグイン ID を前に付けるとよい（例: `dice-cup`）
+       * 名前は他のプラグインとぶつからないように、プラグイン ID を前に付けるとよい（例: `dice-cup`）
        */
       addIcon(name: IconName, svg: string): void;
 
@@ -367,7 +367,7 @@ declare global {
       postMessage(opts: { body: string; name?: string; notify?: boolean }): Promise<void>;
 
       /**
-       * このプラグインの一時的なイベントを、いまつながっているほかの人（と自分の別のデバイス）に送る（API v3）。
+       * このプラグインの一時的なイベントを、いまつながっている他の人（と自分の別のデバイス）に送る（API v3）。
        * セッションには紐づかず、保存もしない。自分には届かない。届くのはオンラインの人だけで、遅れて来た人には届かない。
        * 宛先は選べず全員に届くので、宛先が要るときは payload に入れて受け取る側で見分ける。payload は 64 KB まで
        */
@@ -382,7 +382,7 @@ declare global {
       /**
        * 画面を消したり別のアプリに切り替えたりしても動き続けられるようにする（API v3。通話など）。
        * Android ではフォアグラウンドサービスを動かし、通知欄に「動いています」と出す。
-       * デスクトップなど、ほかの環境では何もしない。戻り値の関数で解除する（外すときにも自動で解除される）。
+       * デスクトップなど、他の環境では何もしない。戻り値の関数で解除する（外すときにも自動で解除される）。
        * `microphone` を使うときは、先にマイクの許可を得ておく（getUserMedia のあとに呼ぶ）。
        * 戻り値は解除の関数で、`update()` で通知の文言とボタンを差し替えられる（API v4）。
        * `actions` と `onAction` で通知にボタンを付けられる（API v4。Android）
@@ -424,7 +424,7 @@ declare global {
       title?: string;
       /** 通知欄の本文 */
       text?: string;
-      /** 通知欄のボタン（最大3つ。API v4。Android だけ。ほかの環境では何も出ない） */
+      /** 通知欄のボタン（最大3つ。API v4。Android だけ。他の環境では何も出ない） */
       actions?: BackgroundAction[];
       /**
        * ボタンが押されたときに呼ばれる（アプリが裏にいても届く。API v4）。
@@ -816,7 +816,7 @@ declare global {
       readonly card: Card;
       /**
        * いまこのセッションのビューを開いている人のユーザー ID（自分を含む。API v14）。
-       * 開いた・閉じたのは本体が知らせる（プレゼンス）。ほかの人の分も、変わるたびに届く
+       * 開いた・閉じたのは本体が知らせる（プレゼンス）。他の人の分も、変わるたびに届く
        */
       readonly viewers: string[];
 
@@ -831,7 +831,7 @@ declare global {
       onChange(cb: (session: Session<S>) => void): Cleanup;
       /** viewers が変わったときに呼ばれる（API v14） */
       onViewers(cb: (viewers: string[]) => void): Cleanup;
-      /** 保存しない一時的なイベントを、ほかのメンバーに送る */
+      /** 保存しない一時的なイベントを、他のメンバーに送る */
       emit(name: string, payload?: unknown): void;
       /** 一時的なイベントを受け取る */
       on(name: string, cb: (payload: unknown, from: User) => void): Cleanup;
@@ -1085,7 +1085,7 @@ declare global {
       interceptDownload(ev: MouseEvent, req: { url: string; name: string }): boolean;
       /**
        * ファイルを保存する（API 19）。ブラウザは <a download>。Tauri（デスクトップ・Android）では未対応で、unsupported を投げる
-       * （Blob を保存する本体の口がまだ無い。サーバーの URL の保存は別の経路）
+       * （Blob を保存する本体の API がまだ無い。サーバーの URL の保存は別の経路）
        */
       saveBlob(blob: Blob, name: string): Promise<void>;
       /**

@@ -14,7 +14,7 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 
 /**
- * notifier プラグインの入口。命令の名前と権限（build.rs・default.toml）はここに対応する。
+ * notifier プラグインの本体。命令の名前と権限（build.rs・default.toml）はここに対応する。
  * 中身は機能ごとのクラス（共有・写真・表示・通話・通知・診断）。操作の振動は tauri-kit の haptics プラグインにあり、このクラスは配るだけ。
  */
 @TauriPlugin(

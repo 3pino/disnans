@@ -1,9 +1,9 @@
 import { LOCAL_VIEW, type ScreenSource } from './types';
 import type { ScreenShareView } from './view';
 
-/** 通話の画面で並べる 1 つの映像（自分のこのデバイス・自分の別のデバイス・ほかの人） */
+/** 通話の画面で並べる 1 つの映像（自分のこのデバイス・自分の別のデバイス・他の人） */
 export type ScreenViewEntry = {
-  /** 全画面の表示を開く・切り替えるときの印。自分のこのデバイスは LOCAL_VIEW、ほかは相手の peer */
+  /** 全画面の表示を開く・切り替えるときの印。自分のこのデバイスは LOCAL_VIEW、他は相手の peer */
   peer: string;
   /** 自分のこのデバイスのときは null */
   userId: string | null;
@@ -21,7 +21,7 @@ export function localFrameUrl(screen: Pick<ScreenShareView, 'localFrame'>): stri
 }
 
 /**
- * 並べる順は「自分の今のデバイス > 自分の別のデバイス > ほかの人」。同じ区分の中は、届いた順のまま。
+ * 並べる順は「自分の今のデバイス > 自分の別のデバイス > 他の人」。同じ区分の中は、届いた順のまま。
  * 自分の映像がまだ無い（共有していない）ときは、自分のこのデバイスは出さない。
  */
 export function orderViews(screen: Pick<ScreenShareView, 'sharing' | 'source' | 'localFrame' | 'sharers'>, myUserId: string | null): ScreenViewEntry[] {

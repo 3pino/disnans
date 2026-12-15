@@ -7,7 +7,7 @@ export type { DeviceInfo };
 /** デバイスの設定の結果。`saved` が false は「まだ設定が無い」（既定の値を返す） */
 export type DeviceView = { prefs: Record<string, unknown>; updatedAt: number | null; saved: boolean };
 
-/** デバイス（このデバイスの ID・登録・設定）の口。Tauri（Rust の api_device_*）だけ */
+/** デバイス（このデバイスの ID・登録・設定）の API。Tauri（Rust の api_device_*）だけ */
 export type DeviceApi = {
   /** このデバイスの ID（Rust の LocalStore が決める。無ければ作る） */
   id(): Promise<string>;

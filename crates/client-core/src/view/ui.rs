@@ -162,7 +162,7 @@ pub struct Page {
     pub show: Show,
 }
 
-/// 保存する値から UI が計算する項目（`DEFINITIONS` のキーではない）。TUI には出さない（テストで確かめる）
+/// 保存する値から UI が計算する項目（`DEFINITIONS` のキーではない）。TUI には出さない（テストで確認する）
 /// - `limiterStrength`: 大きい音を抑える強さ（`limiter` と `limitDb` から。`call/pure.ts` の `limiterStrength`）
 pub const DERIVED_KEYS: &[&str] = &["limiterStrength"];
 
@@ -388,7 +388,7 @@ pub const SETTINGS_PAGES: &[Page] = &[
                     enter_field("enterKeys.alt", "Alt+Enter", "enterKeys.alt"),
                     Item::Note {
                         id: "enterKeysNote",
-                        text: "メッセージの編集では「送信」が保存になります。この設定はほかのデバイスとも共有されます",
+                        text: "メッセージの編集では「送信」が保存になります。この設定は他のデバイスとも共有されます",
                         show: BOTH,
                     },
                 ],

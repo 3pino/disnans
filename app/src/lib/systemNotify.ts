@@ -19,7 +19,7 @@ export const DESKTOP_CLICKED_EVENT = 'desktop-notification-clicked';
 export const DESKTOP_NOTIFY_COMMAND = 'desktop_notify';
 
 /**
- * 押したときの受け口を付ける（アプリの起動時に 1 回）
+ * 押したときのリスナーを登録する（アプリの起動時に 1 回）
  */
 export async function listenSystemOpen(backend: SystemBackend, onOpen: OnOpen): Promise<void> {
   if (backend === 'android') {
@@ -33,7 +33,7 @@ export async function listenSystemOpen(backend: SystemBackend, onOpen: OnOpen): 
 
 /**
  * システム通知を出す。Android は常駐サービスが出すので、ここでは出さない（false）。
- * デスクトップは Rust に頼む（失敗は記録だけする。同期の結果は true）。押したときは listenSystemOpen の受け口が呼ぶ
+ * デスクトップは Rust に頼む（失敗は記録だけする。同期の結果は true）。押したときは listenSystemOpen のリスナーが呼ぶ
  */
 export function sendSystemNote(backend: SystemBackend, note: SystemNote): boolean {
   if (backend === 'android') return false;

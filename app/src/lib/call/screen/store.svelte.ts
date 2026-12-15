@@ -189,7 +189,7 @@ export class ScreenShareStore {
     stopTracks(this.localStream);
     this.localStream = null;
     this.localFrame = null;
-    // 自分の映像を全画面で見ていたなら、共有が止まった時点で閉じる（ほかの人の映像へ勝手に切り替えない）
+    // 自分の映像を全画面で見ていたなら、共有が止まった時点で閉じる（他の人の映像へ勝手に切り替えない）
     if (this.selectedPeer === LOCAL_VIEW) { this.closeViewer(); this.selectedPeer = null; }
     if (wasActive) this.sendState(false); // ネイティブ所有なら off もネイティブだけが送る
     const run = this.run;

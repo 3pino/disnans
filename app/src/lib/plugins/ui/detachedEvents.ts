@@ -6,7 +6,7 @@
 // つながったあとは Svelte の受け手が呼ぶので、ここは何もしない。
 //
 // Svelte の中の約束（要素のシンボル Symbol('events') の下にハンドラを置く）に頼るので、見つからなければ何もしない（つながった要素は影響を受けない）。
-// ui.mount.test.ts が、この約束が今の Svelte で成り立つことを確かめる
+// ui.mount.test.ts が、この約束が今の Svelte で成り立つことを確認する
 
 const EVENTS = ['click', 'input', 'change'] as const;
 
@@ -43,7 +43,7 @@ export function bridgeDetachedEvents(el: Element): void {
               try {
                 h.call(node, e);
               } catch (err) {
-                // 1 つの失敗で、ほかのハンドラを止めない（Svelte の受け手と同じ）
+                // 1 つの失敗で、他のハンドラを止めない（Svelte の受け手と同じ）
                 setTimeout(() => {
                   throw err;
                 });

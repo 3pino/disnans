@@ -92,7 +92,7 @@ class MediaStorePlugin(private val activity: Activity) : Plugin(activity) {
       if (c.moveToFirst()) c.getString(0) else null
     }
 
-  /** 例外の原因の鎖をたどり、空き容量の不足だけ no_space にする（ほかは io・権限は permission） */
+  /** 例外の原因の鎖をたどり、空き容量の不足だけ no_space にする（他は io・権限は permission） */
   private fun codeFor(ex: Throwable): String {
     var cur: Throwable? = ex
     while (cur != null) {

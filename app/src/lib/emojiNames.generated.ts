@@ -1,5 +1,5 @@
 // 自動生成（crates/client-core/src/view/emoji.rs の EMOJI_NAMES）。手で編集しない。
-// 更新: cargo test -p disnans-client-core（scripts/check-rust.sh が差分を確かめる）
+// 更新: cargo test -p disnans-client-core（scripts/check-rust.sh が差分を確認する）
 
 /** 絵文字と、その英語名（`:名前` の補完に使う）。先頭の名前が代表の名前。 */
 export const EMOJI_NAMES: Record<string, string[]> = {

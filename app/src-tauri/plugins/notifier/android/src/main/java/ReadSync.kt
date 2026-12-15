@@ -16,10 +16,10 @@ import java.io.InterruptedIOException
  * - 接続（hello）のたびに、そのアカウントの既読の位置を `GET /api/me/read` で読む（サーバーの権威ある値。
  *   サーバーは hello に既読の位置を入れないため、落ちていた間に読んだものもここで追いつく）。
  * - 以後の `read.updated` で進める。位置は進むだけ。
- * - 結果と通信は、接続の世代（SyncOwner）とアカウントで確かめてから使う。古い接続・ほかのアカウント・停止後は捨てる。
+ * - 結果と通信は、接続の世代（SyncOwner）とアカウントで確認してから使う。古い接続・他のアカウント・停止後は捨てる。
  * - ログは固定の語と件数だけ（ID・サーバー・ユーザー・本文・例外は出さない）。
  *
- * このファイルは Android の部品を使わない（JVM のテストで、偽物の口を使って確かめる）。
+ * このファイルは Android の部品を使わない（JVM のテストで、テスト用の代わりを使って確認する）。
  */
 
 /** 既読の位置を読んだ結果。失敗は固定の理由だけ */
@@ -62,7 +62,7 @@ internal fun readMarkerFrom(status: Int, body: String?): ReadFetch {
   return if (id.isNullOrEmpty()) ReadFetch.Failed("parse") else ReadFetch.Ok(id)
 }
 
-/** 既読の位置を読むための HTTP の口。接続・読み取りの各段と、1 回の全体の上限（15 秒）で切る */
+/** 既読の位置を読むための HTTP クライアント。接続・読み取りの各段と、1 回の全体の上限（15 秒）で切る */
 internal fun newReadMarkerClient(): OkHttpClient = ServerLink.httpClient(READ_TIMEOUT_SECONDS)
 
 internal const val READ_TIMEOUT_SECONDS = 15L

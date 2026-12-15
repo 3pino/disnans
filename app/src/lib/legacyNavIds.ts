@@ -1,4 +1,4 @@
-// 【移行・削除してよい】API 20 で「共有フォルダを開く」（app:open-files）の入口を、コアプラグインの navItem コマンド（plugin-nav:fixplor:files）に置き換えた。
+// 【移行・削除してよい】API 20 で「共有フォルダを開く」（app:open-files）の項目を、コアプラグインの navItem コマンド（plugin-nav:fixplor:files）に置き換えた。
 // 保存されていた並び・表示名の旧い ID を、新しい ID に読み替える（読むときに一度だけ変換。書き戻すのは利用者が並べ替えたとき）。
 // 次の版で、旧い利用者がいないと判断したら、このファイルと stores/navBar.svelte.ts の呼び出しを消す。
 const LEGACY_NAV_ID_MAP: Readonly<Record<string, string>> = { 'app:open-files': 'plugin-nav:fixplor:files' };

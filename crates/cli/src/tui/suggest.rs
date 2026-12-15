@@ -1,5 +1,5 @@
 //! 入力欄の補完の TUI 側（候補を一覧の文字列に直し、カーソルを持つ）。
-//! 規則（何を出すか・順・件数）は core の `view::suggest`（GUI と同じ規則。fixture で確かめる）。
+//! 規則（何を出すか・順・件数）は core の `view::suggest`（GUI と同じ規則。fixture で確認する）。
 //! 描画は view.rs、キー操作は app.rs。
 
 use disnans_client_core::view::suggest::{self as core, Kind as CoreKind};
@@ -82,7 +82,7 @@ impl Suggest {
     }
 }
 
-/// 送る前に、`@表示名` を `<@利用者ID>` に直す（長い名前から。ほかの名前の前半と取り違えないため）。
+/// 送る前に、`@表示名` を `<@利用者ID>` に直す（長い名前から。他の名前の前半と取り違えないため）。
 pub fn mentions_to_body(draft: &str, mentions: &[(String, String)]) -> String {
     let mut names: Vec<&(String, String)> =
         mentions.iter().filter(|(n, _)| !n.is_empty()).collect();

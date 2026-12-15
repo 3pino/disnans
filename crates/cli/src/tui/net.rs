@@ -445,7 +445,7 @@ fn spawn_prefs(rest: &Arc<RestClient>, tx: &UnboundedSender<NetEvent>) {
     });
 }
 
-/// 設定の読み込み（デバイスの登録を含む）と、保存の窓口。保存は送った順に 1 つずつ処理する
+/// 設定の読み込み（デバイスの登録を含む）と、保存の処理。保存は送った順に 1 つずつ処理する
 /// （「読む→変える→書く」が重ならないように）。失敗しても自動では再送しない。
 fn spawn_settings(
     store: Option<Arc<LocalStore>>,

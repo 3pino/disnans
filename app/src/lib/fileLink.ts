@@ -34,7 +34,7 @@ export function deletedAttachmentNames(messages: readonly Message[]): Set<string
 }
 
 export type FileLinkView =
-  /** 確かめ中（一覧を読んでいる） */
+  /** 確認中（一覧を読んでいる） */
   | { kind: 'pending'; text: string }
   /** 見つからない（消えた・名前が違う） */
   | { kind: 'missing'; text: string }
@@ -144,7 +144,7 @@ export function bodyAttachmentNames(body: string): Set<string> {
 }
 
 /**
- * 返信先の要約などに使う、添付のリンクの文字。埋め込みの画像は「画像」、そのほかは別名か名前にする（リンクの書き方は消す）。
+ * 返信先の要約などに使う、添付のリンクの文字。埋め込みの画像は「画像」、その他は別名か名前にする（リンクの書き方は消す）。
  * `![[disnans:file/…]]`（送信の途中の書き方）は「添付」
  */
 export function attachmentsToText(body: string): string {

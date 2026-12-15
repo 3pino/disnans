@@ -7,7 +7,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicLong
 
-/** Activity の窓口だけを持つ。閉じても、参加済みの通話はサービスが持ち続ける。 */
+/** Activity との橋渡しだけを持つ。閉じても、参加済みの通話はサービスが持ち続ける。 */
 internal class NativeCallBridge(
   private val activity: Activity,
   private val microphoneGranted: () -> Boolean,
@@ -154,7 +154,7 @@ internal class NativeCallBridge(
 
   private fun background(task: () -> Unit) {
     try {
-      worker.execute { try { task() } catch (_: Exception) { DiagLog.w("[native-call] 窓口の処理に失敗しました") } }
+      worker.execute { try { task() } catch (_: Exception) { DiagLog.w("[native-call] 橋渡し処理に失敗しました") } }
     } catch (_: RejectedExecutionException) {
       // 破棄後の画面からは、新しい作業を受け付けない。
     }

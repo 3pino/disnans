@@ -5,7 +5,7 @@ import { invokeNative } from '@3pino/app-kit-web/core/nativeInvoke';
 // - Android: notifier の clipboard_peek（説明だけ見るので「貼り付けました」の通知は出ない）・clipboard_text
 // - デスクトップ（Windows・Linux）: Rust のクリップボード（プラグイン）
 
-/** クリップボードに文字・画像があるか。unknown は確かめられない（押したときに読む） */
+/** クリップボードに文字・画像があるか。unknown は確認できない（押したときに読む） */
 export type ClipboardPeek = { text: boolean; image: boolean } | 'unknown';
 
 export async function peekClipboard(): Promise<ClipboardPeek> {

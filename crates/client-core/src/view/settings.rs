@@ -69,7 +69,7 @@ pub enum DefaultValue {
     Text(&'static str),
     EmptyList,
     EmptyObject,
-    /// JSON の値（テキスト）。定義の中で書く。正しい JSON であること（テストで確かめる）
+    /// JSON の値（テキスト）。定義の中で書く。正しい JSON であること（テストで確認する）
     Json(&'static str),
 }
 
@@ -536,7 +536,7 @@ fn unique_strings(items: &[Value]) -> Vec<Value> {
     out
 }
 
-/// `normalizeHotkeys`: 文字列は 1 つの組み合わせ（空は「なし」）、配列は空でない文字列の重複なし一覧。ほかは捨てる
+/// `normalizeHotkeys`: 文字列は 1 つの組み合わせ（空は「なし」）、配列は空でない文字列の重複なし一覧。他は捨てる
 fn hotkey_map(raw: &Value) -> Value {
     let Value::Object(map) = raw else {
         return Value::Object(Map::new());

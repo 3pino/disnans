@@ -16,7 +16,7 @@
 //! - "unavailable": portal・PipeWire・GStreamer の要素が無い
 //! - "invalid": オプションが不正（未対応の形式・色）
 //! - "not_running": 共有していないのに linux_screen_update を呼んだ
-//! - "failed": そのほか
+//! - "failed": その他
 //!
 //! 統合（lib.rs・JS は別作業）:
 //! - lib.rs: `#[cfg(target_os = "linux")] mod linux_capture;`、`.manage(linux_capture::LinuxScreenState::default())`、
@@ -542,7 +542,7 @@ async fn negotiate(token: &CancellationToken) -> Result<Negotiated, CaptureError
             .map_err(portal_error)?
             .response()
             .map_err(portal_error)?;
-        // 利用者が選んだ画面だけを使う（ほかの画面に置き換えない）
+        // 利用者が選んだ画面だけを使う（他の画面に置き換えない）
         let node = streams
             .streams()
             .first()

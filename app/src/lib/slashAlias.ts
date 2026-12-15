@@ -6,7 +6,7 @@ import { SLASH_NAME_RE } from './slashCommands.svelte';
 
 export type SlashAliases = Record<string, string>;
 
-/** 別名を付ける（null で消す）。ほかのコマンドの別名は変えない */
+/** 別名を付ける（null で消す）。他のコマンドの別名は変えない */
 export function setSlashAlias(aliases: SlashAliases, commandId: string, alias: string | null): SlashAliases {
   const next = { ...aliases };
   if (alias === null) delete next[commandId];
@@ -17,9 +17,9 @@ export function setSlashAlias(aliases: SlashAliases, commandId: string, alias: s
 export type SlashAliasCheck = { ok: true; alias: string | null } | { ok: false; error: string };
 
 /**
- * 入力された別名を確かめる。
+ * 入力された別名を確認する。
  * - original: コマンドが元から持つ名前（`slash`）。入力がこれと同じなら別名は付けない（alias: null）
- * - taken: ほかのスラッシュコマンドが使っている名前（いまの名前。このコマンド自身のものは入れない）
+ * - taken: 他のスラッシュコマンドが使っている名前（いまの名前。このコマンド自身のものは入れない）
  * 空・英小文字数字ハイフン以外・32 字超え・重複は弾く。前後の空白は除く
  */
 export function checkSlashAlias(input: string, { original, taken }: { original?: string; taken: string[] }): SlashAliasCheck {
@@ -28,6 +28,6 @@ export function checkSlashAlias(input: string, { original, taken }: { original?:
   if (!SLASH_NAME_RE.test(name)) {
     return { ok: false, error: '英小文字・数字・ハイフンだけを使えます（先頭は英小文字か数字、32 文字まで）' };
   }
-  if (taken.includes(name)) return { ok: false, error: `「/${name}」はほかのコマンドで使われています` };
+  if (taken.includes(name)) return { ok: false, error: `「/${name}」は他のコマンドで使われています` };
   return { ok: true, alias: name === original ? null : name };
 }

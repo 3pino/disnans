@@ -40,7 +40,7 @@ class ThemeHost {
   private seq = 0;
   private last: { server: PluginInfo[]; dev: DevPlugin[]; devReady: boolean } = { server: [], dev: [], devReady: false };
 
-  /** 起動直後に1回呼ぶ。前回のテーマの CSS をすぐに入れておく（一覧が届いたら sync で確かめ直す） */
+  /** 起動直後に1回呼ぶ。前回のテーマの CSS をすぐに入れておく（一覧が届いたら sync で確認し直す） */
   boot(): void {
     if (!this.selected || this.style) return;
     try {

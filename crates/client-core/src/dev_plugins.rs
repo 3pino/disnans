@@ -71,7 +71,7 @@ fn stat_folder(dir: &Path) -> (Vec<String>, String) {
     (files, stamp)
 }
 
-/// サブフォルダの名前を確かめる（`..` や区切り文字で外に出ないように）
+/// サブフォルダの名前を確認する（`..` や区切り文字で外に出ないように）
 fn sub_dir(dir: &str, folder: &str) -> Result<PathBuf, String> {
     if folder.is_empty() || folder == "." || folder == ".." || folder.contains(['/', '\\']) {
         return Err(format!("フォルダの名前が正しくありません: {folder}"));

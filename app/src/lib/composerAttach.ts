@@ -26,7 +26,7 @@ export function replaceFirst(text: string, from: string, to: string): { text: st
 }
 
 /**
- * 添付の名前が使えないときの理由（使えるなら null）。アップロードの前に確かめ、送らない。
+ * 添付の名前が使えないときの理由（使えるなら null）。アップロードの前に確認し、送らない。
  * 本文の書き方（`[名前](…)` `[[名前|別名]]`）と衝突する `[ ] |` は、サーバーも断る（invalid_name）。名前は書き換えない。
  */
 export function attachmentNameProblem(name: string): string | null {

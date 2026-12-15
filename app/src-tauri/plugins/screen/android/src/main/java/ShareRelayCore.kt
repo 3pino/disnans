@@ -54,7 +54,7 @@ data class RelayBinding(
 data class RelayEmit(val ok: Boolean, val code: String? = null)
 
 /**
- * 通話の読み取り。Unavailable は「読めなかった」（通話が終わったとは限らない）。NoCall は、読めて通話が無いと確かめたとき。
+ * 通話の読み取り。Unavailable は「読めなかった」（通話が終わったとは限らない）。NoCall は、読めて通話が無いと確認したとき。
  */
 sealed class BindingRead {
   object Unavailable : BindingRead()
@@ -79,11 +79,11 @@ class FrameIdAllocator(seed: Long, private val clock: () -> Long = { seed }) : F
   }
 }
 
-/** 中継が使う窓口（実物は ShareRelayHost。テストでは偽物）。UI のコールバックは呼ばない */
+/** 中継が使うインターフェース（実物は ShareRelayHost。テストでは偽物）。UI のコールバックは呼ばない */
 interface RelayPort {
   /** 通話の読み取り（読むだけ） */
   fun binding(): BindingRead
-  /** 世代つきの送信（Host が世代を実行の中で確かめる）。name は frame か state のどちらか */
+  /** 世代つきの送信（Host が世代を実行の中で確認する）。name は frame か state のどちらか */
   fun emit(b: RelayBinding, name: String, payloadJson: String): RelayEmit
   /** 送信待ちのバイト数。読めないときは null（送らずに待つ。0 とは扱わない） */
   fun queuedBytes(): Long?
@@ -145,13 +145,13 @@ object RelayPolicy {
   /** 始めてよい（参加中・一覧・待っている）か */
   fun startable(now: RelayBinding?): Boolean = now != null && now.active
 
-  /** 許可のあとの確かめ。始めたときと同じ通話（session と generation）で、いまも送ってよいこと */
+  /** 許可のあとの確認。始めたときと同じ通話（session と generation）で、いまも送ってよいこと */
   fun revalidate(pending: RelayBinding, r: BindingRead): Boolean {
     val now = callOf(r) ?: return false
     return now.session == pending.session && now.generation == pending.generation && now.active
   }
 
-  /** 送っている通話の、いまの状態。終わりは、通話が無いと確かめたとき（NoCall）か、別の通話になったときだけ */
+  /** 送っている通話の、いまの状態。終わりは、通話が無いと確認したとき（NoCall）か、別の通話になったときだけ */
   fun classify(bound: RelayBinding, r: BindingRead): Verdict = when (r) {
     BindingRead.Unavailable -> Verdict.Unavailable
     BindingRead.NoCall -> Verdict.Ended("call_ended")
@@ -247,7 +247,7 @@ class ShareRelay(
   val isRunning: Boolean get() = running
 
   /**
-   * 始める。通話が送ってよい状態のときだけ（呼び出し側は許可のあとに確かめ直す）。
+   * 始める。通話が送ってよい状態のときだけ（呼び出し側は許可のあとに確認し直す）。
    * 受け手に見せる f は ids から取る（撮りをまたいでも戻さない）。
    */
   fun start(b: RelayBinding, nowMs: Long, members: Set<String>): Boolean {
@@ -309,7 +309,7 @@ class ShareRelay(
     if (running) end(code)
   }
 
-  /** 入り口から取り出した分を、順に渡す（人の一覧 → 問い合わせ → 最新のフレーム）。null は何もしない */
+  /** 受信キューから取り出した分を、順に渡す（人の一覧 → 問い合わせ → 最新のフレーム）。null は何もしない */
   fun apply(batch: RelayInbox.Batch?, nowMs: Long) {
     if (batch == null) return
     batch.members?.let { onMembers(it) }

@@ -69,7 +69,7 @@ const BINDINGS: Record<string, FieldBinding> = {
   ),
 };
 
-/** Field の読み書きの先。無ければ null（木に足した項目の配線忘れ。テストで確かめる） */
+/** Field の読み書きの先。無ければ null（木に足した項目の配線忘れ。テストで確認する） */
 export function fieldBinding(key: string): FieldBinding | null {
   return BINDINGS[key] ?? null;
 }

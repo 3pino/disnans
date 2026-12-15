@@ -971,7 +971,7 @@ fn message_send_is_refused_and_nothing_is_written() {
         "silent": false
     });
     assert_eq!(emit_error_code(&hub, send), "send_not_allowed");
-    // 反映されるまで待つ代わりに、ほかのイベントを後に送って順序を確かめる
+    // 反映されるまで待つ代わりに、他のイベントを後に送って順序を確認する
     emit(
         &hub,
         serde_json::json!({"type": "reaction.add", "message_id": "m1", "emoji": "x"}),

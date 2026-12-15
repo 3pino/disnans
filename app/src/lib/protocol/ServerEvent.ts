@@ -21,7 +21,7 @@ client_id: string | null, message: Message, } | { "type": "message.updated", mes
 sample: boolean, 
 /**
  * 接続が切れていた間の通知を、接続し直したときに再送したもの（直近の分だけ）。
- * 受け取るクライアントは、表示済みかどうかを message_id で確かめてから出すこと。
+ * 受け取るクライアントは、表示済みかどうかを message_id で確認してから出すこと。
  */
 replayed: boolean, } | { "type": "plugin.updated", plugin: PluginInfo, } | { "type": "plugin.removed", plugin_id: string, } | { "type": "session.updated", session: Session, } | { "type": "session.presence", session_id: string, user_ids: Array<string>, } | { "type": "session.event", session_id: string, from: string, name: string, payload: unknown, } | { "type": "plugin.event", plugin: string, from: string, name: string, payload: unknown, } | { "type": "call.state", members: Array<CallMember>, } | { "type": "call.event", 
 /**

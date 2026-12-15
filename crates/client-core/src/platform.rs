@@ -24,7 +24,7 @@ pub enum Surface {
 #[serde(rename_all = "camelCase")]
 pub struct PlatformInfo {
     pub surface: Surface,
-    /// "windows" | "linux" | "android" | "ios" | "other"（ほかの OS は "other"）
+    /// "windows" | "linux" | "android" | "ios" | "other"（他の OS は "other"）
     pub os: &'static str,
     /// デスクトップ（Tauri なら windows・linux。TUI・CLI はターミナルなので true）
     pub desktop: bool,

@@ -435,7 +435,7 @@ export class PluginRuntime {
     let off: Cleanup;
     try {
       off = services.registerCommand({
-        // ホットキーの設定はこの ID で保存する。ほかのプラグインとぶつからないように、プラグイン ID を前に付ける
+        // ホットキーの設定はこの ID で保存する。他のプラグインとぶつからないように、プラグイン ID を前に付ける
         id: `${id}:${cmd.id}`,
         name: cmd.name,
         // 省くとプラグインのアイコン（icon.svg はあとから読めることがあるので、そのつど引く）

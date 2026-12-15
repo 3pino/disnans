@@ -1,4 +1,4 @@
-// Android の通話（ネイティブ所有）の、JS 側の窓口。論理セッションの token で、古い開始・停止・出来事を区別する。
+// Android の通話（ネイティブ所有）の、JS 側の制御層。論理セッションの token で、古い開始・停止・出来事を区別する。
 // 画面（CallStore）へは、受け付けた snapshot と中継のイベントだけを渡す。マイクや接続は持たない。
 // 停止は、ネイティブの停止の完了（ack）で初めて終わったことにする。失敗したら状態を読み直し、生きていれば表示を残す。
 
@@ -9,7 +9,7 @@ export type NativeSessionHooks = {
   onSnapshot(s: NativeSnapshot): void;
   /** いまの論理セッションの、非音声の中継 */
   onRelay(r: NativeRelay): void;
-  /** 参加を頼んだが、確かめた結果ネイティブは参加していない（コードは固定の短い文字列） */
+  /** 参加を頼んだが、確認した結果ネイティブは参加していない（コードは固定の短い文字列） */
   onStartFailed(code: string): void;
   /** 頼んだ開始の結果が分からない（ネイティブが生きているかもしれない）。画面は残し、止める手段を見せる */
   onStartUnknown(code: string): void;
@@ -44,7 +44,7 @@ export class NativeCallSession {
   private stopToken: string | null = null;
   /** ネイティブへ開始・採用を伝えた（停止は、ネイティブに伝えたものにだけ送る） */
   private issued = false;
-  /** ネイティブが生きていると確かめた（開始の応答、または生きている状態） */
+  /** ネイティブが生きていると確認した（開始の応答、または生きている状態） */
   private accepted = false;
   private captured: string | null = null;
   /** 止めたあとで、ネイティブの生きている論理セッション（読み直し・採用の前に止めた場合）。採用の時に止める */
@@ -68,7 +68,7 @@ export class NativeCallSession {
     return this.token;
   }
 
-  /** 頼んだ開始が返事を返さなかった（生きているかもしれない）。確かめられるまで token を残し、止める手段を残す */
+  /** 頼んだ開始が返事を返さなかった（生きているかもしれない）。確認できるまで token を残し、止める手段を残す */
   private unknown = false;
 
   /** 参加・参加の途中・止める途中のいずれか（新しい開始はできない） */
@@ -141,14 +141,14 @@ export class NativeCallSession {
         this.hooks.onStartFailed(code);
         return;
       }
-      // 頼んだあとの失敗: ネイティブは参加を続けているかもしれない。読み直して確かめてから決める（頼み直さない）
+      // 頼んだあとの失敗: ネイティブは参加を続けているかもしれない。読み直して確認してから決める（頼み直さない）
       await this.reconcileStart(t, code);
     }
   }
 
   /**
-   * 頼んだ開始が返事を返さなかったあとの確かめ。読むだけ。
-   * 同じ論理セッションが生きていれば採用したまま見せる。確かめられずに読めなければ token を残す（通話を隠さない）。
+   * 頼んだ開始が返事を返さなかったあとの確認。読むだけ。
+   * 同じ論理セッションが生きていれば採用したまま見せる。確認できずに読めなければ token を残す（通話を隠さない）。
    * 確かに参加していないと分かったときだけ、token を消す。
    */
   private async reconcileStart(t: string, code: string): Promise<void> {
@@ -163,7 +163,7 @@ export class NativeCallSession {
     }
     if (this.token !== t || this.stopToken === t) return;
     if (!this.gate.acceptRead(s)) {
-      // より新しい状態を見たあとの古い読み直し: 確かめられない
+      // より新しい状態を見たあとの古い読み直し: 確認できない
       this.unknown = true;
       this.hooks.onStartUnknown(code);
       return;
@@ -175,7 +175,7 @@ export class NativeCallSession {
       this.hooks.onSnapshot(s);
       return;
     }
-    // ここまでで、この論理セッションが生きているとは確かめられない
+    // ここまでで、この論理セッションが生きているとは確認できない
     this.clearToken(t);
     if (live && s.session !== null && !this.retired.includes(s.session)) {
       this.takeOver(s);
@@ -216,7 +216,7 @@ export class NativeCallSession {
     } catch (e) {
       if (this.stopToken !== t) return false;
       this.stopToken = null;
-      console.warn(`[call] ネイティブの停止を確かめられませんでした（${errorCode(e)}）`);
+      console.warn(`[call] ネイティブの停止を確認できませんでした（${errorCode(e)}）`);
       this.hooks.onStopFailed();
       await this.reread();
       return false;
@@ -296,7 +296,7 @@ export class NativeCallSession {
     }
   }
 
-  /** 停止を頼んだあと、確かめるために状態を読み直す（生きていれば残し、止まっていれば終える） */
+  /** 停止を頼んだあと、確認するために状態を読み直す（生きていれば残し、止まっていれば終える） */
   private async reread(): Promise<void> {
     try {
       this.apply(await this.port.snapshot());
@@ -329,7 +329,7 @@ export class NativeCallSession {
       return;
     }
 
-    // 停止を頼んでいる: 同じ論理セッションの状態だけ見る。止まったことが確かめられたら終える。生きていれば表示は残す
+    // 停止を頼んでいる: 同じ論理セッションの状態だけ見る。止まったことが確認できたら終える。生きていれば表示は残す
     if (this.stopToken !== null) {
       if (s.session === t) {
         if (live) this.hooks.onSnapshot(s);
@@ -375,7 +375,7 @@ export class NativeCallSession {
     this.stopToken = null;
   }
 
-  /** ネイティブが止まったと確かめた（状態として）。画面を空にする */
+  /** ネイティブが止まったと確認した（状態として）。画面を空にする */
   private finish(s: NativeSnapshot): void {
     const t = this.token;
     if (t !== null) this.clearToken(t);

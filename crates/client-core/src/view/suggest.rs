@@ -1,5 +1,5 @@
 //! 入力欄の補完（`@` のメンバー・`:` の絵文字・行頭の `/` のコマンド名）の規則。純関数で、状態と描画は持たない。
-//! 規則は GUI（`app/src/lib/suggest/`）と同じ。両方を `tests/fixtures/suggest/*.json` で確かめて揃える。
+//! 規則は GUI（`app/src/lib/suggest/`）と同じ。両方を `tests/fixtures/suggest/*.json` で確認して揃える。
 //! 結果の絞り込みは、キャレットより前の文字列だけで決まる。
 
 use disnans_shared::User;

@@ -8,7 +8,7 @@ const WEB_IMAGE_TYPES = ['image/png', 'image/webp', 'image/jpeg', 'image/gif'];
 /**
  * クリップボードの画像を File にする（Linux の Tauri のみ）。形式は WebP（送る画像の標準）。WebP を作れなければ PNG。
  * WebKitGTK では paste イベントの clipboardData.files が空になることがあるので、そのときの代わりに使う。
- * 画像が無ければ null。貼り付け（MessageInput）が使う。ほかの場所からは readClipboardImage を使う。
+ * 画像が無ければ null。貼り付け（MessageInput）が使う。他の場所からは readClipboardImage を使う。
  */
 export async function readNativeClipboardImage(): Promise<File | null> {
   if (!pasteSource().linuxDesktop) return null;

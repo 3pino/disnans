@@ -1,5 +1,5 @@
 // 自動生成（crates/client-core/src/view/ui.rs の SETTINGS_PAGES・NAV_ITEMS）。手で編集しない。
-// 更新: cargo test -p disnans-client-core（scripts/check-rust.sh が差分を確かめる）。説明は docs/design/ui-tree.md
+// 更新: cargo test -p disnans-client-core（scripts/check-rust.sh が差分を確認する）。説明は docs/design/ui-tree.md
 
 import type { UiNavItem, UiPage } from './uiTree';
 
@@ -436,7 +436,7 @@ export const SETTINGS_PAGES: readonly UiPage[] = [
           {
             "type": "note",
             "id": "enterKeysNote",
-            "text": "メッセージの編集では「送信」が保存になります。この設定はほかのデバイスとも共有されます",
+            "text": "メッセージの編集では「送信」が保存になります。この設定は他のデバイスとも共有されます",
             "show": {
               "gui": "always",
               "tui": true

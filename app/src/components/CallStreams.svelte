@@ -4,7 +4,7 @@
   import type { ScreenShareView } from '../lib/call/screen/view';
 
   // 通話の画面の下半分に並べる、共有されている映像（カメラも画面も）。Zoom のように、上は参加者、下は映像。
-  // 並べる順は「自分の今のデバイス > 自分の別のデバイス > ほかの人」。横に並べ、はみ出した分は横にスクロールする。
+  // 並べる順は「自分の今のデバイス > 自分の別のデバイス > 他の人」。横に並べ、はみ出した分は横にスクロールする。
   // 1 つは正方形（.screen-stage）に収める。ここでは拡大・移動はしない（上下のスクロールを奪わない）。押すと、その映像を全画面で開く
   let { screen, nameOf, myUserId = null }: { screen: ScreenShareView; nameOf: (userId: string) => string; myUserId?: string | null } = $props();
 

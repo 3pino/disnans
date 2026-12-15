@@ -612,16 +612,16 @@ describe('頼んだ開始の返事が失敗したとき（画面は確かめた�
     await flush();
     expect(h.store.joined).toBe(true);
     expect(h.toast.mock.calls.flat().join('')).not.toContain('参加できませんでした');
-    expect(h.toast.mock.calls.flat().join('')).not.toContain('確かめられません');
+    expect(h.toast.mock.calls.flat().join('')).not.toContain('確認できません');
     expect(h.port.starts).toHaveLength(1);
   });
 
-  it('読み直しも失敗したら、参加中のまま残し、「確かめられません」を一度だけ知らせる。退出で止められる（固定の文）', async () => {
+  it('読み直しも失敗したら、参加中のまま残し、「確認できません」を一度だけ知らせる。退出で止められる（固定の文）', async () => {
     rejectAfterStart(h, 'fail');
     await h.store.join();
     await flush();
     expect(h.store.joining).toBe(true);
-    const unknown = h.toast.mock.calls.filter((c) => String(c[0]).includes('確かめられません'));
+    const unknown = h.toast.mock.calls.filter((c) => String(c[0]).includes('確認できません'));
     expect(unknown).toHaveLength(1);
     expect(unknown[0]![0]).toContain('コード: ipc');
     expect(h.toast.mock.calls.flat().join('')).not.toContain('secret');

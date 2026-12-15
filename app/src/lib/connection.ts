@@ -34,6 +34,6 @@ export async function openPinohub(): Promise<void> {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('plugin:pinohub|open');
   } catch {
-    // 開けなくても、バナーのほかの操作はそのまま使える
+    // 開けなくても、バナーの他の操作はそのまま使える
   }
 }

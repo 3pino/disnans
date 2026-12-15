@@ -66,7 +66,7 @@ export default class DicePlugin extends Plugin {
   onload() {
     this.addCommand({ /* ... */ });
     this.registerView('dice', (session) => new DiceView(this, session));
-    // ほかに addComposerAction / addIcon / registerCardRenderer / addSettingTab / registerInterval など
+    // 他に addComposerAction / addIcon / registerCardRenderer / addSettingTab / registerInterval など
   }
 
   onunload() {
@@ -98,7 +98,7 @@ JSDoc で型を付けられます。名前空間 `Disnans` の型（`Disnans.Ses
 /** @typedef {Disnans.Session<DiceState>} DiceSession */
 ```
 
-コマンドラインで確かめるなら、`examples/dice/tsconfig.json` のような設定を置いて `tsc -p <フォルダ>` を実行します。
+コマンドラインで確認するなら、`examples/dice/tsconfig.json` のような設定を置いて `tsc -p <フォルダ>` を実行します。
 
 ```sh
 app/node_modules/.bin/tsc -p examples/dice
@@ -147,7 +147,7 @@ app/node_modules/.bin/tsc -p examples/dice
 | `this.openSettings()` | このプラグインの設定画面を開く（v6）。設定タブに切り替える |
 | `this.broadcast(name, payload)` / `this.onBroadcast(name, cb)` | セッションに紐づかない一時的なイベント（v3）。いまつながっている人に届く |
 | `this.files.url(entry, { thumb? })`（同期） / `upload(path, blob, { onProgress, signal })` / `size(path?)` / `caps()` / `trashList()` / `trash(path)` / `restore(id)` / `purge(id)` | 共有フォルダ（API v19。権限 `files`）。詳しくは [runtime.md](runtime.md#api-19-の追加) |
-| `disnans.ui.navItem` / `openLightbox` / `renderPdfThumb` / `openSearch` / `clipboard`（peek・textName つき）/ `download` / `interceptDownload` / `saveBlob` / `pickSharedFiles` / `osDrop` / `toast`（action つき）、`disnans.app.platform` | API v19。詳しくは [ui.md](ui.md#api-19-の部品と口) と [runtime.md](runtime.md#api-19-の追加) |
+| `disnans.ui.navItem` / `openLightbox` / `renderPdfThumb` / `openSearch` / `clipboard`（peek・textName つき）/ `download` / `interceptDownload` / `saveBlob` / `pickSharedFiles` / `osDrop` / `toast`（action つき）、`disnans.app.platform` | API v19。詳しくは [ui.md](ui.md#api-19-の部品と-api) と [runtime.md](runtime.md#api-19-の追加) |
 | `disnans.chat.registerLinkOpener(h)` / `this.legacyData` / `this.registerView(type, factory)`（session なし） | API v19。詳しくは [runtime.md](runtime.md#api-19-の追加) |
 | `disnans.session.onServerChange(cb)` | 接続先のサーバーが変わったとき（API v19） |
 | `this.addStatusBarItem()` | 常時表示のステータス欄（画面上部の枠。通話のバーと同じ）に出す要素（v3） |

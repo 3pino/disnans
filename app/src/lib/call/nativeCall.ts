@@ -1,5 +1,5 @@
 // 通話の、Android（Tauri の notifier プラグイン）側との橋渡し。Android 以外では何もしない。
-// （[call] の console は lib/diagLog.ts が、ほかの行と一緒に診断ログと logcat に残す）
+// （[call] の console は lib/diagLog.ts が、他の行と一緒に診断ログと logcat に残す）
 // - WebView は、通話の参加中は裏でも動かし続ける（参加のときに伝える）。
 
 import { isAndroid, isTauri } from '../platform';

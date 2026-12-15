@@ -91,7 +91,7 @@ export function stubTauri(opts: TauriStubOptions): TauriStub {
         if (r instanceof Error) throw r;
         return r;
       },
-      // Channel（チャットの受け口）が使う。実際の登録はしない（テストは呼び出しだけを見る）
+      // Channel（チャットの受信経路）が使う。実際の登録はしない（テストは呼び出しだけを見る）
       transformCallback: () => 1,
       unregisterCallback: () => {},
     },

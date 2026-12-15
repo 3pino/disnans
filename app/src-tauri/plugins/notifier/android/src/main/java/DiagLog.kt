@@ -29,7 +29,7 @@ object DiagLog {
     override fun initialValue() = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
   }
 
-  /** 書き込み先を決める。アプリ・サービス・受信のどれが先に動いても良いよう、それぞれの入口で呼ぶ */
+  /** 書き込み先を決める。アプリ・サービス・受信のどれが先に動いても良いよう、それぞれの開始地点で呼ぶ */
   fun init(context: Context) {
     if (dir != null) return
     dir = File(context.applicationContext.filesDir, DIR).apply { mkdirs() }

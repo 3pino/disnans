@@ -607,7 +607,7 @@ fn atom_at(s: &str, i: usize, depth: usize) -> Option<Atom> {
         }
         b'[' => bracket_at(s, i, false).map(|(len, node)| Atom::Node { len, node }),
         b'!' => {
-            // `![...]` の埋め込み（ファイル）。そのほかの `!` は文字のまま
+            // `![...]` の埋め込み（ファイル）。その他の `!` は文字のまま
             if bytes.get(i + 1) != Some(&b'[') {
                 return None;
             }
@@ -657,7 +657,7 @@ fn bracket_at(s: &str, i: usize, embed: bool) -> Option<(usize, Inline)> {
 }
 
 /// `[文字](href)` を読む。href が http(s) なら普通のリンク、共有フォルダの相対パスならファイルのリンク。
-/// それ以外（ほかのスキーム・空）は None（素のテキストになる）。埋め込みは http(s) には付かない
+/// それ以外（他のスキーム・空）は None（素のテキストになる）。埋め込みは http(s) には付かない
 fn link_at(s: &str, i: usize, embed: bool) -> Option<(usize, Inline)> {
     let bytes = s.as_bytes();
     let close = s[i + 1..].find(']')? + i + 1;

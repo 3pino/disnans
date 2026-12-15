@@ -100,7 +100,7 @@ pub fn strip_indent(line: &str, n: usize) -> String {
     line[k..].to_owned()
 }
 
-/// 両側で同じ結果になることを確かめる表（サーバーとクライアントのテストが、同じ表を読む）。
+/// 両側で同じ結果になることを確認する表（サーバーとクライアントのテストが、同じ表を読む）。
 /// `quote` は引用の中身、`fence` は開きのフェンスの言語、`cols` は行頭の空白の桁数。
 pub struct LineCase {
     pub line: &'static str,

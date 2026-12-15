@@ -1,6 +1,6 @@
 /**
  * 表示の文言。正は core の `view::UNKNOWN_USER_NAME`。GUI は同じ値をここに持ち、
- * `crates/client-core/tests/fixtures/view/texts.json` と一致することを viewTexts.test.ts と Rust の view_fixtures で確かめる。
+ * `crates/client-core/tests/fixtures/view/texts.json` と一致することを viewTexts.test.ts と Rust の view_fixtures で確認する。
  * 起動のときに core から読むことはしない（起動を待たせないため）。
  */
 export const VIEW_TEXT_DEFAULTS = { unknownUser: '不明なユーザー' } as const;

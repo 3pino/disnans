@@ -5,7 +5,7 @@ import java.io.IOException
 
 /**
  * 添付・共有フォルダのファイルの保存と開く操作のうち、Android の API に頼らず決められる部分。
- * JVM のテストで確かめる（DownloadRulesTest）。
+ * JVM のテストで確認する（DownloadRulesTest）。
  */
 object DownloadRules {
   private const val MAX_NAME = 200
@@ -29,7 +29,7 @@ object DownloadRules {
     return if (MIME.matches(value)) value else FALLBACK_MIME
   }
 
-  /** MediaStore の保存先（content://media/.../downloads/...）だけ開く。それ以外（ほかのプロバイダ）は開かない */
+  /** MediaStore の保存先（content://media/.../downloads/...）だけ開く。それ以外（他のプロバイダ）は開かない */
   fun isDownloadUri(authority: String?, path: String?): Boolean =
     authority == "media" && path != null && path.startsWith("/external") && path.contains("/downloads/")
 

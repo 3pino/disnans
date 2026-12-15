@@ -57,7 +57,7 @@
 
   onMount(() => {
     void updater.loadVersion();
-    // デバイスごとの設定は、ほかのデバイスの変更がイベントで届かないので、開くたびに読み直す
+    // デバイスごとの設定は、他のデバイスの変更がイベントで届かないので、開くたびに読み直す
     void deviceSettings.refresh();
     if (notifications.backend !== 'android') return;
     // 接続の状態や、デバイスの設定画面から戻ったときの変化を反映する

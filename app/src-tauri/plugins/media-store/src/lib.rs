@@ -1,5 +1,5 @@
 //! 添付・共有フォルダのファイルの保存（MediaStore の Downloads）と、保存したファイルを開く操作（Android だけ）。
-//! 実体は Kotlin のこのプラグインにある。呼び出しは Rust（app の downloads.rs）から、下の受け口を通して行うので、
+//! 実体は Kotlin のこのプラグインにある。呼び出しは Rust（app の downloads.rs）から、下のハンドルを通して行うので、
 //! WebView 側の権限は増えない。
 
 #[cfg(target_os = "android")]
@@ -9,7 +9,7 @@ use tauri::{
     Runtime,
 };
 
-/// Kotlin のプラグインへの受け口（Android だけ）。JSON の形は呼び出し側（app）が決める
+/// Kotlin のプラグインを呼び出すハンドル（Android だけ）。JSON の形は呼び出し側（app）が決める
 #[cfg(target_os = "android")]
 pub struct MediaHandle<R: Runtime>(pub PluginHandle<R>);
 

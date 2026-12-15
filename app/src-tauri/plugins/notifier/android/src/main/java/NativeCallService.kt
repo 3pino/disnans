@@ -22,7 +22,7 @@ import androidx.core.content.ContextCompat
  *
  * - 開始（ACTION_START）: ユーザーの開始、または実行の中心が求めたときだけ。前景にして、結果を報告する。
  * - 再起動（intent が null）: 保存された wanted を見て、実行の中心が決める。再開しないなら NOT_STICKY で止まる。
- * - 通知のボタン: 実行の中心が、今の通話か保存された通話かを確かめてから効かせる。音声は始めない。
+ * - 通知のボタン: 実行の中心が、今の通話か保存された通話かを確認してから効かせる。音声は始めない。
  * - 壊されたとき: 自分の番号（run）の通話だけを止める（新しい通話は止めない）。
  * CPU の保持（部分的な wake lock）は 8 時間で切れるため、切れる前に取り直す（通話の期限ではない）。
  */
@@ -170,7 +170,7 @@ class NativeCallService : Service() {
   private var wakeLock: PowerManager.WakeLock? = null
   private val handler = Handler(Looper.getMainLooper())
   private val renew = Runnable { holdWakeLock() }
-  /** このサービスの番号（前景になったときに実行の中心が決める）。壊されたときに、自分の通話かを確かめる */
+  /** このサービスの番号（前景になったときに実行の中心が決める）。壊されたときに、自分の通話かを確認する */
   private var serviceRun = 0L
   /** この通話を前景にした開始の番号（その開始に限って止めるため） */
   private var promotedStartId = -1

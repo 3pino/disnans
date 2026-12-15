@@ -83,7 +83,7 @@ export interface HostServices {
   registerIcon(name: string, svg: string): Cleanup;
   /** 常時表示のステータス欄（画面上部の枠。components/TopBarSlot.svelte）に要素を出す。返り値の関数で外す */
   registerStatusItem(pluginId: string, el: HTMLElement): Cleanup;
-  /** 画面を切っても動き続けるための常駐（Android のフォアグラウンドサービス）。返り値の関数で解除する。ほかの環境では何もしない */
+  /** 画面を切っても動き続けるための常駐（Android のフォアグラウンドサービス）。返り値の関数で解除する。他の環境では何もしない */
   holdBackground(opts: Disnans.BackgroundOptions): Promise<Disnans.BackgroundHandle>;
   /** 登録物（view・カードの描画・設定タブなど）が変わったときに呼ぶ */
   changed(): void;

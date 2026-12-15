@@ -17,9 +17,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * 通話（NativeCallHost）と、中継の本体（ShareRelay）をつなぐ窓口。Android の実物はここだけ。
- * 入り口は RelayInbox（上限つき）。すべての送信と状態の変更は、ひとつの実行（disnans-screen-relay）で行う。
- * 撮りのスレッドや、画面の描画のスレッドからは、送らない（入り口に置くだけ）。
+ * 通話（NativeCallHost）と、中継の本体（ShareRelay）をつなぐアダプタ。Android の実物はここだけ。
+ * 受信キューは RelayInbox（上限つき）。すべての送信と状態の変更は、ひとつの実行（disnans-screen-relay）で行う。
+ * 撮りのスレッドや、画面の描画のスレッドからは、送らない（受信キューに置くだけ）。
  * 通話の状態は読むだけ。通話を始める・止める・マイクに触ることはしない。
  */
 class ShareRelayHost(
@@ -56,7 +56,7 @@ class ShareRelayHost(
 
     /**
      * 通話の読み取り（読むだけ）。読めなかったら Unavailable（通話が終わったとは決めない）。
-     * session が無いときだけ、通話が無いと確かめたこと（NoCall）になる。
+     * session が無いときだけ、通話が無いと確認したこと（NoCall）になる。
      */
     fun readBinding(context: Context): BindingRead {
       val s = NativeCallHost.snapshot(context.applicationContext) ?: return BindingRead.Unavailable
@@ -74,8 +74,8 @@ class ShareRelayHost(
   }
 
   /**
-   * 中継を始める（許可のあとに、通話を確かめてから呼ぶ）。返り値 false は始まらなかった（後始末は済んでいる）。
-   * 時間切れのあとで、遅れて始まることはない（始まる前に、取り消しを確かめる）。
+   * 中継を始める（許可のあとに、通話を確認してから呼ぶ）。返り値 false は始まらなかった（後始末は済んでいる）。
+   * 時間切れのあとで、遅れて始まることはない（始まる前に、取り消しを確認する）。
    */
   fun begin(b: RelayBinding): Boolean {
     val f: Future<Boolean> = exec.submit(Callable { activate(b) })
@@ -93,7 +93,7 @@ class ShareRelayHost(
     return ok
   }
 
-  /** 実行の中。読み取りのあとで、取り消されていないことを確かめてから始める */
+  /** 実行の中。読み取りのあとで、取り消されていないことを確認してから始める */
   private fun activate(b: RelayBinding): Boolean {
     val members = membersNow()
     val started = activation.activate {
@@ -108,7 +108,7 @@ class ShareRelayHost(
     return true
   }
 
-  /** 撮ったフレームの送り先（入り口に置くだけ。上限は入り口が守る） */
+  /** 撮ったフレームの送り先（受信キューに置くだけ。上限は受信キューが守る） */
   fun sink(): (CapturedFrame) -> Unit = { f -> offer(f) }
 
   fun offer(frame: CapturedFrame) {
@@ -122,7 +122,7 @@ class ShareRelayHost(
   }
 
   /**
-   * 止める。入り口は、ここで閉じる（待ちのフレームは捨てる。実行が忙しくても、以後は送らない）。
+   * 止める。受信キューは、ここで閉じる（待ちのフレームは捨てる。実行が忙しくても、以後は送らない）。
    * 送り手の終わりは、実行の中で行う（off を送ってから）。
    */
   fun stop(code: String) {

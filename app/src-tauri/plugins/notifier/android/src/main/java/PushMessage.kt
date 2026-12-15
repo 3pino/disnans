@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 /**
  * pinohub が渡してくる、サーバーからのメッセージ（`app: "disnans"` の `data`）の読み取り。
  * 形はサーバー（pino-works-server の pinohub の README「disnans のメッセージ」）と合わせる。
- * Android の部品を使わない（JVM のテストで確かめる）。
+ * Android の部品を使わない（JVM のテストで確認する）。
  */
 internal sealed class DisnansPush {
   /** 通知。`messageId` は、サンプルなら null */

@@ -22,7 +22,7 @@ import type {
 export type { BarButton, BarButtonDef, CallDataEvent, CallDeps, CallPanelDef, CallPanelEntry, CallParticipant } from './types';
 
 // 通話（みんな共通の1部屋）の状態機械。参加者の一覧・kick・音声の中継はサーバー（call.* イベント）が受け持つ。
-// ここは状態（参加・ミュート・参加者・話している人）と、プラグイン・画面共有への窓口を持つ。
+// ここは状態（参加・ミュート・参加者・話している人）と、プラグイン・画面共有向けのインターフェースを持つ。
 // 音声とシグナリングはエンジンに任せる（CallEngine。デバイスごとに 1 つを、作るときに選ぶ）:
 //   Web: webEngine.ts（WebAudio と call.*）／ Android: nativeEngine.ts（ネイティブが所有。状態を写すだけ）。
 // 画面は participants などを読むだけで、画面に触れない。
@@ -151,7 +151,7 @@ export class CallStore implements CallHost {
     return this.engine.bufferedAmount;
   }
 
-  // ---- エンジンへの窓口 ----
+  // ---- エンジンへの委譲 ----
 
   /** 起動のとき1回。ネイティブの回復中・参加中の通話を、画面が採用する（読むだけ。参加も開始もしない） */
   adoptNative(): Promise<void> {

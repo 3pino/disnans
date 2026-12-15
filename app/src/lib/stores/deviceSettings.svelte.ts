@@ -41,7 +41,7 @@ export type DeviceDeps = {
 /**
  * デバイスごとの設定（`/api/me/devices/{id}/prefs`）。このデバイスの ID で読み書きする。
  * 起動時にデバイスを登録し、設定を読む。値が無いときは、以前の localStorage の値を一度だけ取り込む（サーバーに無いときだけ）。
- * ほかのデバイスの変更はイベントで届かないので、起動時と設定画面を開いたとき（refresh）に読み直す。
+ * 他のデバイスの変更はイベントで届かないので、起動時と設定画面を開いたとき（refresh）に読み直す。
  * 書き込みは順番に送り、キャッシュ（localStorage）にも残す。
  */
 export class DeviceSettings {
@@ -74,7 +74,7 @@ export class DeviceSettings {
     }
     // キャッシュが無ければ、以前の localStorage の値から始める（取り込みは start で、サーバーに無いときに行う）
     const legacy = legacyDeviceValues(deps.get);
-    // 古いキャッシュ（フォルダごとの表示を持たない）には、以前の一覧の表示だけを足す（ほかの以前の値は、キャッシュがあれば使わない）
+    // 古いキャッシュ（フォルダごとの表示を持たない）には、以前の一覧の表示だけを足す（他の以前の値は、キャッシュがあれば使わない）
     const base: Raw =
       cached !== null && typeof cached === 'object'
         ? { ...(legacy.explorerDirs !== undefined ? { explorerDirs: legacy.explorerDirs } : {}), ...(cached as Raw) }
@@ -198,7 +198,7 @@ export class DeviceSettings {
   /**
    * サーバーの読みを、手元の値に取り込む（最初の同期）。
    * サーバーに無ければ、今の値を送って作る。あれば、サーバーの値（知らない項目を含む）を土台にし、
-   * まだ送っていない変更だけを重ねて、その結果を送り返す。これで、ほかの項目（例: 入力機器）を既定で消さない。
+   * まだ送っていない変更だけを重ねて、その結果を送り返す。これで、他の項目（例: 入力機器）を既定で消さない。
    */
   private settle(view: DeviceView): void {
     const local = [...this.unsent];
