@@ -40,8 +40,8 @@ Windows の `.exe` と Linux の `.deb` を入れると、CLI・TUI の `disnans
 
 - 「設定」→「サンプル通知を送信」で、通知が届くか確認できます。
 - メインチャットに投稿されると、投稿者以外の全員に通知が届きます。「サイレント送信」（送信ボタンを上へなぞって送る）では通知しません。
-- Android: [pinohub](https://github.com/3pino/pinohub) を入れて、サーバーにつないでいれば、通知は pinohub が届けます（通知を出すのは disnans です）。このとき、「通知を受け取っています」という常駐の通知は出ません。
-- Android で pinohub を入れていない、または止まっているときは、これまでどおり disnans が自分でサーバーにつなぎます。「通知を受け取っています」という通知が常に表示されますが、オフにして構いません。
+- Android: [Pinohub](https://github.com/3pino/pinohub) を入れて、サーバーにつないでいれば、通知は Pinohub が届けます（通知を出すのは Disnans です）。このとき、「通知を受け取っています」という常駐の通知は出ません。
+- Android で Pinohub を入れていない、または止まっているときは、これまでどおり Disnans が自分でサーバーにつなぎます。「通知を受け取っています」という通知が常に表示されますが、オフにして構いません。
 - Linux のトレイ: システムトレイのアイコンに `libayatana-appindicator3-1` が要ります（`.deb` は依存として入れます。AppImage などでは `sudo apt install libayatana-appindicator3-1`。GNOME ではトレイを出す拡張機能「AppIndicator and KStatusNotifierItem Support」も要ります）。
 
 ### 通話
@@ -73,7 +73,7 @@ GTK・GStreamer・Rust のログを `${XDG_STATE_HOME:-$HOME/.local/state}/disna
 
 ## サーバーを動かす（管理者）
 
-サーバーは [3pino Works Server](https://github.com/3pino/pino-works-server)（3pino のアプリの共通のサーバー）です。disnans はその `/disnans` の下にあります。動かし方・環境変数・自動更新は、そちらの README を見てください。disnans だけの設定・バックアップ・障害の切り分けは [disnans の部分の説明](https://github.com/3pino/pino-works-server/blob/master/crates/disnans/README.md)。
+サーバーは [3pino Works Server](https://github.com/3pino/pino-works-server)（3pino のアプリの共通のサーバー）です。Disnans はその `/disnans` の下にあります。動かし方・環境変数・自動更新は、そちらの README を見てください。Disnans だけの設定・バックアップ・障害の切り分けは [Disnans の部分の説明](https://github.com/3pino/pino-works-server/blob/master/crates/disnans/README.md)。
 
 - 友達を招待するには、Tailscale の管理画面でサーバー機を[ノード共有](https://tailscale.com/kb/1084/sharing)します。友達は自分の無料アカウントのままで接続できます
 
@@ -99,7 +99,7 @@ GTK・GStreamer・Rust のログを `${XDG_STATE_HOME:-$HOME/.local/state}/disna
 
 ## ファイル
 
-アプリの「ファイル」の画面は、同梱のプラグイン（[fixplor](https://github.com/3pino/fixplor)）です。「設定」→「ナビゲーションバー」で追加するか、コマンドパレットからも開けます。
+アプリの「ファイル」の画面は、同梱のプラグイン（[Fixplor](https://github.com/3pino/fixplor)）です。「設定」→「ナビゲーションバー」で追加するか、コマンドパレットからも開けます。
 
 ## 共有フォルダ（ファイラーから開く）
 

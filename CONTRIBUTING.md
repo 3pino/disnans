@@ -1,6 +1,6 @@
 # 開発の手引き
 
-disnans の開発・リリースの手順です。利用・運用の説明は [README.md](README.md) にあります。
+Disnans の開発・リリースの手順です。利用・運用の説明は [README.md](README.md) にあります。
 
 ## 開発環境
 
@@ -49,7 +49,7 @@ node scripts/prepare-cli.mjs          # 本物の CLI を release で作って�
 | 文書のリンク・アンカー | `npx --yes -p github:3pino/works#v0.17.1 check-docs`（[3pino/works](https://github.com/3pino/works)） |
 | 誤字・文言の決まり（「端末」ではなく「デバイス」） | `npx --yes -p github:3pino/works#v0.17.1 check-typos` |
 | Chromium での拡大表示枠の安全領域（合成の矩形） | `cd app && node scripts/lightbox-safearea-check.mjs`。実際の LightboxView と画面共有の表示を載せ、矩形だけを検査する（写真・画面取得・実機は使わない）。 |
-| Chromium でのナビバーと全画面の view（実タッチ・矩形） | `cd app && node scripts/nav-bar-check.mjs`。`CHROME_BIN` と `DISNANS_URL`（開発サーバー。古いものを使い回さない）を指定する。同梱の fixplor を読み込んで、矩形だけを検査する。 |
+| Chromium でのナビバーと全画面の view（実タッチ・矩形） | `cd app && node scripts/nav-bar-check.mjs`。`CHROME_BIN` と `DISNANS_URL`（開発サーバー。古いものを使い回さない）を指定する。同梱の Fixplor を読み込んで、矩形だけを検査する。 |
 | Chromium での画面共有の符号化（合成画面だけ） | `cd app && node scripts/screen-codec-check.mjs`。減色の誤差と PNG・WebP の大きさを測る。実通信量は保証しない。 |
 | Chromium での部品 UI（フィードバック） | `cd app && node scripts/feedback-ui-check.mjs`。部品の矩形と DOM だけを検査する（スクリーンショット・メディアは使わない）。`FEEDBACK_UI_DEBUG=1` で Chromium のログを出す。 |
 | 上の Chromium の検査の実行ファイル | 環境変数 `CHROME_BIN`（旧名 `CHROME`）。無ければ puppeteer のキャッシュ（`~/.cache/puppeteer/chrome-headless-shell/`）の一番新しい版。共通部分は `app/scripts/cdp.mjs`。 |
@@ -88,9 +88,9 @@ GitHub Actions が Android / Windows / Linux 版をビルドし、Releases に�
 
 ### 同梱のコアプラグイン（Fixplor）の版上げ
 
-同梱の「ファイル」（fixplor）は `app/core-plugins.lock.json` の版で固定しています（sha256 で確かめて取るため）。新しい版に上げるには:
+同梱の「ファイル」（Fixplor）は `app/core-plugins.lock.json` の版で固定しています（sha256 で確かめて取るため）。新しい版に上げるには:
 
-1. `cd app && npm run core:bump`: fixplor の、本体の API で動く最新のリリースを探して、lock を書き換える（確認だけは `npm run core:check`。新しい版があれば終了コード 1）。
+1. `cd app && npm run core:bump`: Fixplor の、本体の API で動く最新のリリースを探して、lock を書き換える（確認だけは `npm run core:check`。新しい版があれば終了コード 1）。
 2. `npm run check` と `npx vitest run` と `npm run build` を通す。
 3. 差分（版・manifest・sha256）を見て、通常の手順（上の手順 2）でリリースする。
 

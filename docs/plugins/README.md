@@ -1,6 +1,6 @@
 # プラグインの作り方
 
-disnans のプラグインは、 JavaScript で書かれます。
+Disnans のプラグインは、 JavaScript で書かれます。
 このガイドは、実例の **ダイス**（[`examples/dice/`](../../examples/dice/)）を題材に説明します。
 ダイスはホスト API をひととおり使っているので、迷ったら `main.js` を読むのが早道です。
 

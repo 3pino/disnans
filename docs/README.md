@@ -5,7 +5,7 @@
 ## 利用者・管理者
 
 - [README.md](../README.md): インストール・サーバーの案内・共有フォルダの接続
-- [pino-works-server](https://github.com/3pino/pino-works-server): サーバー（disnans は `crates/disnans`。環境変数・本番・障害の切り分け・バックアップ・自動更新）
+- [pino-works-server](https://github.com/3pino/pino-works-server): サーバー（Disnans は `crates/disnans`。環境変数・本番・障害の切り分け・バックアップ・自動更新）
 - [crates/cli/README.md](../crates/cli/README.md): CLI と TUI の使い方
 
 ## 開発者

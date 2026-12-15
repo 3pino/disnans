@@ -64,7 +64,7 @@
 
 ## 同梱の Fixplor を上げる
 
-同梱の「ファイル」（fixplor）は、`app/core-plugins.lock.json` の版です。新しい版に上げるには、`cd app && npm run core:bump`（本体の API 以下で互換な最新のリリースを探して、lock を書き換える。新しすぎる版は飛ばして、その旨を出す。確認だけは `npm run core:check`）。そのあと、本体の check・vitest・build を通して、人がリリースします（[CONTRIBUTING.md](../../CONTRIBUTING.md#同梱のコアプラグインfixplorの版上げ)）。
+同梱の「ファイル」（Fixplor）は、`app/core-plugins.lock.json` の版です。新しい版に上げるには、`cd app && npm run core:bump`（本体の API 以下で互換な最新のリリースを探して、lock を書き換える。新しすぎる版は飛ばして、その旨を出す。確認だけは `npm run core:check`）。そのあと、本体の check・vitest・build を通して、人がリリースします（[CONTRIBUTING.md](../../CONTRIBUTING.md#同梱のコアプラグインfixplorの版上げ)）。
 
 ## 注意点
 

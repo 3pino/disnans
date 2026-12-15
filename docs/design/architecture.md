@@ -28,18 +28,18 @@
 - `app/core-plugins.lock.json` が、同梱するプラグインの版（リポジトリ・タグ・manifest・4 ファイルの sha256）を決める。`app/scripts/fetch-core-plugins.mjs`（`predev`・`prebuild` で動く）が GitHub のリリースから取り、sha256 と manifest を照合して `app/public/core-plugins/<id>/` に置く（取得のキャッシュは `app/.cache/`。どちらも Git には入れない）。
 - 読み込みは `lib/plugins/host.svelte.ts` の `wanted()`。コアは利用者の設定でオフにできず、同じ ID の配布・開発用のものより優先する。
 - 開発用の上書き: 環境変数 `DISNANS_CORE_PLUGIN_DIR_fixplor=<フォルダ>` を付けて `npm run dev` / `node scripts/fetch-core-plugins.mjs` すると、そのフォルダの 4 ファイルを同梱に使う（lock の sha256 は確かめない・キャッシュに書かない・警告を出す・CI では失敗する）。ローカルのプラグインの試験用。
-- 「ファイル」は、コアプラグインの fixplor（ナビの項目・全画面の view）。本体は fixplor を知らない（同じ口を使うほかのプラグインと同じ扱い）。
+- 「ファイル」は、コアプラグインの Fixplor（ナビの項目・全画面の view）。本体は Fixplor を知らない（同じ口を使うほかのプラグインと同じ扱い）。
 - 詳しくは [proposals/core-plugins.md](../proposals/core-plugins.md)。
 
 ## 共有フォルダ（本体に残るもの）
 
-共有フォルダを見る画面（一覧・選択・コピー／移動・ゴミ箱・プロパティ）は、**内蔵の画面を削除しました**（API 20）。今は同梱のプラグイン（fixplor）が、`this.files` の口で作ります。本体に残るのは、共有フォルダの機能を使う部分だけです。
+共有フォルダを見る画面（一覧・選択・コピー／移動・ゴミ箱・プロパティ）は、**内蔵の画面を削除しました**（API 20）。今は同梱のプラグイン（Fixplor）が、`this.files` の口で作ります。本体に残るのは、共有フォルダの機能を使う部分だけです。
 
 - 置き場所と通信: `lib/transport/shared.ts`（`/api/shared`・`/api/shared-trash`・`/api/shared-size`）、`lib/sharedPath.ts`（パスの URL・親・名前）、`lib/sharedUrls.ts`（項目の読む URL。プラグインの `files.url` も使う）
 - 本文のファイルリンク・添付の一覧の写し: `lib/stores/sharedIndex.svelte.ts`（`lib/stores/dirIndex.svelte.ts` の `DirIndex` を使う）。`files.changed`・再接続で読み直すとき、読めていた中身は読み終わるまで見せたままにする（捨てると、画像の埋め込みが縮んで一覧の位置がずれる）。接続先が変わったときだけ捨てる。本文の `[[名前]]`（`/` なし）は `attachments/名前` として引く（`linkPath`）
 - プラグインへの口: `lib/plugins/files.ts`（`this.files`）、`lib/plugins/sharedPicker.ts` と `components/SharedPicker.svelte`（ファイルの選択）、`lib/linkOpener.svelte.ts`（本文のリンクを開く口）、`lib/dropFiles.ts`（OS からのドロップ）、`lib/sharedDrag.ts`（ドラッグの印の値）
 - 旧い保存（以前の内蔵の一覧の表示）の読み替え: `lib/legacyExplorer.ts`（移行の部品。削除してよいと書いてある。次の版で外す）
-- 共有の部品（`@3pino/explorer-kit`）の依存は、Disnans から消えました（`app/package.json` ・`vite.config.ts`）。fixplor の側は、fixplor の repo が持つ
+- 共有の部品（`@3pino/explorer-kit`）の依存は、Disnans から消えました（`app/package.json` ・`vite.config.ts`）。Fixplor の側は、fixplor の repo が持つ
 - 移行: 保存された並び（`app:open-files`）は、`lib/legacyNavIds.ts` が一度だけ `plugin-nav:fixplor:files` に読み替えます（削除してよい）
 
 ## 土台（@3pino/app-kit-web）と本体の画面の状態
@@ -49,11 +49,11 @@
 - `core/`（TypeScript）: プラットフォームの判定（Rust の注入値の名前は `app/src/lib/platformGlobal.ts` で `__DISNANS_PLATFORM__` に決める）・storage・localKeys の照合・invokeNative・戻る操作の履歴への接続・Esc の順・クリップボード・ドロップの既定動作・拡大と移動の計算など。
 - `shell/`: 画面の土台の状態 `Shell`（トースト・確認・拡大表示・戻る操作の層）と、部品 `Toasts.svelte`・`ConfirmDialog.svelte`。
 
-拡大表示の部品（写真・PDF・ライブ映像の全画面）は、共有パッケージ `@3pino/viewer-kit-web`（別のリポジトリ `~/repos/viewer-kit-web`、v0.2.1）から取り込む。`LightboxView`・ビューアー（画像・PDF・テキスト）・`PdfThumb`・前後の決まりと型を持つ。URL・保存・エラーの文・種類の見分け・チャットの一覧は disnans が渡す（`components/Lightbox.svelte` が `ondownload`（Tauri の直接保存）と `errorText` を渡し、`lib/viewers.ts` が種類を決める）。PDF のサムネイル（`components/PdfThumb.svelte`）は、サーバーが作った 1 ページ目の画像（`serverPdfThumbUrl`）を先に使い、無い・読めないときだけ viewer-kit-web の `PdfThumb`（pdf.js）で描く。拡大中の画像はホイール（トラックパッドの 2 本指のスクロール）で動かせ、見切れた上下を見られる（Fixplor のプレビューと同じ部品）。128px 以下の画像は、整数倍に拡大し、ぼかさない。テキスト（種類か拡張子が文字と分かる添付・ファイルリンク）は、押すと拡大表示で色付きで開く（保存は拡大表示のボタン。`textLightboxItem`）。知らない拡張子は、これまでどおり保存になる（Fixplor は中身を読んで決めるが、チャットは開く前に分かるものに限る）。共有の全画面（`ScreenShareViewer`）は同じ `LightboxView` を props で使う。
+拡大表示の部品（写真・PDF・ライブ映像の全画面）は、共有パッケージ `@3pino/viewer-kit-web`（別のリポジトリ `~/repos/viewer-kit-web`、v0.2.1）から取り込む。`LightboxView`・ビューアー（画像・PDF・テキスト）・`PdfThumb`・前後の決まりと型を持つ。URL・保存・エラーの文・種類の見分け・チャットの一覧は Disnans が渡す（`components/Lightbox.svelte` が `ondownload`（Tauri の直接保存）と `errorText` を渡し、`lib/viewers.ts` が種類を決める）。PDF のサムネイル（`components/PdfThumb.svelte`）は、サーバーが作った 1 ページ目の画像（`serverPdfThumbUrl`）を先に使い、無い・読めないときだけ viewer-kit-web の `PdfThumb`（pdf.js）で描く。拡大中の画像はホイール（トラックパッドの 2 本指のスクロール）で動かせ、見切れた上下を見られる（Fixplor のプレビューと同じ部品）。128px 以下の画像は、整数倍に拡大し、ぼかさない。テキスト（種類か拡張子が文字と分かる添付・ファイルリンク）は、押すと拡大表示で色付きで開く（保存は拡大表示のボタン。`textLightboxItem`）。知らない拡張子は、これまでどおり保存になる（Fixplor は中身を読んで決めるが、チャットは開く前に分かるものに限る）。共有の全画面（`ScreenShareViewer`）は同じ `LightboxView` を props で使う。
 
-共有パッケージ `@3pino/app-kit-web` v0.2.0 は、アップデートの状態の機械（`updater`。仕組みへの口 `UpdateBackend` は `lib/updateBackend.ts` が Tauri へつなぐ）、設定の項目の部品（`settings/SettingsField`。木の描画 `SettingsTree` と読み書きは disnans に残る）、OS のドロップの部品（`core/dropFiles`）を持つ。Rust 側は、APK の更新（apk-updater）だけ、共通の `3pino/tauri-kit` に移した（取ってよいリポジトリは `tauri.conf.json` の `plugins.apk-updater.repo`。MediaStore の保存と開く操作は、disnans 固有なので `plugins/media-store`）。system-bars・os-drop の共有は設計メモ（app-kit-web の `docs/tauri-kit-design.md`）のみで、コードは未移動。
+共有パッケージ `@3pino/app-kit-web` v0.2.0 は、アップデートの状態の機械（`updater`。仕組みへの口 `UpdateBackend` は `lib/updateBackend.ts` が Tauri へつなぐ）、設定の項目の部品（`settings/SettingsField`。木の描画 `SettingsTree` と読み書きは Disnans に残る）、OS のドロップの部品（`core/dropFiles`）を持つ。Rust 側は、APK の更新（apk-updater）だけ、共通の `3pino/tauri-kit` に移した（取ってよいリポジトリは `tauri.conf.json` の `plugins.apk-updater.repo`。MediaStore の保存と開く操作は、Disnans 固有なので `plugins/media-store`）。system-bars・os-drop の共有は設計メモ（app-kit-web の `docs/tauri-kit-design.md`）のみで、コードは未移動。
 
-disnans に残るもの: `app/src/lib/platform.ts`（方針 `capabilities`）、`app/src/lib/stores/ui.svelte.ts`（タブ・パネル・通話・設定・検索・遷移の履歴。土台の `Shell` を `shell` として持ち、メンバーを委ねる）、`app/src/components/Toasts.svelte`・`ConfirmDialog.svelte`（土台の部品に ui の値と送り主のアイコンを渡すだけ）、診断ログ・システムバー・通知など、アプリごとの Tauri プラグインと結び付くもの。
+Disnans に残るもの: `app/src/lib/platform.ts`（方針 `capabilities`）、`app/src/lib/stores/ui.svelte.ts`（タブ・パネル・通話・設定・検索・遷移の履歴。土台の `Shell` を `shell` として持ち、メンバーを委ねる）、`app/src/components/Toasts.svelte`・`ConfirmDialog.svelte`（土台の部品に ui の値と送り主のアイコンを渡すだけ）、診断ログ・システムバー・通知など、アプリごとの Tauri プラグインと結び付くもの。
 
 呼び出し側は `ui` だけを使い、土台のメンバー（`toast`・`confirm`・`lightbox`・`back` など）も `ui` 経由のまま変えていない。
 
