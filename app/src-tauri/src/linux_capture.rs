@@ -607,7 +607,7 @@ fn build_pipeline(
     for name in ["pipewiresrc", "videoconvert", "appsink"] {
         if gst::ElementFactory::find(name).is_none() {
             return Err(CaptureError::unavailable(format!(
-                "GStreamer の要素 {name} がありません（gstreamer1.0-pipewire と gstreamer1.0-plugins-base を入れてください）"
+                "GStreamer の要素 {name} がありません（gstreamer1.0-pipewire と gstreamer1.0-plugins-base をインストールしてください）"
             )));
         }
     }
@@ -724,7 +724,7 @@ fn wait_first_frame(
                 return Err(CaptureError::failed("画面の取得が終了しました"))
             }
             Err(RecvTimeoutError::Timeout) if started.elapsed() >= Duration::from_secs(8) => {
-                return Err(CaptureError::failed("画面の映像が届きません（portal / PipeWire）。共有を止めて、もう一度試してください"));
+                return Err(CaptureError::failed("画面の映像が届きません（portal / PipeWire）。共有を停止して、もう一度試してください"));
             }
             Err(RecvTimeoutError::Timeout) => {}
         }

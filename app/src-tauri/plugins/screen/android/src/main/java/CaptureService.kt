@@ -486,7 +486,7 @@ class CaptureService : Service() {
     return NotificationCompat.Builder(this, CHANNEL)
       .setSmallIcon(icon)
       .setContentTitle("画面を共有しています")
-      .setContentText("止めるには、通話のバーの共有ボタンか、この通知の「停止」を押します")
+      .setContentText("停止するには、通話のバーの共有ボタンか、この通知の「停止」を押します")
       .setOngoing(true)
       .setShowWhen(false)
       .setCategory(NotificationCompat.CATEGORY_SERVICE)

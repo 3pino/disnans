@@ -6,7 +6,7 @@ import { deviceSettings } from './stores/deviceSettings.svelte';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
-type Win = Window & { __TAURI_INTERNALS__?: unknown; __DISNANS_PLATFORM__?: unknown };
+type Win = Window & { __TAURI_INTERNALS__?: unknown; __APP_PLATFORM__?: unknown };
 const win = window as Win;
 const initialSettings = deviceSettings.raw;
 
@@ -17,7 +17,7 @@ function setNavigatorVibrate(fn: ((ms: number) => boolean) | undefined) {
 /** Tauri の Android（Rust が入れた値で判定する） */
 function tauriAndroid() {
   win.__TAURI_INTERNALS__ = {};
-  win.__DISNANS_PLATFORM__ = { os: 'android', desktop: false, android: true, capabilities: null };
+  win.__APP_PLATFORM__ = { os: 'android', desktop: false, android: true, capabilities: null };
 }
 
 beforeEach(() => {
@@ -27,7 +27,7 @@ beforeEach(() => {
 afterEach(() => {
   deviceSettings.raw = initialSettings;
   delete win.__TAURI_INTERNALS__;
-  delete win.__DISNANS_PLATFORM__;
+  delete win.__APP_PLATFORM__;
   setNavigatorVibrate(undefined);
 });
 
@@ -61,7 +61,7 @@ describe('vibrate（操作の合図の振動）', () => {
   });
 
   it('Android 以外の既存経路には Android の設定を適用しない', () => {
-    win.__DISNANS_PLATFORM__ = { os: 'linux', desktop: true, android: false, capabilities: null };
+    win.__APP_PLATFORM__ = { os: 'linux', desktop: true, android: false, capabilities: null };
     deviceSettings.raw = { ...deviceSettings.raw, hapticsEnabled: false };
     const nav = vi.fn(() => true);
     setNavigatorVibrate(nav);
@@ -92,7 +92,7 @@ describe('vibrate（操作の合図の振動）', () => {
 
   it('Tauri でも Android でなければ（デスクトップ）、navigator.vibrate を使う', () => {
     win.__TAURI_INTERNALS__ = {};
-    win.__DISNANS_PLATFORM__ = { os: 'linux', desktop: true, android: false, capabilities: null };
+    win.__APP_PLATFORM__ = { os: 'linux', desktop: true, android: false, capabilities: null };
     const nav = vi.fn((_ms: number) => true);
     setNavigatorVibrate(nav);
     vibrate(12);

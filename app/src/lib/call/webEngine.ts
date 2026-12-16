@@ -147,7 +147,7 @@ export class WebCallEngine implements CallEngine {
   private noticeBackground(): void {
     if (this.backgroundNoticed) return;
     this.backgroundNoticed = true;
-    console.warn('[call] 前景サービスが動いていません（バックグラウンドでは通話が切れることがあります）');
+    console.warn('[call] 前景サービスが動作していません（バックグラウンドでは通話が切れることがあります）');
     this.h.deps.toast('バックグラウンドでは通話が切れることがあります', 'info');
   }
 

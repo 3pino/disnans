@@ -35,7 +35,7 @@ export function rustCapabilities(os: TauriOs) {
   } as const;
 }
 
-/** Rust が `window.__DISNANS_PLATFORM__` に入れる値（platform.rs の PlatformInfo と同じ形）。capabilities を省くと、方針の無い古い形になる */
+/** Rust が `window.__APP_PLATFORM__` に入れる値（platform.rs の PlatformInfo と同じ形）。capabilities を省くと、方針の無い古い形になる */
 export function injectedPlatform(os: TauriOs, capabilities?: unknown): Record<string, unknown> {
   const value: Record<string, unknown> = {
     surface: 'tauri',
@@ -52,7 +52,7 @@ export type TauriCall = { command: string; args: unknown };
 
 export type TauriStubOptions = {
   os: TauriOs;
-  /** window.__DISNANS_PLATFORM__。undefined なら入れない（注入の欠如） */
+  /** window.__APP_PLATFORM__。undefined なら入れない（注入の欠如） */
   inject?: unknown;
   /** localStorage の中身（例: { 'disnans.server': 'http://127.0.0.1:8080' }） */
   storage?: Record<string, string>;
@@ -96,7 +96,7 @@ export function stubTauri(opts: TauriStubOptions): TauriStub {
       unregisterCallback: () => {},
     },
   };
-  if (opts.inject !== undefined) window.__DISNANS_PLATFORM__ = opts.inject;
+  if (opts.inject !== undefined) window.__APP_PLATFORM__ = opts.inject;
   vi.stubGlobal('window', window);
   vi.stubGlobal('document', {
     visibilityState: 'visible',

@@ -29,7 +29,7 @@ const c=document.createElement('canvas');c.width=320;c.height=1280;const ctx=c.g
 let apps=[];
 window.renderFixture=async(kind,android=true)=>{
  for(const app of apps)await unmount(app);apps=[];document.querySelector('#fixture').innerHTML='';document.querySelector('.top-slot').innerHTML='';
- window.__DISNANS_PLATFORM__={os:android?'android':'linux',android,desktop:!android,capabilities:null};
+ window.__APP_PLATFORM__={os:android?'android':'linux',android,desktop:!android,capabilities:null};
  const target=document.querySelector('#fixture');
  if(kind==='chat'){
   apps.push(mount(Attachments,{target,props:{attachments:[{id:'fixture',file_name:'long.png',mime:'image/png',size:1,has_thumb:false,width:320,height:1280,deleted:false}],body:'',local:{fixture:png}}}));

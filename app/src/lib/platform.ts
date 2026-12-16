@@ -1,6 +1,6 @@
 // デバイスの判定（ステップ7）。OS の判定の土台は @3pino/app-kit-web/core/platform（汎用）。
 // ここは disnans の方針（capabilities）だけを持つ。
-// Tauri では Rust が `window.__DISNANS_PLATFORM__`（app/src-tauri/src/platform.rs）にデバイスの事実と方針を入れる。
+// Tauri では Rust が `window.__APP_PLATFORM__`（app/src-tauri/src/platform.rs）にデバイスの事実と方針を入れる。
 // 値が正しい形で有れば、それを使う（UA 文字列を見ない）。無い・壊れている項目は、従来どおり UA などから推測する（安全側）。
 // 呼び出し側は capabilities() か、個別の関数（isTauri など）を使う。
 import './platformGlobal';

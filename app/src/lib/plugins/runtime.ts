@@ -310,7 +310,7 @@ export class PluginRuntime {
     const services = this.services;
     const id = this.id;
     if (typeof action.id !== 'string' || !action.id || typeof action.label !== 'string' || !action.label) {
-      this.addError('メッセージの操作には id と label が要ります');
+      this.addError('メッセージの操作には id と label が必要です');
       return;
     }
     const placement = action.placement ?? 'both';

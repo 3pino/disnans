@@ -1,4 +1,4 @@
-// touch-check 用の fixture。Tauri の IPC 境界（window.__TAURI_INTERNALS__ と __DISNANS_PLATFORM__）だけを、
+// touch-check 用の fixture。Tauri の IPC 境界（window.__TAURI_INTERNALS__ と __APP_PLATFORM__）だけを、
 // ページの読み込み前に差し込む（CDP の Page.addScriptToEvaluateOnNewDocument）。本体のコードには test mode の分岐を入れない。
 // 実サーバーへつながる経路は無い。共有フォルダの一覧だけは、本体どおり fetch で仮のサーバー（touch-check.mjs が立てる）へ向かう。
 
@@ -20,7 +20,7 @@ export function fixtureScript({ server, ignored = Object.keys(IGNORED_IPC), plat
   const SERVER = ${JSON.stringify(server)};
   const ME = ${JSON.stringify(me)};
   const PLATFORM = ${JSON.stringify(platform)};
-  window.__DISNANS_PLATFORM__ = PLATFORM === 'android' ? {
+  window.__APP_PLATFORM__ = PLATFORM === 'android' ? {
     os: 'android', desktop: false, android: true,
     capabilities: { sharedStorage: true, rustApi: true, rustChat: 'default', bodyMode: 'base64', notifyBackend: 'android', updater: 'android', nativeAudioOutput: true, backgroundService: true, nativeScreen: 'android', devFolder: false },
   } : {

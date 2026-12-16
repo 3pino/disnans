@@ -320,7 +320,7 @@ export class WebAudio {
     this.captureSrc = null;
     try {
       await ctx.resume();
-      if (ctx.state !== 'running' || !ctx.createGain) throw new Error('AudioContext が動いていません');
+      if (ctx.state !== 'running' || !ctx.createGain) throw new Error('AudioContext が動作していません');
       const gain = ctx.createGain();
       ctx.createMediaStreamSource(stream).connect(gain);
       gain.connect(meter.analyser);

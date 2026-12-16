@@ -187,7 +187,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
         is RelayParse.Ok -> {
           // 中継は、通話に参加しているときだけ。番号も、中継のときは必ず要る
           if (args.captureId == 0L) {
-            invoke.reject("画面の中継には、画面の番号が要ります", "bad_capture_id")
+            invoke.reject("画面の中継には、画面の番号が必要です", "bad_capture_id")
             return
           }
           val read = ShareRelayHost.readBinding(activity)

@@ -13,12 +13,12 @@ import { clipboardTextName, peekClipboard, readClipboardText } from './clipboard
 
 /** Tauri の Android のふりをする */
 function asAndroid(): void {
-  vi.stubGlobal('window', { __TAURI_INTERNALS__: {}, __DISNANS_PLATFORM__: { os: 'android', desktop: false, android: true, capabilities: null } });
+  vi.stubGlobal('window', { __TAURI_INTERNALS__: {}, __APP_PLATFORM__: { os: 'android', desktop: false, android: true, capabilities: null } });
 }
 
 /** Tauri のデスクトップ（Windows・Linux）のふりをする */
 function asDesktop(): void {
-  vi.stubGlobal('window', { __TAURI_INTERNALS__: {}, __DISNANS_PLATFORM__: { os: 'windows', desktop: true, android: false, capabilities: null } });
+  vi.stubGlobal('window', { __TAURI_INTERNALS__: {}, __APP_PLATFORM__: { os: 'windows', desktop: true, android: false, capabilities: null } });
 }
 
 beforeEach(() => {

@@ -107,7 +107,7 @@ export class ScreenShareStore {
       onStall: (reason) => {
         if (!this.current(epoch)) return;
         if (reason === 'send_failed' || reason === 'left_call') this.stop();
-        this.deps.toast('映像を取り込めません。共有を止めて、もう一度お試しください', 'error');
+        this.deps.toast('映像を取り込めません。共有を停止して、もう一度お試しください', 'error');
       },
       onTune: (value) => {
         if (this.current(epoch)) this.run?.tune(value);

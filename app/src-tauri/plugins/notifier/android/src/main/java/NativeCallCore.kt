@@ -754,7 +754,7 @@ object NativeCallMessages {
   fun japanese(code: String): String = when {
     code == "identity_mismatch" -> "このデバイスのアカウントと通話のアカウントが一致しません"
     code == "join_timeout" -> "サーバーから参加の返事がありませんでした"
-    code == "connect_timeout" -> "サーバーにつながりませんでした"
+    code == "connect_timeout" -> "サーバーに接続できませんでした"
     code == "auth_rejected" -> "認証されず、通話に入れませんでした"
     code == "bad_server_url" -> "サーバーの URL が正しくありません"
     code == "bad_dev_user" -> "開発用のユーザー指定が正しくありません"

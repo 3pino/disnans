@@ -13,7 +13,7 @@ let instance: ReturnType<typeof mount> | undefined;
 let target: HTMLElement | undefined;
 const initialSettings = deviceSettings.raw;
 const oldCache = localStorage.getItem(DEVICE_CACHE_KEY);
-const win = window as Window & { __TAURI_INTERNALS__?: unknown; __DISNANS_PLATFORM__?: unknown };
+const win = window as Window & { __TAURI_INTERNALS__?: unknown; __APP_PLATFORM__?: unknown };
 
 afterEach(async () => {
   if (instance) await unmount(instance);
@@ -23,14 +23,14 @@ afterEach(async () => {
   if (oldCache === null) localStorage.removeItem(DEVICE_CACHE_KEY);
   else localStorage.setItem(DEVICE_CACHE_KEY, oldCache);
   delete win.__TAURI_INTERNALS__;
-  delete win.__DISNANS_PLATFORM__;
+  delete win.__APP_PLATFORM__;
   vi.mocked(invoke).mockClear();
 });
 
 describe('Android の操作時の振動（共通の設定 Field）', () => {
   it('実際の設定のスイッチからオフ/オンでき、次の操作の振動に反映される', async () => {
     win.__TAURI_INTERNALS__ = {};
-    win.__DISNANS_PLATFORM__ = { os: 'android', android: true, desktop: false, capabilities: null };
+    win.__APP_PLATFORM__ = { os: 'android', android: true, desktop: false, capabilities: null };
     deviceSettings.raw = { ...initialSettings, hapticsEnabled: true };
     const field = guiSections(settingsPage(SETTINGS_TOP)!, { tauri: true, android: true, devUser: false })
       .flatMap((s) => s.items).find((item) => item.type === 'field' && item.key === 'hapticsEnabled');

@@ -5,7 +5,7 @@ import { SET_HAPTICS_COMMAND, startHapticsPreferences } from './haptics';
 import { deviceSettings, DEVICE_CACHE_KEY } from './stores/deviceSettings.svelte';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(async () => {}) }));
-const win = window as Window & { __TAURI_INTERNALS__?: unknown; __DISNANS_PLATFORM__?: unknown };
+const win = window as Window & { __TAURI_INTERNALS__?: unknown; __APP_PLATFORM__?: unknown };
 const initial = deviceSettings.raw;
 const oldCache = localStorage.getItem(DEVICE_CACHE_KEY);
 let stop = () => {};
@@ -13,7 +13,7 @@ beforeEach(() => {
   vi.mocked(invoke).mockReset();
   vi.mocked(invoke).mockResolvedValue(undefined);
   win.__TAURI_INTERNALS__ = {};
-  win.__DISNANS_PLATFORM__ = { os: 'android', android: true, desktop: false, capabilities: null };
+  win.__APP_PLATFORM__ = { os: 'android', android: true, desktop: false, capabilities: null };
   deviceSettings.raw = { ...initial, hapticsEnabled: true };
 });
 afterEach(() => {
@@ -23,7 +23,7 @@ afterEach(() => {
   if (oldCache === null) localStorage.removeItem(DEVICE_CACHE_KEY);
   else localStorage.setItem(DEVICE_CACHE_KEY, oldCache);
   delete win.__TAURI_INTERNALS__;
-  delete win.__DISNANS_PLATFORM__;
+  delete win.__APP_PLATFORM__;
   vi.restoreAllMocks();
 });
 const turn = () => new Promise((r) => setTimeout(r, 0));
@@ -73,7 +73,7 @@ describe('操作時の振動の設定と WebView の同期', () => {
   });
 
   it('Android の Tauri 以外では同期の購読もネイティブ呼び出しもしない', async () => {
-    win.__DISNANS_PLATFORM__ = { os: 'linux', android: false, desktop: true, capabilities: null };
+    win.__APP_PLATFORM__ = { os: 'linux', android: false, desktop: true, capabilities: null };
     stop = startHapticsPreferences();
     deviceSettings.set('hapticsEnabled', false);
     await turn();

@@ -31,7 +31,7 @@ window.renderFixture = async (kind) => {
   document.getElementById('fixture').innerHTML = '';
   window.__closed = 0;
   // Android: 映像の上を押すと没入（バーを隠す）、外を押すと閉じる。OS の没入は呼ばれない（Tauri ではない）
-  window.__DISNANS_PLATFORM__ = kind === 'android' ? { os: 'android', android: true, desktop: false, capabilities: null } : undefined;
+  window.__APP_PLATFORM__ = kind === 'android' ? { os: 'android', android: true, desktop: false, capabilities: null } : undefined;
   if (kind === 'photo') {
     app = mount(LightboxView, { target: document.getElementById('fixture'), props: { item: items[1], gallery: () => items, viewers: defaultViewers, onchange() {}, onclose() {} } });
   } else {

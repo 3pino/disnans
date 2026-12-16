@@ -52,7 +52,7 @@ export class NativeCallEngine implements CallEngine {
       onSnapshot: (s) => this.apply(s),
       onRelay: (r) => this.onRelay(r),
       onStartFailed: (code) => this.onStartFailed(code),
-      onStartUnknown: (code) => h.deps.toast(`通話の状態を確認できません（コード: ${code}）。通話が続いていれば「通話から抜ける」で止めてください`, 'error'),
+      onStartUnknown: (code) => h.deps.toast(`通話の状態を確認できません（コード: ${code}）。通話が続いていれば「通話から抜ける」で停止してください`, 'error'),
       onStopped: () => this.resetView(),
       onStopFailed: () => h.deps.toast('通話を終えられませんでした。もう一度お試しください', 'error'),
     });

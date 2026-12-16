@@ -26,7 +26,7 @@ export function hasPermission(permissions: readonly string[] | undefined, name: 
 
 /** 権限のないプラグインが呼んだときの例外 */
 function denied(): PluginError {
-  return new PluginError('permission_denied', `この操作には権限（"${PERMISSION_FILES}"）が必要です。manifest.json の permissions に入れてください`);
+  return new PluginError('permission_denied', `この操作には権限（"${PERMISSION_FILES}"）が必要です。manifest.json の permissions に追加してください`);
 }
 
 /**

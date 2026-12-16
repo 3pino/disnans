@@ -92,7 +92,7 @@ export class DeviceList {
     const api = this.deps.api;
     const trimmed = name.trim();
     if (trimmed === '') {
-      this.error = 'デバイスの名前を入れてください';
+      this.error = 'デバイスの名前を入力してください';
       return false;
     }
     const why = this.refusal();

@@ -35,7 +35,7 @@
     </queries>
 
     <application>
-        <!-- pinohub が渡すサーバーからのメッセージ（通知・既読）を受け取るクラス。受け口（receiver）は tauri-kit のライブラリが持つ -->
+        <!-- pinohub が渡すサーバーからのメッセージ（通知・既読）を受け取るクラス。受け取る側（receiver）は tauri-kit のライブラリが持つ -->
         <meta-data
             android:name="dev.threepino.pinohub.handler"
             android:value="dev.disnans.notifier.DisnansPushHandler" />

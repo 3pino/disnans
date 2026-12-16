@@ -491,7 +491,7 @@ export function createUi(deps: UiDeps): Disnans.Ui {
     },
 
     renderPdfThumb(el, source, opts = {}) {
-      if (!(el instanceof HTMLElement)) throw invalid('el（入れる要素）を渡してください');
+      if (!(el instanceof HTMLElement)) throw invalid('el（挿入する要素）を渡してください');
       const url = requireText(source, 'source（PDF の URL）');
       if (!deps.renderPdfThumb) throw unsupported('ui.renderPdfThumb');
       return deps.renderPdfThumb(el, url, opts.key ? String(opts.key) : url);

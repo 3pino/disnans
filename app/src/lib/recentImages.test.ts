@@ -32,7 +32,7 @@ const info = (id: string, over: Partial<RecentImageInfo> = {}): RecentImageInfo 
 
 describe('最近の画像（出どころ）', () => {
   it('既定（Tauri の Android）は notifier の recent_images と、その許可を使う', async () => {
-    vi.stubGlobal('window', { __TAURI_INTERNALS__: {}, __DISNANS_PLATFORM__: { os: 'android', desktop: false, android: true, capabilities: null } });
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: {}, __APP_PLATFORM__: { os: 'android', desktop: false, android: true, capabilities: null } });
     h.invoke.mockResolvedValueOnce({ permission: 'granted', images: [] }).mockResolvedValueOnce({ permission: 'limited' });
     expect(await listRecentImages()).toEqual({ permission: 'granted', images: [] });
     expect(h.invoke).toHaveBeenNthCalledWith(1, 'plugin:notifier|recent_images', expect.anything());

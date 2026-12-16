@@ -118,7 +118,7 @@ export class AudioDiag {
   /** 要約の 1 行。差分の基準を今に進める */
   summary(now: number, s: DiagState): string {
     const gap = Math.round((now - this.lastAt) / 100) / 10;
-    const frozen = now - this.lastAt > DIAG_MS * 2 ? ' 間隔が長い（JS が止まっていた可能性）' : '';
+    const frozen = now - this.lastAt > DIAG_MS * 2 ? ' 間隔が長い（JS が停止していた可能性）' : '';
     const text = `[call] 診断 要約: 前回から=${gap}s${frozen} | ${stateText(s)} | ${countsText(this.counts, this.base)}`;
     this.base = new Map(this.counts);
     this.lastAt = now;

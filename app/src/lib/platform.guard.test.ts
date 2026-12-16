@@ -33,7 +33,7 @@ function sourceFiles(dir: string): string[] {
 const FORBIDDEN: Array<{ label: string; pattern: RegExp }> = [
   { label: 'navigator.userAgent / navigator.platform', pattern: /navigator\s*\.\s*(userAgent|platform)\b/ },
   { label: 'Tauri の内部オブジェクト', pattern: /__TAURI_INTERNALS__/ },
-  { label: 'Rust の注入値', pattern: /__DISNANS_PLATFORM__/ },
+  { label: 'Rust の注入値', pattern: /__APP_PLATFORM__/ },
 ];
 
 describe('デバイスの判定は platform.ts だけで読む（P4）', () => {

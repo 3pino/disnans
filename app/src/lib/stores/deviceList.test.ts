@@ -194,7 +194,7 @@ describe('DeviceList（一覧・名前変更・削除）', () => {
       await list.load();
       expect(await list.rename(OTHER, '   ')).toBe(false);
       expect(raw!.register).not.toHaveBeenCalled();
-      expect(list.error).toContain('名前を入れてください');
+      expect(list.error).toContain('名前を入力してください');
     });
 
     it('一覧にないデバイスは名前を変えない（PUT で作り直してしまうのを防ぐ）', async () => {

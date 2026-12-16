@@ -50,17 +50,17 @@ describe('画面共有の押すボタン', () => {
     expect(document.querySelector('video[aria-label="共有するカメラの映像"]')).toBeNull();
   });
 
-  it('カメラを共有中は「カメラの共有を止める」。押すと toggleCamera（止める。プレビューは出さない）', () => {
+  it('カメラを共有中は「カメラの共有を停止」。押すと toggleCamera（止める。プレビューは出さない）', () => {
     const s = fakeScreen({ sharing: true, source: 'camera' });
     const el = render(ScreenShareControls, { screen: s });
-    button(el, 'カメラの共有を止める')!.click();
+    button(el, 'カメラの共有を停止')!.click();
     expect(s.toggleCamera).toHaveBeenCalledOnce();
   });
 
-  it('画面を共有中は「画面の共有を止める」。押すと toggleScreen（止める）', () => {
+  it('画面を共有中は「画面の共有を停止」。押すと toggleScreen（止める）', () => {
     const s = fakeScreen({ sharing: true, source: 'screen' });
     const el = render(ScreenShareControls, { screen: s });
-    button(el, '画面の共有を止める')!.click();
+    button(el, '画面の共有を停止')!.click();
     expect(s.toggleScreen).toHaveBeenCalledOnce();
   });
 

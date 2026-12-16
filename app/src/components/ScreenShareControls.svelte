@@ -27,8 +27,8 @@
   {#if screen.canScreen}
     <IconButton
       class={sharingScreen ? 'call-active' : ''}
-      label={sharingScreen ? '画面の共有を止める' : '画面を共有'}
-      title={sharingScreen ? '画面の共有を止める' : '画面を共有'}
+      label={sharingScreen ? '画面の共有を停止' : '画面を共有'}
+      title={sharingScreen ? '画面の共有を停止' : '画面を共有'}
       icon={sharingScreen ? MonitorOff : Monitor}
       iconSize={22}
       disabled={busy}
@@ -39,8 +39,8 @@
   {#if screen.canCamera}
     <IconButton
       class={sharingCamera ? 'call-active' : ''}
-      label={sharingCamera ? 'カメラの共有を止める' : 'カメラを共有'}
-      title={sharingCamera ? 'カメラの共有を止める' : 'カメラを共有'}
+      label={sharingCamera ? 'カメラの共有を停止' : 'カメラを共有'}
+      title={sharingCamera ? 'カメラの共有を停止' : 'カメラを共有'}
       icon={sharingCamera ? VideoOff : Video}
       iconSize={22}
       disabled={busy}

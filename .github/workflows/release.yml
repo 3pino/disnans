@@ -43,38 +43,23 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      # Node・Rust・依存ライブラリ・npm ci・tauri-action（3pino/works の tauri-build）。
+      # タグのときは下書きへ載せる。温めのときはビルドだけ（キャッシュはタグのときは保存しない）。latest.json は publish でまとめて作る
+      - uses: 3pino/works/.github/actions/tauri-build@claude/ci-release
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-      # 同梱する CLI はリポジトリ直下の target、本体は app/src-tauri/target でビルドする。両方を残す
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: |
+          job: desktop-release
+          app: disnans
+          version: ${{ needs.create-release.outputs.version }}
+          release-id: ${{ needs.create-release.outputs.release_id }}
+          project-path: app
+          # 同梱する CLI はリポジトリ直下の target、本体は app/src-tauri/target でビルドする。両方を残す
+          rust-workspaces: |
             . -> target
             app/src-tauri -> target
-          shared-key: release-desktop
-          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-      - name: Linux の依存ライブラリ
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libunwind-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire
-      - run: npm ci
-        working-directory: app
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          projectPath: app
-          # 温めのときは空。リリースへの添付をしない（ビルドだけ）
-          releaseId: ${{ needs.create-release.outputs.release_id }}
-          updaterJsonPreferNsis: true
-          uploadUpdaterJson: false
+          cache-key: release-desktop
+          linux-packages: libunwind-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire
+          tauri-signing-private-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          tauri-signing-private-key-password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       # 公開（publish）の前に、同梱した CLI を確かめる。失敗すると desktop が失敗し、公開に進まない。
       - name: "Linux: .deb に CLI（/usr/bin/disnans）が入っているか確かめる"
         if: runner.os == 'Linux'
@@ -189,31 +174,14 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      # Node・Java・Rust・NDK・署名の鍵・APK のビルドと名前・署名の確認・リリースへの追加（3pino/works の tauri-build）
+      - uses: 3pino/works/.github/actions/tauri-build@claude/ci-release
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: app/src-tauri -> target
-          shared-key: release-android
-          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-      - run: npm ci
-        working-directory: app
-      # NDK・署名の鍵・APK のビルドと名前・署名の確認・リリースへの追加（3pino/works の android-apk）
-      - uses: 3pino/works/.github/actions/android-apk@v0.17.3
-        with:
+          job: android-release
           app: disnans
           version: ${{ needs.create-release.outputs.version }}
           project-path: app
+          cache-key: release-android
           keystore-base64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           keystore-password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
 
