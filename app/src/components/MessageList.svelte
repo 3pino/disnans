@@ -293,7 +293,7 @@
       <div class="message-list-error" role="alert">
         {#if timeline.errorIsConnection}
           <p>{CONNECTION_HINT}</p>
-          <p class="message-list-error-reason">原因: {timeline.error}</p>
+          <p class="message-list-error-reason selectable">原因: {timeline.error}</p>
         {:else}
           <p>読み込めませんでした（{timeline.error}）</p>
         {/if}

@@ -146,7 +146,7 @@
     <div class="muted plugin-settings-meta">
       {#if m}<span class="plugin-settings-version">v{m.version}</span>{/if}
       {#if m?.author}<span>{m.author}</span>{/if}
-      <span class="plugin-settings-id">{e.id}</span>
+      <span class="plugin-settings-id selectable">{e.id}</span>
       {#if e.dev}
         <span class="plugin-settings-tag plugin-settings-tag-dev">開発中{e.server ? '（配布済みより優先）' : ''}</span>
       {:else if e.server}

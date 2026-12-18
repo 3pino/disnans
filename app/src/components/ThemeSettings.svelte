@@ -94,7 +94,7 @@
         {/if}
       </div>
       {#if e.error}
-        <p class="theme-settings-error">{e.error}</p>
+        <p class="theme-settings-error selectable">{e.error}</p>
       {/if}
       {#if e.dev || e.server}
         <div class="theme-settings-actions">
