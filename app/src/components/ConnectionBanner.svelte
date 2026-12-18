@@ -42,7 +42,7 @@
             : 'サーバーに接続しています…'}</span
     >
     {#if detailed && client.linkReason}
-      <span class="connection-banner-reason">原因: {client.linkReason}</span>
+      <span class="connection-banner-reason selectable">原因: {client.linkReason}</span>
     {/if}
     <button type="button" class="connection-banner-reconnect" onclick={() => client.reconnect()}>今すぐ再接続</button>
     {#if android}

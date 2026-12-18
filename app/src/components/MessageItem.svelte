@@ -327,7 +327,7 @@
             <!-- プラグインのセッションのカード -->
             <MessageCard card={message.card} />
           {:else if message.body}
-            <div class="message-text">
+            <div class="message-text selectable">
               <div class="message-body">
                 <Markdown body={message.body} markdown={'markdown' in message ? message.markdown : undefined} suffix={message.edited_at || repliedInline ? bodySuffix : undefined} />
               </div>

@@ -284,7 +284,7 @@
     <div class="settings-server">
       <p class="muted settings-small-text settings-server-line">
         <Server size={13} />
-        <span class="settings-server-url">{getServerUrl() || '未設定'}</span>
+        <span class="settings-server-url selectable">{getServerUrl() || '未設定'}</span>
       </p>
       <Button class="settings-change-server" onclick={changeServer}>サーバーを変更</Button>
     </div>

@@ -70,9 +70,9 @@
   {#if !custom || !customOk}
     <div class="message-card-header">
       <Icon {icon} size={14} />
-      <span class="message-card-title">{card.title}</span>
+      <span class="message-card-title selectable">{card.title}</span>
     </div>
-    {#if card.text}<div class="message-card-text">{card.text}</div>{/if}
+    {#if card.text}<div class="message-card-text selectable">{card.text}</div>{/if}
   {/if}
   {#if viewers.length > 0}
     <div class="message-card-viewers" title="開いている人: {viewersTitle}">
