@@ -1,7 +1,7 @@
 {
   "name": "disnans-app",
   "private": true,
-  "version": "0.2.92-beta.1",
+  "version": "0.2.92-beta.2",
   "type": "module",
   "scripts": {
     "predev": "node scripts/fetch-core-plugins.mjs",
@@ -23,7 +23,7 @@
     "@3pino/app-kit-web": "github:3pino/app-kit-web#v0.14.0",
     "@3pino/design-system": "github:3pino/design-system#v0.5.0",
     "@3pino/ui-kit-web": "github:3pino/ui-kit-web#v0.3.15",
-    "@3pino/viewer-kit-web": "github:3pino/viewer-kit-web#v0.2.1",
+    "@3pino/viewer-kit-web": "github:3pino/viewer-kit-web#v0.2.2",
     "@lucide/svelte": "^1.53.0",
     "@tauri-apps/api": "^2.12.2",
     "@tauri-apps/plugin-clipboard-manager": "^2.4.1",
