@@ -13,7 +13,12 @@
   import ScreenShareOverlay from './ScreenShareOverlay.svelte';
   import { ui } from '../lib/stores/ui.svelte';
   import { commandHost } from '../lib/commandHost.svelte';
+  import { commandList } from '../lib/commands.svelte';
+  import { navActiveId, visibleNavItems } from '../lib/navBar';
+  import { viewCommandOf } from '../lib/plugins/navItemCommand';
+  import { navBar } from '../lib/stores/navBar.svelte';
   import { isFullPanel } from '../lib/navHistory';
+  import { watchSubSlide, watchTabSlide } from '@3pino/ui-kit-web/slide.svelte';
   import type { Updater } from '@3pino/app-kit-web/updater';
 
   let { updater }: { updater: Updater } = $props();
@@ -30,6 +35,72 @@
   const fullView = $derived(isFullPanel(ui.panel));
   // モバイルではパネルがチャットを覆う（全画面の view のときは、チャットは開いていても出さない）
   const chatVisible = $derived(showChat && !(ui.isMobile && panelOpen) && !fullView);
+
+  let shellEl = $state<HTMLElement>();
+  let settingsShellEl = $state<HTMLElement>();
+  const navIds = $derived(visibleNavItems(navBar.items, new Set(commandList().map((c) => c.id))));
+  const activeNav = $derived(
+    navActiveId({ tab: ui.tab, viewCommand: ui.panel?.kind === 'plugin' ? viewCommandOf(ui.panel.view) : null }) ?? ui.tab,
+  );
+  const settingsSubKey = $derived(
+    ui.pluginSettings ? `plugin:${ui.pluginSettings}` : ui.settingsSub ? `sub:${ui.settingsSub}` : null,
+  );
+
+  function settingsSlideTarget(root: HTMLElement | undefined): HTMLElement | null {
+    if (!root) return null;
+    return (
+      root.querySelector<HTMLElement>('.plugin-settings-page-content') ??
+      root.querySelector<HTMLElement>('#settings-sub-page .settings-sub-page-content') ??
+      root.querySelector<HTMLElement>('.settings-content')
+    );
+  }
+
+  function shellSlideTargets(host: HTMLElement | undefined): HTMLElement[] {
+    if (!host) return [];
+    const full = host.querySelector<HTMLElement>(':scope > .shell-panel-full');
+    if (full) return [full];
+    const settingsPane = host.querySelector<HTMLElement>(':scope > .shell-settings:not(.shell-away)');
+    if (settingsPane) {
+      const t = settingsSlideTarget(settingsPane);
+      return t ? [t] : [settingsPane];
+    }
+    const callPane = host.querySelector<HTMLElement>(':scope > .shell-call:not(.shell-away)');
+    if (callPane) {
+      const root = callPane.firstElementChild;
+      if (root instanceof HTMLElement) {
+        const parts = [...root.children].filter(
+          (el): el is HTMLElement => el instanceof HTMLElement && !el.classList.contains('top-bar') && !el.hasAttribute('data-slide-overlay'),
+        );
+        if (parts.length > 0) return parts;
+      }
+      return [callPane];
+    }
+    const chatPane = host.querySelector<HTMLElement>(':scope > #main-chat:not(.shell-main-chat-hidden):not(.shell-away)');
+    if (chatPane) {
+      const parts = [...chatPane.children].filter(
+        (el): el is HTMLElement => el instanceof HTMLElement && !el.classList.contains('top-bar') && !el.hasAttribute('data-slide-overlay'),
+      );
+      return parts.length > 0 ? parts : [chatPane];
+    }
+    return [];
+  }
+
+  watchTabSlide({
+    host: () => shellEl,
+    tab: () => activeNav,
+    order: () => navIds,
+    vertical: () => !ui.isMobile,
+    targets: () => shellSlideTargets(shellEl),
+  });
+
+  watchSubSlide(
+    () => settingsSubKey,
+    (k) => (k ? 1 : 0),
+    {
+      host: () => settingsShellEl,
+      targets: () => settingsSlideTarget(settingsShellEl),
+    },
+  );
 </script>
 
 {#snippet mainEmpty()}
@@ -42,7 +113,7 @@
 <div class="shell-root">
 <!-- 画面上部の共通の枠（通話のバー・プラグインのステータス欄）。どのタブでも一番上に出る -->
 <TopBarSlot />
-<div class="shell" class:shell-mobile={ui.isMobile} class:shell-with-panel={panelOpen && !fullView} data-tab={ui.tab}>
+<div class="shell" bind:this={shellEl} class:shell-mobile={ui.isMobile} class:shell-with-panel={panelOpen && !fullView} data-tab={ui.tab}>
   <main id="main-chat" class="shell-main-chat" class:shell-main-chat-hidden={!showChat} class:shell-away={fullView}>
     <header class="top-bar"></header>
     <ConnectionBanner />
@@ -50,7 +121,7 @@
   </main>
 
   {#if ui.tab === 'settings'}
-    <div class="shell-settings" class:shell-away={fullView}>
+    <div class="shell-settings" bind:this={settingsShellEl} class:shell-away={fullView}>
       <!-- プラグインの設定画面は一覧の代わりに出す。一覧は隠すだけにして、戻ったときに元の位置へ戻せるようにする -->
       {#if ui.pluginSettings}
         <PluginSettingsPage id={ui.pluginSettings} />

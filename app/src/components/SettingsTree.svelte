@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import Settings from '@lucide/svelte/icons/settings';
   import Section from '@3pino/ui-kit-web/Section.svelte';
   import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
   import SettingsField from './SettingsField.svelte';
@@ -39,12 +38,7 @@
       {#if item.type === 'field'}
         <SettingsField field={item} />
       {:else if item.type === 'link'}
-        <!-- 行全体がボタン。右のアイコンは飾り（読み上げは行の名前） -->
-        <SettingRow name={item.label} class="settings-operation-row settings-link-{item.id}" onclick={() => ui.openSettingsSub(item.page as SettingsSubpage)}>
-          {#snippet control()}
-            <span class="settings-operation-icon" aria-hidden="true"><Settings size={18} /></span>
-          {/snippet}
-        </SettingRow>
+        <SettingRow name={item.label} class="settings-operation-row settings-link-{item.id}" onclick={() => ui.openSettingsSub(item.page as SettingsSubpage)} />
       {:else if item.type === 'slot'}
         {@render slot(item)}
       {:else}
@@ -55,11 +49,6 @@
 {/each}
 
 <style>
-  /* 「操作」の行の右の飾りのアイコン */
-  .settings-operation-icon {
-    display: flex;
-    color: var(--text-muted);
-  }
   .settings-note {
     margin: 0;
     font-size: var(--fs-sm);
