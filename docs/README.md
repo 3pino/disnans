@@ -12,15 +12,15 @@
 
 - [CONTRIBUTING.md](../CONTRIBUTING.md): 開発環境・テスト・リリース・文書の書き方
 
-## 確定した設計（`docs/design/`）
+## 確定した設計（`development/design/`）
 
-- [design/architecture.md](design/architecture.md): クライアントの分担・共通表示データ・見た目の取り込み
-- [design/settings-storage.md](design/settings-storage.md): 設定の保存先
-- [design/android-call.md](design/android-call.md): Android の通話の所有者・プロセス終了からの復帰・試験の範囲
-- [design/call-screen.md](design/call-screen.md): 標準の画面共有・通話との所有関係・旧プラグインからの移行
-- [design/file-download.md](design/file-download.md): ファイルの保存（ダウンロード）の経路・保存先・開く操作
-- [design/tui.md](design/tui.md): TUI の部品・色の対応
-- [design/ui-tree.md](design/ui-tree.md): 設定画面とナビバーの、GUI と TUI の共通の木
+- [design/architecture.md](../development/design/architecture.md): クライアントの分担・共通表示データ・見た目の取り込み
+- [design/settings-storage.md](../development/design/settings-storage.md): 設定の保存先
+- [design/android-call.md](../development/design/android-call.md): Android の通話の所有者・プロセス終了からの復帰・試験の範囲
+- [design/call-screen.md](../development/design/call-screen.md): 標準の画面共有・通話との所有関係・旧プラグインからの移行
+- [design/file-download.md](../development/design/file-download.md): ファイルの保存（ダウンロード）の経路・保存先・開く操作
+- [design/tui.md](../development/design/tui.md): TUI の部品・色の対応
+- [design/ui-tree.md](../development/design/ui-tree.md): 設定画面とナビバーの、GUI と TUI の共通の木
 - [crates/client-core/README.md](../crates/client-core/README.md): クレートの境界
 - [app/src/components/ui/README.md](../app/src/components/ui/README.md): UI 部品（共有パッケージ @3pino/ui-kit-web）への案内
 
@@ -44,14 +44,14 @@
 - [plugins/ui.md](plugins/ui.md): `disnans.ui` とアイコン
 - [themes.md](themes.md): テーマの作り方
 
-## 設計案・保留（`docs/proposals/`）
+## 設計案・保留（`development/proposals/`）
 
 冒頭に「状態」を書く。
 
-- [proposals/core-plugins.md](proposals/core-plugins.md): コアプラグイン（エクスプローラーのプラグイン化）
-- [proposals/tui-plugins.md](proposals/tui-plugins.md): TUI でプラグインを動かす案（JS エンジンの調査）
-- [proposals/wysiwyg-composer.md](proposals/wysiwyg-composer.md): 入力欄の WYSIWYG（送った本文と同じ見た目で書く。作った。実機の確認が残る）
-- [proposals/ideas.md](proposals/ideas.md): 取り下げた・保留した検討
+- [proposals/core-plugins.md](../development/proposals/core-plugins.md): コアプラグイン（エクスプローラーのプラグイン化）
+- [proposals/tui-plugins.md](../development/proposals/tui-plugins.md): TUI でプラグインを動かす案（JS エンジンの調査）
+- [proposals/wysiwyg-composer.md](../development/proposals/wysiwyg-composer.md): 入力欄の WYSIWYG（送った本文と同じ見た目で書く。作った。実機の確認が残る）
+- [proposals/ideas.md](../development/proposals/ideas.md): 取り下げた・保留した検討
 
 ## テスト用データの説明
 

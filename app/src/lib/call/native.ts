@@ -1,5 +1,5 @@
 // Android の通話（ネイティブ所有）の、TypeScript 側の型・純粋な判断。Tauri には依存しない（テストできるように）。
-// 設計: docs/design/android-call.md。マイク・再生・WebSocket・再接続はネイティブが持つ。JS は表示と操作の送信だけ。
+// 設計: development/design/android-call.md。マイク・再生・WebSocket・再接続はネイティブが持つ。JS は表示と操作の送信だけ。
 
 import type { CallMember } from '../protocol/CallMember';
 

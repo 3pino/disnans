@@ -2,7 +2,7 @@ package dev.disnans.notifier
 
 import com.fasterxml.jackson.databind.JsonNode
 
-// Native call DTOs (see docs/design/android-call.md and app/src/lib/call/native.ts).
+// Native call DTOs (see development/design/android-call.md and app/src/lib/call/native.ts).
 // Pure Kotlin + Jackson JsonNode only. No Android/Tauri imports, so JVM tests can run.
 // Wire names are mapped in NativeCallProtocol.kt; these Kotlin names are camelCase.
 

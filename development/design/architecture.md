@@ -2,7 +2,7 @@
 
 状態: 確定(実装済み)
 
-通信の契約は [api/rest.md](../api/rest.md)、設定の保存先は [settings-storage.md](settings-storage.md)、TUI は [tui.md](tui.md)、設定画面とナビバーの共通の木は [ui-tree.md](ui-tree.md)。クレートの境界は [crates/client-core/README.md](../../crates/client-core/README.md)。
+通信の契約は [api/rest.md](../../docs/api/rest.md)、設定の保存先は [settings-storage.md](settings-storage.md)、TUI は [tui.md](tui.md)、設定画面とナビバーの共通の木は [ui-tree.md](ui-tree.md)。クレートの境界は [crates/client-core/README.md](../../crates/client-core/README.md)。
 
 ## 見た目と共通部品
 
@@ -11,7 +11,7 @@
 - 取り込み: `app/package.json` の依存と、`app/src/app.css` の `@import '@3pino/design-system'`
 - 本体だけのスタイル（検索ヒットの強調、チャット画面）は、`app.css` と各コンポーネントの `<style>` に置く
 - 更新: 共有側でタグを打ち、依存のタグを更新する
-- 部品や DOM を変えるときは、共有側の CSS と、UI 部品のパッケージ（下）・`lib/plugins/ui.ts`・[PLUGIN_UI.md](../plugins/ui.md) をそろえる
+- 部品や DOM を変えるときは、共有側の CSS と、UI 部品のパッケージ（下）・`lib/plugins/ui.ts`・[PLUGIN_UI.md](../../docs/plugins/ui.md) をそろえる
 - 見た目の最終確認は利用者が行う
 
 ## UI 部品

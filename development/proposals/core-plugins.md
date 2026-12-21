@@ -40,7 +40,7 @@
 |---|---|---|---|---|
 | 本体 | `app/src/` の Svelte と Rust。内部のストア・部品を自由に使う | アプリ | なし | 制限なし |
 | コアプラグイン | plugin API だけで書かれた、アプリ同梱のプラグイン(例: エクスプローラー) | 本体と同時 | させない(一覧には出す) | manifest の `permissions` を書く。ユーザーへの確認はしない(アプリと同じ署名の範囲) |
-| サードパーティ | サーバーから配布される JS(+CSS)。ダイスなど | 個別 | できる(デバイスごと) | manifest の `permissions` を宣言(現状は `files` のみ。[plugins/runtime.md](../plugins/runtime.md)) |
+| サードパーティ | サーバーから配布される JS(+CSS)。ダイスなど | 個別 | できる(デバイスごと) | manifest の `permissions` を宣言(現状は `files` のみ。[plugins/runtime.md](../../docs/plugins/runtime.md)) |
 
 - 現行のプラグインの読み込みは `app/src/lib/plugins/host.svelte.ts` の `Wanted`(`manifest` と `load()` が `main`・`styles`・`permissions` を返す)。コアプラグインは、同梱ファイルから `Wanted` を作る新しい供給元として足せる。
 - 「同じ API だけを使う」ことは、権限の宣言と、ビルド時に本体の import を禁止する検査で守る(下)。

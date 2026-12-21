@@ -2,7 +2,7 @@ package dev.disnans.notifier
 
 /**
  * web 版（pure.ts）の出力と照合する試験（golden-v1.json は pure.ts から作った値）。
- * 実行は native-tests の nativeCallTest（手順は docs/design/android-call.md）。
+ * 実行は native-tests の nativeCallTest（手順は development/design/android-call.md）。
  */
 object NativeCallPcmTest {
   fun run() {

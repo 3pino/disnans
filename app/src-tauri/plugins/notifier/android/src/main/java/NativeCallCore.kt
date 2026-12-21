@@ -7,7 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode
  * 入力（呼び出し・サービス・通信・時計）から、次の状態と「やること」（Fx）を決める。
  * 実行はアダプタ（NativeCallService）が行う。すべての入力は 1 本の制御のスレッドから呼ぶこと。
  *
- * 規則（docs/design/android-call.md）:
+ * 規則（development/design/android-call.md）:
  * - 通話への参加は、サーバーの一覧に自分が載り、音声が始まってから `wanted` を保存する。失敗した初回は再試行しない。
  * - 停止（明示・通知・キック・権限の失効）は、`wanted` を先に消してから後始末をする。
  * - `wanted` のあいだは、切れたら 1・2・4・8・16・30 秒（上限 30 秒）で再接続する。期限（TTL）は無い。
