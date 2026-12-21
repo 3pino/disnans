@@ -29,7 +29,7 @@
 - 読み込みは `lib/plugins/host.svelte.ts` の `wanted()`。コアは利用者の設定でオフにできず、同じ ID の配布・開発用のものより優先する。
 - 開発用の上書き: 環境変数 `DISNANS_CORE_PLUGIN_DIR_fixplor=<フォルダ>` を付けて `npm run dev` / `node scripts/fetch-core-plugins.mjs` すると、そのフォルダの 4 ファイルを同梱に使う（lock の sha256 は確かめない・キャッシュに書かない・警告を出す・CI では失敗する）。ローカルのプラグインの試験用。
 - 「ファイル」は、コアプラグインの Fixplor（ナビの項目・全画面の view）。本体は Fixplor を知らない（同じ口を使うほかのプラグインと同じ扱い）。
-- 詳しくは [proposals/core-plugins.md](../proposals/core-plugins.md)。
+- 詳しくは [core-plugins.md](core-plugins.md)。
 
 ## 共有フォルダ（本体に残るもの）
 

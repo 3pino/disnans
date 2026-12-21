@@ -21,6 +21,8 @@
 - [design/file-download.md](../development/design/file-download.md): ファイルの保存（ダウンロード）の経路・保存先・開く操作
 - [design/tui.md](../development/design/tui.md): TUI の部品・色の対応
 - [design/ui-tree.md](../development/design/ui-tree.md): 設定画面とナビバーの、GUI と TUI の共通の木
+- [design/core-plugins.md](../development/design/core-plugins.md): コアプラグインの決まり・作り方・版の上げ方
+- [design/composer.md](../development/design/composer.md): 入力欄（送った本文と同じ見た目で書く。実機の確認が残る）
 - [crates/client-core/README.md](../crates/client-core/README.md): クレートの境界
 - [app/src/components/ui/README.md](../app/src/components/ui/README.md): UI 部品（共有パッケージ @3pino/ui-kit-web）への案内
 
@@ -48,9 +50,7 @@
 
 冒頭に「状態」を書く。
 
-- [proposals/core-plugins.md](../development/proposals/core-plugins.md): コアプラグイン（エクスプローラーのプラグイン化）
 - [proposals/tui-plugins.md](../development/proposals/tui-plugins.md): TUI でプラグインを動かす案（JS エンジンの調査）
-- [proposals/wysiwyg-composer.md](../development/proposals/wysiwyg-composer.md): 入力欄の WYSIWYG（送った本文と同じ見た目で書く。作った。実機の確認が残る）
 - [proposals/ideas.md](../development/proposals/ideas.md): 取り下げた・保留した検討
 
 ## テスト用データの説明
