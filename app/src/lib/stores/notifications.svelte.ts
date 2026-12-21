@@ -22,7 +22,6 @@ export type AndroidStatus = {
   running: boolean;
   connected: boolean;
   permission: boolean;
-  batteryUnrestricted: boolean;
 };
 
 export type NotifyEvent = {

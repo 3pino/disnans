@@ -2,7 +2,6 @@ package dev.disnans.notifier
 
 import android.content.Intent
 import android.os.Build
-import android.os.PowerManager
 import androidx.core.app.NotificationManagerCompat
 import app.tauri.PermissionState
 import app.tauri.plugin.Invoke
@@ -71,8 +70,6 @@ internal class NotifierNotify(private val bridge: NotifierBridge) {
     ret.put("connected", NotifyService.connected || viaPinohub)
     ret.put("viaPinohub", viaPinohub)
     ret.put("permission", NotificationManagerCompat.from(activity).areNotificationsEnabled())
-    val pm = activity.getSystemService(PowerManager::class.java)
-    ret.put("batteryUnrestricted", pm.isIgnoringBatteryOptimizations(activity.packageName))
     return ret
   }
 
