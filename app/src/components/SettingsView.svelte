@@ -79,7 +79,7 @@
 
   const perm = $derived(notifications.permission);
 
-  // Android の通知に要る設定。足りないものは「直す」で、Shizuku を通して付ける（設定画面へは案内しない）
+  // Android の通知に要る設定。足りないものは「修正」で、Shizuku を通して付ける（設定画面へは案内しない）
   const ANDROID_SETTINGS: { id: SettingId; name: string; description?: string }[] = [
     { id: 'notifications', name: '通知の許可' },
     {
