@@ -15,7 +15,6 @@
   let query = $state('');
   let index = $state(0);
   let list: SuggestList<AppCommand> | undefined = $state();
-  let results: HTMLDivElement | undefined = $state();
 
   const items = $derived(filterCommands(commandList(), query));
 
@@ -25,12 +24,7 @@
     index = 0;
   });
 
-  // 選んでいるものが見えるようにスクロールする
-  $effect(() => {
-    void index;
-    void items;
-    results?.querySelector('.suggest-list-item-selected')?.scrollIntoView({ block: 'nearest' });
-  });
+  // 選んでいるものへのスクロールは SuggestList がする（マウスで選んだ候補は追わない。ここでもすると、ホイールのスクロールとぶつかる）
 
   async function pick(cmd: AppCommand) {
     onclose();
@@ -58,7 +52,7 @@
       {onkeydown}
     />
     {#if items.length > 0}
-      <div class="command-palette-results scroll" bind:this={results}>
+      <div class="command-palette-results scroll">
         <SuggestList bind:this={list} bind:index class="command-palette-list" label="コマンド" {items} key={(c) => c.id} onpick={(c) => void pick(c)} {onclose}>
           {#snippet item(c)}
             {@const hotkeys = effectiveHotkeys(c, prefs.hotkeys)}
