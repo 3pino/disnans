@@ -44,7 +44,7 @@ export type SavedOutput = { id: string; kind: string; label: string };
 
 /**
  * 参加したときの状態。none＝ミュートなし（既定）・mic＝マイクをミュート・speaker＝スピーカーミュート（相手の音も止め、マイクもミュート）。
- * 値は crates/client-core/src/view/settings.rs の JOIN_MODE_OPTIONS と同じ。旧い joinMuted（真偽値）は joinModeOf（settingsModel.ts）で読み替える
+ * 値は crates/client-core/src/view/settings.rs の JOIN_MODE_OPTIONS と同じ。古い joinMuted（真偽値）は joinModeOf（settingsModel.ts）で読み替える
  */
 export const JOIN_MODES = ['none', 'mic', 'speaker'] as const;
 export type JoinMode = (typeof JOIN_MODES)[number];

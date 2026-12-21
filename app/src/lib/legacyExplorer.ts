@@ -1,6 +1,6 @@
-// 【移行・削除してよい】以前の内蔵のエクスプローラーの保存（localStorage の旧い表示・並び順）を、一度だけ読み替える。
+// 【移行・削除してよい】以前の内蔵のエクスプローラーの保存（localStorage の古い表示・並び順）を、一度だけ読み替える。
 // 使う先は2つ: (1) デバイスの設定 explorerDirs の取り込み（lib/settingsModel.ts）、(2) 「ファイル」のプラグインへの取り込み（legacyData。lib/plugins/host.svelte.ts）。
-// 内蔵の画面は API 20 で外した。次の版で旧い利用者がいないと判断したら、このファイルと上の2か所の呼び出しを消す。
+// 内蔵の画面は API 20 で外した。次の版で古い利用者がいないと判断したら、このファイルと上の2か所の呼び出しを消す。
 // 中身は、以前の共有の部品（@3pino/explorer-kit の dirs）と同じ決まり（値の形・上限・読み方）。
 
 export type ViewMode = 'details' | 'grid';
@@ -22,7 +22,7 @@ const ORDERS: readonly string[] = ['asc', 'desc'];
 /** 以前の localStorage の保存先（読むだけ） */
 export const LEGACY_EXPLORER_KEYS = { dirs: 'disnans.explorer.dirs', view: 'disnans.explorer.view', sort: 'disnans.explorer.sort' } as const;
 
-/** 旧い「一覧」（list）は詳細として読む */
+/** 古い「一覧」（list）は詳細として読む */
 export function parseView(v: unknown): ViewMode | null {
   if (v === 'list') return 'details';
   return typeof v === 'string' && VIEWS.includes(v) ? (v as ViewMode) : null;
@@ -62,7 +62,7 @@ function fitDirViewMap(entries: [string, DirView][]): DirViewMap {
   return out;
 }
 
-/** 以前の localStorage の保存先（読むだけ）。旧い一覧（disnans.explorer.dirs）が読めればそれ。無ければデバイス全体の旧い設定を、直下（ルート）の設定として引き継ぐ */
+/** 以前の localStorage の保存先（読むだけ）。古い一覧（disnans.explorer.dirs）が読めればそれ。無ければデバイス全体の古い設定を、直下（ルート）の設定として引き継ぐ */
 export function legacyExplorerDirs(read: (key: string) => string | null): DirViewMap | null {
   const dirsRaw = read(LEGACY_EXPLORER_KEYS.dirs);
   if (dirsRaw !== null) {
@@ -70,7 +70,7 @@ export function legacyExplorerDirs(read: (key: string) => string | null): DirVie
       const parsed: unknown = JSON.parse(dirsRaw);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parseDirViewMap(parsed);
     } catch {
-      // 壊れた保存は捨てて、下の旧い設定を見る
+      // 壊れた保存は捨てて、下の古い設定を見る
     }
   }
   const view = parseView(read(LEGACY_EXPLORER_KEYS.view));

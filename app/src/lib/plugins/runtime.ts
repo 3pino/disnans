@@ -55,7 +55,7 @@ export class PluginBase implements Disnans.Plugin {
   get files(): Disnans.Files {
     return rt(this).files;
   }
-  /** 旧い保存先の値（API 19）。プラグインが最初に saveData するまで、本体が決めた値。そのあとは null */
+  /** 古い保存先の値（API 19）。プラグインが最初に saveData するまで、本体が決めた値。そのあとは null */
   get legacyData(): unknown {
     return rt(this).legacyData();
   }
@@ -771,7 +771,7 @@ export class PluginRuntime {
     }
   }
 
-  /** 旧い保存先の値（最初の saveData までだけ） */
+  /** 古い保存先の値（最初の saveData までだけ） */
   legacyData(): unknown {
     if (this.stopped) return null;
     return this.services.legacyData?.(this.id) ?? null;
@@ -780,7 +780,7 @@ export class PluginRuntime {
   saveData(data: unknown): void {
     const json = data === undefined ? null : JSON.stringify(data);
     this.services.storage.set(this.dataKey, json ?? null);
-    // 旧い保存先は、最初の保存で取り込んだものとして扱う（以後は読めない）
+    // 古い保存先は、最初の保存で取り込んだものとして扱う（以後は読めない）
     this.services.markLegacyTaken?.(this.id);
   }
 

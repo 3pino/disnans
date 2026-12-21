@@ -343,7 +343,7 @@ declare global {
       registerInterval(id: number): number;
 
       /**
-       * 旧い保存先の値（API 19。読み取り専用）。組み込みの機能から引き継ぐ値で、プラグインが最初に saveData するまでの間だけ入る
+       * 古い保存先の値（API 19。読み取り専用）。組み込みの機能から引き継ぐ値で、プラグインが最初に saveData するまでの間だけ入る
        * （そのあとは null。一度きりの取り込みに使う）。プラグインごとに本体が決める。対象でなければ null
        */
       readonly legacyData: unknown;

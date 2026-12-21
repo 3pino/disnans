@@ -39,7 +39,7 @@ class RelayConfig private constructor(val names: RelayNames, val onStateJson: St
 
     /**
      * JS から来た callRelay（JSON を Kotlin の値に直したもの）を厳しく検査する。
-     * 無い（present=false）は Absent（旧い開始）。在るのに、オブジェクトでない・知らない項目がある・型が違う は、すべて拒否する。
+     * 無い（present=false）は Absent（古い開始）。在るのに、オブジェクトでない・知らない項目がある・型が違う は、すべて拒否する。
      * 名前は文字列だけ。state はオブジェクトだけ（配列・null・数などは拒否）。
      */
     fun fromRaw(present: Boolean, value: Any?): RelayParse {
@@ -103,6 +103,6 @@ class RelayConfig private constructor(val names: RelayNames, val onStateJson: St
 sealed class RelayParse {
   class Ok(val config: RelayConfig) : RelayParse()
   class Err(val code: String) : RelayParse()
-  /** callRelay が無い（旧い開始）。中継は使わない */
+  /** callRelay が無い（古い開始）。中継は使わない */
   object Absent : RelayParse()
 }

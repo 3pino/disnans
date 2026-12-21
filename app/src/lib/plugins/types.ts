@@ -68,9 +68,9 @@ export interface HostServices {
   /** 開いているパネルを閉じる（そのプラグインの view が開いていれば） */
   closePanel(pluginId: string): void;
   toast(text: string, kind?: 'info' | 'error', action?: { label: string; run(): void }): void;
-  /** 旧い保存先の値（API 19）。プラグインごとに本体が決める。取り込み済みなら null */
+  /** 古い保存先の値（API 19）。プラグインごとに本体が決める。取り込み済みなら null */
   legacyData(pluginId: string): unknown;
-  /** 旧い保存先を取り込んだ印（プラグインが最初に saveData したとき） */
+  /** 古い保存先を取り込んだ印（プラグインが最初に saveData したとき） */
   markLegacyTaken(pluginId: string): void;
   /** デバイスに保存する（lib/storage.ts） */
   storage: {

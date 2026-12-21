@@ -2,9 +2,9 @@
  * 画面共有の設定（デバイスごと）の公開ストア。UI と通話の機能はここだけを読む（.value・.patch・.subscribe）。
  *
  * - 保存先: デバイスの設定 `screenShare`（Rust が正規化する。null は未設定）。
- * - 未設定のあいだは、旧い画面共有プラグインの保存先（localStorage）の値を読む（起動直後・サーバー未着でも効く）。
- * - 移行: サーバーの値を読めたあと、保存先が未設定で旧い値があれば、一度だけ保存先へ書く。旧い値は消さない。
- * - 既定（未設定かつ旧い値なし）は 5 fps・720p・フルカラー。自動では画面を取らない（設定を変えるだけ）。
+ * - 未設定のあいだは、古い画面共有プラグインの保存先（localStorage）の値を読む（起動直後・サーバー未着でも効く）。
+ * - 移行: サーバーの値を読めたあと、保存先が未設定で古い値があれば、一度だけ保存先へ書く。古い値は消さない。
+ * - 既定（未設定かつ古い値なし）は 5 fps・720p・フルカラー。自動では画面を取らない（設定を変えるだけ）。
  */
 import type { ScreenSettingsPort, ScreenSettingsValue } from './types';
 import { legacyScreenShare } from '../../settingsModel';
@@ -32,7 +32,7 @@ function isScreenValue(v: unknown): v is ScreenSettingsValue {
 export class ScreenShareSettings implements ScreenSettingsPort {
   private readonly legacyValue: ScreenSettingsValue | null;
 
-  /** legacy: 旧い画面共有プラグインの値（無ければ null）。作るときに一度だけ読む */
+  /** legacy: 古い画面共有プラグインの値（無ければ null）。作るときに一度だけ読む */
   constructor(
     private readonly src: ScreenShareSource,
     legacy: ScreenSettingsValue | null,
@@ -42,12 +42,12 @@ export class ScreenShareSettings implements ScreenSettingsPort {
     this.migrate();
   }
 
-  /** 今の値（保存 → 旧い値 → 既定の順）。読むだけで、画面も権限も触らない */
+  /** 今の値（保存 → 古い値 → 既定の順）。読むだけで、画面も権限も触らない */
   get value(): ScreenSettingsValue {
     return this.src.stored ?? this.legacyValue ?? SCREEN_SETTINGS_DEFAULT;
   }
 
-  /** 一部だけ変える。今の値（旧い値を含む）に足して保存する */
+  /** 一部だけ変える。今の値（古い値を含む）に足して保存する */
   patch(patch: Partial<ScreenSettingsValue>): void {
     this.src.write({ ...this.value, ...patch });
   }
@@ -56,7 +56,7 @@ export class ScreenShareSettings implements ScreenSettingsPort {
     return this.src.subscribe(fn);
   }
 
-  /** サーバーの値を読めたあと、保存先が未設定で旧い値があるときだけ、一度書く（既存の保存先の値は上書きしない） */
+  /** サーバーの値を読めたあと、保存先が未設定で古い値があるときだけ、一度書く（既存の保存先の値は上書きしない） */
   private migrate(): void {
     if (!this.src.synced || this.src.stored !== null || this.legacyValue === null) return;
     this.src.write(this.legacyValue);
@@ -113,5 +113,5 @@ export function simpleSettingsSource(init: { stored?: ScreenSettingsValue | null
   } satisfies ScreenShareSource & { writes: ScreenSettingsValue[]; setSynced(v: boolean): void };
 }
 
-/** アプリの画面共有の設定（デバイスの設定 + 旧い値の移行） */
+/** アプリの画面共有の設定（デバイスの設定 + 古い値の移行） */
 export const screenShareSettings = new ScreenShareSettings(screenShareSourceOf(deviceSettings), legacyScreenShare(getItem));

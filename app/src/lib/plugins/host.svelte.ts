@@ -174,9 +174,9 @@ export function hostPlatform(): { tauri: boolean; os: string; linuxDesktop: bool
   return { tauri: isTauri(), os: osName(), linuxDesktop: isLinuxDesktop() };
 }
 
-/** 旧い保存先（explorerDirs）の取り込みの対象。コアの「ファイル」（fixplor）だけ */
+/** 古い保存先（explorerDirs）の取り込みの対象。コアの「ファイル」（fixplor）だけ */
 export const EXPLORER_PLUGIN_ID = 'fixplor';
-/** 旧い保存先を、そのプラグインが取り込んだ印（デバイスごと） */
+/** 古い保存先を、そのプラグインが取り込んだ印（デバイスごと） */
 export function legacyTakenKey(pluginId: string): string {
   return `disnans.plugin.${pluginId}.legacyTaken`;
 }
@@ -283,7 +283,7 @@ export class PluginHost {
   };
 
 
-  /** 旧い保存先の値（API 19）。対象は組み込みのエクスプローラーだけ。プラグインが最初に saveData するまで（そのあとは null） */
+  /** 古い保存先の値（API 19）。対象は組み込みのエクスプローラーだけ。プラグインが最初に saveData するまで（そのあとは null） */
   private legacyDataFor(pluginId: string): unknown {
     if (pluginId !== EXPLORER_PLUGIN_ID || getItem(legacyTakenKey(pluginId)) === '1') return null;
     return legacyExplorerDirs((k) => getItem(k));
@@ -627,7 +627,7 @@ export class PluginHost {
   }
 
   setEnabled(id: string, on: boolean): void {
-    // 旧いプラグインは、オンにもできない（本体の機能は、このプラグインの設定に関係なく使える）
+    // 古いプラグインは、オンにもできない（本体の機能は、このプラグインの設定に関係なく使える）
     if (isRetiredPlugin(id)) return;
     // コアは、利用者の設定では切り替えない（一覧にも切り替えは出さない）
     if (isCorePlugin(id)) return;
@@ -743,14 +743,14 @@ export class PluginHost {
     let mod: { default?: unknown };
     try {
       files = await w.load();
-      // 旧いプラグインは、読み終えても（取得のあとでも）script を作らない・実行しない
+      // 古いプラグインは、読み終えても（取得のあとでも）script を作らない・実行しない
       if (isRetiredPlugin(id)) return;
       mod = await importModule(id, files.main);
     } catch (e) {
       this.fail(id, w.sig, `main.js を読み込めません: ${errorMessage(e)}`);
       return;
     }
-    // 待っている間に別の読み込みが済んでいたら、そちらを使う。旧いプラグインになっていたら、登録しない
+    // 待っている間に別の読み込みが済んでいたら、そちらを使う。古いプラグインになっていたら、登録しない
     if (this.loaded.has(id) || isRetiredPlugin(id)) return;
 
     let style: HTMLStyleElement | null = null;

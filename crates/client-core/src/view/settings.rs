@@ -101,10 +101,10 @@ pub const ORIENTATION_OPTIONS: &[&str] = &["portrait", "media", "auto"];
 pub const DEVICE_KIND_OPTIONS: &[&str] = &["smartphone", "tablet", "laptop", "monitor"];
 pub const THEME_OPTIONS: &[&str] = &["system", "light", "dark"];
 /// 通話に参加したときの状態: なし（既定）・ミュート（マイクを止める）・スピーカーミュート（相手の音も止める）。
-/// 旧い真偽値の `joinMuted` は、`joinMode` が無いときだけ読み替える（`join_mode_from_legacy`）
+/// 古い真偽値の `joinMuted` は、`joinMode` が無いときだけ読み替える（`join_mode_from_legacy`）
 pub const JOIN_MODE_KEY: &str = "joinMode";
 pub const JOIN_MODE_OPTIONS: &[&str] = &["none", "mic", "speaker"];
-/// 旧い真偽値の参加時のミュート（読み替えの元。残す。消さない）
+/// 古い真偽値の参加時のミュート（読み替えの元。残す。消さない）
 const JOIN_MUTED_LEGACY_KEY: &str = "joinMuted";
 /// Enter キーの動作（`enterKeys.ts` の ACTIONS）と組み合わせ
 const ENTER_ACTIONS: &[&str] = &["send", "newline", "none"];
@@ -435,7 +435,7 @@ const EXPLORER_DIRS_MAX_ENTRIES: usize = 200;
 const EXPLORER_DIRS_MAX_BYTES: usize = 24 * 1024;
 
 /// フォルダごとの表示。オブジェクトでなければ空。各項目は、オブジェクトでなければ捨てる。
-/// 中の値は 1 つずつ直す（外れたものは既定: details・name・asc。旧い `list` は `details`）。
+/// 中の値は 1 つずつ直す（外れたものは既定: details・name・asc。古い `list` は `details`）。
 /// 件数（200）を超えたら、キーの順（JSON オブジェクトの並び。下の注意）で後ろから捨てる。
 /// 大きさ（コンパクトな JSON で 24 KiB）を超えたら、同じく後ろから捨てる（先頭の並びをそのまま残す）。
 /// 注意: このクレートの serde_json は `preserve_order` を使わないので、オブジェクトの並びは
@@ -473,7 +473,7 @@ fn explorer_entry(raw: &Value) -> Option<Value> {
     };
     let view = match map.get("view").and_then(Value::as_str) {
         Some("grid") => "grid",
-        // 旧い "list" は details として読む
+        // 古い "list" は details として読む
         _ => "details",
     };
     let sort_key = map
@@ -645,7 +645,7 @@ pub fn normalize_user_prefs(raw: &Value) -> Value {
     };
     for def in user_definitions() {
         let value = match (def.key, raw.get(def.key)) {
-            // 旧い版の保存（joinMuted の真偽値）から読み替える。joinMode が無い・null のときだけ（選び直したあとは、その値を使う）
+            // 古い版の保存（joinMuted の真偽値）から読み替える。joinMode が無い・null のときだけ（選び直したあとは、その値を使う）
             (JOIN_MODE_KEY, None | Some(Value::Null)) => join_mode_from_legacy(raw),
             _ => normalize_value(def, raw.get(def.key)),
         };
@@ -654,7 +654,7 @@ pub fn normalize_user_prefs(raw: &Value) -> Value {
     Value::Object(out)
 }
 
-/// 旧い `joinMuted`（真偽値）からの読み替え: true は「ミュート」、それ以外（false・無い・型が違う）は「なし」。
+/// 古い `joinMuted`（真偽値）からの読み替え: true は「ミュート」、それ以外（false・無い・型が違う）は「なし」。
 /// 読むだけで、元の `joinMuted` は消さない（保存のオブジェクトに残す）
 pub fn join_mode_from_legacy(raw: &Value) -> Value {
     let muted = raw.get(JOIN_MUTED_LEGACY_KEY) == Some(&Value::Bool(true));

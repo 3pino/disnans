@@ -62,9 +62,9 @@ export function normalizeComposerMenu(raw: unknown): ComposerMenuPrefs {
 }
 
 /**
- * 旧い既定の項目（legacyId）を、コマンド（commandId）に置き換える。
+ * 古い既定の項目（legacyId）を、コマンド（commandId）に置き換える。
  * 出していた（隠していない）なら、並び順の同じ位置に入れる。並び順になければ、placeUnlisted で位置を決める。
- * 隠していたなら、何も入れない。どちらでも、旧い項目の印は消す
+ * 隠していたなら、何も入れない。どちらでも、古い項目の印は消す
  */
 function replaceLegacyEntry(
   prefs: ComposerMenuPrefs,

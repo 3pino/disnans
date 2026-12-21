@@ -323,7 +323,7 @@ export class WebCallEngine implements CallEngine {
         this.rejoinRetried = false;
         this.autoRejoinUsed = false;
         this.aliveAt = h.deps.now();
-        // 参加時の状態。mic はミュート（旧い joinMuted と同じ）、speaker はスピーカーミュート（ミュートも入り、外すと一緒に外れる）
+        // 参加時の状態。mic はミュート（古い joinMuted と同じ）、speaker はスピーカーミュート（ミュートも入り、外すと一緒に外れる）
         const join = joinStateOf(h.settings.joinMode);
         h.muted = join.muted;
         h.deafened = join.deafened;

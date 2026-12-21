@@ -35,7 +35,7 @@ export const CALL_USER_KEYS = ['joinMode', 'micVolume', 'outVolume', 'limiter', 
 
 /**
  * 参加したときの状態（joinMode）。Rust の normalize_user_prefs（join_mode_from_legacy）と同じ読み方。
- * joinMode が無い・null のときは、旧い真偽値 joinMuted から読み替える（true → mic、それ以外 → none）。
+ * joinMode が無い・null のときは、古い真偽値 joinMuted から読み替える（true → mic、それ以外 → none）。
  * joinMode が知らない値なら none（安全な側）。元のオブジェクトの joinMuted は消さない。
  */
 export function joinModeOf(raw: Raw): JoinMode {
@@ -71,7 +71,7 @@ export function userDefaults(): Raw {
 
 /** 表示の値の補完（足りない項目だけ既定で埋める。値の型は直さない。直すのは Rust の正規化） */
 export function fillUserDefaults(raw: Raw): Raw {
-  // joinMode は旧い joinMuted からの読み替えを含めて決める（既定の none で埋めない）
+  // joinMode は古い joinMuted からの読み替えを含めて決める（既定の none で埋めない）
   return { ...userDefaults(), ...raw, joinMode: joinModeOf(raw) };
 }
 
@@ -105,7 +105,7 @@ export const LEGACY = {
   navBarLabels: 'disnans.navBarLabels',
   call: 'disnans.call.settings',
   callVoice: 'disnans.plugin.voice.data',
-  /** 画面共有の旧いプラグインの保存先（JSON）。移行のあと、消さずに残す */
+  /** 画面共有の古いプラグインの保存先（JSON）。移行のあと、消さずに残す */
   screenShare: 'disnans.plugin.screenshare.data',
   hideNavigationBar: 'disnans.hideNavigationBar',
   orientation: 'disnans.orientation',
@@ -131,7 +131,7 @@ function isObject(v: unknown): v is Raw {
   return !!v && typeof v === 'object' && !Array.isArray(v);
 }
 
-/** 通話の旧い保存先（新しいものが無ければ引き継ぐ）の中身。オブジェクトでなければ null */
+/** 通話の古い保存先（新しいものが無ければ引き継ぐ）の中身。オブジェクトでなければ null */
 function legacyCall(read: LegacyRead): Raw | null {
   const v = read(LEGACY.call) !== null ? readJson(read, LEGACY.call) : readJson(read, LEGACY.callVoice);
   return isObject(v) ? v : null;
@@ -172,7 +172,7 @@ export function legacyDeviceValues(read: LegacyRead): Raw {
   if (Array.isArray(disabled)) out.pluginsDisabled = disabled.filter((x): x is string => typeof x === 'string');
   const dir = read(LEGACY.pluginsDevDir);
   if (dir !== null && dir.trim() !== '') out.pluginsDevDir = dir.trim();
-  // フォルダごとの表示（旧い保存。取り込みは、サーバーに値が無いときだけ deviceSettings が行う）
+  // フォルダごとの表示（古い保存。取り込みは、サーバーに値が無いときだけ deviceSettings が行う）
   const explorer = legacyExplorerDirs(read);
   if (explorer !== null) out.explorerDirs = explorer;
   const call = legacyCall(read);
@@ -182,12 +182,12 @@ export function legacyDeviceValues(read: LegacyRead): Raw {
   return out;
 }
 
-/** 画面共有の旧い画質の名前（読み替え） */
+/** 画面共有の古い画質の名前（読み替え） */
 const LEGACY_SCREEN_QUALITY: Readonly<Record<string, string>> = { low: 'p480', standard: 'p720', high: 'p1080' };
 
 /**
- * 旧い画面共有プラグインの保存先から、設定の値を作る（移行の元。無い・オブジェクトでなければ null）。
- * 旧い版の parseSettings と同じ読み方（fps は 5・20、画質の旧い名前は読み替え、外れた項目は既定）。
+ * 古い画面共有プラグインの保存先から、設定の値を作る（移行の元。無い・オブジェクトでなければ null）。
+ * 古い版の parseSettings と同じ読み方（fps は 5・20、画質の古い名前は読み替え、外れた項目は既定）。
  */
 export function legacyScreenShare(read: LegacyRead): ScreenSettingsValue | null {
   const v = readJson(read, LEGACY.screenShare);
