@@ -80,13 +80,9 @@
   const perm = $derived(notifications.permission);
 
   // Android の通知に要る設定。足りないものは「修正」で、Shizuku を通して付ける（設定画面へは案内しない）
-  const ANDROID_SETTINGS: { id: SettingId; name: string; description?: string }[] = [
+  const ANDROID_SETTINGS: { id: SettingId; name: string }[] = [
     { id: 'notifications', name: '通知の許可' },
-    {
-      id: 'battery',
-      name: '電池の最適化から除外',
-      description: '省電力中も接続が切れにくくなり、通知が遅れにくくなります',
-    },
+    { id: 'battery', name: '電池の最適化から除外' },
   ];
   const android = $derived(notifications.android);
 
