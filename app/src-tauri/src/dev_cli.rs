@@ -2,13 +2,13 @@
 //! `disnans_client_core::dev_ipc`.
 //!
 //! `dev eval` can do anything the user can do in the app, so the switch is off by default, is
-//! never saved, and turning it on needs a native confirmation that no plugin, page or message can
-//! click (or the `DISNANS_DEV_CLI=1` environment variable at launch). None of the four
-//! operations is a Tauri command: only the local socket or pipe reaches them.
+//! never saved, and turning it on needs a native confirmation (or a debug build's opt-in
+//! environment variable at launch). The four operations can only be requested over local IPC.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use disnans_client_core::dev_ipc::{
     acquire_running_lock, new_secret, running_lock_path, DevPayload, DevRequest, DevResponse,
@@ -23,13 +23,14 @@ use tokio::sync::oneshot;
 
 use crate::{dev_eval, dev_mobile, dev_screenshot};
 
-pub const ENV_VAR: &str = "DISNANS_DEV_CLI";
+#[cfg(debug_assertions)]
+const ENV_VAR: &str = "DISNANS_DEV_CLI";
 /// Same values as in src/lib/devCliBridge.ts.
 pub const STATE_EVENT: &str = "dev-cli:state-changed";
 pub const DOM_EVENT: &str = "dev-cli:dom-request";
 pub const TRAY_ITEM_ID: &str = "tray-dev-cli";
 pub const LABEL: &str = "開発者 CLI";
-const CONFIRM_TEXT: &str = "開発者 CLI を有効にすると、このデバイスであなたが実行する他のプログラムが、Disnans を自由に操作し、内容を読めるようになります（メッセージの送信や、保存している情報の読み取りもできます）。\n\nアプリを終了すると自動でオフに戻ります。有効にしますか？";
+const CONFIRM_TEXT: &str = "開発者 CLI を有効にすると、このデバイスであなたが実行する他のプログラムが、Disnans を自由に操作し、内容を読めるようになります（メッセージの送信や、保存している情報の読み取りもできます）。\n\n結果はインストール済みのプラグインの影響を受けることがあります。始まった処理は、オフにしても続くことがあります。アプリを終了すると自動でオフに戻ります。有効にしますか？";
 
 /// A protocol error code and its message.
 pub type Failure = (&'static str, String);
@@ -38,13 +39,21 @@ pub fn internal(message: impl ToString) -> Failure {
     ("internal_error", message.to_string())
 }
 
+#[cfg(any(debug_assertions, test))]
 fn env_value_enables(value: &str) -> bool {
     let value = value.trim();
     value == "1" || value.eq_ignore_ascii_case("true")
 }
 
 fn is_env_enabled() -> bool {
-    std::env::var(ENV_VAR).is_ok_and(|v| env_value_enables(&v))
+    #[cfg(debug_assertions)]
+    {
+        std::env::var(ENV_VAR).is_ok_and(|v| env_value_enables(&v))
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        false
+    }
 }
 
 pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -55,9 +64,36 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// menu library into the unit tests, which then do not load on Windows (no comctl32 v6 manifest).
 pub struct TrayItem(pub CheckMenuItem<tauri::Wry>);
 
-/// Requests waiting for the WebView's answer: ID to (nonce, receiver).
+/// A session is never reactivated. Hold its gate across the final native hand-off.
+#[derive(Clone, Default)]
+pub struct Session(Arc<Mutex<bool>>);
+
+impl Session {
+    pub fn run<T>(&self, operation: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
+        let active = lock(&self.0);
+        if !*active {
+            return Err(("disabled", "the developer CLI is disabled".to_owned()));
+        }
+        operation()
+    }
+
+    fn activate(&self) {
+        *lock(&self.0) = true;
+    }
+    fn cancel(&self) {
+        *lock(&self.0) = false;
+    }
+}
+
+struct PendingRequest {
+    nonce: String,
+    claimed: bool,
+    tx: oneshot::Sender<Value>,
+}
+
+/// Requests waiting for the WebView's answer.
 #[derive(Default)]
-pub struct Pending(Mutex<HashMap<String, (String, oneshot::Sender<Value>)>>);
+pub struct Pending(Mutex<HashMap<String, PendingRequest>>);
 
 /// The secrets the WebView must send back with its answer.
 pub struct Ticket {
@@ -71,7 +107,14 @@ impl Pending {
         let id = new_secret().map_err(internal)?;
         let nonce = new_secret().map_err(internal)?;
         let (tx, answer) = oneshot::channel();
-        lock(&self.0).insert(id.clone(), (nonce.clone(), tx));
+        lock(&self.0).insert(
+            id.clone(),
+            PendingRequest {
+                nonce: nonce.clone(),
+                claimed: false,
+                tx,
+            },
+        );
         Ok(Ticket { id, nonce, answer })
     }
 
@@ -79,18 +122,31 @@ impl Pending {
         lock(&self.0).remove(id);
     }
 
-    /// Consumes the request. False for an unknown ID or a wrong nonce.
+    /// Checks admission once, immediately before the renderer starts handling the request.
+    fn claim(&self, id: &str, nonce: &str) -> bool {
+        let mut all = lock(&self.0);
+        let Some(request) = all.get_mut(id) else {
+            return false;
+        };
+        if request.claimed || request.nonce != nonce {
+            return false;
+        }
+        request.claimed = true;
+        true
+    }
+
+    /// Consumes the claimed request. False for an unknown ID or a wrong nonce.
     fn submit(&self, id: &str, nonce: &str, payload: Value) -> bool {
         let mut pending = lock(&self.0);
         if pending
             .get(id)
-            .is_none_or(|(expected, _)| expected != nonce)
+            .is_none_or(|request| !request.claimed || request.nonce != nonce)
         {
             return false;
         }
         pending
             .remove(id)
-            .is_some_and(|(_, tx)| tx.send(payload).is_ok())
+            .is_some_and(|request| request.tx.send(payload).is_ok())
     }
 
     fn clear(&self) {
@@ -100,7 +156,10 @@ impl Pending {
 
 #[derive(Default)]
 pub struct DevCliState {
-    server: Mutex<Option<DevServer>>,
+    server: Mutex<Option<(Session, DevServer)>>,
+    generation: AtomicU64,
+    // 0: no exit request; 1: restoring before exit; 2: allow exit.
+    exit_stage: AtomicU8,
     pub pending: Pending,
     pub mobile: dev_mobile::Mobile,
     /// Keeps enabling and disabling from overlapping.
@@ -125,22 +184,21 @@ struct DomAnswer {
     ok: bool,
     result: Option<DomResult>,
     code: Option<String>,
-    message: Option<String>,
 }
 
-fn dom_response(selector: &str, answer: Value) -> DevResponse {
+fn dom_response(answer: Value) -> DevResponse {
     let Ok(answer) = serde_json::from_value::<DomAnswer>(answer) else {
         return DevResponse::err("internal_error", "the window's answer is not valid");
     };
     match answer.result {
-        Some(mut result) if answer.ok => {
-            result.selector = selector.to_owned();
-            DevResponse::success(DevPayload::Dom(result))
-        }
-        _ => DevResponse::err(
-            answer.code.unwrap_or_else(|| "internal_error".to_owned()),
-            answer.message.unwrap_or_default(),
-        ),
+        Some(result) if answer.ok => DevResponse::success(DevPayload::Dom(result)),
+        _ => match answer.code.as_deref() {
+            Some("invalid_selector") => {
+                DevResponse::err("invalid_selector", "invalid CSS selector")
+            }
+            Some("no_match") => DevResponse::err("no_match", "no matching element"),
+            _ => DevResponse::err("internal_error", "the DOM could not be read"),
+        },
     }
 }
 
@@ -162,21 +220,101 @@ pub fn main_window(app: &AppHandle) -> Result<WebviewWindow, Failure> {
         .ok_or_else(|| internal("no main window"))
 }
 
-async fn dom(app: &AppHandle, event: DomEvent, answer: oneshot::Receiver<Value>) -> DevResponse {
-    let (id, selector) = (event.request_id.clone(), event.selector.clone());
+fn same_origin(actual: &tauri::Url, expected: &tauri::Url) -> bool {
+    actual.scheme() == expected.scheme()
+        && actual.host_str() == expected.host_str()
+        && actual.port_or_known_default() == expected.port_or_known_default()
+        && actual.username().is_empty()
+        && actual.password().is_none()
+}
+
+fn app_origin(window: &WebviewWindow) -> Result<tauri::Url, Failure> {
+    let config = window.app_handle().config();
+    let expected = if tauri::is_dev() {
+        config.build.dev_url.as_ref()
+    } else {
+        None
+    };
+    let packaged = if cfg!(windows) {
+        if config
+            .app
+            .windows
+            .iter()
+            .any(|w| w.label == "main" && w.use_https_scheme)
+        {
+            "https://tauri.localhost/"
+        } else {
+            "http://tauri.localhost/"
+        }
+    } else {
+        "tauri://localhost/"
+    };
+    let expected = expected
+        .cloned()
+        .unwrap_or_else(|| tauri::Url::parse(packaged).expect("static app URL"));
+    if window.label() == "main" && window.url().is_ok_and(|url| same_origin(&url, &expected)) {
+        Ok(expected)
+    } else {
+        Err((
+            "wrong_origin",
+            "the main window is not displaying the app origin".to_owned(),
+        ))
+    }
+}
+
+/// Runs the final check on the UI queue, not before enqueueing the operation.
+pub async fn dispatch<T: Send + 'static>(
+    window: &WebviewWindow,
+    session: &Session,
+    operation: impl FnOnce(WebviewWindow, tauri::Url) -> Result<T, Failure> + Send + 'static,
+) -> Result<T, Failure> {
+    let (tx, rx) = oneshot::channel();
+    let target = window.clone();
+    let session = session.clone();
+    window
+        .run_on_main_thread(move || {
+            if !tx.is_closed() {
+                let result = session.run(|| {
+                    if tx.is_closed() {
+                        return Err(internal("the request was dropped"));
+                    }
+                    let origin = app_origin(&target)?;
+                    operation(target, origin)
+                });
+                let _ = tx.send(result);
+            }
+        })
+        .map_err(internal)?;
+    rx.await
+        .map_err(|_| internal("the UI queue did not answer"))?
+}
+
+async fn dom(
+    app: &AppHandle,
+    session: &Session,
+    event: DomEvent,
+    answer: oneshot::Receiver<Value>,
+) -> DevResponse {
+    let id = event.request_id.clone();
     let state = app.state::<DevCliState>();
     let pending = &state.pending;
-    let sent = main_window(app).and_then(|window| {
-        window
-            .emit_to(window.label(), DOM_EVENT, event)
-            .map_err(internal)
-    });
+    let sent = match main_window(app) {
+        Ok(window) => {
+            dispatch(&window, session, move |window, _| {
+                window
+                    .emit_to(window.label(), DOM_EVENT, event)
+                    .map_err(|_| internal("could not dispatch a DOM request"))
+            })
+            .await
+        }
+        Err(error) => Err(error),
+    };
     if let Err((code, message)) = sent {
         pending.remove(&id);
         return DevResponse::err(code, message);
     }
     match tokio::time::timeout(DOM_TIMEOUT, answer).await {
-        Ok(Ok(answer)) => dom_response(&selector, answer),
+        Ok(Ok(answer)) => dom_response(answer),
         _ => {
             pending.remove(&id);
             DevResponse::err("timeout", "the window did not answer")
@@ -184,7 +322,7 @@ async fn dom(app: &AppHandle, event: DomEvent, answer: oneshot::Receiver<Value>)
     }
 }
 
-async fn handle(app: AppHandle, request: DevRequest) -> DevResponse {
+async fn handle(app: AppHandle, session: Session, request: DevRequest) -> DevResponse {
     let state = app.state::<DevCliState>();
     let done = |result: Result<DevPayload, Failure>| match result {
         Ok(payload) => DevResponse::success(payload),
@@ -198,7 +336,7 @@ async fn handle(app: AppHandle, request: DevRequest) -> DevResponse {
             max_depth,
             max_bytes,
             limit,
-        } => match state.pending.register() {
+        } => match session.run(|| state.pending.register()) {
             Ok(ticket) => {
                 let event = DomEvent {
                     request_id: ticket.id,
@@ -210,21 +348,27 @@ async fn handle(app: AppHandle, request: DevRequest) -> DevResponse {
                     max_bytes,
                     limit,
                 };
-                dom(&app, event, ticket.answer).await
+                dom(&app, &session, event, ticket.answer).await
             }
             Err((code, message)) => DevResponse::err(code, message),
         },
         DevRequest::Screenshot => done(
             match main_window(&app) {
-                Ok(window) => dev_screenshot::capture(&window).await,
+                Ok(window) => dev_screenshot::capture(&window, &session).await,
                 Err(e) => Err(e),
             }
             .map(DevPayload::Screenshot),
         ),
-        DevRequest::Mobile { action } => {
-            done(state.mobile.run(&app, action).await.map(DevPayload::Mobile))
+        DevRequest::Mobile { action } => done(
+            state
+                .mobile
+                .run(&app, &session, action)
+                .await
+                .map(DevPayload::Mobile),
+        ),
+        DevRequest::Eval { code, timeout_ms } => {
+            dev_eval::run(&app, &session, &code, timeout_ms).await
         }
-        DevRequest::Eval { code, timeout_ms } => dev_eval::run(&app, &code, timeout_ms).await,
     }
 }
 
@@ -279,24 +423,56 @@ impl DevCliState {
     }
 
     /// Listens without asking. Only for a confirmed request or the environment variable.
-    async fn start(&self, app: &AppHandle) -> Result<(), String> {
+    async fn start(&self, app: &AppHandle, generation: u64) -> Result<(), String> {
         let _lifecycle = self.lifecycle.lock().await;
-        if !self.is_enabled() {
+        if self.accepts_generation(generation) && !self.is_enabled() {
             let handle_app = app.clone();
+            let session = Session::default();
+            let gate = session.clone();
             let server = DevServer::bind(DISNANS_APP_ID, move |request| {
-                Box::pin(handle(handle_app.clone(), request))
+                Box::pin(handle(handle_app.clone(), gate.clone(), request))
             })
             .await
             .map_err(|e| e.to_string())?;
-            *lock(&self.server) = Some(server);
+            let unneeded = {
+                let mut current = lock(&self.server);
+                if self.accepts_generation(generation) {
+                    session.activate();
+                    *current = Some((session, server));
+                    None
+                } else {
+                    Some(server)
+                }
+            };
+            if let Some(server) = unneeded {
+                server.close().await;
+            }
         }
         sync_ui(app);
         Ok(())
     }
 
+    fn accepts_generation(&self, generation: u64) -> bool {
+        self.generation.load(Ordering::SeqCst) == generation
+            && self.exit_stage.load(Ordering::SeqCst) == 0
+    }
+
+    fn revoke(&self) -> Option<DevServer> {
+        let mut current = lock(&self.server);
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        let server = current.take().map(|(session, mut server)| {
+            session.cancel();
+            server.shutdown();
+            server
+        });
+        self.pending.clear();
+        server
+    }
+
     /// Asks the user with a native dialog, and listens only when they agree.
     async fn enable_confirmed(&self, app: &AppHandle) -> Result<(), String> {
-        if self.is_enabled() {
+        let generation = self.generation.load(Ordering::SeqCst);
+        if !self.accepts_generation(generation) || self.is_enabled() {
             return Ok(());
         }
         if self.confirming.swap(true, Ordering::SeqCst) {
@@ -305,46 +481,44 @@ impl DevCliState {
         let approved = confirm(app).await;
         self.confirming.store(false, Ordering::SeqCst);
         if approved {
-            self.start(app).await?;
+            self.start(app, generation).await?;
         }
         Ok(())
     }
 
     async fn disable(&self, app: &AppHandle) {
+        let server = self.revoke();
         let _lifecycle = self.lifecycle.lock().await;
-        let server = lock(&self.server).take();
         if let Some(server) = server {
             server.close().await;
         }
-        self.pending.clear();
         self.mobile.restore(app).await;
         sync_ui(app);
     }
 
     /// Stops listening without waiting (the app exits).
     pub fn shutdown(&self) {
-        let server = lock(&self.server).take();
-        if let Some(mut server) = server {
-            server.shutdown();
-        }
-        self.pending.clear();
+        drop(self.revoke());
     }
 }
 
 /// Called from `setup`: says that the app runs, and listens if the environment asks for it.
 pub fn init(app: &AppHandle) {
-    let state = app.state::<DevCliState>();
-    match running_lock_path(DISNANS_APP_ID)
-        .map_err(|e| e.to_string())
-        .and_then(|path| acquire_running_lock(&path).map_err(|e| e.to_string()))
-    {
-        Ok(file) => *lock(&state.running_lock) = Some(file),
-        Err(e) => eprintln!("dev cli: cannot take the running lock: {e}"),
-    }
+    let marker_app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = marker_app.state::<DevCliState>();
+        match running_lock_path(DISNANS_APP_ID)
+            .map_err(|e| e.to_string())
+            .and_then(|path| acquire_running_lock(&path).map_err(|e| e.to_string()))
+        {
+            Ok(file) => *lock(&state.running_lock) = Some(file),
+            Err(e) => eprintln!("dev cli: cannot take the running lock: {e}"),
+        }
+    });
     if is_env_enabled() {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
-            if let Err(e) = app.state::<DevCliState>().start(&app).await {
+            if let Err(e) = app.state::<DevCliState>().start(&app, 0).await {
                 eprintln!("dev cli: failed to start: {e}");
             }
         });
@@ -357,7 +531,7 @@ pub fn toggle_from_tray(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let state = app.state::<DevCliState>();
-        if state.is_enabled() {
+        if state.is_enabled() || state.confirming.load(Ordering::SeqCst) {
             state.disable(&app).await;
         } else if let Err(e) = state.enable_confirmed(&app).await {
             eprintln!("dev cli: failed to start: {e}");
@@ -367,32 +541,52 @@ pub fn toggle_from_tray(app: &AppHandle) {
     });
 }
 
-/// Exits after putting the desktop window back, so that the mobile size is not remembered.
+/// Requests a normal exit; `on_exit_requested` handles mobile restoration.
 pub fn quit(app: &AppHandle, code: i32) {
-    if !app.state::<DevCliState>().mobile.is_active() {
-        app.exit(code);
-        return;
-    }
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        app.state::<DevCliState>().mobile.restore(&app).await;
-        app.exit(code);
-    });
+    app.exit(code);
 }
 
 /// `RunEvent::ExitRequested`, which comes before the window state is saved.
 pub fn on_exit_requested(app: &AppHandle, code: Option<i32>, api: &tauri::ExitRequestApi) {
     let state = app.state::<DevCliState>();
-    if !state.mobile.is_active() {
+    if code == Some(tauri::RESTART_EXIT_CODE) {
+        // A restart cannot be delayed or start a second restore.
+        if state.exit_stage.swap(2, Ordering::SeqCst) == 0 {
+            state.shutdown();
+            state.mobile.restore_now(app);
+        }
         return;
     }
-    if code == Some(tauri::RESTART_EXIT_CODE) {
-        // A restart cannot be delayed
-        state.mobile.restore_now(app);
-    } else {
-        api.prevent_exit();
-        quit(app, code.unwrap_or(0));
+    if state.exit_stage.load(Ordering::SeqCst) == 2 {
+        return;
     }
+    if state
+        .exit_stage
+        .compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        api.prevent_exit();
+        return;
+    }
+    let server = state.revoke();
+    if !state.mobile.is_active() {
+        state.exit_stage.store(2, Ordering::SeqCst);
+        return;
+    }
+    api.prevent_exit();
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<DevCliState>();
+        let _ = tokio::time::timeout(Duration::from_secs(5), async {
+            if let Some(server) = server {
+                server.close().await;
+            }
+            state.mobile.restore(&app).await;
+        })
+        .await;
+        state.exit_stage.store(2, Ordering::SeqCst);
+        app.exit(code.unwrap_or(0));
+    });
 }
 
 #[tauri::command]
@@ -415,7 +609,20 @@ pub async fn dev_cli_set_enabled(
     Ok(state.status())
 }
 
-/// The WebView's answer. It must carry the one-time ID and nonce of a waiting request.
+/// The last admission check from the renderer before it touches the app DOM or runs user code.
+#[tauri::command]
+pub fn dev_cli_claim_request(
+    window: WebviewWindow,
+    state: State<'_, DevCliState>,
+    request_id: String,
+    nonce: String,
+) -> bool {
+    app_origin(&window).is_ok()
+        && lock(&state.server).is_some()
+        && state.pending.claim(&request_id, &nonce)
+}
+
+/// The WebView's answer. It must carry the one-time ID and nonce of a claimed request.
 #[tauri::command]
 pub fn dev_cli_submit_result(
     state: State<'_, DevCliState>,
@@ -423,7 +630,7 @@ pub fn dev_cli_submit_result(
     nonce: String,
     payload: Value,
 ) -> Result<(), String> {
-    if state.is_enabled() && state.pending.submit(&request_id, &nonce, payload) {
+    if lock(&state.server).is_some() && state.pending.submit(&request_id, &nonce, payload) {
         Ok(())
     } else {
         Err("no such request".to_owned())
@@ -459,6 +666,10 @@ mod tests {
         assert!(!pending.submit("unknown", &ticket.nonce, Value::Null));
         assert!(!pending.submit(&ticket.id, "wrong", Value::Null));
         assert!(ticket.answer.try_recv().is_err());
+        assert!(!pending.submit(&ticket.id, &ticket.nonce, Value::Null));
+        assert!(!pending.claim(&ticket.id, "wrong"));
+        assert!(pending.claim(&ticket.id, &ticket.nonce));
+        assert!(!pending.claim(&ticket.id, &ticket.nonce));
         assert!(pending.submit(&ticket.id, &ticket.nonce, serde_json::json!(1)));
         assert_eq!(ticket.answer.try_recv().unwrap(), 1);
         assert!(!pending.submit(&ticket.id, &ticket.nonce, Value::Null));
@@ -476,19 +687,68 @@ mod tests {
     }
 
     #[test]
+    fn rejects_old_dialog_approvals_and_cancelled_dispatches() {
+        let state = DevCliState::default();
+        let opened = state.generation.load(Ordering::SeqCst);
+        let session = Session::default();
+        session.activate();
+        state.shutdown();
+        session.cancel();
+        assert!(!state.accepts_generation(opened));
+        let newer = state.generation.load(Ordering::SeqCst);
+        assert!(state.accepts_generation(newer));
+        assert_eq!(
+            session
+                .run::<()>(|| panic!("cancelled operation ran"))
+                .unwrap_err()
+                .0,
+            "disabled"
+        );
+        state.exit_stage.store(1, Ordering::SeqCst);
+        assert!(!state.accepts_generation(newer));
+    }
+
+    #[test]
+    fn only_the_exact_app_origin_is_allowed() {
+        let url = |text| tauri::Url::parse(text).unwrap();
+        let dev = url("http://localhost:5173/");
+        assert!(same_origin(&url("http://localhost:5173/index.html"), &dev));
+        for other in [
+            "http://localhost:5174/",
+            "https://localhost:5173/",
+            "http://localhost.example:5173/",
+            "about:blank",
+        ] {
+            assert!(!same_origin(&url(other), &dev));
+        }
+        assert!(same_origin(
+            &url("tauri://localhost/index.html"),
+            &url("tauri://localhost/")
+        ));
+        assert!(!same_origin(
+            &url("http://tauri.localhost/"),
+            &url("tauri://localhost/")
+        ));
+    }
+
+    #[test]
     fn converts_the_dom_answer() {
         let answer = serde_json::json!({"ok": true, "result": {
             "total": 3, "returned": 1, "truncated": false, "truncated_bytes": false,
             "truncated_depth": false, "matches": [{"present": true, "value": "<p></p>"}]
         }});
-        let DevPayload::Dom(result) = dom_response("p", answer).into_result().unwrap() else {
-            panic!("not dom");
-        };
-        assert_eq!((result.selector.as_str(), result.total), ("p", 3));
+        let mut answer = answer;
+        answer["result"]["selector"] = serde_json::json!("dummy secret selector");
+        let result = dom_response(answer);
+        let json = serde_json::to_string(&result).unwrap();
+        assert!(!json.contains("dummy secret"));
+        assert!(!json.contains("selector"));
         let failed = dom_response(
-            "p",
-            serde_json::json!({"ok": false, "code": "no_match", "message": "p"}),
+            serde_json::json!({"ok": false, "code": "no_match", "message": "dummy secret"}),
         );
         assert_eq!(failed.code.as_deref(), Some("no_match"));
+        assert!(!serde_json::to_string(&failed)
+            .unwrap()
+            .contains("dummy secret"));
     }
 }

@@ -30,7 +30,7 @@
     busy = e.id;
     try {
       const info = await pluginHost.publishDev(e.dev, visibility);
-      ui.toast(`テーマ「${info.name}」v${info.version} を${visibility === 'private' ? '自分だけに' : 'みんなに'}配布しました`);
+      ui.toast(`テーマ「${info.name}」v${info.version} を${visibility === 'private' ? '自分のみに' : 'みんなに'}配布しました`);
     } catch (err) {
       ui.toast(`配布できませんでした: ${message(err)}`, 'error');
     } finally {
@@ -90,7 +90,7 @@
           <span class="theme-settings-tag">配布済み</span>
         {/if}
         {#if e.server?.visibility === 'private'}
-          <span class="theme-settings-tag theme-settings-tag-private">自分だけ</span>
+          <span class="theme-settings-tag theme-settings-tag-private">自分のみ</span>
         {/if}
       </div>
       {#if e.error}

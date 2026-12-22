@@ -710,6 +710,7 @@ dependencies = [
  "disnans-shared",
  "fastrand",
  "futures-util",
+ "libc",
  "reqwest",
  "serde",
  "serde_json",

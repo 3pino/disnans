@@ -7,6 +7,7 @@ export const DEV_CLI_DOM_EVENT = 'dev-cli:dom-request';
 export const DEV_CLI_STATE_EVENT = 'dev-cli:state-changed';
 export const DEV_CLI_STATUS_COMMAND = 'dev_cli_status';
 export const DEV_CLI_SET_ENABLED_COMMAND = 'dev_cli_set_enabled';
+const DEV_CLI_CLAIM_COMMAND = 'dev_cli_claim_request';
 export const DEV_CLI_SUBMIT_COMMAND = 'dev_cli_submit_result';
 
 export type DevCliStatus = { enabled: boolean; envEnabled: boolean; mobile: boolean };
@@ -31,17 +32,17 @@ export async function startDevCliBridge(): Promise<() => void> {
   if (!isDevCliSupported()) return () => {};
   const { listen } = await import('@tauri-apps/api/event');
   const { invoke } = await import('@tauri-apps/api/core');
-  const stopDom = await listen<DomQuery & { requestId: string; nonce: string }>(DEV_CLI_DOM_EVENT, ({ payload }) => {
+  const stopDom = await listen<DomQuery & { requestId: string; nonce: string }>(DEV_CLI_DOM_EVENT, async ({ payload }) => {
     const { requestId, nonce } = payload;
+    if (!await invoke<boolean>(DEV_CLI_CLAIM_COMMAND, { requestId, nonce }).catch(() => false)) return;
     let answer: unknown;
     try {
       answer = captureDom(document, payload);
-    } catch (error) {
-      answer = { ok: false, code: 'internal_error', message: error instanceof Error ? error.message : String(error) };
+    } catch {
+      answer = { ok: false, code: 'internal_error' };
     }
-    void invoke(DEV_CLI_SUBMIT_COMMAND, { requestId, nonce, payload: answer }).catch((error) =>
-      console.warn('failed to answer the developer CLI', error),
-    );
+    // A user can turn the feature off before this result arrives.
+    await invoke(DEV_CLI_SUBMIT_COMMAND, { requestId, nonce, payload: answer }).catch(() => {});
   });
   const stopState = await listen<{ enabled: boolean }>(DEV_CLI_STATE_EVENT, ({ payload }) => {
     devCli.enabled = payload.enabled;

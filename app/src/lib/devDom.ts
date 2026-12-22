@@ -30,7 +30,7 @@ export type DomResult = {
 
 export type DomCapture =
   | { ok: true; result: DomResult }
-  | { ok: false; code: 'invalid_selector' | 'no_match'; message: string };
+  | { ok: false; code: 'invalid_selector' | 'no_match' };
 
 const REDACTED = '[REDACTED]';
 const TRUNCATED_MARK = '<!-- truncated -->';
@@ -228,13 +228,13 @@ export function captureDom(doc: Document, query: DomQuery): DomCapture {
   let matched: Element[];
   try {
     matched = [...doc.querySelectorAll(query.selector)];
-  } catch (error) {
-    return { ok: false, code: 'invalid_selector', message: error instanceof Error ? error.message : String(error) };
+  } catch {
+    return { ok: false, code: 'invalid_selector' };
   }
   const { mode } = query;
   const result: DomResult = { total: matched.length, returned: 0, truncated: false, truncated_bytes: false, truncated_depth: false, matches: [] };
   if (mode.kind === 'count') return { ok: true, result };
-  if (matched.length === 0) return { ok: false, code: 'no_match', message: query.selector };
+  if (matched.length === 0) return { ok: false, code: 'no_match' };
 
   const taken = matched.slice(0, query.all ? query.limit : 1);
   const markup = mode.kind === 'outer' || mode.kind === 'inner';

@@ -343,7 +343,7 @@
     }}
     onclick={updateSuggest}
     onkeyup={(e) => {
-      // キャレットだけを動かしたときも、補完を出し直す
+      // キャレットのみを動かしたときも、補完を出し直す
       if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) updateSuggest();
     }}
     oncompositionstart={() => (composing = true)}

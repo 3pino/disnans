@@ -235,14 +235,13 @@ async fn dev_talks_to_the_running_app_without_a_server() {
     let server = DevServer::bind_at(Endpoint::from_path(socket), |request| {
         Box::pin(async move {
             match request {
-                DevRequest::Dom { selector, mode, .. } => {
+                DevRequest::Dom { mode, .. } => {
                     let value = if mode == DomMode::Inner {
                         ""
                     } else {
                         "<main></main>"
                     };
                     DevResponse::success(DevPayload::Dom(DomResult {
-                        selector,
                         total: 1,
                         returned: 1,
                         truncated: false,
@@ -274,8 +273,21 @@ async fn dev_talks_to_the_running_app_without_a_server() {
     assert_eq!(human.status.code(), Some(0));
     assert_eq!(human.stdout, b"<main></main>\n");
     assert!(human.stderr.is_empty());
-    let json = run_dev(client.path(), &["dev", "dom", "selector=main", "--json"], "").await;
-    assert_eq!(assert_success_json(&json)["selector"], "main");
+    let json = run_dev(
+        client.path(),
+        &[
+            "dev",
+            "dom",
+            "selector=main[data-test=dummy-secret]",
+            "--json",
+        ],
+        "",
+    )
+    .await;
+    let value = assert_success_json(&json);
+    assert_eq!(value["total"], 1);
+    assert!(value.get("selector").is_none());
+    assert!(!String::from_utf8_lossy(&json.stdout).contains("dummy-secret"));
     let eval = run_dev(client.path(), &["dev", "eval", "code=-"], "1 + 1").await;
     assert_eq!(eval.stdout, b"1 + 1\n");
     let hidden = run_dev(client.path(), &["dev", "screenshot"], "").await;
@@ -283,6 +295,25 @@ async fn dev_talks_to_the_running_app_without_a_server() {
     assert!(hidden.stdout.is_empty());
     assert!(String::from_utf8_lossy(&hidden.stderr).contains("非表示"));
     server.close().await;
+}
+
+#[test]
+fn dom_argument_diagnostics_do_not_echo_the_input() {
+    let client = tempfile::tempdir().unwrap();
+    let output = run_cli(
+        client.path(),
+        &[
+            "dev",
+            "dom",
+            "--max-bytes",
+            "selector=[data-secret=dummy-secret]",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(message.contains("DOM"), "{message}");
+    assert!(!message.contains("dummy-secret"), "{message}");
 }
 
 #[cfg(unix)]

@@ -50,8 +50,8 @@
       </MenuItem>
       <MenuItem class="publish-button-private" icon={Lock} onclick={() => pick('private')}>
         <span class="publish-button-item">
-          <span>自分だけに配布</span>
-          <span class="muted publish-button-detail">自分のデバイス（スマホも）でだけ使えます</span>
+          <span>自分のみに配布</span>
+          <span class="muted publish-button-detail">自分のデバイス（スマホも）でのみ使えます</span>
         </span>
       </MenuItem>
       {#if onunpublish}

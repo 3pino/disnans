@@ -145,7 +145,7 @@ function buttonProps(raw: unknown, fn: string): ButtonProps {
   const o = requireOpts<Opts<'button'>>(raw, fn);
   const text = o.text === undefined || o.text === null ? '' : String(o.text);
   if (!text && !o.icon) throw invalid('ui.button には text か icon を渡してください');
-  if (!text && !o.label) throw invalid('アイコンだけのボタンには label（読み上げ用の名前）を渡してください');
+  if (!text && !o.label) throw invalid('アイコンのみのボタンには label（読み上げ用の名前）を渡してください');
   const onClick = o.onClick;
   return {
     text,

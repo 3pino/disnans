@@ -8,7 +8,7 @@ use std::time::Duration;
 use disnans_client_core::dev_ipc::{MobileAction, MobileResult};
 use tauri::{AppHandle, LogicalSize, PhysicalPosition, PhysicalSize, WebviewWindow};
 
-use crate::dev_cli::{internal, lock, main_window, Failure};
+use crate::dev_cli::{internal, lock, main_window, Failure, Session};
 
 const WIDTH: f64 = 390.0;
 const HEIGHT: f64 = 844.0;
@@ -140,9 +140,11 @@ impl Mobile {
     pub async fn run(
         &self,
         app: &AppHandle,
+        session: &Session,
         action: MobileAction,
     ) -> Result<MobileResult, Failure> {
         let _lifecycle = self.lifecycle.lock().await;
+        session.run(|| Ok(()))?;
         let window = main_window(app)?;
         match action {
             MobileAction::Status => {}

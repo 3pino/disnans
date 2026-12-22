@@ -7,10 +7,9 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use disnans_client_core::dev_ipc::{
-    DISNANS_APP_ID, DOM_TIMEOUT, DevError, DevPayload,
-    DevRequest, DomMode, DomResult, Endpoint, EvalResult, MAX_EVAL_CODE_BYTES, MobileAction,
-    MobileResult, ScreenshotResult, WINDOW_TIMEOUT, default_endpoint, request_at,
-    running_lock_path,
+    DISNANS_APP_ID, DOM_TIMEOUT, DevError, DevPayload, DevRequest, DomMode, DomResult, Endpoint,
+    EvalResult, MAX_EVAL_CODE_BYTES, MobileAction, MobileResult, ScreenshotResult, WINDOW_TIMEOUT,
+    default_endpoint, request_at, running_lock_path,
 };
 use serde::Serialize;
 
@@ -66,17 +65,22 @@ impl Error {
             "app_not_running" => {
                 "Disnans が起動していません。デスクトップ版 Disnans を起動してください。".to_owned()
             }
-            "disabled" => "Disnans は起動していますが、開発者 CLI がオフです。「設定 → アプリ → 開発者 CLI」またはトレイメニューからオンにするか、DISNANS_DEV_CLI=1 で起動してください。".to_owned(),
-            "invalid_selector" => format!("CSS セレクターが不正です: {detail}"),
-            "no_match" => format!("セレクターに一致する要素がありません: {detail}"),
+            "disabled" => "Disnans は起動していますが、開発者 CLI がオフです。「設定 → アプリ → 開発者 CLI」またはトレイメニューからオンにしてください。".to_owned(),
+            "invalid_selector" => "CSS セレクターが不正です".to_owned(),
+            "no_match" => "セレクターに一致する要素がありません".to_owned(),
+            "wrong_origin" => "Disnans のウィンドウがアプリの画面を表示していません".to_owned(),
             "window_hidden" => "ウィンドウが非表示（トレイに格納中）です。ウィンドウを表示してから実行してください。".to_owned(),
             "window_minimized" => "ウィンドウが最小化されています。ウィンドウを元に戻してから実行してください。".to_owned(),
             "capture_failed" => format!("スクリーンショットを撮れませんでした: {detail}"),
-            "eval_error" => detail,
+            "eval_error" => match detail.as_str() {
+                "TypeError" | "RangeError" | "ReferenceError" | "SyntaxError" => format!("JavaScript の実行に失敗しました（{detail}）"),
+                _ => "JavaScript の実行に失敗しました".to_owned(),
+            },
             "timeout" => "時間内に応答がありませんでした".to_owned(),
             "busy" => "同時に処理できる数を超えています。少し待ってから実行してください".to_owned(),
             "invalid_request" => format!("指定が不正です: {detail}"),
-            _ => format!("アプリ内でエラーが起きました: {detail}"),
+            _ if matches!(error, DevError::Remote { .. }) => "アプリ内でエラーが発生しました".to_owned(),
+            _ => format!("開発者 CLI の処理に失敗しました: {detail}"),
         }
     }
 }
@@ -87,12 +91,6 @@ fn report_error(error: &Error, stderr: &mut impl Write) -> u8 {
         "エラー: {}",
         output::escape_human_multiline(&error.message())
     );
-    if let Error::Dev(DevError::Remote {
-        stack: Some(stack), ..
-    }) = error
-    {
-        let _ = writeln!(stderr, "{}", output::escape_human_multiline(stack));
-    }
     error.exit_code()
 }
 
@@ -340,7 +338,10 @@ async fn execute(
         }
         DevAction::Dom(args) => {
             let request = args.request().map_err(Error::Usage)?;
-            let DevRequest::Dom { mode, all, limit, .. } = &request else {
+            let DevRequest::Dom {
+                mode, all, limit, ..
+            } = &request
+            else {
                 return Err(unexpected());
             };
             match send(context, &request, DOM_TIMEOUT).await? {
@@ -455,8 +456,12 @@ mod tests {
             return DevResponse::err("internal_error", "not dom");
         };
         match selector.as_str() {
-            "[" => return DevResponse::err("invalid_selector", "bad"),
-            ".none" if *mode != DomMode::Count => return DevResponse::err("no_match", selector),
+            selector if selector.starts_with('[') => {
+                return DevResponse::err("invalid_selector", selector);
+            }
+            selector if selector.starts_with(".none") && *mode != DomMode::Count => {
+                return DevResponse::err("no_match", selector);
+            }
             _ => {}
         }
         let total = if selector == ".none" { 0 } else { 3 };
@@ -471,7 +476,6 @@ mod tests {
         };
         let truncated = selector == ".cut";
         DevResponse::success(DevPayload::Dom(DomResult {
-            selector: selector.clone(),
             total,
             returned: matches.len(),
             truncated,
@@ -592,9 +596,12 @@ mod tests {
 
         let (code, out, _) = test.run(&["dom", "selector=.none", "total"], "").await;
         assert_eq!((code, out.as_str()), (0, "0\n"));
-        let (code, out, _) = test.run(&["dom", "selector=p", "total", "--json"], "").await;
+        let (code, out, _) = test
+            .run(&["dom", "selector=p", "total", "--json"], "")
+            .await;
         assert_eq!(code, 0);
         assert_eq!(json(&out)["total"], 3);
+        assert!(json(&out).get("selector").is_none());
 
         let (code, out, err) = test.run(&["dom", "selector=.bare", "attr=title"], "").await;
         assert_eq!((code, out.as_str()), (0, ""));
@@ -609,11 +616,17 @@ mod tests {
             assert!(err.contains(flag), "{err}");
         }
 
-        for (selector, exit, text) in [(".none", 1, "一致する要素"), ("[", 2, "不正")] {
-            let (code, out, err) = test.run(&["dom", &format!("selector={selector}")], "").await;
+        for (selector, exit, text) in [
+            (".none[data-secret=dummy-secret]", 1, "一致する要素"),
+            ("[dummy-secret", 2, "不正"),
+        ] {
+            let (code, out, err) = test
+                .run(&["dom", &format!("selector={selector}")], "")
+                .await;
             assert_eq!(code, exit, "{err}");
             assert!(out.is_empty());
             assert!(err.contains(text), "{err}");
+            assert!(!err.contains("dummy-secret"), "{err}");
         }
     }
 
@@ -686,13 +699,18 @@ mod tests {
             serde_json::json!({"enabled": true, "width": 390, "height": 844, "is_mobile": true})
         );
 
-        for args in [["eval", "--json", "code=1+1"], ["eval", "code=1+1", "--json"]] {
+        for args in [
+            ["eval", "--json", "code=1+1"],
+            ["eval", "code=1+1", "--json"],
+        ] {
             let (code, out, err) = test.run(&args, "").await;
             assert_eq!(code, 0, "{err}");
             assert_eq!(json(&out)["value"], "1+1|5000");
             assert_eq!(json(&out)["type"], "string");
         }
-        let (_, out, _) = test.run(&["eval", "code=-1", "--timeout-ms", "100"], "").await;
+        let (_, out, _) = test
+            .run(&["eval", "code=-1", "--timeout-ms", "100"], "")
+            .await;
         assert_eq!(out, "-1|100\n");
         let (_, out, _) = test.run(&["eval", "code=-"], "const a = 1;").await;
         assert_eq!(out, "const a = 1;|5000\n");
@@ -705,10 +723,8 @@ mod tests {
 
         let (code, out, err) = test.run(&["eval", "code=boom"], "").await;
         assert_eq!((code, out.as_str()), (1, ""));
-        assert!(
-            err.contains("Error: boom") && err.contains("at boom:1"),
-            "{err}"
-        );
+        assert!(err.contains("JavaScript"), "{err}");
+        assert!(!err.contains("boom"), "{err}");
         let (code, _, err) = test.run(&["eval", "code=hidden"], "").await;
         assert_eq!(code, 1);
         assert!(err.contains("非表示"), "{err}");
@@ -724,6 +740,6 @@ mod tests {
         let _lock = acquire_running_lock(&test.lock).unwrap();
         let (code, _, err) = test.run(&["mobile"], "").await;
         assert_eq!(code, 3);
-        assert!(err.contains("DISNANS_DEV_CLI=1"), "{err}");
+        assert!(err.contains("開発者 CLI がオフ"), "{err}");
     }
 }

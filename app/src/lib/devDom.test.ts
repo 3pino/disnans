@@ -65,9 +65,9 @@ describe('captureDom', () => {
 
   it('reports no match and an invalid selector', () => {
     for (const kind of ['outer', 'inner', 'text'] as const) {
-      expect(captureDom(document, query('.none', { mode: { kind } }))).toMatchObject({ ok: false, code: 'no_match' });
+      expect(captureDom(document, query('.none[data-secret=dummy-secret]', { mode: { kind } }))).toEqual({ ok: false, code: 'no_match' });
     }
-    expect(captureDom(document, query('['))).toMatchObject({ ok: false, code: 'invalid_selector' });
+    expect(captureDom(document, query('.dummy-secret, ['))).toEqual({ ok: false, code: 'invalid_selector' });
   });
 
   it('returns up to the limit with all', () => {

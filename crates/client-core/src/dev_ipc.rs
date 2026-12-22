@@ -165,8 +165,6 @@ pub struct DomMatch {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DomResult {
-    #[serde(default)]
-    pub selector: String,
     pub total: usize,
     pub returned: usize,
     pub truncated: bool,
@@ -341,7 +339,7 @@ pub use transport::{
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod transport {
-    use std::fs::{File, OpenOptions, TryLockError};
+    use std::fs::{File, TryLockError};
     use std::future::Future;
     use std::io;
     use std::path::Path;
@@ -378,28 +376,19 @@ mod transport {
 
     /// Takes the lock that says "the app is running". Keep the file open until exit.
     pub fn acquire_running_lock(path: &Path) -> io::Result<File> {
-        let file = imp::create_lock_file(path)?;
-        // A client may hold its probing lock for a moment
-        for _ in 0..50 {
-            match file.try_lock() {
-                Ok(()) => return Ok(file),
-                Err(TryLockError::WouldBlock) => {
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                Err(TryLockError::Error(e)) => return Err(e),
-            }
+        let file = imp::open_lock_file(path, true)?;
+        match file.try_lock() {
+            Ok(()) => Ok(file),
+            Err(TryLockError::WouldBlock) => Err(io::ErrorKind::WouldBlock.into()),
+            Err(TryLockError::Error(e)) => Err(e),
         }
-        Err(io::Error::new(
-            io::ErrorKind::WouldBlock,
-            "another instance holds the lock",
-        ))
     }
 
     /// Whether an app holds the lock. Never creates the file.
     pub fn is_app_running(path: &Path) -> bool {
         // 32, 33: ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
         let violation = |e: &io::Error| cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33));
-        match OpenOptions::new().read(true).write(true).open(path) {
+        match imp::open_lock_file(path, false) {
             Ok(file) => match file.try_lock_shared() {
                 Ok(()) => false,
                 Err(TryLockError::WouldBlock) => true,
@@ -466,8 +455,12 @@ mod transport {
         .await;
     }
 
-    async fn serve<S>(mut stream: S, handler: Handler, limiter: Arc<Semaphore>)
-    where
+    async fn serve<S>(
+        mut stream: S,
+        handler: Handler,
+        limiter: Arc<Semaphore>,
+        stopped: watch::Receiver<bool>,
+    ) where
         S: AsyncRead + AsyncWrite + Unpin,
     {
         let Ok(permit) = limiter.try_acquire_owned() else {
@@ -479,13 +472,15 @@ mod transport {
         let read =
             tokio::time::timeout(IO_TIMEOUT, read_line(&mut stream, MAX_REQUEST_LINE_BYTES)).await;
         let invalid = |message: String| DevResponse::err("invalid_request", message);
+        let stopping = *stopped.borrow();
         let response = match read {
             Ok(Ok(line)) => match serde_json::from_slice::<RequestLine>(&line) {
                 Ok(line) if line.v != PROTOCOL_VERSION => {
                     invalid("unsupported protocol version".to_owned())
                 }
                 Ok(line) => match line.request.validate() {
-                    Ok(()) => handler(line.request).await,
+                    Ok(()) if !stopping => handler(line.request).await,
+                    Ok(()) => return,
                     Err(e) => invalid(e.to_string()),
                 },
                 Err(_) => invalid("request is not valid".to_owned()),
@@ -512,7 +507,6 @@ mod transport {
             F: Fn(DevRequest) -> HandlerFuture + Send + Sync + 'static,
         {
             let endpoint = default_endpoint(app_id)?;
-            imp::prepare_default(&endpoint)?;
             Self::bind_at(endpoint, handler).await
         }
 
@@ -608,7 +602,7 @@ mod transport {
             }
         };
         serde_json::from_slice::<DevResponse>(&answer)
-            .map_err(|e| DevError::Protocol(e.to_string()))?
+            .map_err(|_| DevError::Protocol("response is not valid".to_owned()))?
             .into_result()
     }
 
@@ -642,12 +636,11 @@ mod transport {
 
     #[cfg(unix)]
     mod imp {
-        use std::ffi::OsString;
+        use std::ffi::{CString, OsString};
         use std::fs;
         use std::io::{self, Read};
-        use std::os::unix::fs::{
-            DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt,
-        };
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt};
         use std::path::{Path, PathBuf};
         use std::sync::Arc;
         use std::time::Duration;
@@ -709,45 +702,116 @@ mod transport {
             fs::File::open("/dev/urandom")?.read_exact(bytes)
         }
 
-        fn private_dir(dir: &Path) -> io::Result<()> {
-            fs::DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(dir)?;
-            fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
+        fn uid() -> u32 {
+            // SAFETY: no arguments or memory access.
+            unsafe { libc::geteuid() }
         }
 
-        pub(super) fn create_lock_file(path: &Path) -> io::Result<fs::File> {
-            if let Some(dir) = path.parent() {
-                private_dir(dir)?;
+        fn denied(what: &'static str) -> io::Error {
+            io::Error::new(io::ErrorKind::PermissionDenied, what)
+        }
+
+        // Check from the root down so that another UID cannot substitute a component after
+        // validation. In a root-owned sticky directory (e.g. /tmp) it cannot replace our entries.
+        fn secure_parent(path: &Path, create: bool) -> io::Result<()> {
+            let dir = path.parent().ok_or_else(|| denied("no IPC directory"))?;
+            if !dir.is_absolute()
+                || dir
+                    .components()
+                    .any(|c| c == std::path::Component::ParentDir)
+            {
+                return Err(denied("unsafe IPC directory path"));
+            }
+            let uid = uid();
+            let mut ancestors: Vec<_> = dir.ancestors().collect();
+            while let Some(part) = ancestors.pop() {
+                let meta = match fs::symlink_metadata(part) {
+                    Err(e) if create && e.kind() == io::ErrorKind::NotFound => {
+                        match fs::DirBuilder::new().mode(0o700).create(part) {
+                            Ok(()) => {}
+                            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                            Err(e) => return Err(e),
+                        }
+                        fs::symlink_metadata(part)?
+                    }
+                    other => other?,
+                };
+                let mode = meta.mode();
+                let trusted = if part == dir {
+                    meta.uid() == uid && mode & 0o777 == 0o700
+                } else {
+                    (meta.uid() == uid || meta.uid() == 0)
+                        && (mode & 0o022 == 0 || (meta.uid() == 0 && mode & 0o1000 != 0))
+                };
+                if !meta.is_dir() || !trusted {
+                    return Err(denied(
+                        "unsafe IPC directory ownership, permissions, or type",
+                    ));
+                }
+            }
+            Ok(())
+        }
+
+        pub(super) fn open_lock_file(path: &Path, create: bool) -> io::Result<fs::File> {
+            secure_parent(path, create)?;
+            match fs::symlink_metadata(path) {
+                Ok(meta) if !meta.is_file() => {
+                    return Err(denied("the lock is not a regular file"));
+                }
+                Err(e) if !create || e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => {}
             }
             let file = fs::OpenOptions::new()
                 .read(true)
                 .write(true)
-                .create(true)
+                .create(create)
                 .truncate(false)
                 .mode(0o600)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
                 .open(path)?;
-            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+            let meta = file.metadata()?;
+            if !meta.is_file()
+                || meta.uid() != uid()
+                || meta.mode() & 0o777 != 0o600
+                || meta.nlink() != 1
+            {
+                return Err(denied("unsafe IPC lock file"));
+            }
             Ok(file)
         }
 
-        /// Secures the shared `3pino-works` folder above the app's folder.
-        pub(super) fn prepare_default(endpoint: &Endpoint) -> io::Result<()> {
-            match endpoint.0.parent().and_then(Path::parent) {
-                Some(dir) => private_dir(dir),
-                None => Ok(()),
-            }
-        }
-
-        fn is_socket(path: &Path) -> bool {
-            fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_socket())
-        }
-
         pub(super) fn remove_endpoint(endpoint: &Endpoint) {
-            if is_socket(&endpoint.0) {
+            if secure_parent(&endpoint.0, false).is_ok()
+                && fs::symlink_metadata(&endpoint.0)
+                    .is_ok_and(|m| m.file_type().is_socket() && m.uid() == uid())
+            {
                 let _ = fs::remove_file(&endpoint.0);
             }
+        }
+
+        fn set_socket_mode(path: &Path) -> io::Result<()> {
+            let name = CString::new(path.as_os_str().as_bytes())?;
+            // SAFETY: the name is NUL-terminated. Do not chmod the target of a link.
+            if unsafe {
+                libc::fchmodat(
+                    libc::AT_FDCWD,
+                    name.as_ptr(),
+                    0o600,
+                    libc::AT_SYMLINK_NOFOLLOW,
+                )
+            } == 0
+            {
+                Ok(())
+            } else {
+                Err(io::Error::last_os_error())
+            }
+        }
+
+        fn verify_uid(stream: &UnixStream, expected: u32) -> io::Result<()> {
+            if stream.peer_cred()?.uid() != expected {
+                return Err(denied("the local IPC peer belongs to another user"));
+            }
+            Ok(())
         }
 
         pub(super) struct Listener {
@@ -758,13 +822,10 @@ mod transport {
         impl Listener {
             pub(super) fn bind(endpoint: &Endpoint) -> Result<Self, DevError> {
                 let path = &endpoint.0;
-                let dir = path
-                    .parent()
-                    .ok_or_else(|| io::Error::other("the socket needs a folder"))?;
-                private_dir(dir)?;
+                secure_parent(path, true)?;
                 match fs::symlink_metadata(path) {
                     Ok(meta) => {
-                        if !meta.file_type().is_socket() {
+                        if !meta.file_type().is_socket() || meta.uid() != uid() {
                             return Err(io::Error::new(
                                 io::ErrorKind::AlreadyExists,
                                 "the socket path is not a socket",
@@ -784,8 +845,11 @@ mod transport {
                     Err(e) => return Err(e.into()),
                 }
                 let listener = UnixListener::bind(path)?;
-                fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
-                let owner_uid = fs::metadata(path)?.uid();
+                if let Err(e) = set_socket_mode(path) {
+                    remove_endpoint(endpoint);
+                    return Err(e.into());
+                }
+                let owner_uid = uid();
                 Ok(Self {
                     listener,
                     owner_uid,
@@ -797,12 +861,13 @@ mod transport {
                 let mut connections = JoinSet::new();
                 loop {
                     tokio::select! {
+                        biased;
                         _ = stopped.changed() => break,
                         Some(_) = connections.join_next() => {}
                         accepted = self.listener.accept() => match accepted {
                             Ok((stream, _)) => {
-                                if stream.peer_cred().is_ok_and(|c| c.uid() == self.owner_uid) {
-                                    connections.spawn(serve(stream, handler.clone(), limiter.clone()));
+                                if verify_uid(&stream, self.owner_uid).is_ok() && !*stopped.borrow() {
+                                    connections.spawn(serve(stream, handler.clone(), limiter.clone(), stopped.clone()));
                                 }
                             }
                             Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
@@ -814,7 +879,26 @@ mod transport {
         }
 
         pub(super) async fn connect(endpoint: &Endpoint) -> io::Result<UnixStream> {
-            UnixStream::connect(&endpoint.0).await
+            secure_parent(&endpoint.0, false)?;
+            let meta = fs::symlink_metadata(&endpoint.0)?;
+            if !meta.file_type().is_socket() || meta.uid() != uid() || meta.mode() & 0o777 != 0o600
+            {
+                return Err(denied("unsafe IPC socket ownership, permissions, or type"));
+            }
+            let stream = UnixStream::connect(&endpoint.0).await?;
+            verify_uid(&stream, uid())?;
+            Ok(stream)
+        }
+
+        #[cfg(test)]
+        #[tokio::test]
+        async fn peer_uid_must_match_the_expected_identity() {
+            let (stream, _peer) = UnixStream::pair().unwrap();
+            assert!(verify_uid(&stream, uid()).is_ok());
+            assert_eq!(
+                verify_uid(&stream, uid() ^ 1).unwrap_err().kind(),
+                io::ErrorKind::PermissionDenied
+            );
         }
     }
 
@@ -823,6 +907,8 @@ mod transport {
         use std::ffi::c_void;
         use std::fs;
         use std::io;
+        use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+        use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
         use std::path::{Path, PathBuf};
         use std::sync::Arc;
         use std::time::Duration;
@@ -834,16 +920,23 @@ mod transport {
         use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree};
         use windows_sys::Win32::Security::Authorization::{
             ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
-            SDDL_REVISION_1,
+            GetSecurityInfo, SDDL_REVISION_1, SE_FILE_OBJECT,
         };
         use windows_sys::Win32::Security::Cryptography::{
             BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
         };
         use windows_sys::Win32::Security::{
-            GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY,
-            TOKEN_USER, TokenUser,
+            GetTokenInformation, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+            SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
         };
-        use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+            FILE_SHARE_READ, FILE_SHARE_WRITE,
+        };
+        use windows_sys::Win32::System::Pipes::GetNamedPipeServerProcessId;
+        use windows_sys::Win32::System::Threading::{
+            GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+        };
 
         use super::{DevError, Handler, JoinSet, MAX_CONCURRENT_REQUESTS, serve, validate_app_id};
 
@@ -861,13 +954,13 @@ mod transport {
             }
         }
 
-        /// The user's SID as text (`S-1-5-21-…`).
-        fn user_sid() -> io::Result<String> {
+        /// A process token's user SID as text (`S-1-5-21-…`).
+        fn token_user_sid(process: HANDLE) -> io::Result<String> {
             // SAFETY: the handle and the allocated text are released here, and the buffer is
             // large enough and aligned for TOKEN_USER.
             unsafe {
                 let mut token: HANDLE = std::ptr::null_mut();
-                if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+                if OpenProcessToken(process, TOKEN_QUERY, &mut token) == 0 {
                     return Err(io::Error::last_os_error());
                 }
                 let mut len = 0u32;
@@ -886,8 +979,16 @@ mod transport {
                     return Err(failure);
                 }
                 let user = &*buf.as_ptr().cast::<TOKEN_USER>();
-                let mut text: *mut u16 = std::ptr::null_mut();
-                if ConvertSidToStringSidW(user.User.Sid, &mut text) == 0 {
+                sid_text(user.User.Sid)
+            }
+        }
+
+        /// `sid` must be a valid SID from the OS for the duration of this call.
+        unsafe fn sid_text(sid: PSID) -> io::Result<String> {
+            let mut text: *mut u16 = std::ptr::null_mut();
+            // SAFETY: the caller supplies a live SID. The OS allocates the terminated string.
+            unsafe {
+                if ConvertSidToStringSidW(sid, &mut text) == 0 {
                     return Err(io::Error::last_os_error());
                 }
                 let n = (0..).take_while(|&i| *text.add(i) != 0).count();
@@ -895,6 +996,63 @@ mod transport {
                 LocalFree(text.cast::<c_void>());
                 Ok(sid)
             }
+        }
+
+        fn pipe_owner(client: &NamedPipeClient) -> io::Result<String> {
+            let mut sid: PSID = std::ptr::null_mut();
+            let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+            // SAFETY: the live pipe handle and requested output pointers are valid.
+            let status = unsafe {
+                GetSecurityInfo(
+                    client.as_raw_handle(),
+                    SE_FILE_OBJECT,
+                    OWNER_SECURITY_INFORMATION,
+                    &mut sid,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    &mut descriptor,
+                )
+            };
+            if status != 0 {
+                return Err(io::Error::from_raw_os_error(status as i32));
+            }
+            // SAFETY: the SID lives in the descriptor returned by GetSecurityInfo.
+            unsafe {
+                let owner = sid_text(sid);
+                LocalFree(descriptor);
+                owner
+            }
+        }
+
+        fn user_sid() -> io::Result<String> {
+            // SAFETY: the current process pseudo-handle is always valid.
+            token_user_sid(unsafe { GetCurrentProcess() })
+        }
+
+        fn verify_server_user(client: &NamedPipeClient, expected: &str) -> io::Result<()> {
+            let mut pid = 0;
+            // SAFETY: the connected pipe is live and pid is an output u32.
+            if unsafe { GetNamedPipeServerProcessId(client.as_raw_handle(), &mut pid) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            // SAFETY: the returned handle, if any, is owned by this function.
+            let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+            if process.is_null() {
+                return Err(io::Error::last_os_error());
+            }
+            // SAFETY: OpenProcess returned a valid new handle.
+            let process = unsafe { OwnedHandle::from_raw_handle(process) };
+            // Also check the connected object, independent of the lifetime/reuse of its PID.
+            if token_user_sid(process.as_raw_handle())? != expected
+                || pipe_owner(client)? != expected
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "the local IPC server belongs to another user",
+                ));
+            }
+            Ok(())
         }
 
         pub fn default_endpoint(app_id: &str) -> Result<Endpoint, DevError> {
@@ -931,20 +1089,53 @@ mod transport {
             }
         }
 
-        pub(super) fn create_lock_file(path: &Path) -> io::Result<fs::File> {
-            if let Some(dir) = path.parent() {
-                fs::create_dir_all(dir)?;
+        pub(super) fn open_lock_file(path: &Path, create: bool) -> io::Result<fs::File> {
+            let unsafe_path =
+                || io::Error::new(io::ErrorKind::PermissionDenied, "unsafe IPC lock path");
+            use std::path::{Component, Prefix};
+            let dir = path
+                .parent()
+                .filter(|p| p.is_absolute())
+                .ok_or_else(unsafe_path)?;
+            if !matches!(dir.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
+                || dir.components().any(|c| c == Component::ParentDir)
+            {
+                return Err(unsafe_path());
             }
-            fs::OpenOptions::new()
+            let mut ancestors: Vec<_> = dir.ancestors().filter(|p| p.has_root()).collect();
+            // Keep each checked directory open without delete sharing while opening children.
+            let mut pinned = Vec::new();
+            while let Some(part) = ancestors.pop() {
+                if create && part.parent().is_some_and(Path::has_root) {
+                    match fs::create_dir(part) {
+                        Ok(()) => {}
+                        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                        Err(e) => return Err(e),
+                    }
+                }
+                let parent = fs::OpenOptions::new()
+                    .access_mode(0)
+                    .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+                    .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+                    .open(part)?;
+                let meta = parent.metadata()?;
+                if !meta.is_dir() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                    return Err(unsafe_path());
+                }
+                pinned.push(parent);
+            }
+            let file = fs::OpenOptions::new()
                 .read(true)
                 .write(true)
-                .create(true)
+                .create(create)
                 .truncate(false)
-                .open(path)
-        }
-
-        pub(super) fn prepare_default(_endpoint: &Endpoint) -> io::Result<()> {
-            Ok(())
+                .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+                .open(path)?;
+            let meta = file.metadata()?;
+            if !meta.is_file() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                return Err(unsafe_path());
+            }
+            Ok(file)
         }
 
         /// The pipe goes away with its last handle.
@@ -962,7 +1153,7 @@ mod transport {
         unsafe impl Sync for Security {}
 
         fn sddl(sid: &str) -> String {
-            format!("D:P(A;;GA;;;{sid})(A;;GA;;;SY)")
+            format!("O:{sid}D:P(A;;GA;;;{sid})(A;;GA;;;SY)")
         }
 
         impl Security {
@@ -1040,9 +1231,13 @@ mod transport {
                 let mut connections = JoinSet::new();
                 loop {
                     tokio::select! {
+                        biased;
                         _ = stopped.changed() => break,
                         Some(_) = connections.join_next() => {}
                         connected = self.server.connect() => {
+                            if *stopped.borrow() {
+                                break;
+                            }
                             // Make the next instance first, so that the name stays ours
                             let next = match self.security.create(&self.name, false) {
                                 Ok(next) => next,
@@ -1053,7 +1248,7 @@ mod transport {
                             };
                             let stream = std::mem::replace(&mut self.server, next);
                             if connected.is_ok() {
-                                connections.spawn(serve(stream, handler.clone(), limiter.clone()));
+                                connections.spawn(serve(stream, handler.clone(), limiter.clone(), stopped.clone()));
                             } else {
                                 tokio::time::sleep(Duration::from_millis(50)).await;
                             }
@@ -1073,7 +1268,16 @@ mod transport {
                         attempts += 1;
                         tokio::time::sleep(Duration::from_millis(50)).await;
                     }
-                    other => return other,
+                    Ok(client) => {
+                        verify_server_user(&client, &user_sid()?).map_err(|e| {
+                            io::Error::new(
+                                io::ErrorKind::PermissionDenied,
+                                format!("could not verify the local IPC server: {e}"),
+                            )
+                        })?;
+                        return Ok(client);
+                    }
+                    Err(e) => return Err(e),
                 }
             }
         }
@@ -1082,11 +1286,30 @@ mod transport {
         mod tests {
             use super::*;
 
+            #[tokio::test]
+            async fn verifies_the_server_process_user_before_exchange() {
+                let name = format!(
+                    r"\\.\pipe\disnans-test-{}",
+                    super::super::new_secret().unwrap()
+                );
+                let sid = user_sid().unwrap();
+                let _server = Security::for_user(&sid)
+                    .unwrap()
+                    .create(&name, true)
+                    .unwrap();
+                let client = ClientOptions::new().open(name).unwrap();
+                assert!(verify_server_user(&client, &sid).is_ok());
+                assert_eq!(
+                    verify_server_user(&client, "S-1-0-0").unwrap_err().kind(),
+                    io::ErrorKind::PermissionDenied
+                );
+            }
+
             #[test]
             fn the_pipe_is_open_to_the_user_and_the_system_only() {
                 let sid = user_sid().unwrap();
                 assert!(sid.starts_with("S-1-"), "{sid}");
-                assert_eq!(sddl("S-1-5-1"), "D:P(A;;GA;;;S-1-5-1)(A;;GA;;;SY)");
+                assert_eq!(sddl("S-1-5-1"), "O:S-1-5-1D:P(A;;GA;;;S-1-5-1)(A;;GA;;;SY)");
                 assert!(Security::for_user(&sid).is_ok());
                 assert!(Security::for_user("not a sid").is_err());
             }
@@ -1152,8 +1375,7 @@ mod transport {
 
         fn payload_for(request: &DevRequest) -> DevPayload {
             match request {
-                DevRequest::Dom { selector, .. } => DevPayload::Dom(DomResult {
-                    selector: selector.clone(),
+                DevRequest::Dom { .. } => DevPayload::Dom(DomResult {
                     total: 2,
                     returned: 1,
                     truncated: false,
@@ -1421,7 +1643,7 @@ mod transport {
         async fn unix_replaces_stale_sockets_but_never_other_files() {
             let test = setup();
             let path = test.endpoint.path().to_owned();
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            drop(acquire_running_lock(&test.lock).unwrap());
             drop(std::os::unix::net::UnixListener::bind(&path).unwrap());
             assert!(path.exists());
             let server = DevServer::bind_at(test.endpoint.clone(), echo)
@@ -1447,6 +1669,83 @@ mod transport {
                     .is_err()
             );
             assert!(std::fs::symlink_metadata(&path).unwrap().is_symlink());
+        }
+
+        #[cfg(unix)]
+        #[tokio::test]
+        async fn ipc_paths_reject_links_and_unsafe_modes_without_chmod() {
+            use std::fs;
+            use std::os::unix::fs::{PermissionsExt, symlink};
+
+            let test = setup();
+            let path = test.endpoint.path();
+            let parent = path.parent().unwrap();
+            let target = test._dir.path().join("target");
+            fs::create_dir(&target).unwrap();
+            fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).unwrap();
+            symlink(&target, parent).unwrap();
+            assert!(acquire_running_lock(&test.lock).is_err());
+            assert!(
+                DevServer::bind_at(test.endpoint.clone(), echo)
+                    .await
+                    .is_err()
+            );
+            assert!(test.send(&DevRequest::Screenshot).await.is_err());
+            assert_eq!(
+                fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+                0o755
+            );
+            fs::remove_file(parent).unwrap();
+
+            fs::create_dir(parent).unwrap();
+            fs::set_permissions(parent, fs::Permissions::from_mode(0o755)).unwrap();
+            assert!(acquire_running_lock(&test.lock).is_err());
+            assert!(
+                DevServer::bind_at(test.endpoint.clone(), echo)
+                    .await
+                    .is_err()
+            );
+            assert_eq!(
+                fs::metadata(parent).unwrap().permissions().mode() & 0o777,
+                0o755
+            );
+            fs::set_permissions(parent, fs::Permissions::from_mode(0o700)).unwrap();
+            let sentinel = target.join("sentinel");
+            fs::write(&sentinel, b"unchanged").unwrap();
+            symlink(&sentinel, &test.lock).unwrap();
+            assert!(acquire_running_lock(&test.lock).is_err());
+            assert!(!is_app_running(&test.lock));
+            assert_eq!(fs::read(sentinel).unwrap(), b"unchanged");
+        }
+
+        #[test]
+        fn running_lock_rejects_directories_and_busy_locks() {
+            let test = setup();
+            let owner = acquire_running_lock(&test.lock).unwrap();
+            assert!(is_app_running(&test.lock));
+            assert_eq!(
+                acquire_running_lock(&test.lock).unwrap_err().kind(),
+                io::ErrorKind::WouldBlock
+            );
+            drop(owner);
+            std::fs::remove_file(&test.lock).unwrap();
+            std::fs::create_dir(&test.lock).unwrap();
+            assert!(acquire_running_lock(&test.lock).is_err());
+            assert!(!is_app_running(&test.lock));
+        }
+
+        #[tokio::test]
+        async fn stopping_rejects_a_waiting_connection_before_dispatch() {
+            let (mut client, server) = tokio::io::duplex(1024);
+            let (stop, stopped) = watch::channel(false);
+            let handler: Handler = Arc::new(|_| panic!("stopped handler ran"));
+            let task = tokio::spawn(serve(server, handler, Arc::new(Semaphore::new(1)), stopped));
+            stop.send_replace(true);
+            client
+                .write_all(b"{\"v\":1,\"op\":\"screenshot\"}\n")
+                .await
+                .unwrap();
+            task.await.unwrap();
         }
 
         #[cfg(unix)]

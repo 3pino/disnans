@@ -153,7 +153,7 @@
         <span class="plugin-settings-tag">配布済み</span>
       {/if}
       {#if e.server?.visibility === 'private'}
-        <span class="plugin-settings-tag plugin-settings-tag-private">自分だけ</span>
+        <span class="plugin-settings-tag plugin-settings-tag-private">自分のみ</span>
       {/if}
     </div>
     {#if e.error}
@@ -175,7 +175,7 @@
       <Button type="submit" disabled={devDir.trim() === pluginHost.devDir}><FolderOpen size={15} />設定</Button>
     </div>
     <p class="muted plugin-settings-small">
-      フォルダの中のサブフォルダ（manifest.json と main.js、テーマなら theme.css）を、このデバイスでだけ読み込みます。保存すると自動で読み込み直します。
+      フォルダの中のサブフォルダ（manifest.json と main.js、テーマなら theme.css）を、このデバイスでのみ読み込みます。保存すると自動で読み込み直します。
     </p>
     {#if pluginHost.devError}
       <StatusLine kind="error" icon={CircleAlert}>{pluginHost.devError}</StatusLine>

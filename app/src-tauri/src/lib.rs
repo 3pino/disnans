@@ -250,6 +250,7 @@ macro_rules! desktop_handler {
             snapshot::screen_snapshot,
             dev_cli::dev_cli_status,
             dev_cli::dev_cli_set_enabled,
+            dev_cli::dev_cli_claim_request,
             dev_cli::dev_cli_submit_result,
             $($extra)*
         )

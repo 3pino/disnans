@@ -46,7 +46,7 @@ describe('localVersion / pluginUpdateText', () => {
     expect(localVersion(entry(null, pub))).toBe('');
   });
   it('説明に配布先と版を書く', () => {
-    expect(pluginUpdateText(entry('1.1.0', { ...pub, visibility: 'private' }))).toBe('v1.0.0 → v1.1.0（自分だけに配布）');
+    expect(pluginUpdateText(entry('1.1.0', { ...pub, visibility: 'private' }))).toBe('v1.0.0 → v1.1.0（自分のみに配布）');
   });
   it('版が同じなら中身が変わったことを書く', () => {
     expect(pluginUpdateText(entry('1.0.0', pub))).toBe('v1.0.0 → v1.0.0（版は同じで中身が変わりました）（みんなに配布）');
