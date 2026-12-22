@@ -164,7 +164,7 @@ function serializeChildren(context: Context, element: Element, depth: number, di
   if (tag === 'script') {
     writer.write('<!-- script omitted -->');
   } else if (tag === 'style') {
-    if (directRoot) writer.writeText(text);
+    if (directRoot) writer.writeText(redactText(text));
     else writer.write('<!-- style omitted -->');
   } else if (tag === 'textarea' && isSecretField(element)) {
     if (text) writer.write(REDACTED);

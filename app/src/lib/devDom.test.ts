@@ -157,6 +157,15 @@ describe('captureDom', () => {
     expect(value('script')).toBe('<script><!-- script omitted --></script>');
   });
 
+  it('redacts token URLs when a style element is selected directly', () => {
+    body('<style>.x { background: url("https://example.test/?token=secret123"); }</style>');
+    for (const kind of ['outer', 'inner', 'text'] as const) {
+      const output = value('style', { kind });
+      expect(output).toContain('?token=[REDACTED]');
+      expect(output).not.toContain('secret123');
+    }
+  });
+
   it('redacts bearer tokens and JWTs in text and attributes', () => {
     const jwt = `eyJ${'a'.repeat(12)}.eyJ${'b'.repeat(12)}.${'c'.repeat(12)}`;
     body(`<p title="${jwt}">Bearer abcdefghijklmnop1234 and ${jwt}</p>`);

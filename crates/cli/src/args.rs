@@ -1,7 +1,8 @@
 use clap::{Args, Parser, Subcommand};
 use disnans_client_core::dev_ipc::{
-    DEFAULT_EVAL_TIMEOUT_MS, MAX_ALLOWED_BYTES, MAX_ALLOWED_DEPTH, MAX_ALLOWED_LIMIT,
-    MAX_EVAL_TIMEOUT_MS, MIN_EVAL_TIMEOUT_MS,
+    DEFAULT_EVAL_TIMEOUT_MS, DEFAULT_LIMIT, DEFAULT_MAX_BYTES, DevRequest, DomMode,
+    MAX_ALLOWED_BYTES, MAX_ALLOWED_DEPTH, MAX_ALLOWED_LIMIT, MAX_EVAL_TIMEOUT_MS,
+    MIN_EVAL_TIMEOUT_MS,
 };
 
 /// disnans のコマンドラインクライアント。
@@ -76,7 +77,8 @@ pub enum DevAction {
 
 #[derive(Debug, Args)]
 pub struct ScreenshotArgs {
-    /// 保存先（省略すると、カレントディレクトリに disnans-日時.png）。既存のファイルは上書きします。
+    /// 保存先（CLI のカレントディレクトリ基準。省略すると disnans-日時.png）。既存のファイルは上書きします。
+    #[arg(value_name = "path=FILENAME", value_parser = screenshot_path)]
     pub path: Option<std::path::PathBuf>,
 
     /// 結果を JSON で標準出力へ書く。
@@ -101,37 +103,15 @@ pub struct MobileArgs {
 }
 
 #[derive(Debug, Args)]
-#[command(group(clap::ArgGroup::new("mode").multiple(false)))]
+#[command(override_usage = "disnans dev dom selector=CSS [attr=NAME|css=PROP|total|text|inner] [all] [OPTIONS]")]
 pub struct DomArgs {
-    /// 対象の CSS セレクター。
-    #[arg(value_name = "SELECTOR", value_parser = selector_arg)]
-    pub selector: String,
-
-    /// 一致したすべての要素を読む（--limit まで）。
-    #[arg(long)]
-    pub all: bool,
-
-    /// テキストを読む。
-    #[arg(long, group = "mode", conflicts_with = "max_depth")]
-    pub text: bool,
-
-    /// innerHTML を読む。
-    #[arg(long, group = "mode")]
-    pub inner: bool,
-
-    /// 属性の値を読む。
-    #[arg(long, value_name = "NAME", group = "mode", conflicts_with = "max_depth",
-          allow_hyphen_values = true, value_parser = name_arg)]
-    pub attr: Option<String>,
-
-    /// 計算後の CSS の値を読む（--accent などの変数も可）。
-    #[arg(long, value_name = "PROP", group = "mode", conflicts_with = "max_depth",
-          allow_hyphen_values = true, value_parser = name_arg)]
-    pub css: Option<String>,
-
-    /// 一致する要素の数を表示する。
-    #[arg(long, group = "mode", conflicts_with_all = ["all", "max_depth", "max_bytes", "limit"])]
-    pub count: bool,
+    /// selector=CSS は必須。空白を含むときは引数を引用符で囲みます。
+    ///
+    /// attr=NAME は属性値、css=PROP は計算後の値（--accent などの変数も可）、
+    /// total は一致数、text はテキスト、inner は innerHTML。既定は outerHTML。
+    /// all は一致するすべての要素（--limit まで）。画面のメッセージ本文も出力に含まれます。
+    #[arg(value_name = "DOM_ARGS", value_parser = dom_word, required = true, num_args = 1..)]
+    words: Vec<DomWord>,
 
     /// 子孫をたどる深さの上限（0〜128。0 は一致した要素のみ）。
     #[arg(long, value_name = "N", value_parser = depth_arg)]
@@ -141,7 +121,7 @@ pub struct DomArgs {
     #[arg(long, value_name = "N", value_parser = max_bytes_arg)]
     pub max_bytes: Option<usize>,
 
-    /// --all で読む要素数の上限（1〜200。既定 20）。
+    /// all で読む要素数の上限（1〜200。既定 20）。
     #[arg(long, value_name = "N", value_parser = limit_arg)]
     pub limit: Option<usize>,
 
@@ -153,7 +133,7 @@ pub struct DomArgs {
 #[derive(Debug, Args)]
 pub struct EvalArgs {
     /// 実行する JavaScript。式はその値が結果になり、複数の文は return で値を返します。`-` は標準入力から読みます。
-    #[arg(value_name = "CODE", allow_hyphen_values = true, value_parser = code_arg)]
+    #[arg(value_name = "code=JAVASCRIPT", value_parser = code_arg)]
     pub code: String,
 
     /// 結果を待つ時間（ミリ秒。100〜30000）。
@@ -166,27 +146,74 @@ pub struct EvalArgs {
     pub json: bool,
 }
 
-fn name_arg(value: &str) -> Result<String, String> {
-    if value.trim().is_empty() {
-        Err("名前は空にできません".to_owned())
-    } else {
-        Ok(value.to_owned())
+fn screenshot_path(value: &str) -> Result<std::path::PathBuf, String> {
+    match value.strip_prefix("path=") {
+        Some(path) if !path.is_empty() => Ok(path.into()),
+        _ => Err("保存先は path=FILENAME の形で指定してください".to_owned()),
     }
 }
 
 fn code_arg(value: &str) -> Result<String, String> {
-    if value.trim().is_empty() {
-        Err("コードは空にできません".to_owned())
-    } else {
-        Ok(value.to_owned())
+    match value.strip_prefix("code=") {
+        Some(code) if !code.trim().is_empty() => Ok(code.to_owned()),
+        _ => Err("空でないコードを code=JAVASCRIPT の形で指定してください".to_owned()),
     }
 }
 
-fn selector_arg(value: &str) -> Result<String, String> {
-    if value.trim().is_empty() {
-        Err("セレクターは空にできません".to_owned())
-    } else {
-        Ok(value.to_owned())
+#[derive(Debug, Clone)]
+enum DomWord {
+    Selector(String),
+    Mode(DomMode),
+    All,
+}
+
+fn dom_word(word: &str) -> Result<DomWord, String> {
+    use DomWord::{All, Mode, Selector};
+    match word {
+        "all" => Ok(All),
+        "inner" => Ok(Mode(DomMode::Inner)),
+        "text" => Ok(Mode(DomMode::Text)),
+        "total" => Ok(Mode(DomMode::Count)),
+        _ => match word.split_once('=').filter(|(_, value)| !value.trim().is_empty()) {
+            Some(("selector", value)) => Ok(Selector(value.to_owned())),
+            Some(("attr", value)) => Ok(Mode(DomMode::Attr { name: value.to_owned() })),
+            Some(("css", value)) => Ok(Mode(DomMode::Css { prop: value.to_owned() })),
+            _ => Err("selector=CSS、attr=NAME、css=PROP、total、text、inner、all のいずれかを指定してください".to_owned()),
+        },
+    }
+}
+
+impl DomArgs {
+    pub fn request(&self) -> Result<DevRequest, String> {
+        let (mut selector, mut mode, mut all) = (None, None, false);
+        for word in &self.words {
+            match word {
+                DomWord::Selector(value) if selector.is_none() => selector = Some(value.clone()),
+                DomWord::Selector(_) => return Err("selector は 1 回のみ指定できます".to_owned()),
+                DomWord::Mode(value) if mode.is_none() => mode = Some(value.clone()),
+                DomWord::Mode(_) => return Err("attr、css、total、text、inner は同時に指定できません".to_owned()),
+                DomWord::All if !all => all = true,
+                DomWord::All => return Err("all は 1 回のみ指定できます".to_owned()),
+            }
+        }
+        let selector = selector.ok_or_else(|| "selector=CSS を指定してください".to_owned())?;
+        let mode = mode.unwrap_or(DomMode::Outer);
+        if mode == DomMode::Count
+            && (all || self.max_depth.is_some() || self.max_bytes.is_some() || self.limit.is_some())
+        {
+            return Err("total と all、--max-depth、--max-bytes、--limit は同時に指定できません".to_owned());
+        }
+        if self.max_depth.is_some() && !matches!(mode, DomMode::Outer | DomMode::Inner) {
+            return Err("--max-depth は outerHTML と inner のみで使えます".to_owned());
+        }
+        Ok(DevRequest::Dom {
+            selector,
+            mode,
+            all,
+            max_depth: self.max_depth,
+            max_bytes: self.max_bytes.unwrap_or(DEFAULT_MAX_BYTES),
+            limit: self.limit.unwrap_or(DEFAULT_LIMIT),
+        })
     }
 }
 
@@ -639,11 +666,9 @@ mod tests {
             }))
         ));
         assert!(matches!(
-            dev(&["screenshot", "a.png", "--json"]),
-            Ok(DevAction::Screenshot(ScreenshotArgs {
-                path: Some(_),
-                json: true
-            }))
+            dev(&["screenshot", "path=a = b.png", "--json"]),
+            Ok(DevAction::Screenshot(ScreenshotArgs { path: Some(path), json: true }))
+                if path == std::path::Path::new("a = b.png")
         ));
         for (args, expected) in [
             (&["mobile"][..], None),
@@ -652,21 +677,19 @@ mod tests {
         ] {
             assert!(matches!(dev(args), Ok(DevAction::Mobile(m)) if m.action == expected));
         }
-        let Ok(DevAction::Dom(dom)) = dev(&["dom", "a[href=\"x=y\"]", "--css", "--accent"]) else {
+        let Ok(DevAction::Dom(dom)) = dev(&["dom", "selector=a[href=\"x=y z\"]", "--json", "css=--accent"]) else {
             panic!("not dom");
         };
-        assert_eq!(dom.selector, "a[href=\"x=y\"]");
-        assert_eq!(dom.css.as_deref(), Some("--accent"));
-        assert!(dev(&["dom", ".message .author", "--attr", "-x", "--all"]).is_ok());
-        assert!(dev(&["dom", "p", "--inner", "--max-depth", "0", "--limit", "200"]).is_ok());
-        for code in [&["eval", "--json", "1+1"][..], &["eval", "1+1", "--json"]] {
+        assert!(matches!(dom.request(), Ok(DevRequest::Dom { selector, mode: DomMode::Css { prop }, .. })
+            if selector == "a[href=\"x=y z\"]" && prop == "--accent"));
+        for code in [&["eval", "--json", "code=1 === 1"][..], &["eval", "code=1 === 1", "--json"]] {
             assert!(matches!(
                 dev(code),
-                Ok(DevAction::Eval(e)) if e.code == "1+1" && e.json && e.timeout_ms == 5000
+                Ok(DevAction::Eval(e)) if e.code == "1 === 1" && e.json && e.timeout_ms == 5000
             ));
         }
         for code in ["-1", "-"] {
-            assert!(matches!(dev(&["eval", code]), Ok(DevAction::Eval(e)) if e.code == code));
+            assert!(matches!(dev(&["eval", &format!("code={code}")]), Ok(DevAction::Eval(e)) if e.code == code));
         }
     }
 
@@ -674,28 +697,42 @@ mod tests {
     fn dev_rejects_bad_values_and_exclusive_flags() {
         for bad in [
             &["dom"][..],
-            &["dom", " "],
-            &["dom", "p", "--text", "--inner"],
-            &["dom", "p", "--attr", "a", "--css", "b"],
-            &["dom", "p", "--count", "--text"],
-            &["dom", "p", "--count", "--all"],
-            &["dom", "p", "--count", "--max-depth", "1"],
-            &["dom", "p", "--count", "--max-bytes", "1"],
-            &["dom", "p", "--count", "--limit", "1"],
-            &["dom", "p", "--text", "--max-depth", "1"],
-            &["dom", "p", "--attr", "a", "--max-depth", "1"],
-            &["dom", "p", "--css", "a", "--max-depth", "1"],
-            &["dom", "p", "--max-depth", "129"],
-            &["dom", "p", "--max-bytes", "0"],
-            &["dom", "p", "--max-bytes", "2097153"],
-            &["dom", "p", "--limit", "201"],
+            &["dom", "selector= "],
+            &["dom", "p"],
+            &["dom", "selector=p", "all=true"],
+            &["dom", "selector=p", "--all"],
+            &["dom", "selector=p", "--max-depth", "129"],
+            &["dom", "selector=p", "--max-bytes", "0"],
+            &["dom", "selector=p", "--max-bytes", "2097153"],
+            &["dom", "selector=p", "--limit", "201"],
             &["mobile", "toggle"],
+            &["screenshot", "a.png"],
+            &["screenshot", "path="],
             &["eval"],
-            &["eval", " "],
-            &["eval", "1", "--timeout-ms", "99"],
-            &["eval", "1", "--timeout-ms", "30001"],
+            &["eval", "1"],
+            &["eval", "code= "],
+            &["eval", "code=1", "--timeout-ms", "99"],
+            &["eval", "code=1", "--timeout-ms", "30001"],
         ] {
             assert!(dev(bad).is_err(), "{bad:?}");
+        }
+        for bad in [
+            &["dom", "text"][..],
+            &["dom", "selector=p", "selector=a"],
+            &["dom", "selector=p", "all", "all"],
+            &["dom", "selector=p", "attr=a", "inner"],
+            &["dom", "selector=p", "attr=a", "css=b"],
+            &["dom", "selector=p", "total", "text"],
+            &["dom", "selector=p", "total", "all"],
+            &["dom", "selector=p", "total", "--max-depth", "1"],
+            &["dom", "selector=p", "total", "--max-bytes", "1"],
+            &["dom", "selector=p", "total", "--limit", "1"],
+            &["dom", "selector=p", "text", "--max-depth", "1"],
+            &["dom", "selector=p", "attr=a", "--max-depth", "1"],
+            &["dom", "selector=p", "css=a", "--max-depth", "1"],
+        ] {
+            let DevAction::Dom(args) = dev(bad).unwrap() else { panic!("not dom") };
+            assert!(args.request().is_err(), "{bad:?}");
         }
         let old = Cli::try_parse_from(["disnans", "dom", "p"]).unwrap_err();
         assert_eq!(old.kind(), ErrorKind::InvalidSubcommand);

@@ -270,13 +270,13 @@ async fn dev_talks_to_the_running_app_without_a_server() {
     .await
     .unwrap();
 
-    let human = run_dev(client.path(), &["dev", "dom", "main"], "").await;
+    let human = run_dev(client.path(), &["dev", "dom", "selector=main"], "").await;
     assert_eq!(human.status.code(), Some(0));
     assert_eq!(human.stdout, b"<main></main>\n");
     assert!(human.stderr.is_empty());
-    let json = run_dev(client.path(), &["dev", "dom", "main", "--json"], "").await;
+    let json = run_dev(client.path(), &["dev", "dom", "selector=main", "--json"], "").await;
     assert_eq!(assert_success_json(&json)["selector"], "main");
-    let eval = run_dev(client.path(), &["dev", "eval", "-"], "1 + 1").await;
+    let eval = run_dev(client.path(), &["dev", "eval", "code=-"], "1 + 1").await;
     assert_eq!(eval.stdout, b"1 + 1\n");
     let hidden = run_dev(client.path(), &["dev", "screenshot"], "").await;
     assert_eq!(hidden.status.code(), Some(1));

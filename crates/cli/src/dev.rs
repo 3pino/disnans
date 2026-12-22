@@ -7,14 +7,14 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use disnans_client_core::dev_ipc::{
-    DEFAULT_LIMIT, DEFAULT_MAX_BYTES, DISNANS_APP_ID, DOM_TIMEOUT, DevError, DevPayload,
+    DISNANS_APP_ID, DOM_TIMEOUT, DevError, DevPayload,
     DevRequest, DomMode, DomResult, Endpoint, EvalResult, MAX_EVAL_CODE_BYTES, MobileAction,
     MobileResult, ScreenshotResult, WINDOW_TIMEOUT, default_endpoint, request_at,
     running_lock_path,
 };
 use serde::Serialize;
 
-use crate::args::{DevAction, DomArgs, EvalArgs, MobileArgs, ScreenshotArgs, Switch};
+use crate::args::{DevAction, EvalArgs, MobileArgs, ScreenshotArgs, Switch};
 use crate::output;
 
 /// Added to the app's own timeouts, so that the app's answer arrives.
@@ -122,30 +122,6 @@ fn eval_code(args: &EvalArgs, stdin: &mut impl Read) -> Result<String, Error> {
     Ok(code)
 }
 
-fn dom_request(args: &DomArgs) -> DevRequest {
-    let mode = if args.text {
-        DomMode::Text
-    } else if args.inner {
-        DomMode::Inner
-    } else if args.count {
-        DomMode::Count
-    } else if let Some(name) = &args.attr {
-        DomMode::Attr { name: name.clone() }
-    } else if let Some(prop) = &args.css {
-        DomMode::Css { prop: prop.clone() }
-    } else {
-        DomMode::Outer
-    };
-    DevRequest::Dom {
-        selector: args.selector.clone(),
-        mode,
-        all: args.all,
-        max_depth: args.max_depth,
-        max_bytes: args.max_bytes.unwrap_or(DEFAULT_MAX_BYTES),
-        limit: args.limit.unwrap_or(DEFAULT_LIMIT),
-    }
-}
-
 async fn send(
     context: &Context<'_>,
     request: &DevRequest,
@@ -165,19 +141,25 @@ fn write_json(value: &impl Serialize, stdout: &mut impl Write) -> Result<(), Err
 }
 
 fn write_dom(
-    args: &DomArgs,
+    json: bool,
+    mode: &DomMode,
+    all: bool,
+    limit: usize,
     result: &DomResult,
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> Result<(), Error> {
-    if args.json {
+    if json {
         return write_json(result, stdout);
     }
-    if args.count {
+    if *mode == DomMode::Count {
         writeln!(stdout, "{}", result.total)?;
         return Ok(());
     }
-    let attr = args.attr.as_deref().map(output::escape_human);
+    let attr = match mode {
+        DomMode::Attr { name } => Some(output::escape_human(name)),
+        _ => None,
+    };
     for (index, found) in result.matches.iter().enumerate() {
         match (&found.value, found.present) {
             (Some(value), true) => {
@@ -185,7 +167,7 @@ fn write_dom(
             }
             _ => {
                 let name = attr.as_deref().unwrap_or_default();
-                if args.all {
+                if all {
                     // An empty line keeps one line per match
                     writeln!(stdout)?;
                     writeln!(
@@ -207,7 +189,7 @@ fn write_dom(
         if result.truncated_depth {
             flags.push("深さの上限（--max-depth で変更）");
         }
-        if args.all && result.total > args.limit.unwrap_or(DEFAULT_LIMIT) {
+        if all && result.total > limit {
             flags.push("要素数の上限（--limit で変更）");
         }
         writeln!(
@@ -356,10 +338,18 @@ async fn execute(
                 _ => Err(unexpected()),
             }
         }
-        DevAction::Dom(args) => match send(context, &dom_request(args), DOM_TIMEOUT).await? {
-            DevPayload::Dom(result) => write_dom(args, &result, stdout, stderr),
-            _ => Err(unexpected()),
-        },
+        DevAction::Dom(args) => {
+            let request = args.request().map_err(Error::Usage)?;
+            let DevRequest::Dom { mode, all, limit, .. } = &request else {
+                return Err(unexpected());
+            };
+            match send(context, &request, DOM_TIMEOUT).await? {
+                DevPayload::Dom(result) => {
+                    write_dom(args.json, mode, *all, *limit, &result, stdout, stderr)
+                }
+                _ => Err(unexpected()),
+            }
+        }
         DevAction::Eval(args) => {
             let request = DevRequest::Eval {
                 code: eval_code(args, stdin)?,
@@ -570,17 +560,17 @@ mod tests {
         let test = setup();
         let _server = test.serve().await;
 
-        let (code, out, err) = test.run(&["dom", "a[href=\"x=y\"] b"], "").await;
+        let (code, out, err) = test.run(&["dom", "selector=a[href=\"x=y\"] b"], "").await;
         assert_eq!((code, err.as_str()), (0, ""));
         assert_eq!(out, "Outer false None 131072 20\n\\u{1B}\n");
 
         for (flags, mode) in [
-            (&["--inner"][..], "Inner"),
-            (&["--text"], "Text"),
-            (&["--attr", "-x"], "Attr { name: \"-x\" }"),
-            (&["--css", "--accent"], "Css { prop: \"--accent\" }"),
+            ("inner", "Inner"),
+            ("text", "Text"),
+            ("attr=-x", "Attr { name: \"-x\" }"),
+            ("css=--accent", "Css { prop: \"--accent\" }"),
         ] {
-            let args = [&["dom", "p"][..], flags].concat();
+            let args = ["dom", "selector=p", flags];
             let (code, out, err) = test.run(&args, "").await;
             assert_eq!(code, 0, "{err}");
             assert!(out.starts_with(mode), "{out}");
@@ -588,8 +578,8 @@ mod tests {
 
         let args = [
             "dom",
-            "p",
-            "--all",
+            "selector=p",
+            "all",
             "--max-depth",
             "2",
             "--max-bytes",
@@ -600,18 +590,18 @@ mod tests {
         let (_, out, _) = test.run(&args, "").await;
         assert!(out.starts_with("Outer true Some(2) 9 1"), "{out}");
 
-        let (code, out, _) = test.run(&["dom", ".none", "--count"], "").await;
+        let (code, out, _) = test.run(&["dom", "selector=.none", "total"], "").await;
         assert_eq!((code, out.as_str()), (0, "0\n"));
-        let (code, out, _) = test.run(&["dom", "p", "--count", "--json"], "").await;
+        let (code, out, _) = test.run(&["dom", "selector=p", "total", "--json"], "").await;
         assert_eq!(code, 0);
         assert_eq!(json(&out)["total"], 3);
 
-        let (code, out, err) = test.run(&["dom", ".bare", "--attr", "title"], "").await;
+        let (code, out, err) = test.run(&["dom", "selector=.bare", "attr=title"], "").await;
         assert_eq!((code, out.as_str()), (0, ""));
         assert!(err.contains("属性 \"title\" は指定されていません"), "{err}");
 
         let (code, out, err) = test
-            .run(&["dom", ".cut", "--all", "--limit", "1"], "")
+            .run(&["dom", "selector=.cut", "all", "--limit", "1"], "")
             .await;
         assert_eq!(code, 0);
         assert!(!out.is_empty());
@@ -620,7 +610,7 @@ mod tests {
         }
 
         for (selector, exit, text) in [(".none", 1, "一致する要素"), ("[", 2, "不正")] {
-            let (code, out, err) = test.run(&["dom", selector], "").await;
+            let (code, out, err) = test.run(&["dom", &format!("selector={selector}")], "").await;
             assert_eq!(code, exit, "{err}");
             assert!(out.is_empty());
             assert!(err.contains(text), "{err}");
@@ -632,10 +622,10 @@ mod tests {
         let test = setup();
         let _server = test.serve().await;
 
-        let (code, out, err) = test.run(&["screenshot", "a.png"], "").await;
+        let (code, out, err) = test.run(&["screenshot", "path=a = b.png"], "").await;
         assert_eq!(code, 0, "{err}");
-        assert!(out.trim_end().ends_with("a.png"), "{out}");
-        let bytes = fs::read(test.cwd.path().join("a.png")).unwrap();
+        assert!(out.trim_end().ends_with("a = b.png"), "{out}");
+        let bytes = fs::read(test.cwd.path().join("a = b.png")).unwrap();
         assert!(bytes.starts_with(PNG_SIGNATURE));
 
         // Without a path: two new files with a time stamp
@@ -696,30 +686,30 @@ mod tests {
             serde_json::json!({"enabled": true, "width": 390, "height": 844, "is_mobile": true})
         );
 
-        for args in [["eval", "--json", "1+1"], ["eval", "1+1", "--json"]] {
+        for args in [["eval", "--json", "code=1+1"], ["eval", "code=1+1", "--json"]] {
             let (code, out, err) = test.run(&args, "").await;
             assert_eq!(code, 0, "{err}");
             assert_eq!(json(&out)["value"], "1+1|5000");
             assert_eq!(json(&out)["type"], "string");
         }
-        let (_, out, _) = test.run(&["eval", "-1", "--timeout-ms", "100"], "").await;
+        let (_, out, _) = test.run(&["eval", "code=-1", "--timeout-ms", "100"], "").await;
         assert_eq!(out, "-1|100\n");
-        let (_, out, _) = test.run(&["eval", "-"], "const a = 1;").await;
+        let (_, out, _) = test.run(&["eval", "code=-"], "const a = 1;").await;
         assert_eq!(out, "const a = 1;|5000\n");
-        let (code, _, _) = test.run(&["eval", "-"], "  ").await;
+        let (code, _, _) = test.run(&["eval", "code=-"], "  ").await;
         assert_eq!(code, 2);
 
-        let (code, out, err) = test.run(&["eval", "undefined"], "").await;
+        let (code, out, err) = test.run(&["eval", "code=undefined"], "").await;
         assert_eq!((code, out.as_str()), (0, "undefined\n"));
         assert!(err.contains("省略"), "{err}");
 
-        let (code, out, err) = test.run(&["eval", "boom"], "").await;
+        let (code, out, err) = test.run(&["eval", "code=boom"], "").await;
         assert_eq!((code, out.as_str()), (1, ""));
         assert!(
             err.contains("Error: boom") && err.contains("at boom:1"),
             "{err}"
         );
-        let (code, _, err) = test.run(&["eval", "hidden"], "").await;
+        let (code, _, err) = test.run(&["eval", "code=hidden"], "").await;
         assert_eq!(code, 1);
         assert!(err.contains("非表示"), "{err}");
     }

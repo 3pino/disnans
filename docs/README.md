@@ -6,6 +6,7 @@
 
 - [インストールと接続](../README.md): アプリ・サーバー・共有フォルダ
 - [CLI と TUI](../crates/cli/README.md): コマンドとターミナルでの操作
+- [開発者 CLI](dev-cli.md): 起動中のデスクトップ版の画面取得と操作
 - [3pino Works Server](https://github.com/3pino/pino-works-server): サーバーの運用とバックアップ
 
 ## プラグイン・テーマ

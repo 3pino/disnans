@@ -119,11 +119,15 @@ async fn capture_png(window: &WebviewWindow) -> Result<Png, Failure> {
     if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Err(failed("the webview did not return a PNG"));
     }
-    let image =
-        image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).map_err(failed)?;
-    let (width, height) = (image.width(), image.height());
+    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+        .map_err(failed)?
+        .into_rgba8();
+    let (width, height) = image.dimensions();
     if width == 0 || height == 0 {
         return Err(failed("the image is empty"));
+    }
+    if image.pixels().all(|pixel| pixel[3] == 0) {
+        return Err(failed("the snapshot is transparent"));
     }
     Ok(Png {
         bytes,
@@ -201,6 +205,7 @@ async fn capture_png(_window: &WebviewWindow) -> Result<Png, Failure> {
 pub async fn capture(window: &WebviewWindow) -> Result<ScreenshotResult, Failure> {
     check(window)?;
     let png = capture_png(window).await?;
+    check(window)?;
     if png.bytes.is_empty() {
         return Err(failed("the image is empty"));
     }
