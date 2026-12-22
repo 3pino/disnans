@@ -11,6 +11,8 @@
 ## プラグイン・テーマ
 
 - [プラグインの作り方](plugins/README.md): 最初のプラグインとホスト API の目次
+  - [基本](plugins/basics.md)、[コマンド](plugins/commands.md)、[view とセッション](plugins/views.md)、[通知・設定・共有フォルダ](plugins/runtime.md)
+  - [通話](plugins/call.md)、[見た目](plugins/styles.md)、[配布と互換](plugins/distribution.md)、[UI 部品](plugins/ui.md)
 - [プラグイン SDK](../packages/plugin-sdk/README.md): 型定義と TypeScript の書き方
 - [テーマの作り方](themes.md): CSS による見た目の変更
 
