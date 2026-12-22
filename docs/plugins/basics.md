@@ -1,5 +1,7 @@
 # プラグインの基本（manifest・main.js・ライフサイクル・ホスト API）
 
+最終更新: v0.2.96
+
 この文書はプラグインの作り方（[README.md](README.md)）の一部です。
 
 ## manifest.json
@@ -32,11 +34,11 @@
 
 ダイスは `icon.svg`（立方体のサイコロ）も同梱しているので、アイコンにはそちらが使われます。manifest の `icon` は、`icon.svg` を読めなかったときの予備です。
 
-配布できるのは `manifest.json`・`main.js`・`styles.css`（任意）・`icon.svg`（任意）の4つだけで、合計 5 MB までです。
+配布できるのは `manifest.json`・`main.js`・`styles.css`（任意）・`icon.svg`（任意）の4つのみで、合計 5 MB までです。
 `icon.svg` はプラグインのアイコンにする SVG です（UTF-8、64 KB まで）。Lucide にないアイコンを使いたいときに置きます。
 24×24 の viewBox で、`stroke="currentColor"`（または `fill="currentColor"`）にすると本体の色に合います。
 プラグインのアイコンは `icon.svg` → manifest の `icon` → 既定（`puzzle`）の順に決まり、設定の一覧・パネルの上部・カード・
-「＋」メニューや補完の既定のアイコンに出ます（→ [PLUGIN_UI.md の「アイコン」](ui.md#アイコン)）。
+「＋」メニューや補完の既定のアイコンに出ます（→ [ui.md の「アイコン」](ui.md#アイコン)）。
 画像などは、`main.js` に data URL や SVG 文字列として埋め込んでください。
 
 ## 破壊的変更のあるバージョン
@@ -70,7 +72,7 @@ export default class DicePlugin extends Plugin {
   }
 
   onunload() {
-    // add* / register* で登録したものは自動で片付く。それ以外の後始末だけ書く
+    // add* / register* で登録したものは自動で片付く。それ以外の後始末のみ書く
   }
 }
 ```
@@ -120,7 +122,7 @@ app/node_modules/.bin/tsc -p examples/dice
 
 - `onload()` で、コマンドや view などを登録します。`async` にしてもかまいません（`loadData()` を待つなど）
 - 読み込み直し（更新・ホットリロード・オフ）のときは、`onunload()` を呼んでから新しいものを読み込みます
-- **`add*` / `register*` で登録したものは、外すときに本体が自動で片付けます**（コマンド、view、DOM のイベント、`setInterval`、`register(cleanup)` で渡した関数）。`onunload()` には、それ以外の後始末だけを書きます
+- **`add*` / `register*` で登録したものは、外すときに本体が自動で片付けます**（コマンド、view、DOM のイベント、`setInterval`、`register(cleanup)` で渡した関数）。`onunload()` には、それ以外の後始末のみを書きます
 - `styles.css` は、読み込むと自動で適用し、外すと取り除きます
 
 ---
@@ -135,7 +137,7 @@ app/node_modules/.bin/tsc -p examples/dice
 | `this.app.isMobile` / `this.app.theme` | モバイルか、現在のテーマ（`'light'` / `'dark'`） |
 | `this.manifest` | 自分の manifest |
 | `this.addCommand(cmd)` | コマンド。コマンドパレット・ホットキー（デスクトップ）・入力欄の `/コマンド`（`slash`）から実行できる |
-| `this.addSlashCommand(cmd)` | 入力欄の `/コマンド` だけ（API v1 からある書き方。新しく書くなら `addCommand` の `slash`） |
+| `this.addSlashCommand(cmd)` | 入力欄の `/コマンド` のみ（API v1 からある書き方。新しく書くなら `addCommand` の `slash`） |
 | `this.addComposerAction(action)` | 入力欄の「＋」メニュー |
 | `this.registerView(type, factory)` / `this.openView(type, session)` | パネル（モバイルでは全画面）に出す画面 |
 | `this.registerCardRenderer(render)` | カードの見た目 |
@@ -155,10 +157,10 @@ app/node_modules/.bin/tsc -p examples/dice
 | `this.addMessageAction(action)` | メッセージの長押しメニュー・ホバーのツールバーに項目を足す（v9。→ [メッセージの操作とタイムライン](commands.md#メッセージの操作とタイムラインv9)）。例: `examples/messages` |
 | `this.openTimeline(opts)` | メッセージの集合を、本体のメッセージ表示のままパネルに出す（v9。同上） |
 | `this.addSettingTab(tab)` | プラグインの設定画面（設定 → プラグインの一覧で、トグルの右の歯車から開く） |
-| `this.addIcon(name, svg)` | 独自のアイコンを登録する（→ [PLUGIN_UI.md](ui.md#addicon独自のアイコン)） |
-| `this.loadData()` / `this.saveData(data)` | そのデバイスにだけ保存するデータ |
+| `this.addIcon(name, svg)` | 独自のアイコンを登録する（→ [ui.md](ui.md#addicon独自のアイコン)） |
+| `this.loadData()` / `this.saveData(data)` | そのデバイスにのみ保存するデータ |
 | `this.register(cleanup)` / `this.registerDomEvent(...)` / `this.registerInterval(id)` | 後始末を自動で行う登録 |
-| `disnans.ui.*` | 本体と同じ見た目の部品とアイコン（→ [PLUGIN_UI.md](ui.md)） |
+| `disnans.ui.*` | 本体と同じ見た目の部品とアイコン（→ [ui.md](ui.md)） |
 | `disnans.PluginError` | 本体が投げる例外（`code` 付き。→ [エラー](views.md#エラーdisnanspluginerrorv14)） |
 | `session.viewers` / `session.onViewers(cb)` | セッションを開いている人（v14。→ [開いている人](views.md#開いている人viewersv14)） |
 | `disnans.VersionConflictError` | `session.update` がぶつかったときのエラー（`PluginError` の一種。code は `version_conflict`） |

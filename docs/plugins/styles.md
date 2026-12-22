@@ -1,5 +1,7 @@
 # 見た目（CSS）と TypeScript
 
+最終更新: v0.2.96
+
 この文書はプラグインの作り方（[README.md](README.md)）の一部です。
 
 ## 見た目（CSS）
@@ -13,7 +15,7 @@
 ### 共通クラス
 
 `.btn`・`.input`・`.segmented`・`.nav-bar`・`.divider`・`.setting-row` などの本体のクラスは、プラグインからも使えます。
-一覧は [PLUGIN_UI.md の「CSS クラス」](ui.md#css-クラス) を参照してください。
+一覧は [ui.md の「CSS クラス」](ui.md#css-クラス) を参照してください。
 
 ### 書き方の決まり
 
@@ -49,7 +51,7 @@
     animation: none;
   }
 }
-/* view の中のタブのバー（本体の .nav-bar）を、自分のクラスの下でだけ調整する */
+/* view の中のタブのバー（本体の .nav-bar）を、自分のクラスの下でのみ調整する */
 .dice-view .nav-bar {
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -60,4 +62,4 @@
 ## TypeScript で書く
 
 TypeScript で書き、ビルドで `main.js`（**ES モジュール 1 ファイル**）を出します。`disnans` はグローバルなので `import` は要りません。型定義の読み込み・`tsconfig.json`・esbuild と Vite の設定は [`packages/plugin-sdk/README.md`](../../packages/plugin-sdk/README.md) にあります。
-配布されるのは `manifest.json`・`main.js`・`styles.css`・`icon.svg` だけなので、`src/` や `node_modules/` が同じフォルダにあってもかまいません。
+配布されるのは `manifest.json`・`main.js`・`styles.css`・`icon.svg` のみなので、`src/` や `node_modules/` が同じフォルダにあってもかまいません。

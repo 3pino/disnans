@@ -1,10 +1,12 @@
 # @disnans/plugin-sdk
 
-Disnans のプラグインを書くための型定義（ホスト API バージョン 19）。
+最終更新: v0.2.96
+
+Disnans のプラグインを書くための型定義（ホスト API バージョン 20）。
 
 - `index.d.ts`: ホスト API の型。グローバルの `disnans` と、名前空間 `Disnans`（`Disnans.Session` など）を宣言する
 - 実行時のコードは入っていない。ホスト API の実体は Disnans 本体がグローバルの `disnans` として用意する
-- v12 では `disnans.call.addButton({ ..., location: 'view' })` を使うと、ボタンを通話画面だけに表示できる（省略時は従来どおり通話バーと通話画面の両方）
+- v12 では `disnans.call.addButton({ ..., location: 'view' })` を使うと、ボタンを通話画面にのみ表示できる（省略時は従来どおり通話バーと通話画面の両方）
 - v20 で `registerView(type, factory, { layout: 'full' })`（全画面の view）が加わりました。`ui.navItem` は、ナビへ自動では出なくなりました（コマンド。利用者がナビバーの設定で追加します）。内蔵の「ファイル」（`app:open-files`・`ui.openFiles`）は削除されました。
 - v19 で共有フォルダに `url`（同期・項目から）/ `upload`（進みと中止）/ `size` / `caps` / ゴミ箱を、`ui` に `navItem`（コマンドとして登録。ナビへは利用者が追加する）/ `openLightbox` / `renderPdfThumb` / `openSearch` / `clipboard` / `saveBlob` / `pickSharedFiles` / `osDrop` を、`toast` に操作（action）を、`disnans.chat.registerLinkOpener` と `session.onServerChange` を、セッションのない `registerView` / `openView(type)` を、`legacyData` を足した（削除・意味の変更はない）。`saveBlob` の Tauri は未対応（サーバーの URL は `download` を使う）。`app.platform`（読み取り）と、`clipboard` の `peek` / `textName` を足した
 - v18 で `ui` に `iconButton` / `section` / `statusLine` / `slider` / `menu` / `modal` を追加した（削除・意味の変更はない）。
@@ -15,7 +17,7 @@ Disnans のプラグインを書くための型定義（ホスト API バージ�
 
 ## 素の JS で使う（ビルドなし）
 
-`main.js` の先頭に次の2行を書くと、エディター（VS Code など）で補完と型チェックが効く。
+`main.js` の先頭に次の2行を書くと、エディタ（VS Code など）で補完と型チェックが効く。
 
 ```js
 // @ts-check
@@ -45,7 +47,7 @@ npx tsc -p path/to/my-plugin
 
 ## TypeScript で書く
 
-`disnans` はグローバルなので、`import` は要らない（書かない）。型定義を読み込ませるだけでよい。
+`disnans` はグローバルなので、`import` は要らない（書かない）。型定義を読み込ませればよい。
 ビルドの出力は、**ES モジュール1ファイル**（`main.js`）で、`export default` が残っていること。
 
 ### フォルダの例

@@ -1,5 +1,7 @@
 # view・カード・セッション・エラー
 
+最終更新: v0.2.96
+
 この文書はプラグインの作り方（[README.md](README.md)）の一部です。
 
 ### view
@@ -14,7 +16,7 @@ this.registerView('dice', (session) => new DiceView(this, session));
 this.openView('dice', session);
 ```
 
-**全画面の view（API 20）**: `registerView(type, factory, { layout: 'full' })` で登録すると、view はチャット・設定・通話の代わりに主の場所いっぱいに開きます。ナビバーは残ります（狭い画面では下に出たまま）。見出し（戻る・閉じる）は出ません。上端の安全域（ステータスバー・ノッチ）は**本体が 1 回だけ空けます**。view は安全域を足さないでください（view の中の `.top-bar` は余白 `space-2` だけになります）。`layout` を省くと、従来どおりパネルに開きます。
+**全画面の view（API 20）**: `registerView(type, factory, { layout: 'full' })` で登録すると、view はチャット・設定・通話の代わりに主の場所いっぱいに開きます。ナビバーは残ります（狭い画面では下に出たまま）。見出し（戻る・閉じる）は出ません。上端の安全域（ステータスバー・ノッチ）は**本体が 1 回のみ空けます**。view は安全域を足さないでください（view の中の `.top-bar` は余白 `space-2` のみになります）。`layout` を省くと、従来どおりパネルに開きます。
 
 ```js
 /** @implements {Disnans.View} */
@@ -35,7 +37,7 @@ class DiceView {
       this.session.onChange(() => this.render()), // 誰かが更新したら描き直す
       this.session.on('shake', (_payload, from) => { /* 揺らす（→ 一時的なイベント） */ }),
     ];
-    // 中身とタブのバー。バーは一度だけ作り、中身だけを描き直す
+    // 中身とタブのバー。バーは一度のみ作り、中身のみを描き直す
     this.bodyEl = document.createElement('div');
     const nav = disnans.ui.navbar({
       label: 'ダイスのタブ',
@@ -67,9 +69,9 @@ class DiceView {
 }
 ```
 
-- 描くのは `containerEl` の中だけにします
+- 描くのは `containerEl` の中のみにします
 - 題名・アイコンを途中で変えるときは、`onOpen` の2つ目の引数（`panel`）の `setTitle(title)` / `setIcon(icon)` を使います（`null` で既定に戻す）
-- view の中にタブを作るなら `disnans.ui.navbar`、選択肢なら `disnans.ui.segmented` が使えます（→ [PLUGIN_UI.md](ui.md)）
+- view の中にタブを作るなら `disnans.ui.navbar`、選択肢なら `disnans.ui.segmented` が使えます（→ [ui.md](ui.md)）
 - 毎回まるごと描き直す（`replaceChildren`）のがもっとも短い書き方です。state は小さいので十分速く動きます
 
 ### カード
@@ -78,7 +80,7 @@ class DiceView {
 カードをタップすると、プラグイン ID と同じ type の view でセッションを開きます。
 
 - `session.update(state, { card })` でカードを書き換えられます（新しいメッセージは流れません）
-- プラグインがない・オフの人には、本体の標準の見た目で最後の `title` / `text` が出ます。**`text` だけで内容がわかるように**書いてください
+- プラグインがない・オフの人には、本体の標準の見た目で最後の `title` / `text` が出ます。**`text` のみで内容がわかるように**書いてください
 - 見た目を変えたいときは `registerCardRenderer` を使います（省略すると標準のカード）
 
 ダイスは、題名の左に独自のアイコンを出し、振ったあとのカード（「🎲 …」）を等幅の大きめの文字にしています。
@@ -93,7 +95,7 @@ this.registerCardRenderer((el, card) => {
 });
 ```
 
-- 渡されるのは `title` と `text` だけです。state を見て描きたいときも、カードの文言に必要なことを入れておきます
+- 渡されるのは `title` と `text` のみです。state を見て描きたいときも、カードの文言に必要なことを入れておきます
 
 ### セッションと楽観ロック
 
@@ -192,6 +194,6 @@ const off = session.onViewers((ids) => {
 });
 ```
 
-- 開いていない人（カードだけ見ている人）は含みません
+- 開いていない人（カードのみ見ている人）は含みません
 - 接続し直したあとも、開いたままのものは、本体が開いた状態に戻して知らせます
 - 外したあと（プラグインが外れたら）は届きません

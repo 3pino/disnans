@@ -1,10 +1,12 @@
 # 一時的なイベント・通知・設定・共有フォルダ・保存
 
+最終更新: v0.2.96
+
 この文書はプラグインの作り方（[README.md](README.md)）の一部です。
 
 ### 一時的なイベント
 
-保存しないイベント（カーソルの位置など）は、`emit` / `on` で中継だけします。途中で開いた人には届きません。
+保存しないイベント（カーソルの位置など）は、`emit` / `on` で中継のみします。途中で開いた人には届きません。
 
 ダイスは、振る人が [振る] を押したときに `shake` を送り、見ている人の画面でもサイコロを揺らします（「A が振っています…」）。
 結果は `update` で保存するので、揺れは結果が届いた（`onChange`）ところで止めます。
@@ -22,7 +24,7 @@ const off = this.session.on('shake', (_payload, from) => {
 // view の onClose で off() する
 ```
 
-演出のコマ送り（揺れている間、目の数字を入れ替える）には、`onload` で登録したタイマーを1つだけ使っています。
+演出のコマ送り（揺れている間、目の数字を入れ替える）には、`onload` で登録したタイマーを1つのみ使っています。
 `registerInterval` / `registerDomEvent` で登録すると、プラグインを外すときに本体が止めてくれます（→ [後始末は register* で](distribution.md#後始末は-register-で)）。
 
 ```js
@@ -45,7 +47,7 @@ this.broadcast('presence', { peer: 'abc', muted: false });
 const off = this.onBroadcast('presence', (payload, from) => { /* ... */ });
 ```
 
-- 保存しません。オンラインの人にだけ届き、あとから来た人には届きません（来た人に今の状態を知らせたいときは、定期的に送る・来た人に気づいたら送る、などをプラグインでします）
+- 保存しません。オンラインの人にのみ届き、あとから来た人には届きません（来た人に今の状態を知らせたいときは、定期的に送る・来た人に気づいたら送る、などをプラグインでします）
 - 宛先は選べず、**プラグイン ID が同じなら全員に**届きます（そのプラグインを入れていない人のデバイスでは、何も起きません）。1人宛てにしたいときは payload に宛先を入れ、受け取る側で見分けます
 - 名前は 64 文字まで。ネットワークが切れている間のイベントは失われます
 
@@ -58,8 +60,8 @@ const el = this.addStatusBarItem(); // 空の <div>。外すときに自動で�
 el.replaceChildren(ui.icon('headphones'), 'ステータス');
 ```
 
-- 中身は自由に描きます。**何も入れていない（`:empty`）間は項目も帯も隠れる**ので、出したいときだけ描いてください
-- 帯は小さいので、アイコンと短い文字、小さなボタンだけにします。大きな画面は view を使います
+- 中身は自由に描きます。**何も入れていない（`:empty`）間は項目も帯も隠れる**ので、出したいときのみ描いてください
+- 帯は小さいので、アイコンと短い文字、小さなボタンのみにします。大きな画面は view を使います
 - 色や大きさは CSS 変数と共通クラスを使います（帯の背景は `--surface`）
 - 通話のバーにボタンを足したいときは、これではなく `disnans.call.addButton`（下）を使います
 
@@ -92,14 +94,14 @@ const bg = await this.holdBackground({
     else if (id === 'hangup') this.leave();
   },
 });
-// 状態が変わったら、渡した項目だけ差し替わる（ボタンも差し替えられる）
+// 状態が変わったら、渡した項目のみ差し替わる（ボタンも差し替えられる）
 bg.update({ text: 'ミュート中 ・ 3人', actions: [{ id: 'mute', title: 'ミュート解除' }, { id: 'hangup', title: '切断', dismiss: true }] });
 bg(); // 解除（関数として呼ぶ）
 ```
 
-- ボタンは最大3つ。Android だけで、他の環境では何も出ません（`onAction` も呼ばれません）
-- アプリが裏にいても、通話中は WebView を止めないので `onAction` が呼ばれます。万一 JS に届けられなかったときは、`dismiss: true` のボタンだけ、本体が通知とサービスをその場で止めます（「切断」のように必ず効かせたいボタン用）。それ以外のボタンは、次に JS が動いたときに届きます
-- 複数のプラグインが同時に頼んだときは、通知に出ている（最後に頼んだ）プラグインの `onAction` にだけ届きます
+- ボタンは最大3つ。Android のみで、他の環境では何も出ません（`onAction` も呼ばれません）
+- アプリが裏にいても、通話中は WebView を止めないので `onAction` が呼ばれます。万一 JS に届けられなかったときは、`dismiss: true` のボタンのみ、本体が通知とサービスをその場で止めます（「切断」のように必ず効かせたいボタン用）。それ以外のボタンは、次に JS が動いたときに届きます
+- 複数のプラグインが同時に頼んだときは、通知に出ている（最後に頼んだ）プラグインの `onAction` にのみ届きます
 - `update()` は解除したあとは何もしません。古い本体（v3 以前）では `update` がないので、`minApiVersion` を `4` にしてください
 
 ### 通知
@@ -109,7 +111,7 @@ await this.notify([nextPlayerId], 'あなたの番です', { session: this.sessi
 ```
 
 `session` を渡すと、通知から開いたときにそのカードの場所を開きます。
-ダイスのように、カードの書き換えで足りるときは通知は要りません（通知はうるさくなりがちなので、必要なときだけ）。
+ダイスのように、カードの書き換えで足りるときは通知は要りません（通知はうるさくなりがちなので、必要なときのみ）。
 
 ### 設定タブ
 
@@ -203,7 +205,7 @@ export default class extends Plugin {
 ```
 
 - 操作: `list(path?)`・`stat(path)`・`read(path)`（Blob）・`write(path, data)`・`mkdir(path)`・`remove(path)`（フォルダは中身ごと）・`move(from, to, { overwrite? })`・`copy(from, to, { overwrite? })`。`onChange(cb)` は解除関数を返します（プラグインを外すと自動で解除）
-- パスは共有フォルダからの相対（`docs/a.txt`）。区切りは `/`。空の区切り・`.`・`..` は `invalid_argument`。`read` はファイルだけ（フォルダは `invalid_argument`）
+- パスは共有フォルダからの相対（`docs/a.txt`）。区切りは `/`。空の区切り・`.`・`..` は `invalid_argument`。`read` はファイルのみ（フォルダは `invalid_argument`）
 - `move` と `copy` は、同名のファイルがあると `exists`（409）で失敗します。上書きするには `{ overwrite: true }` を渡します（フォルダへの上書きは `forbidden`）
 - `attachments/` は読み取り専用（投稿された添付が並ぶ。`message_id`・`mime` が入る）
 - `SharedEntry` の `size`・`modified`（ミリ秒）は数です
@@ -236,12 +238,12 @@ await this.files.purge(trash[0].id);                                // 完全に
 - `this.files.url(entry, { thumb? })` は同期です。`entry` は `list` などが返した項目をそのまま渡します。添付は ID の URL（`thumb` で縮小版）、ゴミ箱の中の項目はパスの URL です（本体の explorer と同じ決まり）
 - `session.onServerChange(cb)`（`disnans.session`）: 接続先のサーバーが変わったとき。サーバーの URL は見えません。旧サーバーの写しを捨てるために使います。解除関数を返します
 - `disnans.app.platform`: このデバイスの環境（読み取りのみ）。`{ tauri: boolean, os: 'windows' | 'linux' | 'android' | …（分からなければ空）, linuxDesktop: boolean }`
-- `disnans.chat.registerLinkOpener((path, alias) => …)`: 本文のファイルリンクの「開く」を、プラグインに任せます。1 つだけ（後から登録したものが勝ちます）。登録が無ければ、本体の既定（保存・拡大表示）のままです。解除関数を返します。プラグインを外すときに `this.register` で登録すると自動で外れます
-- 古い保存先（`this.legacyData`）: 以前の内蔵のエクスプローラーの一覧の表示（`explorerDirs`）を、一度だけ引き継ぐための値です（移行のための部品。次の版で外します）。プラグインが**最初に `saveData` するまで**入り、そのあとは `null` です。対象のプラグイン以外は常に `null` です
+- `disnans.chat.registerLinkOpener((path, alias) => …)`: 本文のファイルリンクの「開く」を、プラグインに任せます。1 つのみ（後から登録したものが勝ちます）。登録が無ければ、本体の既定（保存・拡大表示）のままです。解除関数を返します。プラグインを外すときに `this.register` で登録すると自動で外れます
+- 古い保存先（`this.legacyData`）: 以前の内蔵のエクスプローラーの一覧の表示（`explorerDirs`）を、一度のみ引き継ぐための移行用の値です。プラグインが**最初に `saveData` するまで**入り、そのあとは `null` です。対象のプラグイン以外は常に `null` です
 
 ### API 20 の追加
 
-- `registerView(type, factory, { layout: 'full' })`: 全画面の view（チャット・設定・通話の代わりに主の場所いっぱい。ナビバーは残る。見出しは出ない。上端の安全域は view が取る）。詳しくは [views.md](views.md#view)
+- `registerView(type, factory, { layout: 'full' })`: 全画面の view（チャット・設定・通話の代わりに主の場所いっぱい。ナビバーは残る。見出しは出ない。上端の安全域は本体が空ける）。詳しくは [views.md](views.md#view)
 - `ui.navItem({ id, label, icon, view?, onOpen? })` は、ナビへ自動で出なくなりました。**コマンド**として登録され、パレットに出て、利用者がナビバーの設定で追加します。`view` を渡した項目は、その view を開いている間ナビで選ばれます。`badge` と `setBadge` は未対応です（出しません）
 - 内蔵の「ファイル」（`app:open-files`・`ui.openFiles`）は削除されました。「ファイル」は、同梱・配布のプラグインの仕事です（既定では、ナビに出ません。利用者が追加します）
 - `minApiVersion: 20` にすると、この版の本体が必要だと分かります（古い本体は読み込みません）
@@ -260,7 +262,7 @@ this.register(nav.close);
 
 ### loadData / saveData
 
-そのデバイスにだけ保存するデータ（設定など）です。他のメンバーとは共有されません。共有したいものはセッションに入れます。
+そのデバイスにのみ保存するデータ（設定など）です。他のメンバーとは共有されません。共有したいものはセッションに入れます。
 
 ```js
 /** @type {{ history: string[] } | null} */
@@ -268,7 +270,7 @@ const data = await this.loadData(); // なければ null
 await this.saveData({ history: ['2d6', '1d20'] }); // JSON にできる値
 ```
 
-保存したデータは、古い版のプラグインが書いたものかもしれません。ダイスの `loadSettings` のように、型を確認して使える値だけを拾うと安全です。
+保存したデータは、古い版のプラグインが書いたものかもしれません。ダイスの `loadSettings` のように、型を確認して使える値のみを拾うと安全です。
 
 ```js
 async loadSettings() {
@@ -285,7 +287,7 @@ async loadSettings() {
 ### disnans.ui
 
 本体と同じ見た目の部品（ボタン・トグル・入力欄・選択肢・タブのバー・区切り線・設定の行・アイコン・トースト・確認ダイアログ）です。
-すべての関数・オプション・例と CSS クラスは [PLUGIN_UI.md](ui.md) にまとめてあります。
+すべての関数・オプション・例と CSS クラスは [ui.md](ui.md) にまとめてあります。
 
 ```js
 const { ui } = disnans;

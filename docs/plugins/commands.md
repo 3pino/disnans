@@ -1,5 +1,7 @@
 # コマンド・＋メニュー・メッセージの操作
 
+最終更新: v0.2.96
+
 この文書はプラグインの作り方（[README.md](README.md)）の一部です。
 
 ### コマンド（パレット・ホットキー・スラッシュコマンド）
@@ -37,12 +39,12 @@ this.addCommand({
 - 入力の誤りは `disnans.ui.toast('…', 'error')` で知らせます。`run` が例外を投げた（reject した）ときも、本体がエラーのトーストを出します
 - 候補（`Suggestion`）は `{ value, label?, description? }`。`value` が入力欄に入ります
 - `hotkey` が読めない・`slash` の名前が正しくないときは、その部分を外して登録し、設定のプラグイン一覧にエラーを出します
-- ホットキーは、入力欄で文字を打っている間は Ctrl・Alt・Meta を含むもの（と F1〜F12）だけが効きます
+- ホットキーは、入力欄で文字を打っている間は Ctrl・Alt・Meta を含むもの（と F1〜F12）のみが効きます
 - 本体のコマンド（設定を開く・チャットを開く・コマンドパレットなど）と同じキーにすると、設定のホットキーの一覧に警告が出ます。先に登録されたもの（本体のもの）が優先されます
 
 #### addSlashCommand（API v1 の書き方）
 
-スラッシュコマンドだけを足す、v1 からある書き方です。いまも使えます（パレット・ホットキーには出ません）。
+スラッシュコマンドのみを足す、v1 からある書き方です。いまも使えます（パレット・ホットキーには出ません）。
 
 ```js
 this.addSlashCommand({
@@ -67,11 +69,11 @@ this.addComposerAction({
 ```
 
 `icon` は**アイコンの名前**です（Lucide の名前・`disnans-logo`・`addIcon` で登録した名前）。
-独自の SVG を使うときは、先に `this.addIcon('dice-cube', '<path .../>')` で登録してから名前で指定します（→ [PLUGIN_UI.md](ui.md#アイコン)）。
+独自の SVG を使うときは、先に `this.addIcon('dice-cube', '<path .../>')` で登録してから名前で指定します（→ [ui.md](ui.md#アイコン)）。
 ダイスは `onload` の最初に、立方体のサイコロを `dice-cube` として登録し、`/dice` のコマンド・パネルの上部・タブ・カードで使っています。
 
 ```js
-// <svg> の中身だけを渡すと、既定は fill="none" stroke="currentColor" stroke-width="2"（Lucide と同じ）
+// <svg> の中身のみを渡すと、既定は fill="none" stroke="currentColor" stroke-width="2"（Lucide と同じ）
 this.addIcon('dice-cube', '<path d="M12 2 21 7v10l-9 5-9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/>…');
 ```
 
@@ -100,7 +102,7 @@ this.addMessageAction({
 const panel = this.openTimeline({
   title: 'あとで読む',
   icon: 'bookmark',
-  messageIds: ['…', '…'],   // 本体が読み込み済みのメッセージだけが並ぶ（読み込まれていない・削除されたものは飛ばす）。リアクション・編集は常に最新
+  messageIds: ['…', '…'],   // 本体が読み込み済みのメッセージのみが並ぶ（読み込まれていない・削除されたものは飛ばす）。リアクション・編集は常に最新
   // messages: [msg, …],    // ID の代わりにメッセージそのものを渡してもよい（どちらか一方）。読み込み済みなら最新に差し替わる
   depths: { '<id>': 1 },    // 字下げの深さ（省略は 0）。ツリーを見せたいときに
   empty: '空のときの文言',

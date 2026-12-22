@@ -1,20 +1,19 @@
 # TUI の UI 部品と色
 
-状態: 確定(方針)。実装は `crates/cli/src/tui/` が正
+最終更新: v0.2.96
 
-部品（Menu / Choice / Dialog / Prompt）は `crates/cli/src/tui/ui/modal.rs`、色トークンは `ui/theme.rs`、設定画面とナビゲーションバーの構造は GUI と共通の木（`client-core::view::ui`。[ui-tree.md](ui-tree.md)）から作る。操作の説明は [crates/cli/README.md](../../crates/cli/README.md)。以下は部品の方針。
+部品（Menu / Choice / Dialog / Prompt）は `crates/cli/src/tui/ui/modal.rs`、色トークンは `ui/theme.rs`、設定画面とナビゲーションバーの構造は GUI と共通の木（`client-core::view::ui`。[ui-tree.md](ui-tree.md)）から作る。操作の説明は [crates/cli/README.md](../../crates/cli/README.md)。実装は `crates/cli/src/tui/` が正。
 
-- 当面は `tui/ui/` に部品を作り、GUI の `disnans.ui` / 共有の UI 部品（@3pino/ui-kit-web）と名前・props・イベント・値の型をそろえる。
 - Nerd Font 前提。専用の代替文字セットは作らない。
-- キー入力・マウス入力を `Action` に変換して部品に渡す。Tab / Shift+Tab はフォーカス移動、矢印は選択・値変更、Enter は決定、Space はトグル、Esc は一段戻る。ヒントはキー設定から作る。既存の画面のキー操作は移行時に維持する。
-- モーダルはスタックの最上位だけが操作を受ける。画像がモーダルに重ならないよう配置を外す。選択モードや補完はリスト・ポップアップへのフォーカスとして扱う。
-- マウスはクリック・ホイール・フォーカス移動に対応する方針。hover・ツールチップはフォーカスとヒント、ドラッグはキーの並べ替え操作で代替。画像は既存の描画層に任せる。
-- ライト/ダークはテーマに従う方針で、専用の `theme.toml` は作らない。色は組み込みの既定（`ui/theme.rs`）で、GUI の `theme.css`（CSS の変数参照・oklch・color-mix）の読み込みは実装していない。
+- キー入力・マウス入力を `Action` に変換して部品に渡す。Tab / Shift+Tab はフォーカス移動、矢印は選択・値変更、Enter は決定、Space はトグル、Esc は一段戻る。ヒントはキー設定から作る。
+- モーダルはスタックの最上位のみが操作を受ける。画像がモーダルに重ならないよう配置を外す。選択モードや補完はリスト・ポップアップへのフォーカスとして扱う。
+- マウスはクリックとホイールに対応する。画像は描画層に任せる。
+- 色は組み込みの既定（`ui/theme.rs`）を使う。GUI の `theme.css` は読み込まない。
 - 保存先も GUI と同じ分類。ユーザー共通は `/api/me/prefs`、TUI 固有は surface `tui` のデバイス設定。
 
 ## 部品の対応
 
-「実装」は 2026-10 にコードで確認した現状（`tui/ui/modal.rs`・`settings.rs`・`view.rs`・`textbuf.rs`・`suggest.rs`）。
+「実装」の列は `tui/ui/modal.rs`・`settings.rs`・`view.rs`・`textbuf.rs`・`suggest.rs` の現状。
 
 | GUI | TUI の部品 | 実装 |
 |---|---|---|
@@ -34,7 +33,7 @@
 
 ## 色トークンの対応
 
-画面コードに RGB を直書きせず、用途のトークンから色を引く。表は対応の方針で、`Theme` にあるトークンは `ui/theme.rs` を見る。
+画面コードに RGB を直書きせず、用途のトークンから色を引く。表は CSS 変数との対応で、`Theme` にあるトークンは `ui/theme.rs` を見る。
 
 | CSS 変数 | TUI の用途 |
 |---|---|
