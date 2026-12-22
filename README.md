@@ -1,8 +1,10 @@
 # Disnans
 
+最終更新: v0.2.96
+
 Discord 代替の SNS
 
-- Tailscale の中だけで動きます。インターネットには公開しません。ログインも Tailscale のアカウントで自動的に行われます。
+- Tailscale の中でのみ動きます。インターネットには公開しません。ログインも Tailscale のアカウントで自動的に行われます。
 - サーバーは個人の PC で動かします。
 - 対応: Android / Windows / Linux
 
@@ -56,7 +58,7 @@ Windows の `.exe` と Linux の `.deb` を入れると、CLI・TUI の `disnans
 不具合が起きたら、そのあとで「設定」→「ログを送る or ログを保存」を押し、できたテキストファイルを開発者に送ってください。
 
 - 診断ログ内に、メッセージの本文は含みません。サーバーのアドレスとユーザー名は含みます。
-- 記録はデバイスの中だけに残ります。Android は最大でおよそ 1 MBで、古いものから消えます。
+- 記録はデバイスの中にのみ残ります。Android は最大でおよそ 1 MBで、古いものから消えます。
 
 ### Linux の診断ログ
 
@@ -67,13 +69,13 @@ scripts/log-linux.sh                             # deb で入れた disnans-app
 scripts/log-linux.sh /path/to/disnans.AppImage    # AppImage の場合
 ```
 
-GTK・GStreamer・Rust のログを `${XDG_STATE_HOME:-$HOME/.local/state}/disnans/logs/` に保存して起動します（保存先は起動時に表示）。ターミナルを閉じても記録は続き、ファイルはその利用者だけが読める権限で作ります。JavaScript の Console はこのログに保存されません。普段の起動設定は変わりません。
+GTK・GStreamer・Rust のログを `${XDG_STATE_HOME:-$HOME/.local/state}/disnans/logs/` に保存して起動します（保存先は起動時に表示）。ターミナルを閉じても記録は続き、ファイルはその利用者のみが読める権限で作ります。JavaScript の Console はこのログに保存されません。普段の起動設定は変わりません。
 
 `DISNANS_LOG_DIR` で保存先、`GST_DEBUG` で詳細度（既定は `3`）を指定できます。ログは自動で削除しないので、不要なものは手動で整理してください。共有前にマシン名・パスなどの個人情報を確認してください。
 
 ## サーバーを動かす（管理者）
 
-サーバーは [3pino Works Server](https://github.com/3pino/pino-works-server)（3pino のアプリの共通のサーバー）です。Disnans はその `/disnans` の下にあります。動かし方・環境変数・自動更新は、そちらの README を見てください。Disnans だけの設定・バックアップ・障害の切り分けは [Disnans の部分の説明](https://github.com/3pino/pino-works-server/blob/master/crates/disnans/README.md)。
+サーバーは [3pino Works Server](https://github.com/3pino/pino-works-server)（3pino のアプリの共通のサーバー）です。Disnans はその `/disnans` の下にあります。動かし方・環境変数・自動更新は、そちらの README を見てください。Disnans 固有の設定・バックアップ・障害の切り分けは [Disnans の部分の説明](https://github.com/3pino/pino-works-server/blob/master/crates/disnans/README.md)。
 
 - 友達を招待するには、Tailscale の管理画面でサーバー機を[ノード共有](https://tailscale.com/kb/1084/sharing)します。友達は自分の無料アカウントのままで接続できます
 
@@ -91,7 +93,7 @@ GTK・GStreamer・Rust のログを `${XDG_STATE_HOME:-$HOME/.local/state}/disna
         // 自分（tailnet のメンバー）はこれまでどおり全部
         { "action": "accept", "src": ["autogroup:member"], "dst": ["*:*"] },
 
-        // 共有で入った人は、サーバーの 8100 だけ（移行の間は、前の 8080 も）
+        // 共有で入った人は、サーバーの 8100 のみ（移行の間は、前の 8080 も）
         { "action": "accept", "src": ["autogroup:shared"], "dst": ["server:8100", "server:8080"] }
       ]
     }
@@ -110,7 +112,7 @@ GTK・GStreamer・Rust のログを `${XDG_STATE_HOME:-$HOME/.local/state}/disna
 
 共有フォルダのルール:
 
-- 一番上（ルート）に新しく作れるのは**フォルダだけ**です。ファイルは、メッセージに添付して送ります（`attachments/` に入ります）。`attachments` と `.trash` は、ルート直下のフォルダの名前に使えません。
+- 一番上（ルート）に新しく作れるのは**フォルダのみ**です。ファイルは、メッセージに添付して送ります（`attachments/` に入ります）。`attachments` と `.trash` は、ルート直下のフォルダの名前に使えません。
 - 添付の名前に `[` `]` `|` は使えません（アップロードが断られます）。同じ名前は `name (2).ext` になります。
 - 本文の `![[名前]]`（`/` なし）は、`attachments/名前` として読まれます。
 

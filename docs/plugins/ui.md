@@ -1,5 +1,7 @@
 # プラグインの UI 部品（disnans.ui）とアイコン
 
+最終更新: v0.2.96
+
 `disnans.ui` は、本体と**同じ見た目**の部品を DOM 要素として作る関数の集まりです。
 見た目の正は本体のグローバルの CSS クラス（`@3pino/design-system`（`components.css`））です。
 ここで説明する部品は、本体の画面が使うのと**同じ Svelte の部品**（共有パッケージ [@3pino/ui-kit-web](https://github.com/3pino/ui-kit-web)）を本体が載せて、できた DOM の要素を渡すものなので、本体の部品と同じクラスを付けた同じ DOM になります。
@@ -56,7 +58,7 @@ const { ui } = disnans;
 
 ```js
 onload() {
-  // 中身だけ（24x24 の viewBox。既定は fill="none" stroke="currentColor" stroke-width="2"）
+  // 中身のみ（24x24 の viewBox。既定は fill="none" stroke="currentColor" stroke-width="2"）
   this.addIcon('dice-cup', '<path d="M5 4h14l-2 16H7z"/><path d="M8 9h8"/>');
   // <svg> まるごとでもよい（viewBox や fill などの属性も使う。width / height / class は使わない）
   this.addIcon('dice-pip', '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="12" cy="12" r="4"/></svg>');
@@ -102,8 +104,8 @@ titleEl.prepend(el);
 ```ts
 ui.button(opts: {
   text?: string;          // ボタンの文字
-  icon?: IconName;        // 文字の左のアイコン。text がなければアイコンだけのボタン
-  label?: string;         // 読み上げ用の名前（アイコンだけのときは必須）
+  icon?: IconName;        // 文字の左のアイコン。text がなければアイコンのみのボタン
+  label?: string;         // 読み上げ用の名前（アイコンのみのときは必須）
   variant?: 'default' | 'primary' | 'danger' | 'ghost';
   onClick?: () => void;
   disabled?: boolean;
@@ -113,13 +115,13 @@ ui.button(opts: {
 `.btn` のボタンです。`text` と `icon` の少なくとも一方が必要です。
 
 ```js
-ui.button({ text: '振る', variant: 'primary', onClick: () => this.roll() });  // 文字だけ
+ui.button({ text: '振る', variant: 'primary', onClick: () => this.roll() });  // 文字のみ
 ui.button({ text: 'もう一度', icon: 'rotate-ccw', onClick: () => {} });        // アイコン + 文字
-ui.button({ icon: 'send', label: '送信', variant: 'primary', onClick: () => {} }); // アイコンだけ（正方形の .btn-icon-only）
+ui.button({ icon: 'send', label: '送信', variant: 'primary', onClick: () => {} }); // アイコンのみ（正方形の .btn-icon-only）
 ui.button({ icon: 'settings', label: '設定', variant: 'ghost', onClick: () => {} }); // 枠のないボタン
 ```
 
-- `variant: 'ghost'` は枠も背景もないボタンです。ホバー・フォーカス・押している間だけ背景に色が付きます
+- `variant: 'ghost'` は枠も背景もないボタンです。ホバー・フォーカス・押している間のみ背景に色が付きます
 - `disabled` はあとから `el.disabled = true` でも変えられます
 - 枠のない小さなアイコンのボタンは [`ui.iconButton`](#uiiconbutton) です
 
@@ -255,7 +257,7 @@ ui.iconButton(opts: {
 }): HTMLButtonElement
 ```
 
-枠のない、アイコンだけのボタン（`.icon-btn`）です。ツールバーの小さな操作に使います。`children` の文字列は文字として入ります（HTML としては読みません）。
+枠のない、アイコンのみのボタン（`.icon-btn`）です。ツールバーの小さな操作に使います。`children` の文字列は文字として入ります（HTML としては読みません）。
 
 ```js
 ui.iconButton({ icon: 'settings', label: '設定', onClick: () => this.openSettings() });
@@ -269,7 +271,7 @@ ui.iconButton({ icon: 'settings', label: '設定', onClick: () => this.openSetti
 ui.section(opts: { title: string; class?: string; children?: string | Node | (string | Node)[] }): HTMLElement
 ```
 
-設定のセクション（`<section class="setting-section">`。区切り線 + 見出し + 中身）です。`children` に `ui.setting` の行などを入れます。前にもセクションがあるときだけ区切り線が出ます。
+設定のセクション（`<section class="setting-section">`。区切り線 + 見出し + 中身）です。`children` に `ui.setting` の行などを入れます。前にもセクションがあるときのみ区切り線が出ます。
 
 ### ui.statusLine
 
@@ -362,8 +364,8 @@ btn.addEventListener('click', () => {
 - 戻り値の `close()` で閉じます（`onClose` は呼ばれません。何度呼んでもかまいません）
 - 画面の下にはみ出すときは基準の上に、左右にはみ出すときは収まるようにずらして開きます
 - 文字（`text`・`reason`・`label`）は文字として入ります（HTML としては読みません）
-- プラグインを外す（無効にする・読み込み直す）と、開いたままのメニューは閉じます。ただし `disnans.ui` は本体に 1 つなので、持ち主は区別されず、その時に開いているメニュー・モーダルはすべて閉じます。自分のものだけを確実に閉じたいときは `this.register(menu.close)` も付けてください
-- 項目だけを作る関数（`menuItem`）は出していません。項目はメニューの `items` で渡します
+- プラグインを外す（無効にする・読み込み直す）と、開いたままのメニューは閉じます。ただし `disnans.ui` は本体に 1 つなので、持ち主は区別されず、その時に開いているメニュー・モーダルはすべて閉じます。自分のもののみを確実に閉じたいときは `this.register(menu.close)` も付けてください
+- 項目のみを作る関数（`menuItem`）は出していません。項目はメニューの `items` で渡します
 
 ### ui.modal
 
@@ -397,7 +399,7 @@ const dlg = ui.modal({
 - Esc・外側（幕）の押下・戻る操作では、閉じて `onClose` を呼びます。`close()` では `onClose` は呼ばれません（何度呼んでもかまいません）
 - 文字（`title`・`children` の文字列）は文字として入ります（HTML としては読みません）
 - プラグインを外すと、開いたままのモーダルは閉じます（持ち主の区別がない点は `ui.menu` と同じ。`this.register(dlg.close)` で確実に）
-- 確認だけなら [`ui.confirm`](#uiconfirm) を使ってください
+- 確認のみなら [`ui.confirm`](#uiconfirm) を使ってください
 - 全画面の見出しの行（`PanelBar`）と、入力欄の補完候補（`SuggestList`）は出していません。前者は本体のパネルの外枠が持ち、後者は入力欄の位置・キー操作を使う側が組む必要があり、プラグインの画面では使い道が少ないためです
 
 ### ui.toast
@@ -442,8 +444,8 @@ ui.setImmersive(on: boolean): Promise<boolean>
 | クラス | 内容 | 作る関数 |
 |---|---|---|
 | `.icon` | アイコンの `<svg>` | `ui.icon` |
-| `.btn`（`.primary` / `.danger` / `.ghost` / `.btn-icon-only`） | ボタン。`.ghost` は枠のないボタン、`.btn-icon-only` はアイコンだけの正方形 | `ui.button` |
-| `.icon-btn`（`.active`） | 枠のない、アイコンだけの小さなボタン | `ui.iconButton` |
+| `.btn`（`.primary` / `.danger` / `.ghost` / `.btn-icon-only`） | ボタン。`.ghost` は枠のないボタン、`.btn-icon-only` はアイコンのみの正方形 | `ui.button` |
+| `.icon-btn`（`.active`） | 枠のない、アイコンのみの小さなボタン | `ui.iconButton` |
 | `.toggle` / `.toggle-thumb`（`.toggle-on`） | トグルスイッチ | `ui.toggle` |
 | `.input` | 1行の入力欄 | `ui.input` |
 | `.segmented` / `.segmented-option`（`.segmented-option-selected`） | 横に並んだ選択肢 | `ui.segmented` |
@@ -460,24 +462,24 @@ ui.setImmersive(on: boolean): Promise<boolean>
 | `.badge` | 数字のバッジ | — |
 | `.scroll` | 縦スクロールする領域 | — |
 
-- 位置や余白など、使う場所だけの調整は、**プラグイン ID の接頭辞を付けた自分のクラス**で書きます（`.dice-view .btn { ... }` など）
+- 位置や余白など、使う場所に限る調整は、**プラグイン ID の接頭辞を付けた自分のクラス**で書きます（`.dice-view .btn { ... }` など）
 - `.btn` などの本体のクラスそのものを書き換えないでください（全員の本体の見た目が変わります）
 - 色は CSS 変数（`--accent` など。[「見た目（CSS）」](styles.md#見た目css)）を使います
 
 ## API 19 の部品と API
 
-- 全画面の view（`registerView(type, factory, { layout: 'full' })`、API 20）: 上端の安全域は本体が空けます。view は安全域を足さないでください（中の `.top-bar` は余白 `space-2` だけ）。
-- `ui.navItem({ id, label, icon, view?, onOpen? })`: ナビバーの項目は**コマンドとして登録されます**。パレットに出て、利用者がナビバーの設定で追加・並べ替えできます（**自動では出ません**）。`view` を渡すと選んだときにその view をパネルに開き、`onOpen` は選んだときに呼ばれます（両方でもかまいません）。選んでいる間の表示は、その view を開いているときに選ばれます。戻り値は `{ setBadge(n), close() }`。**`badge` と `setBadge` は未対応**（出しません。何もしません）。`id` は本体の中で一意です（同じ ID の二重登録は `invalid_argument`）。`<プラグインID>:<名前>` の形を使ってください。プラグインを外すときは `this.register(h.close)` で外すと安全です。コアの「ファイル」（fixplor:files）は、本体の「共有フォルダを開く」から開くため、コマンドは作りません
+- 全画面の view（`registerView(type, factory, { layout: 'full' })`、API 20）: 上端の安全域は本体が空けます。view は安全域を足さないでください（中の `.top-bar` は余白 `space-2` のみ）。
+- `ui.navItem({ id, label, icon, view?, onOpen? })`: ナビバーの項目は**コマンドとして登録されます**。パレットに出て、利用者がナビバーの設定で追加・並べ替えできます（**自動では出ません**）。`view` を渡すと選んだときにその view をパネルに開き、`onOpen` は選んだときに呼ばれます（両方でもかまいません）。選んでいる間の表示は、その view を開いているときに選ばれます。戻り値は `{ setBadge(n), close() }`。**`badge` と `setBadge` は未対応**（出しません。何もしません）。`id` は本体の中で一意です（同じ ID の二重登録は `invalid_argument`）。`<プラグインID>:<名前>` の形を使ってください。プラグインを外すときは `this.register(h.close)` で外すと安全です。同梱の「ファイル」（`fixplor:files`）も、同じくコマンドになります
 - `ui.openLightbox(item, gallery?)`: 拡大表示（画像・PDF）。`item` は `{ src, alt, downloadUrl?, kind? }`（`kind` は `'image'`（既定）か `'pdf'`）。`gallery` は呼ぶたびに今の一覧を返す関数（前後で移動できる）
 - `ui.renderPdfThumb(el, source, { key? })`: PDF の 1 ページ目のサムネイルを `el` の中に描きます（本体の部品）。戻り値の関数で外します。`source` は URL（`this.files.url` など）
 - `ui.openSearch(query?)`: チャットの検索を開きます。`query` を渡すと、その語で検索します
 - `ui.toast(text, kind?, action?)`: トーストに操作を付けられます。`action` は `{ label, run }`（例: 「元に戻す」）
 - `ui.clipboard.copyText(text)` / `readText()` / `readImage()` / `peek()` / `textName()`: クリップボード。ユーザーの操作（ボタンを押したなど）の中から呼んでください。`readImage()` は Linux の WebView で貼り付けから取れないときの経路も先に試します（呼ぶ側は気にしなくてよい）。`peek()` は中身の種類（`{ text, image }`、分からなければ `'unknown'`）、`textName()` は貼り付けたものの保存名
-- `ui.download({ url, name })`: 本体のサーバーの URL（`files.url(entry)` など）を保存します。Tauri（デスクトップ・Android）では直接保存してトーストを出し、ブラウザでは `<a download>` です。`url` は `/api/files/` か `/api/shared/` のものだけ直接保存されます（それ以外は既定の動き）
+- `ui.download({ url, name })`: 本体のサーバーの URL（`files.url(entry)` など）を保存します。Tauri（デスクトップ・Android）では直接保存してトーストを出し、ブラウザでは `<a download>` です。`url` は `/api/files/` か `/api/shared/` のもののみ直接保存されます（それ以外は既定の動き）
 - `ui.interceptDownload(ev, { url, name })`: リンクの押し（`MouseEvent`）を、`ui.download` の保存に差し替えます。差し替えたら `true`。右クリックや修飾キー付きの押しは差し替えません（既定の動き）
 - `ui.saveBlob(blob, name)`: **サーバーの URL ではない**データ（作ったファイルなど）の保存。**ブラウザのみ**（`<a download>`）。Tauri では `unsupported`（Blob を保存する本体の API がまだありません）
-- `ui.pickSharedFiles({ multiple?, folderOnly? })`: 共有フォルダの一覧から選ぶ画面を開きます。選んだ項目の配列を返し、取り消しは `null`。`multiple` は複数、`folderOnly` はフォルダだけ
-- `ui.osDrop`: OS からのドロップの API（explorer-kit の `osDrop` と同じ形）。`listenNative(handler)` / `listen(handler)` は解除関数を返します。`entries(id)`（中身の読み出し）・`release(id)`・`rootsOf(dt)`・`entriesFromRoots(roots)` を使えます。**プラグインの view を出している間だけ listen し、閉じるときに解除してください**（`this.register` で登録すると、外すときに自動で解除されます）。権限は要りません
+- `ui.pickSharedFiles({ multiple?, folderOnly? })`: 共有フォルダの一覧から選ぶ画面を開きます。選んだ項目の配列を返し、取り消しは `null`。`multiple` は複数、`folderOnly` はフォルダのみ
+- `ui.osDrop`: OS からのドロップの API（explorer-kit の `osDrop` と同じ形）。`listenNative(handler)` / `listen(handler)` は解除関数を返します。`entries(id)`（中身の読み出し）・`release(id)`・`rootsOf(dt)`・`entriesFromRoots(roots)` を使えます。**プラグインの view を出している間のみ listen し、閉じるときに解除してください**（`this.register` で登録すると、外すときに自動で解除されます）。権限は要りません
 - `ui.dragType`: チャットから共有フォルダへのドラッグの型（本体の値と同じ）
 
 使えない環境で呼ぶと、`disnans.PluginError` の `code` が `unsupported` になります。非同期の API は、失敗を Promise の拒否で返します。

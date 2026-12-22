@@ -1,5 +1,7 @@
 # 補完の規則の fixture
 
+最終更新: v0.2.96
+
 入力欄の補完（`@` のメンバー、`:` の絵文字、行頭の `/` のコマンド名）の規則を、GUI（TS）と core（Rust・TUI）で同じ結果にするための入出力の例。
 
 - `mention.json`（`@`）、`emoji.json`（`:`）、`slash.json`（`/`）、`order.json`（出どころの順と、候補が無いときの次への落ち方）。
@@ -10,6 +12,7 @@
 
 - GUI: `app/src/lib/suggest/fixtures.test.ts`（GUI の providers の順 slash → mention → emoji で確かめる）。
 - Rust: `crates/client-core/tests/suggest_fixtures.rs`（`view::suggest::detect`）。
+- TUI: `crates/cli/src/tui/suggest.rs` の試験（変換層を通す）。
 
 ## 作り方と変え方
 

@@ -1,5 +1,7 @@
 # プラグインの作り方
 
+最終更新: v0.2.96
+
 Disnans のプラグインは、 JavaScript で書かれます。
 このガイドは、実例の **ダイス**（[`examples/dice/`](../../examples/dice/)）を題材に説明します。
 ダイスはホスト API をひととおり使っているので、迷ったら `main.js` を読むのが早道です。
@@ -18,9 +20,9 @@ Disnans のプラグインは、 JavaScript で書かれます。
 | スタイル | `styles.css`（本体の CSS 変数） |
 
 
-- 設計: 仕組みと配り方は、このファイルの各章と [`API.md`](../api/rest.md)
+- 仕組みと配り方は、このファイルの各章と [REST API](../api/rest.md)
 - 型定義: [`packages/plugin-sdk/index.d.ts`](../../packages/plugin-sdk/index.d.ts)
-- UI 部品（`disnans.ui`）とアイコン: [`PLUGIN_UI.md`](ui.md)
+- UI 部品（`disnans.ui`）とアイコン: [ui.md](ui.md)
 - ホスト API のバージョン: **20**（`disnans.apiVersion`）。どの版で何が増えたかは [distribution.md の「API を追加した版」](distribution.md#api-を追加した版)
 - 通話・画面共有はアプリ本体の標準機能です。通話に別の操作を足す拡張は `disnans.call` で作れます（→ [通話の拡張 API](call.md#通話の拡張-apidisnanscallv8)）
 
@@ -47,7 +49,7 @@ Disnans のプラグインは、 JavaScript で書かれます。
 ### 1. 開発用フォルダを決める
 
 PC 版（Windows / Linux）の **設定 → プラグイン → 開発用フォルダ** で、フォルダを選びます（例: `~/disnans-plugins`）。
-このフォルダの中のプラグインは、**自分のデバイスでだけ**動きます。
+このフォルダの中のプラグインは、**自分のデバイスでのみ**動きます。
 
 > Android には開発用フォルダはありません。ファイルを選んで直接配布できます。
 
@@ -101,7 +103,7 @@ export default class HelloPlugin extends Plugin {
 ### 5. 配布する
 
 **設定 → プラグイン** の一覧で、そのプラグインの **[配布]** を押し、**みんなに配布** か **自分だけに配布** を選びます。
-サーバーに上がり、つながっている全員（自分だけなら、自分のすべてのデバイス）のクライアントで動き始めます。
+サーバーに上がり、つながっている全員（自分専用なら、自分のすべてのデバイス）のクライアントで動き始めます。
 
 直したら、`version` を上げてもう一度 [配布] を押すと更新になります。
 
