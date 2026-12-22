@@ -1,5 +1,6 @@
 mod args;
 mod attach;
+mod dev;
 mod files;
 mod live;
 mod output;
@@ -300,8 +301,10 @@ async fn run(cli: Cli) -> Result<String, CliError> {
             files::run(server, cli.dev_user.as_deref(), action).await
         }
         Command::Update(args) => update::run(args).await,
-        // `watch` と `tui` は出力を逐次書くため `main` が直接扱う。
-        Command::Watch(_) | Command::Tui => Err(CliError::Usage("直接実行するコマンドです".into())),
+        // `watch`, `tui` and `dev` handle output and exit codes themselves (called from `main`).
+        Command::Watch(_) | Command::Tui | Command::Dev(_) => {
+            Err(CliError::Usage("直接実行するコマンドです".into()))
+        }
     }
 }
 
@@ -326,9 +329,47 @@ fn report_error(e: CliError, stderr: &mut impl Write) -> u8 {
     e.exit_code()
 }
 
+fn is_dev_dom(args: &[std::ffi::OsString]) -> bool {
+    let mut words = args.iter().skip(1);
+    for command in ["dev", "dom"] {
+        loop {
+            match words.next().and_then(|word| word.to_str()) {
+                Some("--server" | "--dev-user") => {
+                    words.next();
+                }
+                Some(word) if word.starts_with("--server=") || word.starts_with("--dev-user=") => {}
+                Some(word) if word == command => break,
+                _ => return false,
+            }
+        }
+    }
+    true
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let argv: Vec<_> = std::env::args_os().collect();
+    let cli = match Cli::try_parse_from(&argv) {
+        Ok(cli) => cli,
+        Err(error) if error.use_stderr() && is_dev_dom(&argv) => {
+            // Clap normally prints the argument that failed to parse; it may contain a secret.
+            eprintln!("エラー: DOM の指定が不正です。disnans dev dom --help を参照してください。");
+            return ExitCode::from(2);
+        }
+        Err(error) => error.exit(),
+    };
+    // Reads only the running app, so no server URL is needed.
+    if let Command::Dev(action) = &cli.command {
+        return ExitCode::from(
+            dev::run(
+                action,
+                &mut io::stdin().lock(),
+                &mut io::stdout().lock(),
+                &mut io::stderr().lock(),
+            )
+            .await,
+        );
+    }
     if let Command::Watch(opts) = &cli.command {
         let result = match resolve_server(cli.server.as_deref(), saved_server) {
             Ok(server) => live::watch(server, cli.dev_user.clone(), opts.json).await,

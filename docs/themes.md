@@ -134,6 +134,19 @@ body {
 }
 ```
 
+### 画面の HTML とクラス名を確認する
+
+対象のクラス名、要素の構造、見た目は、CLI の `disnans dev` で確認できます（先に「設定 → アプリ → 開発者 CLI」をオンにします）。
+
+```sh
+disnans dev dom selector=body --max-depth 3   # 構造とクラス名
+disnans dev dom selector=html css=--accent    # 変数の今の値
+disnans dev screenshot path=theme.png         # 画面の見た目
+disnans dev mobile on                    # スマートフォンの幅で確認（戻すときは off）
+```
+
+オンの間は、このデバイスで動作する他のプログラムが Disnans を操作し、内容を読めます。詳しくは [開発者 CLI の利用ガイド](dev-cli.md)を参照してください。
+
 ## CSS 変数の一覧
 
 ### 色（ライト・ダークで値が変わる）

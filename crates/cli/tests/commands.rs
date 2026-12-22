@@ -204,6 +204,128 @@ async fn me_messages_and_paging_use_an_isolated_dev_server() {
     server.stop().await;
 }
 
+/// `disnans dev` as a process, with the runtime folder of the test.
+#[cfg(unix)]
+async fn run_dev(root: &Path, args: &'static [&'static str], input: &'static str) -> Output {
+    let root = root.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let mut command = isolated_command(&root, args);
+        command
+            .env("XDG_RUNTIME_DIR", root.join("run"))
+            .stdin(Stdio::piped());
+        // The input is short enough for the pipe: write it all, then close
+        let mut child = command.spawn().unwrap();
+        std::io::Write::write_all(&mut child.stdin.take().unwrap(), input.as_bytes()).ok();
+        child.wait_with_output().unwrap()
+    })
+    .await
+    .unwrap()
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn dev_talks_to_the_running_app_without_a_server() {
+    use disnans_client_core::dev_ipc::{
+        DevPayload, DevRequest, DevResponse, DevServer, DomMatch, DomMode, DomResult, Endpoint,
+        EvalResult,
+    };
+
+    let client = tempfile::tempdir().unwrap();
+    let socket = client.path().join("run/3pino-works/disnans/dev.sock");
+    let server = DevServer::bind_at(Endpoint::from_path(socket), |request| {
+        Box::pin(async move {
+            match request {
+                DevRequest::Dom { mode, .. } => {
+                    let value = if mode == DomMode::Inner {
+                        ""
+                    } else {
+                        "<main></main>"
+                    };
+                    DevResponse::success(DevPayload::Dom(DomResult {
+                        total: 1,
+                        returned: 1,
+                        truncated: false,
+                        truncated_bytes: false,
+                        truncated_depth: false,
+                        matches: vec![DomMatch {
+                            present: true,
+                            value: Some(value.into()),
+                        }],
+                    }))
+                }
+                DevRequest::Eval { code, .. } => {
+                    DevResponse::success(DevPayload::Eval(EvalResult {
+                        value_type: "string".into(),
+                        json_serializable: true,
+                        value: code.clone().into(),
+                        display: code,
+                        truncated: false,
+                    }))
+                }
+                _ => DevResponse::err("window_hidden", "hidden"),
+            }
+        })
+    })
+    .await
+    .unwrap();
+
+    let human = run_dev(client.path(), &["dev", "dom", "selector=main"], "").await;
+    assert_eq!(human.status.code(), Some(0));
+    assert_eq!(human.stdout, b"<main></main>\n");
+    assert!(human.stderr.is_empty());
+    let json = run_dev(
+        client.path(),
+        &[
+            "dev",
+            "dom",
+            "selector=main[data-test=dummy-secret]",
+            "--json",
+        ],
+        "",
+    )
+    .await;
+    let value = assert_success_json(&json);
+    assert_eq!(value["total"], 1);
+    assert!(value.get("selector").is_none());
+    assert!(!String::from_utf8_lossy(&json.stdout).contains("dummy-secret"));
+    let eval = run_dev(client.path(), &["dev", "eval", "code=-"], "1 + 1").await;
+    assert_eq!(eval.stdout, b"1 + 1\n");
+    let hidden = run_dev(client.path(), &["dev", "screenshot"], "").await;
+    assert_eq!(hidden.status.code(), Some(1));
+    assert!(hidden.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&hidden.stderr).contains("非表示"));
+    server.close().await;
+}
+
+#[test]
+fn dom_argument_diagnostics_do_not_echo_the_input() {
+    let client = tempfile::tempdir().unwrap();
+    let output = run_cli(
+        client.path(),
+        &[
+            "dev",
+            "dom",
+            "--max-bytes",
+            "selector=[data-secret=dummy-secret]",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(message.contains("DOM"), "{message}");
+    assert!(!message.contains("dummy-secret"), "{message}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn dev_without_a_running_app_exits_3() {
+    let client = tempfile::tempdir().unwrap();
+    let output = run_dev(client.path(), &["dev", "mobile"], "").await;
+    assert_eq!(output.status.code(), Some(3));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("起動していません"));
+}
+
 #[tokio::test]
 async fn config_is_shared_between_cli_processes() {
     let server = TestServer::start(false).await;
@@ -540,7 +662,14 @@ async fn files_commands_round_trip_and_guard_overwrites_and_folders() {
         .await,
     );
     let moved = assert_success_json(
-        &run(vec!["files", "mv", "docs/copy.bin", "docs/moved.bin", "--json"]).await,
+        &run(vec![
+            "files",
+            "mv",
+            "docs/copy.bin",
+            "docs/moved.bin",
+            "--json",
+        ])
+        .await,
     );
     assert_eq!(moved["path"], "docs/moved.bin");
     let exists = run(vec!["files", "cp", "docs/big.bin", "docs/moved.bin"]).await;
@@ -564,7 +693,10 @@ async fn files_commands_round_trip_and_guard_overwrites_and_folders() {
     assert_eq!(run(vec!["files", "rm", ".."]).await.status.code(), Some(2));
     assert_success_json(&run(vec!["files", "rm", "docs/moved.bin", "--json"]).await);
     assert_eq!(
-        run(vec!["files", "rm", "docs/moved.bin"]).await.status.code(),
+        run(vec!["files", "rm", "docs/moved.bin"])
+            .await
+            .status
+            .code(),
         Some(1)
     );
     assert_success_json(&run(vec!["files", "rm", "docs", "-r", "--json"]).await);

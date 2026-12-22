@@ -82,4 +82,8 @@
       opacity: 1;
     }
   }
+  /* `disnans dev mobile`: same as (hover: none) above */
+  :global(html[data-dev-mobile='true']) .reaction-add {
+    opacity: 1;
+  }
 </style>

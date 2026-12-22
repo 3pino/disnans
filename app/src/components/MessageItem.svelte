@@ -702,6 +702,17 @@
       -webkit-touch-callout: none;
     }
   }
+  /* `disnans dev mobile`: same as (hover: none) above */
+  :global(html[data-dev-mobile='true']) .message-item:hover .message-toolbar,
+  :global(html[data-dev-mobile='true']) .message-item:focus-within .message-toolbar {
+    display: none;
+  }
+  :global(html[data-dev-mobile='true']) .message-item:hover {
+    background: none;
+  }
+  :global(html[data-dev-mobile='true']) .message-item {
+    -webkit-touch-callout: none;
+  }
   @media (max-width: 767px) {
     .message-item {
       padding-left: var(--space-5);

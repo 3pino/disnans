@@ -33,6 +33,7 @@
   import DeviceKindSettings from './DeviceKindSettings.svelte';
   import DeviceListSettings from './DeviceListSettings.svelte';
   import DiagnosticsSettings from './DiagnosticsSettings.svelte';
+  import DevCliSettings from './DevCliSettings.svelte';
   import { client } from '../lib/stores/client.svelte';
   import { ui } from '../lib/stores/ui.svelte';
   import { SETTINGS_TOP, settingsPage, type UiSlot } from '../lib/uiTree';
@@ -300,6 +301,7 @@
     <DeviceListSettings />
   {:else if item.id === 'diagnostics'}
     <DiagnosticsSettings />
+    <DevCliSettings />
   {/if}
 {/snippet}
 
