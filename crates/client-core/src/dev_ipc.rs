@@ -209,6 +209,8 @@ pub enum DevPayload {
 }
 
 /// The response line: a payload (`ok: true`) or `code`, `message` and `stack` (`ok: false`).
+/// `error_truncated` says that the app cut `message` or `stack` (a flattened payload has its own
+/// `truncated`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DevResponse {
     pub v: u32,
@@ -221,6 +223,8 @@ pub struct DevResponse {
     pub message: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stack: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub error_truncated: bool,
 }
 
 impl DevResponse {
@@ -232,6 +236,7 @@ impl DevResponse {
             code: None,
             message: None,
             stack: None,
+            error_truncated: false,
         }
     }
 
@@ -243,6 +248,7 @@ impl DevResponse {
             code: Some(code.into()),
             message: Some(message.into()),
             stack: None,
+            error_truncated: false,
         }
     }
 
@@ -265,6 +271,7 @@ impl DevResponse {
                 code,
                 message: self.message.unwrap_or_default(),
                 stack: self.stack,
+                truncated: self.error_truncated,
             }),
             _ => Err(DevError::Protocol("incomplete response".to_owned())),
         }
@@ -282,6 +289,7 @@ pub enum DevError {
         code: String,
         message: String,
         stack: Option<String>,
+        truncated: bool,
     },
     Protocol(String),
     Io(std::io::Error),
@@ -375,13 +383,21 @@ mod transport {
     }
 
     /// Takes the lock that says "the app is running". Keep the file open until exit.
+    /// Blocks for up to about 500 ms while the lock is busy: call it off the UI thread.
     pub fn acquire_running_lock(path: &Path) -> io::Result<File> {
         let file = imp::open_lock_file(path, true)?;
-        match file.try_lock() {
-            Ok(()) => Ok(file),
-            Err(TryLockError::WouldBlock) => Err(io::ErrorKind::WouldBlock.into()),
-            Err(TryLockError::Error(e)) => Err(e),
+        // A client's probe, or the process before a restart, may hold the lock for a moment
+        for attempt in 0.. {
+            match file.try_lock() {
+                Ok(()) => break,
+                Err(TryLockError::WouldBlock) if attempt < 50 => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(TryLockError::WouldBlock) => return Err(io::ErrorKind::WouldBlock.into()),
+                Err(TryLockError::Error(e)) => return Err(e),
+            }
         }
+        Ok(file)
     }
 
     /// Whether an app holds the lock. Never creates the file.
@@ -559,6 +575,7 @@ mod transport {
                 code: "busy".to_owned(),
                 message: "too many concurrent requests".to_owned(),
                 stack: None,
+                truncated: false,
             }
         } else if !missing {
             DevError::Io(e)
@@ -1732,6 +1749,24 @@ mod transport {
             std::fs::create_dir(&test.lock).unwrap();
             assert!(acquire_running_lock(&test.lock).is_err());
             assert!(!is_app_running(&test.lock));
+        }
+
+        #[test]
+        fn running_lock_waits_for_a_brief_holder() {
+            let test = setup();
+            drop(acquire_running_lock(&test.lock).unwrap());
+            let probe = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&test.lock)
+                .unwrap();
+            probe.try_lock_shared().unwrap();
+            let release = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(100));
+                drop(probe);
+            });
+            assert!(acquire_running_lock(&test.lock).is_ok());
+            release.join().unwrap();
         }
 
         #[tokio::test]

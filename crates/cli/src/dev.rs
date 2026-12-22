@@ -72,10 +72,8 @@ impl Error {
             "window_hidden" => "ウィンドウが非表示（トレイに格納中）です。ウィンドウを表示してから実行してください。".to_owned(),
             "window_minimized" => "ウィンドウが最小化されています。ウィンドウを元に戻してから実行してください。".to_owned(),
             "capture_failed" => format!("スクリーンショットを撮れませんでした: {detail}"),
-            "eval_error" => match detail.as_str() {
-                "TypeError" | "RangeError" | "ReferenceError" | "SyntaxError" => format!("JavaScript の実行に失敗しました（{detail}）"),
-                _ => "JavaScript の実行に失敗しました".to_owned(),
-            },
+            "eval_error" if detail.is_empty() => "JavaScript の実行に失敗しました".to_owned(),
+            "eval_error" => format!("JavaScript の実行に失敗しました: {detail}"),
             "timeout" => "時間内に応答がありませんでした".to_owned(),
             "busy" => "同時に処理できる数を超えています。少し待ってから実行してください".to_owned(),
             "invalid_request" => format!("指定が不正です: {detail}"),
@@ -85,12 +83,41 @@ impl Error {
     }
 }
 
-fn report_error(error: &Error, stderr: &mut impl Write) -> u8 {
+/// `json` is `dev eval --json`: its exception is one JSON line, still on stderr.
+fn report_error(error: &Error, json: bool, stderr: &mut impl Write) -> u8 {
+    let thrown = match error {
+        Error::Dev(DevError::Remote {
+            code,
+            message,
+            stack,
+            truncated,
+        }) if code == "eval_error" => Some((code, message, stack, *truncated)),
+        _ => None,
+    };
+    if let Some((code, message, stack, truncated)) = thrown
+        && json
+    {
+        let value = serde_json::json!({
+            "code": code, "message": message, "stack": stack, "truncated": truncated,
+        });
+        if let Ok(line) = output::json_value(&value) {
+            let _ = writeln!(stderr, "{line}");
+        }
+        return error.exit_code();
+    }
     let _ = writeln!(
         stderr,
         "エラー: {}",
         output::escape_human_multiline(&error.message())
     );
+    if let Some((_, _, stack, truncated)) = thrown {
+        if let Some(stack) = stack.as_deref().filter(|stack| !stack.is_empty()) {
+            let _ = writeln!(stderr, "{}", output::escape_human_multiline(stack));
+        }
+        if truncated {
+            let _ = writeln!(stderr, "注: 例外の内容が長いため、一部を省略しました");
+        }
+    }
     error.exit_code()
 }
 
@@ -257,6 +284,7 @@ fn write_screenshot(
                 code: "capture_failed".to_owned(),
                 message: "画像が空か壊れています".to_owned(),
                 stack: None,
+                truncated: false,
             })
         })?;
     let path = save_png(args.path.as_deref(), cwd, &png)?;
@@ -375,7 +403,10 @@ async fn run_at(
     match execute(action, context, stdin, stdout, stderr).await {
         Ok(()) => 0,
         Err(Error::Io(e)) if e.kind() == io::ErrorKind::BrokenPipe => 0,
-        Err(e) => report_error(&e, stderr),
+        Err(e) => {
+            let json = matches!(action, DevAction::Eval(args) if args.json);
+            report_error(&e, json, stderr)
+        }
     }
 }
 
@@ -391,11 +422,11 @@ pub async fn run(
     });
     let (endpoint, lock) = match paths {
         Ok(paths) => paths,
-        Err(e) => return report_error(&Error::Dev(e), stderr),
+        Err(e) => return report_error(&Error::Dev(e), false, stderr),
     };
     let cwd = match std::env::current_dir() {
         Ok(cwd) => cwd,
-        Err(e) => return report_error(&Error::Io(e), stderr),
+        Err(e) => return report_error(&Error::Io(e), false, stderr),
     };
     let context = Context {
         endpoint: &endpoint,
@@ -508,6 +539,10 @@ mod tests {
                 }
                 DevRequest::Eval { code, timeout_ms } => match code.as_str() {
                     "boom" => DevResponse::eval_error("Error: boom", Some("at boom:1".into())),
+                    "long" => DevResponse {
+                        error_truncated: true,
+                        ..DevResponse::eval_error("Error: cut", None)
+                    },
                     "hidden" => DevResponse::err("window_hidden", "m"),
                     "undefined" => DevResponse::success(DevPayload::Eval(EvalResult {
                         value_type: "undefined".into(),
@@ -723,8 +758,24 @@ mod tests {
 
         let (code, out, err) = test.run(&["eval", "code=boom"], "").await;
         assert_eq!((code, out.as_str()), (1, ""));
-        assert!(err.contains("JavaScript"), "{err}");
-        assert!(!err.contains("boom"), "{err}");
+        assert!(
+            err.contains("Error: boom") && err.contains("at boom:1"),
+            "{err}"
+        );
+        assert!(!err.contains("省略"), "{err}");
+        let (code, out, err) = test.run(&["eval", "code=boom", "--json"], "").await;
+        assert_eq!((code, out.as_str()), (1, ""));
+        assert_eq!(
+            json(&err),
+            serde_json::json!({
+                "code": "eval_error", "message": "Error: boom", "stack": "at boom:1",
+                "truncated": false,
+            })
+        );
+        let (_, _, err) = test.run(&["eval", "code=long"], "").await;
+        assert!(err.contains("Error: cut") && err.contains("省略"), "{err}");
+        let (_, _, err) = test.run(&["eval", "code=long", "--json"], "").await;
+        assert_eq!(json(&err)["truncated"], true);
         let (code, _, err) = test.run(&["eval", "code=hidden"], "").await;
         assert_eq!(code, 1);
         assert!(err.contains("非表示"), "{err}");
