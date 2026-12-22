@@ -204,13 +204,19 @@ async fn me_messages_and_paging_use_an_isolated_dev_server() {
     server.stop().await;
 }
 
+/// `disnans dev` as a process, with the runtime folder of the test.
 #[cfg(unix)]
-async fn run_dom(root: &Path, args: &'static [&'static str]) -> Output {
+async fn run_dev(root: &Path, args: &'static [&'static str], input: &'static str) -> Output {
     let root = root.to_owned();
     tokio::task::spawn_blocking(move || {
         let mut command = isolated_command(&root, args);
-        command.env("XDG_RUNTIME_DIR", root.join("run"));
-        run_command(command, args)
+        command
+            .env("XDG_RUNTIME_DIR", root.join("run"))
+            .stdin(Stdio::piped());
+        // The input is short enough for the pipe: write it all, then close
+        let mut child = command.spawn().unwrap();
+        std::io::Write::write_all(&mut child.stdin.take().unwrap(), input.as_bytes()).ok();
+        child.wait_with_output().unwrap()
     })
     .await
     .unwrap()
@@ -218,48 +224,75 @@ async fn run_dom(root: &Path, args: &'static [&'static str]) -> Output {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn dom_reads_the_running_app_without_a_server() {
-    use disnans_client_core::dom_inspect::{DomInspectServer, DomResponse, DomSnapshot, Endpoint};
+async fn dev_talks_to_the_running_app_without_a_server() {
+    use disnans_client_core::dev_ipc::{
+        DevPayload, DevRequest, DevResponse, DevServer, DomMatch, DomMode, DomResult, Endpoint,
+        EvalResult,
+    };
 
     let client = tempfile::tempdir().unwrap();
-    let socket = client
-        .path()
-        .join("run/3pino-works/disnans/dom-inspect.sock");
-    let server = DomInspectServer::bind_at(Endpoint::from_path(socket), |request| {
+    let socket = client.path().join("run/3pino-works/disnans/dev.sock");
+    let server = DevServer::bind_at(Endpoint::from_path(socket), |request| {
         Box::pin(async move {
-            DomResponse::success(DomSnapshot {
-                app: "disnans".into(),
-                window: request.window,
-                title: "Disnans".into(),
-                selector: request.selector,
-                total_matches: 1,
-                returned_matches: 1,
-                truncated: false,
-                truncation_reasons: vec![],
-                html: "<main></main>".into(),
-            })
+            match request {
+                DevRequest::Dom { selector, mode, .. } => {
+                    let value = if mode == DomMode::Inner {
+                        ""
+                    } else {
+                        "<main></main>"
+                    };
+                    DevResponse::success(DevPayload::Dom(DomResult {
+                        selector,
+                        total: 1,
+                        returned: 1,
+                        truncated: false,
+                        truncated_bytes: false,
+                        truncated_depth: false,
+                        matches: vec![DomMatch {
+                            present: true,
+                            value: Some(value.into()),
+                        }],
+                    }))
+                }
+                DevRequest::Eval { code, .. } => {
+                    DevResponse::success(DevPayload::Eval(EvalResult {
+                        value_type: "string".into(),
+                        json_serializable: true,
+                        value: code.clone().into(),
+                        display: code,
+                        truncated: false,
+                    }))
+                }
+                _ => DevResponse::err("window_hidden", "hidden"),
+            }
         })
     })
     .await
     .unwrap();
 
-    let human = run_dom(client.path(), &["dom", "main"]).await;
+    let human = run_dev(client.path(), &["dev", "dom", "main"], "").await;
     assert_eq!(human.status.code(), Some(0));
     assert_eq!(human.stdout, b"<main></main>\n");
     assert!(human.stderr.is_empty());
-    let json = run_dom(client.path(), &["dom", "main", "--json"]).await;
+    let json = run_dev(client.path(), &["dev", "dom", "main", "--json"], "").await;
     assert_eq!(assert_success_json(&json)["selector"], "main");
+    let eval = run_dev(client.path(), &["dev", "eval", "-"], "1 + 1").await;
+    assert_eq!(eval.stdout, b"1 + 1\n");
+    let hidden = run_dev(client.path(), &["dev", "screenshot"], "").await;
+    assert_eq!(hidden.status.code(), Some(1));
+    assert!(hidden.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&hidden.stderr).contains("非表示"));
     server.close().await;
 }
 
 #[cfg(unix)]
 #[tokio::test]
-async fn dom_without_a_running_app_exits_3() {
+async fn dev_without_a_running_app_exits_3() {
     let client = tempfile::tempdir().unwrap();
-    let output = run_dom(client.path(), &["dom"]).await;
+    let output = run_dev(client.path(), &["dev", "mobile"], "").await;
     assert_eq!(output.status.code(), Some(3));
     assert!(output.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("DISNANS_DOM_INSPECT=1"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("起動していません"));
 }
 
 #[tokio::test]

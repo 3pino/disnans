@@ -1,0 +1,57 @@
+/** The WebView side of `disnans dev` (src-tauri/src/dev_cli.rs). */
+import { captureDom, type DomQuery } from './devDom';
+import { isDesktopWindowsOrLinuxTauri } from './platform';
+import { devCli } from './stores/devCli.svelte';
+
+export const DEV_CLI_DOM_EVENT = 'dev-cli:dom-request';
+export const DEV_CLI_STATE_EVENT = 'dev-cli:state-changed';
+export const DEV_CLI_STATUS_COMMAND = 'dev_cli_status';
+export const DEV_CLI_SET_ENABLED_COMMAND = 'dev_cli_set_enabled';
+export const DEV_CLI_SUBMIT_COMMAND = 'dev_cli_submit_result';
+
+export type DevCliStatus = { enabled: boolean; envEnabled: boolean; mobile: boolean };
+
+export function isDevCliSupported(): boolean {
+  return isDesktopWindowsOrLinuxTauri();
+}
+
+export async function getDevCliStatus(): Promise<DevCliStatus> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<DevCliStatus>(DEV_CLI_STATUS_COMMAND);
+}
+
+/** Enabling asks the user with a native dialog; the returned state says what happened. */
+export async function setDevCliEnabled(enabled: boolean): Promise<DevCliStatus> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<DevCliStatus>(DEV_CLI_SET_ENABLED_COMMAND, { enabled });
+}
+
+/** Answers DOM requests and follows the state until the returned function is called. */
+export async function startDevCliBridge(): Promise<() => void> {
+  if (!isDevCliSupported()) return () => {};
+  const { listen } = await import('@tauri-apps/api/event');
+  const { invoke } = await import('@tauri-apps/api/core');
+  const stopDom = await listen<DomQuery & { requestId: string; nonce: string }>(DEV_CLI_DOM_EVENT, ({ payload }) => {
+    const { requestId, nonce } = payload;
+    let answer: unknown;
+    try {
+      answer = captureDom(document, payload);
+    } catch (error) {
+      answer = { ok: false, code: 'internal_error', message: error instanceof Error ? error.message : String(error) };
+    }
+    void invoke(DEV_CLI_SUBMIT_COMMAND, { requestId, nonce, payload: answer }).catch((error) =>
+      console.warn('failed to answer the developer CLI', error),
+    );
+  });
+  const stopState = await listen<{ enabled: boolean }>(DEV_CLI_STATE_EVENT, ({ payload }) => {
+    devCli.enabled = payload.enabled;
+  });
+  const status = await getDevCliStatus();
+  devCli.enabled = status.enabled;
+  // A reload while `dev mobile` is on keeps the touch styles
+  if (status.mobile) document.documentElement.dataset.devMobile = 'true';
+  return () => {
+    stopDom();
+    stopState();
+  };
+}

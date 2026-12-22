@@ -73,6 +73,10 @@
       opacity: 0.7;
     }
   }
+  /* `disnans dev mobile`: same as (hover: none) above */
+  :global(html[data-dev-mobile='true']) .code-block .code-block-copy {
+    opacity: 0.7;
+  }
   .code-block.code-block-copied .code-block-copy {
     color: var(--success);
     opacity: 1;

@@ -1,6 +1,7 @@
 use clap::{Args, Parser, Subcommand};
-use disnans_client_core::dom_inspect::{
-    DEFAULT_LIMIT, DEFAULT_MAX_BYTES, MAX_ALLOWED_BYTES, MAX_ALLOWED_DEPTH, MAX_ALLOWED_LIMIT,
+use disnans_client_core::dev_ipc::{
+    DEFAULT_EVAL_TIMEOUT_MS, MAX_ALLOWED_BYTES, MAX_ALLOWED_DEPTH, MAX_ALLOWED_LIMIT,
+    MAX_EVAL_TIMEOUT_MS, MIN_EVAL_TIMEOUT_MS,
 };
 
 /// disnans のコマンドラインクライアント。
@@ -50,34 +51,135 @@ pub enum Command {
     Files(FilesAction),
     /// 新しいバージョンを確認し、あれば更新する（GitHub Releases）。
     Update(UpdateArgs),
-    /// 起動中のデスクトップ版 Disnans の画面の HTML を読み取る（読み取り専用）。
+    /// 起動中のデスクトップ版 Disnans を操作し、内容を読む（開発者向け）。
     ///
-    /// 既定では無効です。アプリの「設定 → アプリ → CLI からの DOM 取得」をオンにするか、DISNANS_DOM_INSPECT=1 を指定してアプリを起動してください。
-    /// 画面に表示中のメッセージ本文も含まれます（パスワードとトークンは伏せます）。
+    /// 既定では無効です。アプリの「設定 → アプリ → 開発者 CLI」かトレイメニューでオンにするか、DISNANS_DEV_CLI=1 を指定してアプリを起動してください。
+    /// オンの間は、このデバイスで動作するあなたのプログラムが、Disnans を自由に操作し、内容を読めます。
+    #[command(subcommand)]
+    Dev(DevAction),
+}
+
+#[derive(Debug, Subcommand)]
+pub enum DevAction {
+    /// Disnans の画面のスクリーンショットを PNG で保存する（他のアプリやデスクトップは写りません）。
+    Screenshot(ScreenshotArgs),
+    /// ウィンドウをスマートフォンの大きさ（390x844）にする。引数がなければ今の状態を表示する。
+    ///
+    /// Android の実機の再現ではありません。システムバーと安全領域の余白、戻るボタン、振動、APK の更新、Android の共有シート、
+    /// Android の通話の仕組み、画面キーボード（IME）、複数の指のジェスチャーは再現しません。
+    Mobile(MobileArgs),
+    /// CSS セレクターに一致する要素を読む（既定は最初の要素の outerHTML）。
     Dom(DomArgs),
+    /// WebView で JavaScript を実行する（Promise は完了を待ちます）。
+    Eval(EvalArgs),
 }
 
 #[derive(Debug, Args)]
+pub struct ScreenshotArgs {
+    /// 保存先（省略すると、カレントディレクトリに disnans-日時.png）。既存のファイルは上書きします。
+    pub path: Option<std::path::PathBuf>,
+
+    /// 結果を JSON で標準出力へ書く。
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Switch {
+    On,
+    Off,
+}
+
+#[derive(Debug, Args)]
+pub struct MobileArgs {
+    /// on または off（省略すると今の状態を表示）。
+    pub action: Option<Switch>,
+
+    /// 結果を JSON で標準出力へ書く。
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+#[command(group(clap::ArgGroup::new("mode").multiple(false)))]
 pub struct DomArgs {
-    /// 対象の CSS セレクター（省略すると画面全体）。
+    /// 対象の CSS セレクター。
     #[arg(value_name = "SELECTOR", value_parser = selector_arg)]
-    pub selector: Option<String>,
+    pub selector: String,
+
+    /// 一致したすべての要素を読む（--limit まで）。
+    #[arg(long)]
+    pub all: bool,
+
+    /// テキストを読む。
+    #[arg(long, group = "mode", conflicts_with = "max_depth")]
+    pub text: bool,
+
+    /// innerHTML を読む。
+    #[arg(long, group = "mode")]
+    pub inner: bool,
+
+    /// 属性の値を読む。
+    #[arg(long, value_name = "NAME", group = "mode", conflicts_with = "max_depth",
+          allow_hyphen_values = true, value_parser = name_arg)]
+    pub attr: Option<String>,
+
+    /// 計算後の CSS の値を読む（--accent などの変数も可）。
+    #[arg(long, value_name = "PROP", group = "mode", conflicts_with = "max_depth",
+          allow_hyphen_values = true, value_parser = name_arg)]
+    pub css: Option<String>,
+
+    /// 一致する要素の数を表示する。
+    #[arg(long, group = "mode", conflicts_with_all = ["all", "max_depth", "max_bytes", "limit"])]
+    pub count: bool,
 
     /// 子孫をたどる深さの上限（0〜128。0 は一致した要素のみ）。
     #[arg(long, value_name = "N", value_parser = depth_arg)]
     pub max_depth: Option<usize>,
 
-    /// HTML の上限（バイト。1〜2097152）。
-    #[arg(long, value_name = "N", default_value_t = DEFAULT_MAX_BYTES, value_parser = max_bytes_arg)]
-    pub max_bytes: usize,
+    /// 出力の上限（バイト。1〜2097152。既定 131072）。
+    #[arg(long, value_name = "N", value_parser = max_bytes_arg)]
+    pub max_bytes: Option<usize>,
 
-    /// セレクターに一致した要素を返す数の上限（1〜200）。
-    #[arg(long, value_name = "N", default_value_t = DEFAULT_LIMIT, value_parser = limit_arg)]
-    pub limit: usize,
+    /// --all で読む要素数の上限（1〜200。既定 20）。
+    #[arg(long, value_name = "N", value_parser = limit_arg)]
+    pub limit: Option<usize>,
 
     /// 結果を JSON で標準出力へ書く。
     #[arg(long)]
     pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct EvalArgs {
+    /// 実行する JavaScript。式はその値が結果になり、複数の文は return で値を返します。`-` は標準入力から読みます。
+    #[arg(value_name = "CODE", allow_hyphen_values = true, value_parser = code_arg)]
+    pub code: String,
+
+    /// 結果を待つ時間（ミリ秒。100〜30000）。
+    #[arg(long, value_name = "N", default_value_t = DEFAULT_EVAL_TIMEOUT_MS,
+          value_parser = clap::value_parser!(u64).range(MIN_EVAL_TIMEOUT_MS..=MAX_EVAL_TIMEOUT_MS))]
+    pub timeout_ms: u64,
+
+    /// 結果を JSON で標準出力へ書く。
+    #[arg(long)]
+    pub json: bool,
+}
+
+fn name_arg(value: &str) -> Result<String, String> {
+    if value.trim().is_empty() {
+        Err("名前は空にできません".to_owned())
+    } else {
+        Ok(value.to_owned())
+    }
+}
+
+fn code_arg(value: &str) -> Result<String, String> {
+    if value.trim().is_empty() {
+        Err("コードは空にできません".to_owned())
+    } else {
+        Ok(value.to_owned())
+    }
 }
 
 fn selector_arg(value: &str) -> Result<String, String> {
@@ -519,52 +621,84 @@ mod tests {
         assert!(Cli::try_parse_from(["disnans", "send", "--thread", "x", "a"]).is_err());
     }
 
+    fn dev(args: &[&str]) -> Result<DevAction, clap::Error> {
+        let args = ["disnans", "dev"].iter().chain(args);
+        Cli::try_parse_from(args).map(|cli| match cli.command {
+            Command::Dev(action) => action,
+            other => panic!("not dev: {other:?}"),
+        })
+    }
+
     #[test]
-    fn dom_parses_options_and_rejects_bad_values() {
-        let Command::Dom(dom) = Cli::try_parse_from(["disnans", "dom"]).unwrap().command else {
-            panic!("not dom");
-        };
-        assert_eq!(
-            (
-                dom.selector,
-                dom.max_depth,
-                dom.max_bytes,
-                dom.limit,
-                dom.json
-            ),
-            (None, None, DEFAULT_MAX_BYTES, DEFAULT_LIMIT, false)
-        );
-        let args = [
-            "disnans",
-            "dom",
-            ".message",
-            "--max-depth",
-            "0",
-            "--max-bytes",
-            "10",
-            "--limit",
-            "200",
-            "--json",
-        ];
-        let Command::Dom(dom) = Cli::try_parse_from(args).unwrap().command else {
-            panic!("not dom");
-        };
-        assert_eq!(dom.selector.as_deref(), Some(".message"));
-        assert_eq!(
-            (dom.max_depth, dom.max_bytes, dom.limit, dom.json),
-            (Some(0), 10, 200, true)
-        );
-        for bad in [
-            ["dom", " "].as_slice(),
-            &["dom", "--max-depth", "129"],
-            &["dom", "--max-bytes", "0"],
-            &["dom", "--max-bytes", "2097153"],
-            &["dom", "--limit", "0"],
-            &["dom", "--limit", "201"],
+    fn dev_parses_every_subcommand() {
+        assert!(matches!(
+            dev(&["screenshot"]),
+            Ok(DevAction::Screenshot(ScreenshotArgs {
+                path: None,
+                json: false
+            }))
+        ));
+        assert!(matches!(
+            dev(&["screenshot", "a.png", "--json"]),
+            Ok(DevAction::Screenshot(ScreenshotArgs {
+                path: Some(_),
+                json: true
+            }))
+        ));
+        for (args, expected) in [
+            (&["mobile"][..], None),
+            (&["mobile", "on"], Some(Switch::On)),
+            (&["mobile", "off", "--json"], Some(Switch::Off)),
         ] {
-            let args = std::iter::once(&"disnans").chain(bad);
-            assert!(Cli::try_parse_from(args).is_err(), "{bad:?}");
+            assert!(matches!(dev(args), Ok(DevAction::Mobile(m)) if m.action == expected));
         }
+        let Ok(DevAction::Dom(dom)) = dev(&["dom", "a[href=\"x=y\"]", "--css", "--accent"]) else {
+            panic!("not dom");
+        };
+        assert_eq!(dom.selector, "a[href=\"x=y\"]");
+        assert_eq!(dom.css.as_deref(), Some("--accent"));
+        assert!(dev(&["dom", ".message .author", "--attr", "-x", "--all"]).is_ok());
+        assert!(dev(&["dom", "p", "--inner", "--max-depth", "0", "--limit", "200"]).is_ok());
+        for code in [&["eval", "--json", "1+1"][..], &["eval", "1+1", "--json"]] {
+            assert!(matches!(
+                dev(code),
+                Ok(DevAction::Eval(e)) if e.code == "1+1" && e.json && e.timeout_ms == 5000
+            ));
+        }
+        for code in ["-1", "-"] {
+            assert!(matches!(dev(&["eval", code]), Ok(DevAction::Eval(e)) if e.code == code));
+        }
+    }
+
+    #[test]
+    fn dev_rejects_bad_values_and_exclusive_flags() {
+        for bad in [
+            &["dom"][..],
+            &["dom", " "],
+            &["dom", "p", "--text", "--inner"],
+            &["dom", "p", "--attr", "a", "--css", "b"],
+            &["dom", "p", "--count", "--text"],
+            &["dom", "p", "--count", "--all"],
+            &["dom", "p", "--count", "--max-depth", "1"],
+            &["dom", "p", "--count", "--max-bytes", "1"],
+            &["dom", "p", "--count", "--limit", "1"],
+            &["dom", "p", "--text", "--max-depth", "1"],
+            &["dom", "p", "--attr", "a", "--max-depth", "1"],
+            &["dom", "p", "--css", "a", "--max-depth", "1"],
+            &["dom", "p", "--max-depth", "129"],
+            &["dom", "p", "--max-bytes", "0"],
+            &["dom", "p", "--max-bytes", "2097153"],
+            &["dom", "p", "--limit", "201"],
+            &["mobile", "toggle"],
+            &["eval"],
+            &["eval", " "],
+            &["eval", "1", "--timeout-ms", "99"],
+            &["eval", "1", "--timeout-ms", "30001"],
+        ] {
+            assert!(dev(bad).is_err(), "{bad:?}");
+        }
+        let old = Cli::try_parse_from(["disnans", "dom", "p"]).unwrap_err();
+        assert_eq!(old.kind(), ErrorKind::InvalidSubcommand);
     }
 
     #[test]

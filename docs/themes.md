@@ -136,14 +136,16 @@ body {
 
 ### 画面の HTML とクラス名を確認する
 
-対象のクラス名や要素の構造は、CLI の `disnans dom` で確認できます（先に「設定 → アプリ → CLI からの DOM 取得」をオンにします）。
+対象のクラス名、要素の構造、見た目は、CLI の `disnans dev` で確認できます（先に「設定 → アプリ → 開発者 CLI」をオンにします）。
 
 ```sh
-disnans dom '.message' --limit 1
-disnans dom body --max-depth 3
+disnans dev dom body --max-depth 3       # 構造とクラス名
+disnans dev dom html --css --accent      # 変数の今の値
+disnans dev screenshot theme.png         # 画面の見た目
+disnans dev mobile on                    # スマートフォンの幅で確認（戻すときは off）
 ```
 
-出力には画面に表示中のメッセージ本文も含まれます。詳しくは [CLI の説明](../crates/cli/README.md#画面の-html-の取得disnans-dom)を参照してください。
+オンの間は、このデバイスで動作する他のプログラムが Disnans を操作し、内容を読めます。詳しくは [CLI の説明](../crates/cli/README.md#開発者-clidisnans-dev)を参照してください。
 
 ## CSS 変数の一覧
 

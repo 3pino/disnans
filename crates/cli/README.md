@@ -58,46 +58,88 @@ disnans update
 - `tui` の操作: `Esc` でメッセージ選択（↑↓ / `j` `k`）、選択中に `←→` / `h` `l` でそのメッセージの画像（添付サムネイル・本文の埋め込み。横一列で、はみ出しは `‹ ›` と枚数で示す）を 1 枚ずつ横へ送り、`r` で絵文字を入力してリアクションを付け外し（`1`〜`5` は 👍🎉😂😮🙏 の付け外し）、`p` / Enter で返信（入力欄の上に返信先が出て、`Esc` で取消）、`Alt+S` で通知なし送信。本文は Markdown（強調・コード・引用・リスト・リンク・フェンス）をターミナルの装飾で表示します。キーとコマンド ID の対応は `src/tui/commands.rs` にあります。
 - TUI から添付付きで投稿することはできません。添付付きの投稿は `send --attach FILE` を使います。
 
-## 画面の HTML の取得（`disnans dom`）
+## 開発者 CLI（`disnans dev`）
 
-起動中のデスクトップ版（Windows・Linux）の画面の DOM を、HTML として読み取ります。読み取り専用で、画面は変わりません。サーバーの接続先の設定は使いません（`--server` と `--dev-user` は無視します）。
+起動中のデスクトップ版（Windows・Linux）を、このデバイスのターミナルから操作します。サーバーの接続先の設定は使いません（`--server` と `--dev-user` は無視します）。
 
-```sh
-disnans dom                              # 画面全体
-disnans dom '.message' --limit 3         # CSS セレクターに一致する要素
-disnans dom '#settings' --max-depth 2
-disnans dom body --max-bytes 500000 --json
-```
+> **注意**: オンの間は、このデバイスであなたが実行する他のプログラムが、Disnans を自由に操作し、内容を読めます。`dev eval` は任意の JavaScript を実行するので、メッセージの送信や、保存しているトークンなどの読み取りもできます。使うときのみオンにしてください。
 
 ### 有効にする
 
-既定では無効です。次のどちらかで有効にします。
+既定はオフで、状態は保存しません（アプリを終了するとオフに戻ります）。オフの間はソケットも名前付きパイプも作りません。次のいずれかでオンにします。
 
-- アプリの「設定 → アプリ → CLI からの DOM 取得」をオンにする（アプリを終了するとオフに戻ります）
-- 環境変数 `DISNANS_DOM_INSPECT=1`（または `true`）を指定してアプリを起動する
+- アプリの「設定 → アプリ → 開発者 CLI」をオンにする（OS の確認ダイアログで「有効にする」を選びます）
+- トレイメニューの「開発者 CLI」にチェックを付ける（同じ確認ダイアログが出ます）
+- 環境変数 `DISNANS_DEV_CLI=1`（または `true`）を指定してアプリを起動する（確認は出ません）
 
-### オプション
+オンの間は、ウィンドウの題が「Disnans [DEV]」になり、ナビゲーションバーの隅に `DEV` を表示します。
+
+### スクリーンショット
+
+```sh
+disnans dev screenshot                  # カレントディレクトリに disnans-20260101-120000.png
+disnans dev screenshot shot.png --json  # {"bytes":…,"height":800,"path":"…","width":1200}
+```
+
+Disnans の WebView のみを PNG にします。デスクトップや他のアプリは写りません。ウィンドウが非表示（トレイに格納中）または最小化のときは失敗します。
+
+### スマートフォンの表示
+
+```sh
+disnans dev mobile           # off (1200x800)
+disnans dev mobile on        # on (390x844)
+disnans dev mobile off --json
+```
+
+`on` はウィンドウを 390x844（画面が低い場合は低くします）にして、狭い画面の配置と、タッチ操作向け（ホバーなし）の見た目にします。`off` で元の大きさ・位置・最大化に戻します。アプリの終了時にも戻すので、次の起動には残りません。設定は変えません。
+
+Android の実機の再現ではありません。次のものは再現しません: システムバーと安全領域の余白、本体の戻るボタン、振動、APK の更新、Android の共有シート、Android の通話の仕組み、画面キーボード（IME）、複数の指のジェスチャー。
+
+### DOM の読み取り
+
+```sh
+disnans dev dom '.message'                        # 最初の要素の outerHTML
+disnans dev dom '.message .author' --all --text   # 一致するすべてのテキスト
+disnans dev dom '#settings' --inner --max-depth 2
+disnans dev dom 'a[href="x=y"]' --attr href
+disnans dev dom html --css --accent               # 計算後の CSS の値
+disnans dev dom '.message' --count --json
+```
 
 | 指定 | 内容 | 既定 |
 |---|---|---|
-| `SELECTOR` | 対象の CSS セレクター | 画面全体 |
-| `--max-depth N` | 子孫をたどる深さ（0〜128。0 は一致した要素のみ） | 上限なし |
-| `--max-bytes N` | HTML の上限バイト数（1〜2097152） | 131072 |
-| `--limit N` | 返す要素数の上限（1〜200） | 20 |
-| `--json` | 結果を JSON の 1 値で出力する | |
+| `SELECTOR` | CSS セレクター（必須） | |
+| `--all` | 一致するすべての要素（`--limit` まで） | 最初の要素のみ |
+| `--text` / `--inner` / `--attr NAME` / `--css PROP` / `--count` | 読むもの（いずれか 1 つ） | outerHTML |
+| `--max-depth N` | 子孫をたどる深さ（0〜128。outerHTML と `--inner`） | 上限なし |
+| `--max-bytes N` | 出力の合計の上限（1〜2097152 バイト） | 131072 |
+| `--limit N` | `--all` の要素数の上限（1〜200） | 20 |
 
-人間向けの出力は、標準出力に HTML のみを書きます（改行とタブ以外の制御文字は `\u{…}` にします）。省略した部分があるときは、理由を標準エラーに出します。`--json` は `app`・`window`・`title`・`selector`・`total_matches`・`returned_matches`・`truncated`・`truncation_reasons`（`limit` / `max_depth` / `max_bytes`）・`html` を出力します。
+省略した部分があるときは、変更に使う指定を標準エラーに出します。`--count` は一致がなくても `0` を出して成功し、他は失敗します。`--json` は次の形です（属性がない要素は `"present":false,"value":null`）。
 
-### 安全性とプライバシー
+```json
+{"selector":".message","total":3,"returned":1,"truncated":false,"truncated_bytes":false,"truncated_depth":false,"matches":[{"present":true,"value":"<div class=\"message\">…</div>"}]}
+```
 
-- **画面に表示中のメッセージ本文や名前も含まれます。** 出力を共有する前に内容を確認してください。
-- パスワード欄などの値、秘密情報らしい属性、URL の認証情報とトークン、本文中の Bearer トークンと JWT は `[REDACTED]` にします。`<script>` の中身は出さず、`<style>` の中身はセレクターで直接指定したときのみ出します。伏せる対象は名前と形式で判定するので、本文に書かれたパスワードなどは残ります。
-- 通信はこのデバイス内のみです（Linux は自分のみが使える Unix ドメインソケット、Windows は自分と OS のみが開ける名前付きパイプ）。同じユーザーで動作するプログラムは、有効な間は画面を読み取れます。
-- SSH 経由など、アプリと `XDG_RUNTIME_DIR` が異なる環境からは接続できないことがあります。
+`dom` の出力では、パスワード欄などの値、秘密情報らしい属性、URL の認証情報とトークン、Bearer トークンと JWT を `[REDACTED]` にし、`<script>` の中身（と、直接指定していない `<style>` の中身）は出しません。名前と形式による判定のため、本文に書かれたパスワードなどは残ります。**画面のメッセージ本文や名前はそのまま含まれます。** この伏せ字は `eval` には適用しません。
 
-### 終了コード
+### JavaScript の実行
 
-`0` 成功（一致する要素が無い場合も含む）、`2` 引数や CSS セレクターの誤り、`3` アプリが起動していない・無効・応答がない・混雑中、`1` その他の失敗。
+```sh
+disnans dev eval 'document.title'                      # Disnans
+disnans dev eval 'await Promise.resolve(42)' --json    # {"type":"number","json_serializable":true,"value":42,"display":"42","truncated":false}
+disnans dev eval 'const n = 2; return n * 3;'          # 6
+echo 'document.querySelectorAll(".message").length' | disnans dev eval -
+disnans dev eval 'fetchSomething()' --timeout-ms 20000
+```
+
+式はその値が結果になります。複数の文は `return` で値を返します。Promise は完了を待ちます（`--timeout-ms` は 100〜30000、既定 5000）。JSON にできない値（`undefined`・`123n`・関数・要素・`Map`・循環参照など）は、説明の文字列（`--json` の `display`）になります。大きい値は省略します。例外はメッセージとスタックを標準エラーに出して失敗します。間に合わなかったコードは、アプリ内では実行が続くことがあります。
+
+### 通信と終了コード
+
+通信はこのデバイス内のみです（Linux は自分のみが使える Unix ドメインソケット、Windows は自分と OS のみが開ける名前付きパイプ。TCP ポートは使いません）。SSH 経由など、アプリと `XDG_RUNTIME_DIR` が異なる環境からは接続できないことがあります。
+
+終了コード: `0` 成功、`1` 失敗（一致なし・非表示・最小化・撮影の失敗・コードの例外など）、`2` 引数や CSS セレクターの誤り、`3` アプリが起動していない・開発者 CLI がオフ・応答がない・混雑中。
 
 ## 開発と検証
 
