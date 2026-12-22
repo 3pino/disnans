@@ -1,4 +1,7 @@
 use clap::{Args, Parser, Subcommand};
+use disnans_client_core::dom_inspect::{
+    DEFAULT_LIMIT, DEFAULT_MAX_BYTES, MAX_ALLOWED_BYTES, MAX_ALLOWED_DEPTH, MAX_ALLOWED_LIMIT,
+};
 
 /// disnans のコマンドラインクライアント。
 #[derive(Debug, Parser)]
@@ -47,6 +50,62 @@ pub enum Command {
     Files(FilesAction),
     /// 新しいバージョンを確認し、あれば更新する（GitHub Releases）。
     Update(UpdateArgs),
+    /// 起動中のデスクトップ版 Disnans の画面の HTML を読み取る（読み取り専用）。
+    ///
+    /// 既定では無効です。アプリの「設定 → アプリ → CLI からの DOM 取得」をオンにするか、DISNANS_DOM_INSPECT=1 を指定してアプリを起動してください。
+    /// 画面に表示中のメッセージ本文も含まれます（パスワードとトークンは伏せます）。
+    Dom(DomArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct DomArgs {
+    /// 対象の CSS セレクター（省略すると画面全体）。
+    #[arg(value_name = "SELECTOR", value_parser = selector_arg)]
+    pub selector: Option<String>,
+
+    /// 子孫をたどる深さの上限（0〜128。0 は一致した要素のみ）。
+    #[arg(long, value_name = "N", value_parser = depth_arg)]
+    pub max_depth: Option<usize>,
+
+    /// HTML の上限（バイト。1〜2097152）。
+    #[arg(long, value_name = "N", default_value_t = DEFAULT_MAX_BYTES, value_parser = max_bytes_arg)]
+    pub max_bytes: usize,
+
+    /// セレクターに一致した要素を返す数の上限（1〜200）。
+    #[arg(long, value_name = "N", default_value_t = DEFAULT_LIMIT, value_parser = limit_arg)]
+    pub limit: usize,
+
+    /// 結果を JSON で標準出力へ書く。
+    #[arg(long)]
+    pub json: bool,
+}
+
+fn selector_arg(value: &str) -> Result<String, String> {
+    if value.trim().is_empty() {
+        Err("セレクターは空にできません".to_owned())
+    } else {
+        Ok(value.to_owned())
+    }
+}
+
+fn bounded(value: &str, min: usize, max: usize) -> Result<usize, String> {
+    value
+        .parse()
+        .ok()
+        .filter(|n| (min..=max).contains(n))
+        .ok_or_else(|| format!("{min}〜{max} の整数を指定してください"))
+}
+
+fn depth_arg(value: &str) -> Result<usize, String> {
+    bounded(value, 0, MAX_ALLOWED_DEPTH)
+}
+
+fn max_bytes_arg(value: &str) -> Result<usize, String> {
+    bounded(value, 1, MAX_ALLOWED_BYTES)
+}
+
+fn limit_arg(value: &str) -> Result<usize, String> {
+    bounded(value, 1, MAX_ALLOWED_LIMIT)
 }
 
 #[derive(Debug, Subcommand)]
@@ -458,6 +517,54 @@ mod tests {
         ));
         assert!(Cli::try_parse_from(["disnans", "watch", "--thread", "x"]).is_err());
         assert!(Cli::try_parse_from(["disnans", "send", "--thread", "x", "a"]).is_err());
+    }
+
+    #[test]
+    fn dom_parses_options_and_rejects_bad_values() {
+        let Command::Dom(dom) = Cli::try_parse_from(["disnans", "dom"]).unwrap().command else {
+            panic!("not dom");
+        };
+        assert_eq!(
+            (
+                dom.selector,
+                dom.max_depth,
+                dom.max_bytes,
+                dom.limit,
+                dom.json
+            ),
+            (None, None, DEFAULT_MAX_BYTES, DEFAULT_LIMIT, false)
+        );
+        let args = [
+            "disnans",
+            "dom",
+            ".message",
+            "--max-depth",
+            "0",
+            "--max-bytes",
+            "10",
+            "--limit",
+            "200",
+            "--json",
+        ];
+        let Command::Dom(dom) = Cli::try_parse_from(args).unwrap().command else {
+            panic!("not dom");
+        };
+        assert_eq!(dom.selector.as_deref(), Some(".message"));
+        assert_eq!(
+            (dom.max_depth, dom.max_bytes, dom.limit, dom.json),
+            (Some(0), 10, 200, true)
+        );
+        for bad in [
+            ["dom", " "].as_slice(),
+            &["dom", "--max-depth", "129"],
+            &["dom", "--max-bytes", "0"],
+            &["dom", "--max-bytes", "2097153"],
+            &["dom", "--limit", "0"],
+            &["dom", "--limit", "201"],
+        ] {
+            let args = std::iter::once(&"disnans").chain(bad);
+            assert!(Cli::try_parse_from(args).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

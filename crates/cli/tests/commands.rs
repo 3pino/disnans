@@ -204,6 +204,64 @@ async fn me_messages_and_paging_use_an_isolated_dev_server() {
     server.stop().await;
 }
 
+#[cfg(unix)]
+async fn run_dom(root: &Path, args: &'static [&'static str]) -> Output {
+    let root = root.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let mut command = isolated_command(&root, args);
+        command.env("XDG_RUNTIME_DIR", root.join("run"));
+        run_command(command, args)
+    })
+    .await
+    .unwrap()
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn dom_reads_the_running_app_without_a_server() {
+    use disnans_client_core::dom_inspect::{DomInspectServer, DomResponse, DomSnapshot, Endpoint};
+
+    let client = tempfile::tempdir().unwrap();
+    let socket = client
+        .path()
+        .join("run/3pino-works/disnans/dom-inspect.sock");
+    let server = DomInspectServer::bind_at(Endpoint::from_path(socket), |request| {
+        Box::pin(async move {
+            DomResponse::success(DomSnapshot {
+                app: "disnans".into(),
+                window: request.window,
+                title: "Disnans".into(),
+                selector: request.selector,
+                total_matches: 1,
+                returned_matches: 1,
+                truncated: false,
+                truncation_reasons: vec![],
+                html: "<main></main>".into(),
+            })
+        })
+    })
+    .await
+    .unwrap();
+
+    let human = run_dom(client.path(), &["dom", "main"]).await;
+    assert_eq!(human.status.code(), Some(0));
+    assert_eq!(human.stdout, b"<main></main>\n");
+    assert!(human.stderr.is_empty());
+    let json = run_dom(client.path(), &["dom", "main", "--json"]).await;
+    assert_eq!(assert_success_json(&json)["selector"], "main");
+    server.close().await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn dom_without_a_running_app_exits_3() {
+    let client = tempfile::tempdir().unwrap();
+    let output = run_dom(client.path(), &["dom"]).await;
+    assert_eq!(output.status.code(), Some(3));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("DISNANS_DOM_INSPECT=1"));
+}
+
 #[tokio::test]
 async fn config_is_shared_between_cli_processes() {
     let server = TestServer::start(false).await;
@@ -540,7 +598,14 @@ async fn files_commands_round_trip_and_guard_overwrites_and_folders() {
         .await,
     );
     let moved = assert_success_json(
-        &run(vec!["files", "mv", "docs/copy.bin", "docs/moved.bin", "--json"]).await,
+        &run(vec![
+            "files",
+            "mv",
+            "docs/copy.bin",
+            "docs/moved.bin",
+            "--json",
+        ])
+        .await,
     );
     assert_eq!(moved["path"], "docs/moved.bin");
     let exists = run(vec!["files", "cp", "docs/big.bin", "docs/moved.bin"]).await;
@@ -564,7 +629,10 @@ async fn files_commands_round_trip_and_guard_overwrites_and_folders() {
     assert_eq!(run(vec!["files", "rm", ".."]).await.status.code(), Some(2));
     assert_success_json(&run(vec!["files", "rm", "docs/moved.bin", "--json"]).await);
     assert_eq!(
-        run(vec!["files", "rm", "docs/moved.bin"]).await.status.code(),
+        run(vec!["files", "rm", "docs/moved.bin"])
+            .await
+            .status
+            .code(),
         Some(1)
     );
     assert_success_json(&run(vec!["files", "rm", "docs", "-r", "--json"]).await);

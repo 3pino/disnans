@@ -5,6 +5,7 @@
 //! compiled; the Tauri app (Windows, Linux, Android), the CLI and the TUI use it.
 
 pub mod dev_plugins;
+pub mod dom_inspect;
 mod platform;
 mod rest;
 mod rest_api;

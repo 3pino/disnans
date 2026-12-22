@@ -24,6 +24,22 @@ pub fn escape_human(input: &str) -> String {
     safe
 }
 
+/// `escape_human` for multi-line text such as HTML: keeps newlines, tabs and backslashes.
+pub fn escape_human_multiline(text: &str) -> String {
+    let mut safe = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' | '\t' => safe.push(c),
+            '\u{200e}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => {
+                safe.push_str(&format!("\\u{{{:X}}}", c as u32));
+            }
+            c if c.is_control() => safe.push_str(&format!("\\u{{{:X}}}", c as u32)),
+            _ => safe.push(c),
+        }
+    }
+    safe
+}
+
 pub fn human_user(user: &User) -> String {
     format!(
         "{} ({}) [{}]",
@@ -128,6 +144,15 @@ mod tests {
             "こんにちは\\u{1B}[31m\\r上書き\\n次\\t\\u{85}\\u{202E}etc\\\\a"
         );
         assert!(!sanitized.chars().any(|c| c.is_control()));
+    }
+
+    #[test]
+    fn multiline_output_keeps_layout_and_escapes_other_controls() {
+        let text = "<p a=\"\\\">\n\t日本語\r\u{1b}[2J\u{85}\u{7f}\u{200e}\u{202e}\u{2066}</p>";
+        assert_eq!(
+            escape_human_multiline(text),
+            "<p a=\"\\\">\n\t日本語\\u{D}\\u{1B}[2J\\u{85}\\u{7F}\\u{200E}\\u{202E}\\u{2066}</p>"
+        );
     }
 
     #[test]

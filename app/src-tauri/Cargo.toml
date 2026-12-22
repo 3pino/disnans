@@ -50,6 +50,8 @@ tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 # Linux: クリップボードの画像を読む（WebView の paste で画像が取れないとき）
 tauri-plugin-clipboard-manager = "2"
+# DOM inspection (dom_inspect.rs) and screen sharing
+tokio = { version = "1", features = ["sync", "time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # ドロップされたファイルの読み取りでシンボリックリンクを辿らない
@@ -70,7 +72,6 @@ gstreamer-app = "0.24"
 gstreamer-video = "0.24"
 # JPEG の符号化（純 Rust・依存なし）。縮小と減色の結果を JPEG にする
 jpeg-encoder = "0.6"
-tokio = { version = "1", features = ["time"] }
 tokio-util = "0.7"
 futures-util = "0.3"
 

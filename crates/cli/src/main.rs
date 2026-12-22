@@ -1,5 +1,6 @@
 mod args;
 mod attach;
+mod dom;
 mod files;
 mod live;
 mod output;
@@ -300,8 +301,10 @@ async fn run(cli: Cli) -> Result<String, CliError> {
             files::run(server, cli.dev_user.as_deref(), action).await
         }
         Command::Update(args) => update::run(args).await,
-        // `watch` と `tui` は出力を逐次書くため `main` が直接扱う。
-        Command::Watch(_) | Command::Tui => Err(CliError::Usage("直接実行するコマンドです".into())),
+        // `watch`, `tui` and `dom` handle output and exit codes themselves (called from `main`).
+        Command::Watch(_) | Command::Tui | Command::Dom(_) => {
+            Err(CliError::Usage("直接実行するコマンドです".into()))
+        }
     }
 }
 
@@ -329,6 +332,12 @@ fn report_error(e: CliError, stderr: &mut impl Write) -> u8 {
 #[tokio::main]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
+    // Reads only the running app, so no server URL is needed.
+    if let Command::Dom(opts) = &cli.command {
+        return ExitCode::from(
+            dom::run(opts, &mut io::stdout().lock(), &mut io::stderr().lock()).await,
+        );
+    }
     if let Command::Watch(opts) = &cli.command {
         let result = match resolve_server(cli.server.as_deref(), saved_server) {
             Ok(server) => live::watch(server, cli.dev_user.clone(), opts.json).await,

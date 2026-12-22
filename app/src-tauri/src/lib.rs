@@ -35,6 +35,10 @@ mod snapshot;
 // デスクトップの通知（Windows・Linux は押したらウィンドウを前面に出す）
 #[cfg(desktop)]
 mod desktop_notify;
+
+// Read-only HTML inspection from the CLI (`disnans dom`); off by default
+#[cfg(desktop)]
+mod dom_inspect;
 mod downloads;
 
 // OS からのドロップ（ドロップされたファイル・フォルダだけを読む。任意のパスは読まない）
@@ -230,6 +234,9 @@ macro_rules! desktop_handler {
             dev_plugins::dev_plugins_scan,
             dev_plugins::dev_plugin_read,
             snapshot::screen_snapshot,
+            dom_inspect::dom_inspect_status,
+            dom_inspect::dom_inspect_set_enabled,
+            dom_inspect::dom_inspect_reply,
             $($extra)*
         )
     };
@@ -269,6 +276,7 @@ pub fn run() {
     #[cfg(desktop)]
     {
         // main ウィンドウは、前に終わったときの大きさ・位置・最大化で開く
+        builder = builder.manage(dom_inspect::DomInspectState::default());
         builder = builder
             .with_updater()
             .with_window_state()
@@ -349,6 +357,16 @@ pub fn run() {
             // Linux の WebKitGTK は、WebRTC とメディアストリーム（getUserMedia）が既定でオフ
             #[cfg(target_os = "linux")]
             enable_webrtc(app);
+            if dom_inspect::is_env_enabled() {
+                use tauri::Manager;
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let state = handle.state::<dom_inspect::DomInspectState>();
+                    if let Err(e) = state.start(handle.clone()).await {
+                        eprintln!("dom inspect: failed to start: {e}");
+                    }
+                });
+            }
             Ok(())
         });
     }
@@ -357,6 +375,11 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
     app.run(|_app, _event| {
+        #[cfg(desktop)]
+        if matches!(_event, tauri::RunEvent::Exit) {
+            use tauri::Manager;
+            _app.state::<dom_inspect::DomInspectState>().shutdown();
+        }
         #[cfg(target_os = "linux")]
         if matches!(_event, tauri::RunEvent::Exit) {
             use tauri::Manager;

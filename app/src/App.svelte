@@ -23,6 +23,7 @@
   import { startAppShell } from '@3pino/app-kit-web/shell';
   import { updater } from './lib/stores/updater.svelte';
   import { startHapticsPreferences } from './lib/haptics';
+  import { startDomInspectBridge } from './lib/domInspectBridge';
 
   const desktopStorageEnabled = isDesktopStorageSupported();
   // 前の形の接続先（:8080）なら、移転先への書き換えを待ってから始める（serverMove.ts）
@@ -44,6 +45,22 @@
 
   // WebView 自身の長押しの振動も含め、操作時の振動の設定をネイティブへ同期する。
   onMount(() => startHapticsPreferences());
+
+  // Answers `disnans dom` requests (desktop only; none arrive until the user allows it)
+  onMount(() => {
+    let stop: (() => void) | undefined;
+    let disposed = false;
+    void startDomInspectBridge()
+      .then((cleanup) => {
+        if (disposed) cleanup();
+        else stop = cleanup;
+      })
+      .catch((error) => console.warn('failed to start DOM inspection bridge', error));
+    return () => {
+      disposed = true;
+      stop?.();
+    };
+  });
 
   // ウィンドウに戻ったら、他の手段（CLI など）で変わった設定を読み直す（間引きは各 store の中）
   onMount(() => onForeground(() => {
