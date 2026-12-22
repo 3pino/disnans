@@ -931,7 +931,7 @@ mod transport {
         };
         use windows_sys::Win32::Storage::FileSystem::{
             FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-            FILE_SHARE_READ, FILE_SHARE_WRITE,
+            FILE_LIST_DIRECTORY, FILE_SHARE_READ, FILE_SHARE_WRITE,
         };
         use windows_sys::Win32::System::Pipes::GetNamedPipeServerProcessId;
         use windows_sys::Win32::System::Threading::{
@@ -1114,7 +1114,7 @@ mod transport {
                     }
                 }
                 let parent = fs::OpenOptions::new()
-                    .access_mode(0)
+                    .access_mode(FILE_LIST_DIRECTORY)
                     .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
                     .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
                     .open(part)?;

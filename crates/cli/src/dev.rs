@@ -432,7 +432,7 @@ mod tests {
         ));
         Test {
             endpoint,
-            lock: cwd.path().join("running.lock"),
+            lock: cwd.path().join("app").join("running.lock"),
             cwd,
         }
     }
