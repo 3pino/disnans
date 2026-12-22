@@ -48,7 +48,7 @@
     const states = statusBadges(p, p.localMuted).map((b) => badgeLabels[b]);
     const state = states.length ? ` ・${states.join('・')}` : '';
     if (p.self) return `${nameOf(p.userId)}（自分）${state} ・押すとミュート`;
-    return `${nameOf(p.userId)}${state} ・押すと自分の側だけ${p.localMuted ? '音を戻す' : '消音する'} ・長押しで通話から外す`;
+    return `${nameOf(p.userId)}${state} ・押すと自分の側でのみ${p.localMuted ? '音を戻す' : '消音する'} ・長押しで通話から外す`;
   }
 
   function press(p: (typeof people)[number]) {

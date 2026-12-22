@@ -162,7 +162,7 @@ pub async fn get(
         None => return Err(not_found(&path)),
         Some(e) if e.kind == SharedKind::Dir => {
             return Err(usage(format!(
-                "`{path}` はフォルダです（ファイルだけ取得できます）"
+                "`{path}` はフォルダです（ファイルのみ取得できます）"
             )));
         }
         Some(_) => {}

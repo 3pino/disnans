@@ -429,7 +429,7 @@ export class PluginRuntime {
     let slash = cmd.slash || undefined;
     if (slash && !SLASH_NAME_RE.test(slash)) {
       // スラッシュコマンドにはせずに登録する（パレット・ホットキーからは使える）
-      this.addError(`/${slash} を登録できません: コマンド名には英小文字・数字・ハイフンだけを使えます`);
+      this.addError(`/${slash} を登録できません: コマンド名には英小文字・数字・ハイフンのみ使えます`);
       slash = undefined;
     }
     let off: Cleanup;
@@ -493,7 +493,7 @@ export class PluginRuntime {
   registerView(type: string, factory: ViewFactory, options?: Disnans.ViewOptions): void {
     if (this.stopped) return;
     const layout = options?.layout;
-    if (layout !== undefined && layout !== 'full') throw new PluginError('invalid_argument', `registerView の layout は 'full' だけ指定できます`);
+    if (layout !== undefined && layout !== 'full') throw new PluginError('invalid_argument', `registerView の layout は 'full' のみ指定できます`);
     this.views.set(type, factory);
     if (layout === 'full') this.fullViews.add(type);
     this.register(() => {

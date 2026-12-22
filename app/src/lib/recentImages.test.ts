@@ -182,7 +182,7 @@ describe('permissionNotice', () => {
   it('denied と limited には案内、granted には無し', () => {
     expect(permissionNotice('granted')).toBeNull();
     expect(permissionNotice('denied')).toContain('設定 > アプリ > Disnans > 権限');
-    expect(permissionNotice('limited')).toContain('選んだ写真だけ');
+    expect(permissionNotice('limited')).toContain('選んだ写真のみ');
   });
 });
 

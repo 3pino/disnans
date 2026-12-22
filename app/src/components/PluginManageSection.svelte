@@ -19,7 +19,7 @@
   }
 
   function publishedText(name: string, version: string, visibility: PluginVisibility): string {
-    return `「${name}」v${version} を${visibility === 'private' ? '自分だけに' : 'みんなに'}配布しました`;
+    return `「${name}」v${version} を${visibility === 'private' ? '自分のみに' : 'みんなに'}配布しました`;
   }
 
   function message(err: unknown): string {

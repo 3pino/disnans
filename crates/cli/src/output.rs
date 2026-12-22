@@ -166,7 +166,7 @@ mod tests {
         };
         let rendered = human_messages(std::slice::from_ref(&msg), &[]);
         assert!(!rendered.contains("[添付:"), "{rendered}");
-        msg.body = "本文だけ".into();
+        msg.body = "本文のみ".into();
         assert!(human_messages(&[msg], &[]).contains("[添付: a.png]"));
     }
 

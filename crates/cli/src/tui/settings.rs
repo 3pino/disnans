@@ -486,7 +486,7 @@ mod tests {
             .find(|r| r.target == Target::Keys(Mode::Select, commands::MESSAGE_SELECT_NEXT))
             .unwrap();
         assert_eq!(next.value, "Down, j");
-        assert!(page("call").is_empty(), "GUI だけのページは出さない");
+        assert!(page("call").is_empty(), "GUI 専用のページは出さない");
         assert_eq!(title("enterKeys"), "設定 › 入力欄のキー");
         assert_eq!(title(SETTINGS_TOP), "設定");
     }

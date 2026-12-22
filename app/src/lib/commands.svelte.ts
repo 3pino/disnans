@@ -80,7 +80,7 @@ export function effectiveSlash(cmd: AppCommand, aliases: SlashAliases = slashAli
 export function registerCommand(cmd: AppCommand): () => void {
   if (!cmd.id) throw new Error('コマンドの id が空です');
   if (cmd.slash && !SLASH_NAME_RE.test(cmd.slash)) {
-    throw new Error(`コマンド名には英小文字・数字・ハイフンだけを使えます: ${cmd.slash}`);
+    throw new Error(`コマンド名には英小文字・数字・ハイフンのみ使えます: ${cmd.slash}`);
   }
   let offSlash: (() => void) | null = null;
   if (cmd.slash) {
