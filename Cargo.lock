@@ -725,8 +725,8 @@ dependencies = [
 
 [[package]]
 name = "disnans-server"
-version = "0.3.9"
-source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.9#5bc67bfecb7529b281543f61d917c9fb85db9266"
+version = "0.3.10"
+source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.10#5b0218863a6a1cc9ef529458e285a17c431beb02"
 dependencies = [
  "axum",
  "bytes",
@@ -749,6 +749,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "ulid",
+ "unicode-normalization",
  "webp",
  "windows-sys 0.61.2",
 ]
@@ -2652,8 +2653,8 @@ dependencies = [
 
 [[package]]
 name = "server-kit"
-version = "0.3.9"
-source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.9#5bc67bfecb7529b281543f61d917c9fb85db9266"
+version = "0.3.10"
+source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.10#5b0218863a6a1cc9ef529458e285a17c431beb02"
 dependencies = [
  "axum",
  "http-body-util",

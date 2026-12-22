@@ -51,6 +51,10 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The tray's check item. Kept apart from `DevCliState`: a menu type in the state would link the
+/// menu library into the unit tests, which then do not load on Windows (no comctl32 v6 manifest).
+pub struct TrayItem(pub CheckMenuItem<tauri::Wry>);
+
 /// Requests waiting for the WebView's answer: ID to (nonce, receiver).
 #[derive(Default)]
 pub struct Pending(Mutex<HashMap<String, (String, oneshot::Sender<Value>)>>);
@@ -103,7 +107,6 @@ pub struct DevCliState {
     lifecycle: tokio::sync::Mutex<()>,
     /// A confirmation dialog is open.
     confirming: AtomicBool,
-    tray_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
     /// Says "the app is running" to the CLI, until exit.
     running_lock: Mutex<Option<std::fs::File>>,
 }
@@ -239,10 +242,8 @@ fn sync_ui(app: &AppHandle) {
             "Disnans"
         }));
     }
-    // Cloned first: set_checked waits for the main thread, which may want the lock
-    let item = lock(&state.tray_item).clone();
-    if let Some(item) = item {
-        let _ = item.set_checked(enabled);
+    if let Some(item) = app.try_state::<TrayItem>() {
+        let _ = item.0.set_checked(enabled);
     }
     let _ = app.emit(STATE_EVENT, serde_json::json!({ "enabled": enabled }));
 }
@@ -275,10 +276,6 @@ impl DevCliState {
             env_enabled: is_env_enabled(),
             mobile: self.mobile.is_active(),
         }
-    }
-
-    pub fn set_tray_item(&self, item: CheckMenuItem<tauri::Wry>) {
-        *lock(&self.tray_item) = Some(item);
     }
 
     /// Listens without asking. Only for a confirmed request or the environment variable.

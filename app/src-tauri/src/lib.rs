@@ -131,7 +131,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let menu = MenuBuilder::new(app).items(&[&open, &dev, &quit]).build()?;
     {
         use tauri::Manager;
-        app.state::<dev_cli::DevCliState>().set_tray_item(dev);
+        app.manage(dev_cli::TrayItem(dev));
     }
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip("Disnans")
