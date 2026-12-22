@@ -70,7 +70,7 @@ describe('registerView の layout（API 20）', () => {
       }
     }
     const r = new PluginRuntime(manifest, services());
-    await expect(r.start(P)).rejects.toThrow("layout は 'full' だけ");
+    await expect(r.start(P)).rejects.toThrow("layout は 'full' のみ");
     expect(r.views.has('bad')).toBe(false);
   });
 

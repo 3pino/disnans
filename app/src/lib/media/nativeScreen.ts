@@ -93,7 +93,7 @@ function relayState(v: unknown): Record<string, string | number | boolean> {
   for (const [k, x] of Object.entries(v)) {
     if (k === 'on') throw new MediaError('invalid_argument', 'callRelay.state のキー on は使えません');
     if (typeof x === 'string' || typeof x === 'boolean' || (typeof x === 'number' && Number.isFinite(x))) entries.push([k, x]);
-    else throw new MediaError('invalid_argument', 'callRelay.state の値は文字列・有限の数・真偽だけにしてください');
+    else throw new MediaError('invalid_argument', 'callRelay.state の値に使えるのは文字列・有限の数・真偽のみです');
   }
   const out = Object.fromEntries(entries);
   if (new TextEncoder().encode(JSON.stringify(out)).length > RELAY_STATE_MAX_BYTES) {
@@ -162,7 +162,7 @@ function capturePort(): ScreenCapturePort {
     if ((capturing && captureOwner !== owner) || (retirement && retirement.owner !== owner)) throw new MediaError('busy', '他の機能が画面を取得しています');
     // 通話への送信は Android だけ。他で頼まれたら、黙って別の経路に替えず、そのまま失敗させる
     const relay = opts.callRelay === undefined ? null : validateCallRelay(opts.callRelay);
-    if (relay && !native()) throw new MediaError('unsupported', 'この環境では通話へ直接送れません（Android だけ対応しています）');
+    if (relay && !native()) throw new MediaError('unsupported', 'この環境では通話へ直接送れません（Android のみ対応）');
     const mine = ++request;
     if (capturing) await retireCapture(owner);
     else if (retirement?.owner === owner) {

@@ -18,7 +18,7 @@ export function hasPluginUpdate(e: PluginEntry, localHash: string | null): boole
 }
 
 export function visibilityLabel(visibility: PluginVisibility): string {
-  return visibility === 'private' ? '自分だけ' : 'みんな';
+  return visibility === 'private' ? '自分のみ' : 'みんな';
 }
 
 /** アップデートの説明（版が同じなら、中身が変わったことを書く）。ボタンの説明に使う */

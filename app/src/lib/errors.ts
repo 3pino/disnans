@@ -7,7 +7,7 @@ const MESSAGES: Record<string, string> = {
   empty_message: 'メッセージが空です',
   body_too_long: 'メッセージが長すぎます（10000文字まで）',
   reply_not_found: '返信先のメッセージが見つかりません',
-  reply_other_place: '同じ場所のメッセージにだけ返信できます',
+  reply_other_place: '同じ場所のメッセージにのみ返信できます',
   invalid_attachment: '添付ファイルが見つかりません。もう一度アップロードしてください',
   invalid_link:
     'リンク先のファイルが見つかりません。削除されたか、名前が変わった可能性があります。リンクを直してから、もう一度送ってください',
