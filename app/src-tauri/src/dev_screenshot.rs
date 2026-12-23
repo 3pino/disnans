@@ -6,7 +6,7 @@ use disnans_client_core::dev_ipc::{ScreenshotResult, WINDOW_TIMEOUT};
 use tauri::WebviewWindow;
 use tokio::sync::oneshot;
 
-use crate::dev_cli::{dispatch, internal, Failure, Session};
+use crate::dev_cli::{dispatch, internal, Failure};
 
 fn failed(message: impl ToString) -> Failure {
     ("capture_failed", message.to_string())
@@ -42,13 +42,13 @@ async fn receive<T>(rx: oneshot::Receiver<Result<T, String>>) -> Result<T, Failu
 }
 
 #[cfg(target_os = "linux")]
-async fn capture_png(window: &WebviewWindow, session: &Session) -> Result<Png, Failure> {
+async fn capture_png(window: &WebviewWindow) -> Result<Png, Failure> {
     use image::ImageEncoder as _;
     use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt};
 
     let (tx, rx) = oneshot::channel();
     // GTK may only be used on the main thread, where `with_webview` runs
-    dispatch(window, session, move |window, _| {
+    dispatch(window, move |window, _| {
         check(&window)?;
         window
             .with_webview(move |webview| {
@@ -118,9 +118,9 @@ fn rgba(surface: gdk::cairo::Surface) -> Result<(Vec<u8>, u32, u32), String> {
 }
 
 #[cfg(windows)]
-async fn capture_png(window: &WebviewWindow, session: &Session) -> Result<Png, Failure> {
+async fn capture_png(window: &WebviewWindow) -> Result<Png, Failure> {
     let (tx, rx) = oneshot::channel();
-    dispatch(window, session, move |window, _| {
+    dispatch(window, move |window, _| {
         check(&window)?;
         window
             .with_webview(move |webview| windows_capture::capture(webview, tx))
@@ -210,16 +210,13 @@ mod windows_capture {
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-async fn capture_png(_window: &WebviewWindow, _session: &Session) -> Result<Png, Failure> {
+async fn capture_png(_window: &WebviewWindow) -> Result<Png, Failure> {
     Err(failed("unsupported platform"))
 }
 
-pub async fn capture(
-    window: &WebviewWindow,
-    session: &Session,
-) -> Result<ScreenshotResult, Failure> {
-    let png = capture_png(window, session).await?;
-    dispatch(window, session, |window, _| check(&window)).await?;
+pub async fn capture(window: &WebviewWindow) -> Result<ScreenshotResult, Failure> {
+    let png = capture_png(window).await?;
+    dispatch(window, |window, _| check(&window)).await?;
     if png.bytes.is_empty() {
         return Err(failed("the image is empty"));
     }

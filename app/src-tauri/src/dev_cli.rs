@@ -1,36 +1,26 @@
 //! The app side of `disnans dev` (screenshot, mobile, dom, eval). The local IPC server is
 //! `disnans_client_core::dev_ipc`.
 //!
-//! `dev eval` can do anything the user can do in the app, so the switch is off by default, is
-//! never saved, and turning it on needs a native confirmation (or a debug build's opt-in
-//! environment variable at launch). The four operations can only be requested over local IPC.
+//! It listens for as long as the desktop app runs, to this user only. The four operations can
+//! only be requested over local IPC.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use disnans_client_core::dev_ipc::{
-    acquire_running_lock, new_secret, running_lock_path, DevPayload, DevRequest, DevResponse,
-    DevServer, DomMode, DomResult, DISNANS_APP_ID, DOM_TIMEOUT,
+    default_endpoint, new_secret, DevError, DevPayload, DevRequest, DevResponse, DevServer,
+    DomMode, DomResult, Endpoint, HandlerFuture, MobileAction, DISNANS_APP_ID, DOM_TIMEOUT,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::menu::CheckMenuItem;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tokio::sync::oneshot;
 
-use crate::{dev_eval, dev_mobile, dev_screenshot};
+use crate::{dev_eval, dev_screenshot};
 
-#[cfg(debug_assertions)]
-const ENV_VAR: &str = "DISNANS_DEV_CLI";
 /// Same values as in src/lib/devCliBridge.ts.
-pub const STATE_EVENT: &str = "dev-cli:state-changed";
-pub const DOM_EVENT: &str = "dev-cli:dom-request";
-pub const TRAY_ITEM_ID: &str = "tray-dev-cli";
-pub const LABEL: &str = "開発者 CLI";
-const CONFIRM_TEXT: &str = "開発者 CLI を有効にすると、このデバイスであなたが実行する他のプログラムが、Disnans を自由に操作し、内容を読めるようになります（メッセージの送信や、保存している情報の読み取りもできます）。\n\n結果はインストール済みのプラグインの影響を受けることがあります。始まった処理は、オフにしても続くことがあります。アプリを終了すると自動でオフに戻ります。有効にしますか？";
+const DOM_EVENT: &str = "dev-cli:dom-request";
+const MOBILE_EVENT: &str = "dev-cli:mobile-request";
 
 /// A protocol error code and its message.
 pub type Failure = (&'static str, String);
@@ -39,50 +29,8 @@ pub fn internal(message: impl ToString) -> Failure {
     ("internal_error", message.to_string())
 }
 
-#[cfg(any(debug_assertions, test))]
-fn env_value_enables(value: &str) -> bool {
-    let value = value.trim();
-    value == "1" || value.eq_ignore_ascii_case("true")
-}
-
-fn is_env_enabled() -> bool {
-    #[cfg(debug_assertions)]
-    {
-        std::env::var(ENV_VAR).is_ok_and(|v| env_value_enables(&v))
-    }
-    #[cfg(not(debug_assertions))]
-    {
-        false
-    }
-}
-
 pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// The tray's check item. Kept apart from `DevCliState`: a menu type in the state would link the
-/// menu library into the unit tests, which then do not load on Windows (no comctl32 v6 manifest).
-pub struct TrayItem(pub CheckMenuItem<tauri::Wry>);
-
-/// A session is never reactivated. Hold its gate across the final native hand-off.
-#[derive(Clone, Default)]
-pub struct Session(Arc<Mutex<bool>>);
-
-impl Session {
-    pub fn run<T>(&self, operation: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
-        let active = lock(&self.0);
-        if !*active {
-            return Err(("disabled", "the developer CLI is disabled".to_owned()));
-        }
-        operation()
-    }
-
-    fn activate(&self) {
-        *lock(&self.0) = true;
-    }
-    fn cancel(&self) {
-        *lock(&self.0) = false;
-    }
 }
 
 struct PendingRequest {
@@ -148,34 +96,12 @@ impl Pending {
             .remove(id)
             .is_some_and(|request| request.tx.send(payload).is_ok())
     }
-
-    fn clear(&self) {
-        lock(&self.0).clear();
-    }
 }
 
 #[derive(Default)]
 pub struct DevCliState {
-    server: Mutex<Option<(Session, DevServer)>>,
-    generation: AtomicU64,
-    // 0: no exit request; 1: restoring before exit; 2: allow exit.
-    exit_stage: AtomicU8,
+    server: Mutex<Option<DevServer>>,
     pub pending: Pending,
-    pub mobile: dev_mobile::Mobile,
-    /// Keeps enabling and disabling from overlapping.
-    lifecycle: tokio::sync::Mutex<()>,
-    /// A confirmation dialog is open.
-    confirming: AtomicBool,
-    /// Says "the app is running" to the CLI, until exit.
-    running_lock: Mutex<Option<std::fs::File>>,
-}
-
-#[derive(Debug, Clone, Copy, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DevCliStatus {
-    pub enabled: bool,
-    pub env_enabled: bool,
-    pub mobile: bool,
 }
 
 /// What the WebView answers to a DOM request (src/lib/devDom.ts).
@@ -202,17 +128,30 @@ fn dom_response(answer: Value) -> DevResponse {
     }
 }
 
+/// An event to the WebView, with the secrets of its answer.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct DomEvent {
+struct Event<T> {
     request_id: String,
     nonce: String,
+    #[serde(flatten)]
+    body: T,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DomQuery {
     selector: String,
     mode: DomMode,
     all: bool,
     max_depth: Option<usize>,
     max_bytes: usize,
     limit: usize,
+}
+
+#[derive(Clone, Serialize)]
+struct MobileQuery {
+    action: MobileAction,
 }
 
 pub fn main_window(app: &AppHandle) -> Result<WebviewWindow, Failure> {
@@ -262,25 +201,17 @@ fn app_origin(window: &WebviewWindow) -> Result<tauri::Url, Failure> {
     }
 }
 
-/// Runs the final check on the UI queue, not before enqueueing the operation.
+/// Runs the origin check on the UI queue, not before enqueueing the operation.
 pub async fn dispatch<T: Send + 'static>(
     window: &WebviewWindow,
-    session: &Session,
     operation: impl FnOnce(WebviewWindow, tauri::Url) -> Result<T, Failure> + Send + 'static,
 ) -> Result<T, Failure> {
     let (tx, rx) = oneshot::channel();
     let target = window.clone();
-    let session = session.clone();
     window
         .run_on_main_thread(move || {
             if !tx.is_closed() {
-                let result = session.run(|| {
-                    if tx.is_closed() {
-                        return Err(internal("the request was dropped"));
-                    }
-                    let origin = app_origin(&target)?;
-                    operation(target, origin)
-                });
+                let result = app_origin(&target).and_then(|origin| operation(target, origin));
                 let _ = tx.send(result);
             }
         })
@@ -289,41 +220,40 @@ pub async fn dispatch<T: Send + 'static>(
         .map_err(|_| internal("the UI queue did not answer"))?
 }
 
-async fn dom(
+/// Sends a request to the WebView and waits for its answer.
+async fn ask<T: Serialize + Clone + Send + 'static>(
     app: &AppHandle,
-    session: &Session,
-    event: DomEvent,
-    answer: oneshot::Receiver<Value>,
-) -> DevResponse {
-    let id = event.request_id.clone();
+    name: &'static str,
+    body: T,
+) -> Result<Value, Failure> {
     let state = app.state::<DevCliState>();
-    let pending = &state.pending;
-    let sent = match main_window(app) {
-        Ok(window) => {
-            dispatch(&window, session, move |window, _| {
-                window
-                    .emit_to(window.label(), DOM_EVENT, event)
-                    .map_err(|_| internal("could not dispatch a DOM request"))
-            })
-            .await
-        }
-        Err(error) => Err(error),
+    let ticket = state.pending.register()?;
+    let id = ticket.id.clone();
+    let event = Event {
+        request_id: ticket.id,
+        nonce: ticket.nonce,
+        body,
     };
-    if let Err((code, message)) = sent {
-        pending.remove(&id);
-        return DevResponse::err(code, message);
-    }
-    match tokio::time::timeout(DOM_TIMEOUT, answer).await {
-        Ok(Ok(answer)) => dom_response(answer),
-        _ => {
-            pending.remove(&id);
-            DevResponse::err("timeout", "the window did not answer")
+    let answer = ticket.answer;
+    let result = async {
+        let window = main_window(app)?;
+        dispatch(&window, move |window, _| {
+            window
+                .emit_to(window.label(), name, event)
+                .map_err(|_| internal("could not dispatch a request"))
+        })
+        .await?;
+        match tokio::time::timeout(DOM_TIMEOUT, answer).await {
+            Ok(Ok(answer)) => Ok(answer),
+            _ => Err(("timeout", "the window did not answer".to_owned())),
         }
     }
+    .await;
+    state.pending.remove(&id);
+    result
 }
 
-async fn handle(app: AppHandle, session: Session, request: DevRequest) -> DevResponse {
-    let state = app.state::<DevCliState>();
+async fn handle(app: AppHandle, request: DevRequest) -> DevResponse {
     let done = |result: Result<DevPayload, Failure>| match result {
         Ok(payload) => DevResponse::success(payload),
         Err((code, message)) => DevResponse::err(code, message),
@@ -336,277 +266,76 @@ async fn handle(app: AppHandle, session: Session, request: DevRequest) -> DevRes
             max_depth,
             max_bytes,
             limit,
-        } => match session.run(|| state.pending.register()) {
-            Ok(ticket) => {
-                let event = DomEvent {
-                    request_id: ticket.id,
-                    nonce: ticket.nonce,
-                    selector,
-                    mode,
-                    all,
-                    max_depth,
-                    max_bytes,
-                    limit,
-                };
-                dom(&app, &session, event, ticket.answer).await
+        } => {
+            let query = DomQuery {
+                selector,
+                mode,
+                all,
+                max_depth,
+                max_bytes,
+                limit,
+            };
+            match ask(&app, DOM_EVENT, query).await {
+                Ok(answer) => dom_response(answer),
+                Err((code, message)) => DevResponse::err(code, message),
             }
-            Err((code, message)) => DevResponse::err(code, message),
-        },
+        }
         DevRequest::Screenshot => done(
             match main_window(&app) {
-                Ok(window) => dev_screenshot::capture(&window, &session).await,
+                Ok(window) => dev_screenshot::capture(&window).await,
                 Err(e) => Err(e),
             }
             .map(DevPayload::Screenshot),
         ),
         DevRequest::Mobile { action } => done(
-            state
-                .mobile
-                .run(&app, &session, action)
+            ask(&app, MOBILE_EVENT, MobileQuery { action })
                 .await
-                .map(DevPayload::Mobile),
+                .and_then(|answer| {
+                    serde_json::from_value(answer)
+                        .map(DevPayload::Mobile)
+                        .map_err(|_| internal("the window's answer is not valid"))
+                }),
         ),
-        DevRequest::Eval { code, timeout_ms } => {
-            dev_eval::run(&app, &session, &code, timeout_ms).await
-        }
+        DevRequest::Eval { code, timeout_ms } => dev_eval::run(&app, &code, timeout_ms).await,
     }
-}
-
-/// Shows on the window title, the tray and the settings whether the switch is on.
-fn sync_ui(app: &AppHandle) {
-    let state = app.state::<DevCliState>();
-    let enabled = state.is_enabled();
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.set_title(if enabled { "Disnans [DEV]" } else { "Disnans" });
-    }
-    if let Some(tray) = app.tray_by_id("main") {
-        let _ = tray.set_tooltip(Some(if enabled {
-            "Disnans (開発者 CLI 有効)"
-        } else {
-            "Disnans"
-        }));
-    }
-    if let Some(item) = app.try_state::<TrayItem>() {
-        let _ = item.0.set_checked(enabled);
-    }
-    let _ = app.emit(STATE_EVENT, serde_json::json!({ "enabled": enabled }));
-}
-
-async fn confirm(app: &AppHandle) -> bool {
-    let (tx, rx) = oneshot::channel();
-    // The callback form: a blocking call could deadlock the GTK / Win32 UI thread
-    app.dialog()
-        .message(CONFIRM_TEXT)
-        .title(LABEL)
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            "有効にする".to_owned(),
-            "キャンセル".to_owned(),
-        ))
-        .show(move |approved| {
-            let _ = tx.send(approved);
-        });
-    rx.await.unwrap_or(false)
 }
 
 impl DevCliState {
-    pub fn is_enabled(&self) -> bool {
-        lock(&self.server).is_some()
-    }
-
-    fn status(&self) -> DevCliStatus {
-        DevCliStatus {
-            enabled: self.is_enabled(),
-            env_enabled: is_env_enabled(),
-            mobile: self.mobile.is_active(),
-        }
-    }
-
-    /// Listens without asking. Only for a confirmed request or the environment variable.
-    async fn start(&self, app: &AppHandle, generation: u64) -> Result<(), String> {
-        let _lifecycle = self.lifecycle.lock().await;
-        if self.accepts_generation(generation) && !self.is_enabled() {
-            let handle_app = app.clone();
-            let session = Session::default();
-            let gate = session.clone();
-            let server = DevServer::bind(DISNANS_APP_ID, move |request| {
-                Box::pin(handle(handle_app.clone(), gate.clone(), request))
-            })
-            .await
-            .map_err(|e| e.to_string())?;
-            let unneeded = {
-                let mut current = lock(&self.server);
-                if self.accepts_generation(generation) {
-                    session.activate();
-                    *current = Some((session, server));
-                    None
-                } else {
-                    Some(server)
-                }
-            };
-            if let Some(server) = unneeded {
-                server.close().await;
-            }
-        }
-        sync_ui(app);
+    /// Listens until `shutdown`.
+    async fn listen<F>(&self, endpoint: Endpoint, handler: F) -> Result<(), DevError>
+    where
+        F: Fn(DevRequest) -> HandlerFuture + Send + Sync + 'static,
+    {
+        let server = DevServer::bind_at(endpoint, handler).await?;
+        *lock(&self.server) = Some(server);
         Ok(())
-    }
-
-    fn accepts_generation(&self, generation: u64) -> bool {
-        self.generation.load(Ordering::SeqCst) == generation
-            && self.exit_stage.load(Ordering::SeqCst) == 0
-    }
-
-    fn revoke(&self) -> Option<DevServer> {
-        let mut current = lock(&self.server);
-        self.generation.fetch_add(1, Ordering::SeqCst);
-        let server = current.take().map(|(session, mut server)| {
-            session.cancel();
-            server.shutdown();
-            server
-        });
-        self.pending.clear();
-        server
-    }
-
-    /// Asks the user with a native dialog, and listens only when they agree.
-    async fn enable_confirmed(&self, app: &AppHandle) -> Result<(), String> {
-        let generation = self.generation.load(Ordering::SeqCst);
-        if !self.accepts_generation(generation) || self.is_enabled() {
-            return Ok(());
-        }
-        if self.confirming.swap(true, Ordering::SeqCst) {
-            return Err("確認のダイアログを表示中です".to_owned());
-        }
-        let approved = confirm(app).await;
-        self.confirming.store(false, Ordering::SeqCst);
-        if approved {
-            self.start(app, generation).await?;
-        }
-        Ok(())
-    }
-
-    async fn disable(&self, app: &AppHandle) {
-        let server = self.revoke();
-        let _lifecycle = self.lifecycle.lock().await;
-        if let Some(server) = server {
-            server.close().await;
-        }
-        self.mobile.restore(app).await;
-        sync_ui(app);
     }
 
     /// Stops listening without waiting (the app exits).
     pub fn shutdown(&self) {
-        drop(self.revoke());
+        drop(lock(&self.server).take());
     }
 }
 
-/// Called from `setup`: says that the app runs, and listens if the environment asks for it.
+/// Called from `setup`: starts listening. A failure is only logged.
 pub fn init(app: &AppHandle) {
-    let marker_app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = marker_app.state::<DevCliState>();
-        match running_lock_path(DISNANS_APP_ID)
-            .map_err(|e| e.to_string())
-            .and_then(|path| acquire_running_lock(&path).map_err(|e| e.to_string()))
-        {
-            Ok(file) => *lock(&state.running_lock) = Some(file),
-            Err(e) => eprintln!("dev cli: cannot take the running lock: {e}"),
-        }
-    });
-    if is_env_enabled() {
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            if let Err(e) = app.state::<DevCliState>().start(&app, 0).await {
-                eprintln!("dev cli: failed to start: {e}");
-            }
-        });
-    }
-}
-
-/// The tray's check item. It confirms too: a script of the page can replace the tray menu with a
-/// look-alike that has the same item ID, so a menu event alone does not prove the user's intent.
-pub fn toggle_from_tray(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let state = app.state::<DevCliState>();
-        if state.is_enabled() || state.confirming.load(Ordering::SeqCst) {
-            state.disable(&app).await;
-        } else if let Err(e) = state.enable_confirmed(&app).await {
+        let handler_app = app.clone();
+        let started = match default_endpoint(DISNANS_APP_ID) {
+            Ok(endpoint) => {
+                app.state::<DevCliState>()
+                    .listen(endpoint, move |request| {
+                        Box::pin(handle(handler_app.clone(), request))
+                    })
+                    .await
+            }
+            Err(e) => Err(e),
+        };
+        if let Err(e) = started {
             eprintln!("dev cli: failed to start: {e}");
         }
-        // A click toggles the check mark by itself; put the real state back
-        sync_ui(&app);
     });
-}
-
-/// Requests a normal exit; `on_exit_requested` handles mobile restoration.
-pub fn quit(app: &AppHandle, code: i32) {
-    app.exit(code);
-}
-
-/// `RunEvent::ExitRequested`, which comes before the window state is saved.
-pub fn on_exit_requested(app: &AppHandle, code: Option<i32>, api: &tauri::ExitRequestApi) {
-    let state = app.state::<DevCliState>();
-    if code == Some(tauri::RESTART_EXIT_CODE) {
-        // A restart cannot be delayed or start a second restore.
-        if state.exit_stage.swap(2, Ordering::SeqCst) == 0 {
-            state.shutdown();
-            state.mobile.restore_now(app);
-        }
-        return;
-    }
-    if state.exit_stage.load(Ordering::SeqCst) == 2 {
-        return;
-    }
-    if state
-        .exit_stage
-        .compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst)
-        .is_err()
-    {
-        api.prevent_exit();
-        return;
-    }
-    let server = state.revoke();
-    if !state.mobile.is_active() {
-        state.exit_stage.store(2, Ordering::SeqCst);
-        return;
-    }
-    api.prevent_exit();
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let state = app.state::<DevCliState>();
-        let _ = tokio::time::timeout(Duration::from_secs(5), async {
-            if let Some(server) = server {
-                server.close().await;
-            }
-            state.mobile.restore(&app).await;
-        })
-        .await;
-        state.exit_stage.store(2, Ordering::SeqCst);
-        app.exit(code.unwrap_or(0));
-    });
-}
-
-#[tauri::command]
-pub fn dev_cli_status(state: State<'_, DevCliState>) -> DevCliStatus {
-    state.status()
-}
-
-/// Turning on shows the native confirmation; turning off takes effect at once.
-#[tauri::command]
-pub async fn dev_cli_set_enabled(
-    app: AppHandle,
-    state: State<'_, DevCliState>,
-    enabled: bool,
-) -> Result<DevCliStatus, String> {
-    if enabled {
-        state.enable_confirmed(&app).await?;
-    } else {
-        state.disable(&app).await;
-    }
-    Ok(state.status())
 }
 
 /// The last admission check from the renderer before it touches the app DOM or runs user code.
@@ -617,9 +346,7 @@ pub fn dev_cli_claim_request(
     request_id: String,
     nonce: String,
 ) -> bool {
-    app_origin(&window).is_ok()
-        && lock(&state.server).is_some()
-        && state.pending.claim(&request_id, &nonce)
+    app_origin(&window).is_ok() && state.pending.claim(&request_id, &nonce)
 }
 
 /// The WebView's answer. It must carry the one-time ID and nonce of a claimed request.
@@ -630,7 +357,7 @@ pub fn dev_cli_submit_result(
     nonce: String,
     payload: Value,
 ) -> Result<(), String> {
-    if lock(&state.server).is_some() && state.pending.submit(&request_id, &nonce, payload) {
+    if state.pending.submit(&request_id, &nonce, payload) {
         Ok(())
     } else {
         Err("no such request".to_owned())
@@ -639,23 +366,55 @@ pub fn dev_cli_submit_result(
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use disnans_client_core::dev_ipc::{request_at, MobileResult};
+
     use super::*;
 
-    #[test]
-    fn only_1_and_true_enable_by_environment() {
-        for on in ["1", "true", "TRUE", " True "] {
-            assert!(env_value_enables(on), "{on}");
-        }
-        for off in ["", "0", "false", "yes", "on", "11"] {
-            assert!(!env_value_enables(off), "{off}");
-        }
-    }
+    #[tokio::test]
+    async fn listens_from_start_to_exit_and_a_second_start_only_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        #[cfg(unix)]
+        let endpoint = Endpoint::from_path(dir.path().join("app").join("d.sock"));
+        #[cfg(windows)]
+        let endpoint = {
+            let _ = &dir;
+            Endpoint::from_pipe_name(format!(
+                r"\\.\pipe\disnans-app-test-{}",
+                new_secret().unwrap()
+            ))
+        };
+        let handler = |_: DevRequest| -> HandlerFuture {
+            Box::pin(async {
+                DevResponse::success(DevPayload::Mobile(MobileResult {
+                    forced: false,
+                    is_mobile: false,
+                }))
+            })
+        };
+        let request = DevRequest::Mobile {
+            action: MobileAction::Status,
+        };
+        let timeout = Duration::from_secs(10);
 
-    #[test]
-    fn is_disabled_by_default() {
-        let state = DevCliState::default();
-        assert!(!state.is_enabled());
-        assert!(!state.mobile.is_active());
+        let first = DevCliState::default();
+        first.listen(endpoint.clone(), handler).await.unwrap();
+        assert!(request_at(&endpoint, &request, timeout).await.is_ok());
+
+        // A second instance of the app
+        let second = DevCliState::default();
+        assert!(second.listen(endpoint.clone(), handler).await.is_err());
+        second.shutdown();
+        assert!(request_at(&endpoint, &request, timeout).await.is_ok());
+
+        first.shutdown();
+        // Windows releases the pipe when the accept task ends
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(matches!(
+            request_at(&endpoint, &request, timeout).await,
+            Err(DevError::AppNotRunning)
+        ));
     }
 
     #[test]
@@ -673,39 +432,6 @@ mod tests {
         assert!(pending.submit(&ticket.id, &ticket.nonce, serde_json::json!(1)));
         assert_eq!(ticket.answer.try_recv().unwrap(), 1);
         assert!(!pending.submit(&ticket.id, &ticket.nonce, Value::Null));
-    }
-
-    #[test]
-    fn shutdown_drops_pending_requests() {
-        let state = DevCliState::default();
-        let mut ticket = state.pending.register().unwrap();
-        state.shutdown();
-        assert!(matches!(
-            ticket.answer.try_recv(),
-            Err(oneshot::error::TryRecvError::Closed)
-        ));
-    }
-
-    #[test]
-    fn rejects_old_dialog_approvals_and_cancelled_dispatches() {
-        let state = DevCliState::default();
-        let opened = state.generation.load(Ordering::SeqCst);
-        let session = Session::default();
-        session.activate();
-        state.shutdown();
-        session.cancel();
-        assert!(!state.accepts_generation(opened));
-        let newer = state.generation.load(Ordering::SeqCst);
-        assert!(state.accepts_generation(newer));
-        assert_eq!(
-            session
-                .run::<()>(|| panic!("cancelled operation ran"))
-                .unwrap_err()
-                .0,
-            "disabled"
-        );
-        state.exit_stage.store(1, Ordering::SeqCst);
-        assert!(!state.accepts_generation(newer));
     }
 
     #[test]

@@ -127,15 +127,13 @@
     padding: 32px var(--space-7);
     text-align: center;
   }
-  @media (max-width: 767px) {
-    .plugin-panel-header {
-      padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
-      height: auto;
-      border-bottom: none;
-    }
-    .plugin-panel-header > :global(.plugin-panel-back) {
-      width: 40px;
-      height: 40px;
-    }
+  :global(:where(html.is-mobile)) .plugin-panel-header {
+    padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+    height: auto;
+    border-bottom: none;
+  }
+  :global(:where(html.is-mobile)) .plugin-panel-header > :global(.plugin-panel-back) {
+    width: 40px;
+    height: 40px;
   }
 </style>

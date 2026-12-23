@@ -794,9 +794,7 @@
     background: color-mix(in oklch, var(--bg) 80%, transparent);
     color: var(--text);
   }
-  @media (max-width: 767px) {
-    .composer {
-      padding: 0 var(--space-4) var(--space-4);
-    }
+  :global(:where(html.is-mobile)) .composer {
+    padding: 0 var(--space-4) var(--space-4);
   }
 </style>

@@ -8,10 +8,8 @@
 //! - Windows: the named pipe `\\.\pipe\3pino-works-<app_id>-dev-<user SID>`, open to that user
 //!   and the system only, without remote clients
 //!
-//! The server exists only while the user has enabled it. Next to it, the app keeps a file lock
-//! (`running.lock`) for as long as it runs, so that a client can tell "not running" from
-//! "disabled" without any socket. The protocol types compile on every target; the transport is
-//! desktop only.
+//! The app listens for as long as it runs, so no server means "not running". The protocol types
+//! compile on every target; the transport is desktop only.
 
 use std::fmt;
 use std::time::Duration;
@@ -36,7 +34,7 @@ pub const MAX_RESPONSE_LINE_BYTES: usize = 32 * 1024 * 1024;
 pub const MAX_CONCURRENT_REQUESTS: usize = 4;
 /// How long the app waits for its own window (DOM queries).
 pub const DOM_TIMEOUT: Duration = Duration::from_secs(5);
-/// How long the app waits for a screenshot or a window change.
+/// How long the app waits for a screenshot or a layout change.
 pub const WINDOW_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[cfg_attr(
@@ -183,9 +181,9 @@ pub struct ScreenshotResult {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MobileResult {
-    pub enabled: bool,
-    pub width: u32,
-    pub height: u32,
+    /// `mobile on` is in effect, whatever the width.
+    pub forced: bool,
+    /// The mobile layout is shown.
     pub is_mobile: bool,
 }
 
@@ -283,7 +281,6 @@ pub enum DevError {
     InvalidAppId,
     InvalidRequest(String),
     AppNotRunning,
-    Disabled,
     Timeout,
     Remote {
         code: String,
@@ -301,7 +298,6 @@ impl DevError {
         match self {
             Self::InvalidAppId | Self::InvalidRequest(_) => "invalid_request",
             Self::AppNotRunning => "app_not_running",
-            Self::Disabled => "disabled",
             Self::Timeout => "timeout",
             Self::Remote { code, .. } => code,
             Self::Protocol(_) | Self::Io(_) => "internal_error",
@@ -315,7 +311,6 @@ impl fmt::Display for DevError {
             Self::InvalidAppId => f.write_str("invalid app id"),
             Self::InvalidRequest(m) => write!(f, "invalid request: {m}"),
             Self::AppNotRunning => f.write_str("the app is not running"),
-            Self::Disabled => f.write_str("the developer CLI is disabled"),
             Self::Timeout => f.write_str("request timed out"),
             Self::Remote { code, message, .. } => write!(f, "{code}: {message}"),
             Self::Protocol(m) => write!(f, "protocol error: {m}"),
@@ -341,16 +336,13 @@ impl From<std::io::Error> for DevError {
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 pub use transport::{
-    DevServer, Endpoint, HandlerFuture, acquire_running_lock, default_endpoint, is_app_running,
-    new_secret, request, request_at, running_lock_path,
+    DevServer, Endpoint, HandlerFuture, default_endpoint, new_secret, request, request_at,
 };
 
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 mod transport {
-    use std::fs::{File, TryLockError};
     use std::future::Future;
     use std::io;
-    use std::path::Path;
     use std::pin::Pin;
     use std::sync::Arc;
     use std::time::Duration;
@@ -373,45 +365,13 @@ mod transport {
     pub type HandlerFuture = Pin<Box<dyn Future<Output = DevResponse> + Send>>;
     type Handler = Arc<dyn Fn(DevRequest) -> HandlerFuture + Send + Sync>;
 
-    pub use imp::{Endpoint, default_endpoint, running_lock_path};
+    pub use imp::{Endpoint, default_endpoint};
 
     /// A cryptographically random 128-bit value as 32 hex digits.
     pub fn new_secret() -> io::Result<String> {
         let mut bytes = [0u8; 16];
         imp::fill_random(&mut bytes)?;
         Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
-    }
-
-    /// Takes the lock that says "the app is running". Keep the file open until exit.
-    /// Blocks for up to about 500 ms while the lock is busy: call it off the UI thread.
-    pub fn acquire_running_lock(path: &Path) -> io::Result<File> {
-        let file = imp::open_lock_file(path, true)?;
-        // A client's probe, or the process before a restart, may hold the lock for a moment
-        for attempt in 0.. {
-            match file.try_lock() {
-                Ok(()) => break,
-                Err(TryLockError::WouldBlock) if attempt < 50 => {
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                Err(TryLockError::WouldBlock) => return Err(io::ErrorKind::WouldBlock.into()),
-                Err(TryLockError::Error(e)) => return Err(e),
-            }
-        }
-        Ok(file)
-    }
-
-    /// Whether an app holds the lock. Never creates the file.
-    pub fn is_app_running(path: &Path) -> bool {
-        // 32, 33: ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
-        let violation = |e: &io::Error| cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33));
-        match imp::open_lock_file(path, false) {
-            Ok(file) => match file.try_lock_shared() {
-                Ok(()) => false,
-                Err(TryLockError::WouldBlock) => true,
-                Err(TryLockError::Error(e)) => violation(&e),
-            },
-            Err(e) => violation(&e),
-        }
     }
 
     enum LineError {
@@ -562,7 +522,7 @@ mod transport {
         }
     }
 
-    fn connect_error(e: io::Error, lock: &Path) -> DevError {
+    fn connect_error(e: io::Error) -> DevError {
         // 2: ERROR_FILE_NOT_FOUND
         let missing = (cfg!(windows) && e.raw_os_error() == Some(2))
             || matches!(
@@ -577,12 +537,10 @@ mod transport {
                 stack: None,
                 truncated: false,
             }
-        } else if !missing {
-            DevError::Io(e)
-        } else if is_app_running(lock) {
-            DevError::Disabled
-        } else {
+        } else if missing {
             DevError::AppNotRunning
+        } else {
+            DevError::Io(e)
         }
     }
 
@@ -630,21 +588,17 @@ mod transport {
         timeout: Duration,
     ) -> Result<DevPayload, DevError> {
         let endpoint = default_endpoint(app_id)?;
-        let lock = running_lock_path(app_id)?;
-        request_at(&endpoint, &lock, request, timeout).await
+        request_at(&endpoint, request, timeout).await
     }
 
     pub async fn request_at(
         endpoint: &Endpoint,
-        lock: &Path,
         request: &DevRequest,
         timeout: Duration,
     ) -> Result<DevPayload, DevError> {
         request.validate()?;
         tokio::time::timeout(timeout, async {
-            let stream = imp::connect(endpoint)
-                .await
-                .map_err(|e| connect_error(e, lock))?;
+            let stream = imp::connect(endpoint).await.map_err(connect_error)?;
             exchange(stream, request).await
         })
         .await
@@ -657,7 +611,7 @@ mod transport {
         use std::fs;
         use std::io::{self, Read};
         use std::os::unix::ffi::OsStrExt;
-        use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt};
+        use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt};
         use std::path::{Path, PathBuf};
         use std::sync::Arc;
         use std::time::Duration;
@@ -709,10 +663,6 @@ mod transport {
 
         pub fn default_endpoint(app_id: &str) -> Result<Endpoint, DevError> {
             Ok(Endpoint(default_dir(app_id)?.join("dev.sock")))
-        }
-
-        pub fn running_lock_path(app_id: &str) -> Result<PathBuf, DevError> {
-            Ok(default_dir(app_id)?.join("running.lock"))
         }
 
         pub(super) fn fill_random(bytes: &mut [u8]) -> io::Result<()> {
@@ -767,34 +717,6 @@ mod transport {
                 }
             }
             Ok(())
-        }
-
-        pub(super) fn open_lock_file(path: &Path, create: bool) -> io::Result<fs::File> {
-            secure_parent(path, create)?;
-            match fs::symlink_metadata(path) {
-                Ok(meta) if !meta.is_file() => {
-                    return Err(denied("the lock is not a regular file"));
-                }
-                Err(e) if !create || e.kind() != io::ErrorKind::NotFound => return Err(e),
-                _ => {}
-            }
-            let file = fs::OpenOptions::new()
-                .read(true)
-                .write(true)
-                .create(create)
-                .truncate(false)
-                .mode(0o600)
-                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-                .open(path)?;
-            let meta = file.metadata()?;
-            if !meta.is_file()
-                || meta.uid() != uid()
-                || meta.mode() & 0o777 != 0o600
-                || meta.nlink() != 1
-            {
-                return Err(denied("unsafe IPC lock file"));
-            }
-            Ok(file)
         }
 
         pub(super) fn remove_endpoint(endpoint: &Endpoint) {
@@ -922,11 +844,8 @@ mod transport {
     #[cfg(windows)]
     mod imp {
         use std::ffi::c_void;
-        use std::fs;
         use std::io;
-        use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
         use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-        use std::path::{Path, PathBuf};
         use std::sync::Arc;
         use std::time::Duration;
 
@@ -945,10 +864,6 @@ mod transport {
         use windows_sys::Win32::Security::{
             GetTokenInformation, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
             SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
-        };
-        use windows_sys::Win32::Storage::FileSystem::{
-            FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-            FILE_LIST_DIRECTORY, FILE_SHARE_READ, FILE_SHARE_WRITE,
         };
         use windows_sys::Win32::System::Pipes::GetNamedPipeServerProcessId;
         use windows_sys::Win32::System::Threading::{
@@ -1080,15 +995,6 @@ mod transport {
             )))
         }
 
-        pub fn running_lock_path(app_id: &str) -> Result<PathBuf, DevError> {
-            validate_app_id(app_id)?;
-            let base = std::env::var_os("LOCALAPPDATA")
-                .map(PathBuf::from)
-                .filter(|p| p.is_absolute())
-                .unwrap_or_else(std::env::temp_dir);
-            Ok(base.join("3pino-works").join(app_id).join("running.lock"))
-        }
-
         pub(super) fn fill_random(bytes: &mut [u8]) -> io::Result<()> {
             // SAFETY: the pointer and the length describe `bytes`.
             let status = unsafe {
@@ -1104,55 +1010,6 @@ mod transport {
             } else {
                 Err(io::Error::other(format!("BCryptGenRandom: {status:#x}")))
             }
-        }
-
-        pub(super) fn open_lock_file(path: &Path, create: bool) -> io::Result<fs::File> {
-            let unsafe_path =
-                || io::Error::new(io::ErrorKind::PermissionDenied, "unsafe IPC lock path");
-            use std::path::{Component, Prefix};
-            let dir = path
-                .parent()
-                .filter(|p| p.is_absolute())
-                .ok_or_else(unsafe_path)?;
-            if !matches!(dir.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
-                || dir.components().any(|c| c == Component::ParentDir)
-            {
-                return Err(unsafe_path());
-            }
-            let mut ancestors: Vec<_> = dir.ancestors().filter(|p| p.has_root()).collect();
-            // Keep each checked directory open without delete sharing while opening children.
-            let mut pinned = Vec::new();
-            while let Some(part) = ancestors.pop() {
-                if create && part.parent().is_some_and(Path::has_root) {
-                    match fs::create_dir(part) {
-                        Ok(()) => {}
-                        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-                        Err(e) => return Err(e),
-                    }
-                }
-                let parent = fs::OpenOptions::new()
-                    .access_mode(FILE_LIST_DIRECTORY)
-                    .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
-                    .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
-                    .open(part)?;
-                let meta = parent.metadata()?;
-                if !meta.is_dir() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-                    return Err(unsafe_path());
-                }
-                pinned.push(parent);
-            }
-            let file = fs::OpenOptions::new()
-                .read(true)
-                .write(true)
-                .create(create)
-                .truncate(false)
-                .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-                .open(path)?;
-            let meta = file.metadata()?;
-            if !meta.is_file() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-                return Err(unsafe_path());
-            }
-            Ok(file)
         }
 
         /// The pipe goes away with its last handle.
@@ -1335,7 +1192,6 @@ mod transport {
 
     #[cfg(test)]
     mod tests {
-        use std::path::PathBuf;
         use std::sync::atomic::{AtomicUsize, Ordering};
 
         use super::super::{
@@ -1345,10 +1201,9 @@ mod transport {
 
         const TIMEOUT: Duration = Duration::from_secs(10);
 
-        /// A unique endpoint and lock file, so that parallel tests never collide.
+        /// A unique endpoint, so that parallel tests never collide.
         struct Test {
             endpoint: Endpoint,
-            lock: PathBuf,
             _dir: tempfile::TempDir,
         }
 
@@ -1363,22 +1218,19 @@ mod transport {
             ));
             Test {
                 endpoint,
-                lock: dir.path().join("app").join("running.lock"),
                 _dir: dir,
             }
         }
 
         impl Test {
             async fn send(&self, request: &DevRequest) -> Result<DevPayload, DevError> {
-                request_at(&self.endpoint, &self.lock, request, TIMEOUT).await
+                request_at(&self.endpoint, request, TIMEOUT).await
             }
         }
 
         fn mobile() -> DevPayload {
             DevPayload::Mobile(MobileResult {
-                enabled: true,
-                width: 390,
-                height: 844,
+                forced: true,
                 is_mobile: true,
             })
         }
@@ -1500,23 +1352,9 @@ mod transport {
         }
 
         #[tokio::test]
-        async fn tells_a_disabled_app_from_one_that_is_not_running() {
+        async fn no_server_means_the_app_is_not_running() {
             let test = setup();
-            let status = DevRequest::Mobile {
-                action: MobileAction::Status,
-            };
-            let error = test.send(&status).await.unwrap_err();
-            assert!(matches!(error, DevError::AppNotRunning), "{error}");
-            assert!(!test.lock.exists(), "probing must not create the lock");
-
-            let lock = acquire_running_lock(&test.lock).unwrap();
-            assert!(is_app_running(&test.lock));
-            let error = test.send(&status).await.unwrap_err();
-            assert!(matches!(error, DevError::Disabled), "{error}");
-
-            drop(lock);
-            assert!(!is_app_running(&test.lock));
-            let error = test.send(&status).await.unwrap_err();
+            let error = test.send(&DevRequest::Screenshot).await.unwrap_err();
             assert!(matches!(error, DevError::AppNotRunning), "{error}");
         }
 
@@ -1580,9 +1418,9 @@ mod transport {
             .unwrap();
             let mut waiting = JoinSet::new();
             for _ in 0..MAX_CONCURRENT_REQUESTS {
-                let (endpoint, lock) = (test.endpoint.clone(), test.lock.clone());
+                let endpoint = test.endpoint.clone();
                 waiting.spawn(async move {
-                    request_at(&endpoint, &lock, &DevRequest::Screenshot, TIMEOUT).await
+                    request_at(&endpoint, &DevRequest::Screenshot, TIMEOUT).await
                 });
             }
             tokio::time::timeout(TIMEOUT, async {
@@ -1609,7 +1447,6 @@ mod transport {
                     .unwrap();
             let error = request_at(
                 &test.endpoint,
-                &test.lock,
                 &DevRequest::Screenshot,
                 Duration::from_millis(100),
             )
@@ -1627,11 +1464,10 @@ mod transport {
         }
 
         #[test]
-        fn default_paths_are_per_app() {
-            let lock = running_lock_path("app-a").unwrap();
-            assert!(lock.ends_with("3pino-works/app-a/running.lock"), "{lock:?}");
+        fn default_endpoints_need_a_valid_app_id() {
+            assert!(default_endpoint("app-a").is_ok());
             assert!(default_endpoint("App").is_err());
-            assert!(running_lock_path("../x").is_err());
+            assert!(default_endpoint("../x").is_err());
         }
 
         #[cfg(unix)]
@@ -1641,14 +1477,13 @@ mod transport {
 
             let test = setup();
             let path = test.endpoint.path().to_owned();
-            let _lock = acquire_running_lock(&test.lock).unwrap();
             let mut server = DevServer::bind_at(test.endpoint.clone(), echo)
                 .await
                 .unwrap();
-            let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            let mode =
+                |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode(path.parent().unwrap()), 0o700);
             assert_eq!(mode(&path), 0o600);
-            assert_eq!(mode(&test.lock), 0o600);
             // The accept loop takes connections of this user only (peer credentials)
             assert!(test.send(&DevRequest::Screenshot).await.is_ok());
             server.shutdown();
@@ -1660,7 +1495,9 @@ mod transport {
         async fn unix_replaces_stale_sockets_but_never_other_files() {
             let test = setup();
             let path = test.endpoint.path().to_owned();
-            drop(acquire_running_lock(&test.lock).unwrap());
+            std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
+                .create(path.parent().unwrap())
+                .unwrap();
             drop(std::os::unix::net::UnixListener::bind(&path).unwrap());
             assert!(path.exists());
             let server = DevServer::bind_at(test.endpoint.clone(), echo)
@@ -1701,7 +1538,6 @@ mod transport {
             fs::create_dir(&target).unwrap();
             fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).unwrap();
             symlink(&target, parent).unwrap();
-            assert!(acquire_running_lock(&test.lock).is_err());
             assert!(
                 DevServer::bind_at(test.endpoint.clone(), echo)
                     .await
@@ -1716,7 +1552,6 @@ mod transport {
 
             fs::create_dir(parent).unwrap();
             fs::set_permissions(parent, fs::Permissions::from_mode(0o755)).unwrap();
-            assert!(acquire_running_lock(&test.lock).is_err());
             assert!(
                 DevServer::bind_at(test.endpoint.clone(), echo)
                     .await
@@ -1726,47 +1561,6 @@ mod transport {
                 fs::metadata(parent).unwrap().permissions().mode() & 0o777,
                 0o755
             );
-            fs::set_permissions(parent, fs::Permissions::from_mode(0o700)).unwrap();
-            let sentinel = target.join("sentinel");
-            fs::write(&sentinel, b"unchanged").unwrap();
-            symlink(&sentinel, &test.lock).unwrap();
-            assert!(acquire_running_lock(&test.lock).is_err());
-            assert!(!is_app_running(&test.lock));
-            assert_eq!(fs::read(sentinel).unwrap(), b"unchanged");
-        }
-
-        #[test]
-        fn running_lock_rejects_directories_and_busy_locks() {
-            let test = setup();
-            let owner = acquire_running_lock(&test.lock).unwrap();
-            assert!(is_app_running(&test.lock));
-            assert_eq!(
-                acquire_running_lock(&test.lock).unwrap_err().kind(),
-                io::ErrorKind::WouldBlock
-            );
-            drop(owner);
-            std::fs::remove_file(&test.lock).unwrap();
-            std::fs::create_dir(&test.lock).unwrap();
-            assert!(acquire_running_lock(&test.lock).is_err());
-            assert!(!is_app_running(&test.lock));
-        }
-
-        #[test]
-        fn running_lock_waits_for_a_brief_holder() {
-            let test = setup();
-            drop(acquire_running_lock(&test.lock).unwrap());
-            let probe = std::fs::OpenOptions::new()
-                .read(true)
-                .write(true)
-                .open(&test.lock)
-                .unwrap();
-            probe.try_lock_shared().unwrap();
-            let release = std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(100));
-                drop(probe);
-            });
-            assert!(acquire_running_lock(&test.lock).is_ok());
-            release.join().unwrap();
         }
 
         #[tokio::test]
@@ -1886,9 +1680,7 @@ mod tests {
             serde_json::json!({"v": 1, "op": "mobile", "action": "on"})
         );
         let response = DevResponse::success(DevPayload::Mobile(MobileResult {
-            enabled: false,
-            width: 1200,
-            height: 800,
+            forced: false,
             is_mobile: false,
         }));
         let value = serde_json::to_value(&response).unwrap();
@@ -1896,15 +1688,15 @@ mod tests {
             value,
             serde_json::json!({
                 "v": 1, "ok": true, "kind": "mobile",
-                "enabled": false, "width": 1200, "height": 800, "is_mobile": false
+                "forced": false, "is_mobile": false
             })
         );
         let back: DevResponse = serde_json::from_value(value).unwrap();
         assert_eq!(back, response);
-        let value = serde_json::to_value(DevResponse::err("disabled", "m")).unwrap();
+        let value = serde_json::to_value(DevResponse::err("busy", "m")).unwrap();
         assert_eq!(
             value,
-            serde_json::json!({"v": 1, "ok": false, "code": "disabled", "message": "m"})
+            serde_json::json!({"v": 1, "ok": false, "code": "busy", "message": "m"})
         );
     }
 }

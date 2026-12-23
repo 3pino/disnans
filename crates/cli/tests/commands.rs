@@ -269,7 +269,7 @@ async fn dev_talks_to_the_running_app_without_a_server() {
     .await
     .unwrap();
 
-    let human = run_dev(client.path(), &["dev", "dom", "selector=main"], "").await;
+    let human = run_dev(client.path(), &["dev", "dom", "main"], "").await;
     assert_eq!(human.status.code(), Some(0));
     assert_eq!(human.stdout, b"<main></main>\n");
     assert!(human.stderr.is_empty());
@@ -278,7 +278,7 @@ async fn dev_talks_to_the_running_app_without_a_server() {
         &[
             "dev",
             "dom",
-            "selector=main[data-test=dummy-secret]",
+            "main[data-test=dummy-secret]",
             "--json",
         ],
         "",
@@ -288,12 +288,12 @@ async fn dev_talks_to_the_running_app_without_a_server() {
     assert_eq!(value["total"], 1);
     assert!(value.get("selector").is_none());
     assert!(!String::from_utf8_lossy(&json.stdout).contains("dummy-secret"));
-    let eval = run_dev(client.path(), &["dev", "eval", "code=-"], "1 + 1").await;
+    let eval = run_dev(client.path(), &["dev", "eval", "-"], "1 + 1").await;
     assert_eq!(eval.stdout, b"1 + 1\n");
     let hidden = run_dev(client.path(), &["dev", "screenshot"], "").await;
     assert_eq!(hidden.status.code(), Some(1));
     assert!(hidden.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&hidden.stderr).contains("非表示"));
+    assert!(String::from_utf8_lossy(&hidden.stderr).contains("表示されていません"));
     server.close().await;
 }
 
@@ -306,7 +306,7 @@ fn dom_argument_diagnostics_do_not_echo_the_input() {
             "dev",
             "dom",
             "--max-bytes",
-            "selector=[data-secret=dummy-secret]",
+            "[data-secret=dummy-secret]",
         ],
     );
     assert_eq!(output.status.code(), Some(2));

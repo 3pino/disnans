@@ -60,7 +60,7 @@ disnans update
 
 ## 開発者 CLI（`disnans dev`）
 
-Windows・Linux の起動中のアプリを操作できます。スクリーンショット、スマートフォン表示、DOM の取得、JavaScript の実行については、[開発者 CLI の利用ガイド](../../docs/dev-cli.md)を参照してください。
+Windows・Linux の起動中のアプリを操作できます。スクリーンショット、モバイルの表示、DOM の取得、JavaScript の実行については、[開発者 CLI の利用ガイド](../../docs/dev-cli.md)を参照してください。
 
 ## 開発と検証
 

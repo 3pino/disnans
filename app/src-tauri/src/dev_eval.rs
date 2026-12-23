@@ -10,7 +10,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, WebviewWindow};
 use tokio::sync::oneshot;
 
-use crate::dev_cli::{dispatch, internal, main_window, DevCliState, Failure, Session};
+use crate::dev_cli::{dispatch, internal, main_window, DevCliState, Failure};
 
 /// What the wrapper returns at once when it parsed.
 const SENTINEL: &str = "__DISNANS_DEV_EVAL_STARTED__";
@@ -218,14 +218,13 @@ fn start(_webview: tauri::webview::PlatformWebview, _script: String, started: St
 
 async fn execute(
     window: &WebviewWindow,
-    session: &Session,
     code: String,
     form: Form,
     id: String,
     nonce: String,
 ) -> Result<Result<(), String>, Failure> {
     let (tx, rx) = oneshot::channel();
-    dispatch(window, session, move |window, origin| {
+    dispatch(window, move |window, origin| {
         let script = build_eval_wrapper(&code, form, &id, &nonce, &origin);
         window
             .with_webview(move |webview| start(webview, script, tx))
@@ -237,7 +236,6 @@ async fn execute(
 
 async fn attempt(
     app: &AppHandle,
-    session: &Session,
     code: &str,
     form: Form,
     id: &mut String,
@@ -245,7 +243,7 @@ async fn attempt(
     let state = app.state::<DevCliState>();
     let pending = &state.pending;
     let failed = |(code, message): Failure| Some(DevResponse::err(code, message));
-    let ticket = match session.run(|| pending.register()) {
+    let ticket = match pending.register() {
         Ok(ticket) => ticket,
         Err(e) => return failed(e),
     };
@@ -256,7 +254,6 @@ async fn attempt(
     };
     match execute(
         &window,
-        session,
         code.to_owned(),
         form,
         ticket.id,
@@ -275,14 +272,14 @@ async fn attempt(
     }
 }
 
-pub async fn run(app: &AppHandle, session: &Session, code: &str, timeout_ms: u64) -> DevResponse {
+pub async fn run(app: &AppHandle, code: &str, timeout_ms: u64) -> DevResponse {
     let mut id = String::new();
     let response = tokio::time::timeout(Duration::from_millis(timeout_ms), async {
-        match attempt(app, session, code, Form::Expression, &mut id).await {
+        match attempt(app, code, Form::Expression, &mut id).await {
             Some(response) => Some(response),
             None => {
                 app.state::<DevCliState>().pending.remove(&id);
-                attempt(app, session, code, Form::Block, &mut id).await
+                attempt(app, code, Form::Block, &mut id).await
             }
         }
     })

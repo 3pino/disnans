@@ -36,13 +36,11 @@ mod snapshot;
 #[cfg(desktop)]
 mod desktop_notify;
 
-// The developer CLI (`disnans dev`); off by default
+// The developer CLI (`disnans dev`)
 #[cfg(desktop)]
 mod dev_cli;
 #[cfg(desktop)]
 mod dev_eval;
-#[cfg(desktop)]
-mod dev_mobile;
 #[cfg(desktop)]
 mod dev_screenshot;
 mod downloads;
@@ -124,23 +122,15 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
     let open = MenuItemBuilder::with_id("tray-open", "開く").build(app)?;
-    let dev = tauri::menu::CheckMenuItemBuilder::with_id(dev_cli::TRAY_ITEM_ID, dev_cli::LABEL)
-        .checked(false)
-        .build(app)?;
     let quit = MenuItemBuilder::with_id("tray-quit", "終了").build(app)?;
-    let menu = MenuBuilder::new(app).items(&[&open, &dev, &quit]).build()?;
-    {
-        use tauri::Manager;
-        app.manage(dev_cli::TrayItem(dev));
-    }
+    let menu = MenuBuilder::new(app).items(&[&open, &quit]).build()?;
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip("Disnans")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "tray-open" => show_main_window(app),
-            dev_cli::TRAY_ITEM_ID => dev_cli::toggle_from_tray(app),
-            "tray-quit" => dev_cli::quit(app, 0),
+            "tray-quit" => app.exit(0),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -248,8 +238,6 @@ macro_rules! desktop_handler {
             dev_plugins::dev_plugins_scan,
             dev_plugins::dev_plugin_read,
             snapshot::screen_snapshot,
-            dev_cli::dev_cli_status,
-            dev_cli::dev_cli_set_enabled,
             dev_cli::dev_cli_claim_request,
             dev_cli::dev_cli_submit_result,
             $($extra)*
@@ -384,13 +372,8 @@ pub fn run() {
         #[cfg(desktop)]
         {
             use tauri::Manager;
-            match &_event {
-                // Before the window state is saved (on Exit)
-                tauri::RunEvent::ExitRequested { code, api, .. } => {
-                    dev_cli::on_exit_requested(_app, *code, api);
-                }
-                tauri::RunEvent::Exit => _app.state::<dev_cli::DevCliState>().shutdown(),
-                _ => {}
+            if matches!(_event, tauri::RunEvent::Exit) {
+                _app.state::<dev_cli::DevCliState>().shutdown();
             }
         }
         #[cfg(target_os = "linux")]

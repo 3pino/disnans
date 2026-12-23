@@ -46,7 +46,7 @@
   // WebView 自身の長押しの振動も含め、操作時の振動の設定をネイティブへ同期する。
   onMount(() => startHapticsPreferences());
 
-  // The WebView side of `disnans dev` (desktop only; no request arrives until the user allows it)
+  // The WebView side of `disnans dev` (desktop only)
   onMount(() => {
     let stop: (() => void) | undefined;
     let disposed = false;
