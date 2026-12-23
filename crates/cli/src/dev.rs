@@ -9,7 +9,7 @@ use base64::Engine as _;
 use disnans_client_core::dev_ipc::{
     DISNANS_APP_ID, DOM_TIMEOUT, DevError, DevPayload, DevRequest, DomMode, DomResult, Endpoint,
     EvalResult, MAX_EVAL_CODE_BYTES, MobileAction, MobileResult, ScreenshotResult, WINDOW_TIMEOUT,
-    default_endpoint, request_at, running_lock_path,
+    default_endpoint, request_at,
 };
 use serde::Serialize;
 
@@ -45,7 +45,7 @@ impl Error {
             Self::Io(_) => 1,
             Self::Dev(e) => match e.code() {
                 "invalid_selector" | "invalid_request" => 2,
-                "app_not_running" | "disabled" | "timeout" | "busy" => 3,
+                "app_not_running" | "timeout" | "busy" => 3,
                 _ => 1,
             },
         }
@@ -54,7 +54,7 @@ impl Error {
     fn message(&self) -> String {
         let error = match self {
             Self::Usage(message) => return message.clone(),
-            Self::Io(e) => return format!("入出力に失敗しました: {e}"),
+            Self::Io(e) => return format!("読み書きできません: {e}"),
             Self::Dev(e) => e,
         };
         let detail = match error {
@@ -62,23 +62,22 @@ impl Error {
             other => other.to_string(),
         };
         match error.code() {
-            "app_not_running" => {
-                "Disnans が起動していません。デスクトップ版 Disnans を起動してください。".to_owned()
-            }
-            "disabled" => "Disnans は起動していますが、開発者 CLI がオフです。「設定 → アプリ → 開発者 CLI」またはトレイメニューからオンにしてください。".to_owned(),
+            "app_not_running" => "Disnans が起動していません".to_owned(),
             "invalid_selector" => "CSS セレクターが不正です".to_owned(),
-            "no_match" => "セレクターに一致する要素がありません".to_owned(),
-            "wrong_origin" => "Disnans のウィンドウがアプリの画面を表示していません".to_owned(),
-            "window_hidden" => "ウィンドウが非表示（トレイに格納中）です。ウィンドウを表示してから実行してください。".to_owned(),
-            "window_minimized" => "ウィンドウが最小化されています。ウィンドウを元に戻してから実行してください。".to_owned(),
-            "capture_failed" => format!("スクリーンショットを撮れませんでした: {detail}"),
-            "eval_error" if detail.is_empty() => "JavaScript の実行に失敗しました".to_owned(),
-            "eval_error" => format!("JavaScript の実行に失敗しました: {detail}"),
-            "timeout" => "時間内に応答がありませんでした".to_owned(),
-            "busy" => "同時に処理できる数を超えています。少し待ってから実行してください".to_owned(),
+            "no_match" => "一致する要素がありません".to_owned(),
+            "wrong_origin" => "アプリの画面が表示されていません".to_owned(),
+            "window_hidden" => "ウィンドウが表示されていません".to_owned(),
+            "window_minimized" => "ウィンドウが最小化されています".to_owned(),
+            "capture_failed" => format!("スクリーンショットを撮れません: {detail}"),
+            "eval_error" if detail.is_empty() => "JavaScript のエラー".to_owned(),
+            "eval_error" => format!("JavaScript のエラー: {detail}"),
+            "timeout" => "応答がありません".to_owned(),
+            "busy" => "処理中です".to_owned(),
             "invalid_request" => format!("指定が不正です: {detail}"),
-            _ if matches!(error, DevError::Remote { .. }) => "アプリ内でエラーが発生しました".to_owned(),
-            _ => format!("開発者 CLI の処理に失敗しました: {detail}"),
+            _ if matches!(error, DevError::Remote { .. }) => {
+                "Disnans でエラーが発生しました".to_owned()
+            }
+            _ => format!("失敗しました: {detail}"),
         }
     }
 }
@@ -115,7 +114,7 @@ fn report_error(error: &Error, json: bool, stderr: &mut impl Write) -> u8 {
             let _ = writeln!(stderr, "{}", output::escape_human_multiline(stack));
         }
         if truncated {
-            let _ = writeln!(stderr, "注: 例外の内容が長いため、一部を省略しました");
+            let _ = writeln!(stderr, "注: 例外を一部省略しました");
         }
     }
     error.exit_code()
@@ -124,7 +123,6 @@ fn report_error(error: &Error, json: bool, stderr: &mut impl Write) -> u8 {
 /// Where the app listens, and where the CLI puts files.
 struct Context<'a> {
     endpoint: &'a Endpoint,
-    lock: &'a Path,
     cwd: &'a Path,
 }
 
@@ -140,7 +138,7 @@ fn eval_code(args: &EvalArgs, stdin: &mut impl Read) -> Result<String, Error> {
         return Err(Error::Usage("コードは 1 MiB までです".to_owned()));
     }
     let code = String::from_utf8(bytes)
-        .map_err(|_| Error::Usage("コードは UTF-8 で入力してください".to_owned()))?;
+        .map_err(|_| Error::Usage("コードが UTF-8 ではありません".to_owned()))?;
     if code.trim().is_empty() {
         return Err(Error::Usage("コードが空です".to_owned()));
     }
@@ -152,7 +150,7 @@ async fn send(
     request: &DevRequest,
     timeout: Duration,
 ) -> Result<DevPayload, Error> {
-    Ok(request_at(context.endpoint, context.lock, request, timeout + MARGIN).await?)
+    Ok(request_at(context.endpoint, request, timeout + MARGIN).await?)
 }
 
 fn unexpected() -> Error {
@@ -195,13 +193,9 @@ fn write_dom(
                 if all {
                     // An empty line keeps one line per match
                     writeln!(stdout)?;
-                    writeln!(
-                        stderr,
-                        "属性 \"{name}\" は指定されていません（{} 件目）",
-                        index + 1
-                    )?;
+                    writeln!(stderr, "{} 件目に属性 \"{name}\" がありません", index + 1)?;
                 } else {
-                    writeln!(stderr, "属性 \"{name}\" は指定されていません")?;
+                    writeln!(stderr, "属性 \"{name}\" がありません")?;
                 }
             }
         }
@@ -209,17 +203,17 @@ fn write_dom(
     if result.truncated {
         let mut flags = Vec::new();
         if result.truncated_bytes {
-            flags.push("サイズの上限（--max-bytes で変更）");
+            flags.push("--max-bytes");
         }
         if result.truncated_depth {
-            flags.push("深さの上限（--max-depth で変更）");
+            flags.push("--max-depth");
         }
         if all && result.total > limit {
-            flags.push("要素数の上限（--limit で変更）");
+            flags.push("--limit");
         }
         writeln!(
             stderr,
-            "注: 出力を一部省略しました: {}。一致 {} 件中 {} 件を出力しました",
+            "注: {} で一部省略しました。{} 件中 {} 件",
             flags.join("、"),
             result.total,
             result.returned
@@ -282,7 +276,7 @@ fn write_screenshot(
         .ok_or_else(|| {
             Error::Dev(DevError::Remote {
                 code: "capture_failed".to_owned(),
-                message: "画像が空か壊れています".to_owned(),
+                message: "画像が壊れています".to_owned(),
                 stack: None,
                 truncated: false,
             })
@@ -309,8 +303,7 @@ fn write_mobile(
     if args.json {
         return write_json(result, stdout);
     }
-    let state = if result.enabled { "on" } else { "off" };
-    writeln!(stdout, "{state} ({}x{})", result.width, result.height)?;
+    writeln!(stdout, "{}", if result.forced { "on" } else { "off" })?;
     Ok(())
 }
 
@@ -332,7 +325,7 @@ fn write_eval(
     };
     writeln!(stdout, "{}", output::escape_human_multiline(&text))?;
     if result.truncated {
-        writeln!(stderr, "注: 結果が大きいため、一部を省略しました")?;
+        writeln!(stderr, "注: 結果を一部省略しました")?;
     }
     Ok(())
 }
@@ -365,7 +358,7 @@ async fn execute(
             }
         }
         DevAction::Dom(args) => {
-            let request = args.request().map_err(Error::Usage)?;
+            let request = args.request();
             let DevRequest::Dom {
                 mode, all, limit, ..
             } = &request
@@ -416,12 +409,8 @@ pub async fn run(
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> u8 {
-    let paths = default_endpoint(DISNANS_APP_ID).and_then(|endpoint| {
-        let lock = running_lock_path(DISNANS_APP_ID)?;
-        Ok((endpoint, lock))
-    });
-    let (endpoint, lock) = match paths {
-        Ok(paths) => paths,
+    let endpoint = match default_endpoint(DISNANS_APP_ID) {
+        Ok(endpoint) => endpoint,
         Err(e) => return report_error(&Error::Dev(e), false, stderr),
     };
     let cwd = match std::env::current_dir() {
@@ -430,7 +419,6 @@ pub async fn run(
     };
     let context = Context {
         endpoint: &endpoint,
-        lock: &lock,
         cwd: &cwd,
     };
     run_at(action, &context, stdin, stdout, stderr).await
@@ -439,16 +427,13 @@ pub async fn run(
 #[cfg(test)]
 mod tests {
     use clap::Parser;
-    use disnans_client_core::dev_ipc::{
-        DevResponse, DevServer, DomMatch, HandlerFuture, acquire_running_lock,
-    };
+    use disnans_client_core::dev_ipc::{DevResponse, DevServer, DomMatch, HandlerFuture};
 
     use super::*;
     use crate::args::{Cli, Command};
 
     struct Test {
         endpoint: Endpoint,
-        lock: PathBuf,
         cwd: tempfile::TempDir,
     }
 
@@ -461,11 +446,7 @@ mod tests {
             r"\\.\pipe\3pino-works-cli-test-{}",
             disnans_client_core::dev_ipc::new_secret().unwrap()
         ));
-        Test {
-            endpoint,
-            lock: cwd.path().join("app").join("running.lock"),
-            cwd,
-        }
+        Test { endpoint, cwd }
     }
 
     fn png() -> String {
@@ -529,12 +510,10 @@ mod tests {
                     }))
                 }
                 DevRequest::Mobile { action } => {
-                    let enabled = *action == MobileAction::On;
+                    let forced = *action == MobileAction::On;
                     DevResponse::success(DevPayload::Mobile(MobileResult {
-                        enabled,
-                        width: if enabled { 390 } else { 1200 },
-                        height: if enabled { 844 } else { 800 },
-                        is_mobile: enabled,
+                        forced,
+                        is_mobile: forced,
                     }))
                 }
                 DevRequest::Eval { code, timeout_ms } => match code.as_str() {
@@ -571,7 +550,6 @@ mod tests {
             };
             let context = Context {
                 endpoint: &self.endpoint,
-                lock: &self.lock,
                 cwd: self.cwd.path(),
             };
             let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -599,17 +577,18 @@ mod tests {
         let test = setup();
         let _server = test.serve().await;
 
-        let (code, out, err) = test.run(&["dom", "selector=a[href=\"x=y\"] b"], "").await;
+        let (code, out, err) = test.run(&["dom", "a[href=\"x=y\"] b"], "").await;
         assert_eq!((code, err.as_str()), (0, ""));
         assert_eq!(out, "Outer false None 131072 20\n\\u{1B}\n");
 
         for (flags, mode) in [
-            ("inner", "Inner"),
-            ("text", "Text"),
-            ("attr=-x", "Attr { name: \"-x\" }"),
-            ("css=--accent", "Css { prop: \"--accent\" }"),
+            (&["--inner"][..], "Inner"),
+            (&["--text"], "Text"),
+            (&["--attr", "-x"], "Attr { name: \"-x\" }"),
+            (&["--css", "--accent"], "Css { prop: \"--accent\" }"),
         ] {
-            let args = ["dom", "selector=p", flags];
+            let mut args = vec!["dom", "p"];
+            args.extend_from_slice(flags);
             let (code, out, err) = test.run(&args, "").await;
             assert_eq!(code, 0, "{err}");
             assert!(out.starts_with(mode), "{out}");
@@ -617,8 +596,8 @@ mod tests {
 
         let args = [
             "dom",
-            "selector=p",
-            "all",
+            "p",
+            "--all",
             "--max-depth",
             "2",
             "--max-bytes",
@@ -629,21 +608,19 @@ mod tests {
         let (_, out, _) = test.run(&args, "").await;
         assert!(out.starts_with("Outer true Some(2) 9 1"), "{out}");
 
-        let (code, out, _) = test.run(&["dom", "selector=.none", "total"], "").await;
+        let (code, out, _) = test.run(&["dom", ".none", "--count"], "").await;
         assert_eq!((code, out.as_str()), (0, "0\n"));
-        let (code, out, _) = test
-            .run(&["dom", "selector=p", "total", "--json"], "")
-            .await;
+        let (code, out, _) = test.run(&["dom", "p", "--count", "--json"], "").await;
         assert_eq!(code, 0);
         assert_eq!(json(&out)["total"], 3);
         assert!(json(&out).get("selector").is_none());
 
-        let (code, out, err) = test.run(&["dom", "selector=.bare", "attr=title"], "").await;
+        let (code, out, err) = test.run(&["dom", ".bare", "--attr", "title"], "").await;
         assert_eq!((code, out.as_str()), (0, ""));
-        assert!(err.contains("属性 \"title\" は指定されていません"), "{err}");
+        assert!(err.contains("属性 \"title\" がありません"), "{err}");
 
         let (code, out, err) = test
-            .run(&["dom", "selector=.cut", "all", "--limit", "1"], "")
+            .run(&["dom", ".cut", "--all", "--limit", "1"], "")
             .await;
         assert_eq!(code, 0);
         assert!(!out.is_empty());
@@ -655,9 +632,7 @@ mod tests {
             (".none[data-secret=dummy-secret]", 1, "一致する要素"),
             ("[dummy-secret", 2, "不正"),
         ] {
-            let (code, out, err) = test
-                .run(&["dom", &format!("selector={selector}")], "")
-                .await;
+            let (code, out, err) = test.run(&["dom", selector], "").await;
             assert_eq!(code, exit, "{err}");
             assert!(out.is_empty());
             assert!(err.contains(text), "{err}");
@@ -670,7 +645,7 @@ mod tests {
         let test = setup();
         let _server = test.serve().await;
 
-        let (code, out, err) = test.run(&["screenshot", "path=a = b.png"], "").await;
+        let (code, out, err) = test.run(&["screenshot", "a = b.png"], "").await;
         assert_eq!(code, 0, "{err}");
         assert!(out.trim_end().ends_with("a = b.png"), "{out}");
         let bytes = fs::read(test.cwd.path().join("a = b.png")).unwrap();
@@ -721,9 +696,9 @@ mod tests {
         let _server = test.serve().await;
 
         for (args, expected) in [
-            (&["mobile"][..], "off (1200x800)\n"),
-            (&["mobile", "on"], "on (390x844)\n"),
-            (&["mobile", "off"], "off (1200x800)\n"),
+            (&["mobile"][..], "off\n"),
+            (&["mobile", "on"], "on\n"),
+            (&["mobile", "off"], "off\n"),
         ] {
             let (code, out, _) = test.run(args, "").await;
             assert_eq!((code, out.as_str()), (0, expected));
@@ -731,39 +706,34 @@ mod tests {
         let (_, out, _) = test.run(&["mobile", "on", "--json"], "").await;
         assert_eq!(
             json(&out),
-            serde_json::json!({"enabled": true, "width": 390, "height": 844, "is_mobile": true})
+            serde_json::json!({"forced": true, "is_mobile": true})
         );
 
-        for args in [
-            ["eval", "--json", "code=1+1"],
-            ["eval", "code=1+1", "--json"],
-        ] {
+        for args in [["eval", "--json", "1+1"], ["eval", "1+1", "--json"]] {
             let (code, out, err) = test.run(&args, "").await;
             assert_eq!(code, 0, "{err}");
             assert_eq!(json(&out)["value"], "1+1|5000");
             assert_eq!(json(&out)["type"], "string");
         }
-        let (_, out, _) = test
-            .run(&["eval", "code=-1", "--timeout-ms", "100"], "")
-            .await;
+        let (_, out, _) = test.run(&["eval", "-1", "--timeout-ms", "100"], "").await;
         assert_eq!(out, "-1|100\n");
-        let (_, out, _) = test.run(&["eval", "code=-"], "const a = 1;").await;
+        let (_, out, _) = test.run(&["eval", "-"], "const a = 1;").await;
         assert_eq!(out, "const a = 1;|5000\n");
-        let (code, _, _) = test.run(&["eval", "code=-"], "  ").await;
+        let (code, _, _) = test.run(&["eval", "-"], "  ").await;
         assert_eq!(code, 2);
 
-        let (code, out, err) = test.run(&["eval", "code=undefined"], "").await;
+        let (code, out, err) = test.run(&["eval", "undefined"], "").await;
         assert_eq!((code, out.as_str()), (0, "undefined\n"));
         assert!(err.contains("省略"), "{err}");
 
-        let (code, out, err) = test.run(&["eval", "code=boom"], "").await;
+        let (code, out, err) = test.run(&["eval", "boom"], "").await;
         assert_eq!((code, out.as_str()), (1, ""));
         assert!(
             err.contains("Error: boom") && err.contains("at boom:1"),
             "{err}"
         );
         assert!(!err.contains("省略"), "{err}");
-        let (code, out, err) = test.run(&["eval", "code=boom", "--json"], "").await;
+        let (code, out, err) = test.run(&["eval", "boom", "--json"], "").await;
         assert_eq!((code, out.as_str()), (1, ""));
         assert_eq!(
             json(&err),
@@ -772,25 +742,20 @@ mod tests {
                 "truncated": false,
             })
         );
-        let (_, _, err) = test.run(&["eval", "code=long"], "").await;
+        let (_, _, err) = test.run(&["eval", "long"], "").await;
         assert!(err.contains("Error: cut") && err.contains("省略"), "{err}");
-        let (_, _, err) = test.run(&["eval", "code=long", "--json"], "").await;
+        let (_, _, err) = test.run(&["eval", "long", "--json"], "").await;
         assert_eq!(json(&err)["truncated"], true);
-        let (code, _, err) = test.run(&["eval", "code=hidden"], "").await;
+        let (code, _, err) = test.run(&["eval", "hidden"], "").await;
         assert_eq!(code, 1);
-        assert!(err.contains("非表示"), "{err}");
+        assert!(err.contains("表示されていません"), "{err}");
     }
 
     #[tokio::test]
-    async fn tells_not_running_from_disabled() {
+    async fn says_when_the_app_is_not_running() {
         let test = setup();
         let (code, out, err) = test.run(&["mobile"], "").await;
         assert_eq!((code, out.as_str()), (3, ""));
         assert!(err.contains("起動していません"), "{err}");
-
-        let _lock = acquire_running_lock(&test.lock).unwrap();
-        let (code, _, err) = test.run(&["mobile"], "").await;
-        assert_eq!(code, 3);
-        assert!(err.contains("開発者 CLI がオフ"), "{err}");
     }
 }

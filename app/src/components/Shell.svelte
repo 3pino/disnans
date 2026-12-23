@@ -12,7 +12,6 @@
   import CommandPalette from './CommandPalette.svelte';
   import ScreenShareOverlay from './ScreenShareOverlay.svelte';
   import { ui } from '../lib/stores/ui.svelte';
-  import { devCli } from '../lib/stores/devCli.svelte';
   import { commandHost } from '../lib/commandHost.svelte';
   import { commandList } from '../lib/commands.svelte';
   import { navActiveId, visibleNavItems } from '../lib/navBar';
@@ -26,11 +25,6 @@
 
   const panelOpen = $derived(ui.panel !== null);
 
-  function openDevCliSettings() {
-    ui.openSettings();
-    // Scroll after the settings are drawn
-    setTimeout(() => document.querySelector('.settings-app')?.scrollIntoView({ block: 'start' }), 0);
-  }
   // チャットは Chat タブのときだけ。設定・通話はその場所を使う（どの幅でも同じ）
   const showChat = $derived(ui.tab === 'chat');
 
@@ -169,14 +163,7 @@
     {/if}
   {/if}
 
-  <!-- 狭い画面ではパネルが開いている間は出さない（下の横並びが覆われるため）。広い画面では左に縦に出し続ける -->
-  {#if !ui.isMobile || !panelOpen || fullView}
-    <NavBar {updater} />
-    {#if devCli.enabled}
-      <!-- Shown with the navigation bar, in its corner, never over the chat -->
-      <button type="button" class="shell-dev-badge" data-dev-cli-indicator title="開発者 CLI が有効です" onclick={openDevCliSettings}>DEV</button>
-    {/if}
-  {/if}
+  <NavBar {updater} />
 </div>
 </div>
 
@@ -187,20 +174,6 @@
 <ScreenShareOverlay />
 
 <style>
-  .shell-dev-badge {
-    position: absolute;
-    left: 2px;
-    bottom: calc(2px + env(safe-area-inset-bottom, 0px));
-    z-index: 2;
-    padding: 0 3px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    background: var(--surface-2);
-    color: var(--text-muted);
-    font-size: 8px;
-    line-height: 1.5;
-    cursor: pointer;
-  }
   .shell-root {
     position: relative;
     display: flex;
@@ -256,6 +229,10 @@
   }
 
   /* モバイル */
+  /* パネルが開いている間はナビゲーションバーを出さない（下の横並びが覆われるため）。全画面の view では出す */
+  .shell-mobile.shell-with-panel > :global(.app-nav-bar) {
+    display: none;
+  }
   .shell-mobile .shell-main-chat,
   .shell-mobile .shell-settings,
   .shell-mobile .shell-call {

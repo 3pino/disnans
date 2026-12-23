@@ -100,21 +100,19 @@
     padding: 32px var(--space-7);
     text-align: center;
   }
-  @media (max-width: 767px) {
-    .timeline-panel-header {
-      padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
-      height: auto;
-      border-bottom: none;
-    }
-    .timeline-panel-header > :global(.timeline-panel-back) {
-      width: 40px;
-      height: 40px;
-    }
-    .timeline-panel-title-mobile {
-      display: block;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
+  :global(:where(html.is-mobile)) .timeline-panel-header {
+    padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+    height: auto;
+    border-bottom: none;
+  }
+  :global(:where(html.is-mobile)) .timeline-panel-header > :global(.timeline-panel-back) {
+    width: 40px;
+    height: 40px;
+  }
+  :global(:where(html.is-mobile)) .timeline-panel-title-mobile {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

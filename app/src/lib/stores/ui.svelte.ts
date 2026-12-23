@@ -1,3 +1,4 @@
+import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
 import type { AuthorView } from '../author';
 import { setNavigationBarHidden, syncSystemBars } from '../systemBars';
 import { prefs } from './prefs.svelte';
@@ -21,6 +22,8 @@ export type ConfirmRequest = ShellConfirm;
 
 const MOBILE_QUERY = '(max-width: 767px)';
 const DARK_QUERY = '(prefers-color-scheme: dark)';
+/** `disnans dev mobile on`。再読み込みでは残し、アプリを終了すると消える */
+const FORCE_MOBILE_KEY = 'disnans.forceMobile';
 
 /**
  * 本体の画面の状態。土台（トースト・確認・拡大表示・戻る操作の層）は `shell`（lib/shell/）が持ち、
@@ -36,7 +39,12 @@ class Ui {
   get hideNavigationBar(): boolean {
     return deviceSettings.hideNavigationBar;
   }
+  /** モバイルの表示か。`<html>` の is-mobile クラスと同じ（CSS はクラスを見る） */
   isMobile = $state(false);
+  /** 幅に関係なくモバイルの表示にする（`disnans dev mobile on`） */
+  mobileForced = false;
+  /** 幅がモバイルか。幅の判定はここだけ */
+  private narrow = false;
   /** ナビゲーションバーのタブ（狭い画面では下、広い画面では左に出る） */
   tab = $state<NavTab>('chat');
   panel = $state<Panel>(null);
@@ -93,8 +101,14 @@ class Ui {
 
   init(): void {
     const mq = window.matchMedia(MOBILE_QUERY);
-    this.isMobile = mq.matches;
-    mq.addEventListener('change', (e) => (this.isMobile = e.matches));
+    this.narrow = mq.matches;
+    this.mobileForced = getItem(FORCE_MOBILE_KEY, 'session') === '1';
+    // 画面を作る前にクラスを付ける（起動直後に配置がちらつかない）
+    this.applyMobile();
+    mq.addEventListener('change', (e) => {
+      this.narrow = e.matches;
+      this.applyMobile();
+    });
     setInterval(() => (this.now = Date.now()), 30_000);
     // 「自動」のときはシステムの切り替えにも追従する
     window.matchMedia(DARK_QUERY).addEventListener('change', () => this.applyTheme());
@@ -111,6 +125,22 @@ class Ui {
         void setNavigationBarHidden(hidden).catch((e) => console.error('ナビゲーションバーを切り替えられませんでした', e));
       });
     });
+  }
+
+  /** モバイルの表示を強制する。false で、幅で決まる普段の動きに戻る */
+  forceMobile(on: boolean): void {
+    this.mobileForced = on;
+    setItem(FORCE_MOBILE_KEY, on ? '1' : null, 'session');
+    this.applyMobile();
+  }
+
+  private applyMobile(): void {
+    this.isMobile = this.mobileForced || this.narrow;
+    const el = document.documentElement;
+    el.classList.toggle('is-mobile', this.isMobile);
+    // タッチのデバイスの見た目（CSS の hover: none）も、強制の間は出す。狭いだけのウィンドウには出さない
+    if (this.mobileForced) el.dataset.devMobile = 'true';
+    else delete el.dataset.devMobile;
   }
 
   /** ナビゲーションバーを隠すかを、このデバイスに保存する（テーマは prefs.setTheme） */

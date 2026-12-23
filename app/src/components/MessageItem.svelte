@@ -713,11 +713,9 @@
   :global(html[data-dev-mobile='true']) .message-item {
     -webkit-touch-callout: none;
   }
-  @media (max-width: 767px) {
-    .message-item {
-      padding-left: var(--space-5);
-      padding-right: var(--space-5);
-      gap: var(--space-5);
-    }
+  :global(:where(html.is-mobile)) .message-item {
+    padding-left: var(--space-5);
+    padding-right: var(--space-5);
+    gap: var(--space-5);
   }
 </style>

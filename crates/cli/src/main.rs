@@ -353,7 +353,7 @@ async fn main() -> ExitCode {
         Ok(cli) => cli,
         Err(error) if error.use_stderr() && is_dev_dom(&argv) => {
             // Clap normally prints the argument that failed to parse; it may contain a secret.
-            eprintln!("エラー: DOM の指定が不正です。disnans dev dom --help を参照してください。");
+            eprintln!("エラー: DOM の指定が不正です");
             return ExitCode::from(2);
         }
         Err(error) => error.exit(),

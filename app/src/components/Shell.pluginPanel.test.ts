@@ -47,7 +47,9 @@ afterEach(async () => {
 const FULL = { plugin: 'files', view: 'browse', sessionId: null } as const;
 const wrapper = () => target.querySelector<HTMLElement>('.shell-panel');
 const fullWrapper = () => target.querySelector<HTMLElement>('.shell-panel.shell-panel-full');
-const navShown = () => target.querySelector('[data-nav-marker]') !== null;
+// 隠すのは Shell の CSS（jsdom は当てないので、隠す条件のクラスを見る）
+const navShown = () =>
+  target.querySelector('[data-nav-marker]') !== null && !target.querySelector('.shell')?.matches('.shell-mobile.shell-with-panel');
 const mainChat = () => target.querySelector<HTMLElement>('#main-chat');
 
 describe('全画面の plugin view（layout: full）', () => {
