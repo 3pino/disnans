@@ -1,8 +1,11 @@
 <script lang="ts">
   import Modal from '@3pino/ui-kit-web/Modal.svelte';
-  import { sharedApi } from '../lib/transport/shared';
+  import { sharedApi, sharedUrl } from '../lib/transport/shared';
   import type { SharedEntry } from '../lib/protocol/SharedEntry';
   import { parentOf } from '../lib/sharedPath';
+  import { isAndroid, isTauri } from '../lib/platform';
+  import { prepareAndroidDrag, readyAndroidDrag, startAndroidDrag } from '../lib/androidDnd';
+  import { ui } from '../lib/stores/ui.svelte';
 
   // プラグインの ui.pickSharedFiles の画面（共有フォルダの一覧から選ぶ）。選んだら ondone に項目を、取り消しは null を渡す。
   // 一覧は共有フォルダの API（sharedApi.list）をそのまま使う。見た目は既存の部品と design のクラス
@@ -65,6 +68,84 @@
   function cancel(): void {
     ondone(null);
   }
+
+  let dragTimer: ReturnType<typeof setTimeout> | null = null;
+  let dragArmed = false;
+  let dragTarget: { url: string; name: string; x: number; y: number } | null = null;
+  let dragPrep: Promise<import('../lib/androidDnd').PrepareDragResult> | null = null;
+  let dragPrepError: string | null = null;
+
+  function onRowTouchStart(ev: TouchEvent, e: SharedEntry): void {
+    if (!isAndroid() || !isTauri() || ev.touches.length !== 1) return;
+    const t = ev.touches[0];
+    if (!t) return;
+    const url = sharedUrl(e.path);
+    dragTarget = { url, name: e.name, x: t.clientX, y: t.clientY };
+    dragArmed = false;
+    dragPrep = null;
+    dragPrepError = null;
+    if (dragTimer) clearTimeout(dragTimer);
+    // D2: Start downloading only after long-press is established, never on touchstart.
+    dragTimer = setTimeout(() => {
+      dragTimer = null;
+      if (!dragTarget) return;
+      dragArmed = true;
+      const p = prepareAndroidDrag(dragTarget.url, dragTarget.name);
+      dragPrep = p;
+      void p.then((res) => {
+        if (dragPrep === p && !res.ok) dragPrepError = res.error;
+      });
+    }, 450);
+  }
+
+  function onRowTouchMove(ev: TouchEvent): void {
+    const t = ev.touches[0];
+    if (!dragTarget || !t) return;
+    if (!dragArmed) {
+      if (Math.hypot(t.clientX - dragTarget.x, t.clientY - dragTarget.y) > 8) clearRowDrag();
+      return;
+    }
+    if (ev.cancelable) ev.preventDefault();
+    if (Math.hypot(t.clientX - dragTarget.x, t.clientY - dragTarget.y) >= 10) {
+      const picked = dragTarget;
+      const prep = dragPrep;
+      const prepError = dragPrepError;
+      clearRowDrag();
+      const ready = readyAndroidDrag(picked.url);
+      if (ready) {
+        void startAndroidDrag(ready, picked.url).then((res) => {
+          if (!res.ok) ui.toast(`ドラッグを開始できませんでした: ${res.error}`, 'error');
+        });
+      } else if (prepError) {
+        ui.toast(`ドラッグできませんでした: ${prepError}`, 'error');
+      } else {
+        ui.toast(`ダウンロード中: ${picked.name}`);
+        const active = prep ?? prepareAndroidDrag(picked.url, picked.name);
+        void active.then((res) => {
+          if (!res.ok) ui.toast(`ドラッグできませんでした: ${res.error}`, 'error');
+        });
+      }
+    }
+  }
+
+  function clearRowDrag(): void {
+    if (dragTimer) clearTimeout(dragTimer);
+    dragTimer = null;
+    dragArmed = false;
+    dragTarget = null;
+    dragPrep = null;
+    dragPrepError = null;
+  }
+
+  // D3: Svelte binds ontouchmove as passive, so register non-passive touchmove to block scroll during drag.
+  function nonPassiveTouchMove(node: HTMLElement) {
+    node.addEventListener('touchmove', onRowTouchMove, { passive: false });
+    return {
+      destroy() {
+        node.removeEventListener('touchmove', onRowTouchMove);
+      },
+    };
+  }
 </script>
 
 <Modal title="共有フォルダから選ぶ" width={520} onclose={cancel}>
@@ -90,7 +171,16 @@
                 <button type="button" class="btn" aria-pressed={isPicked(e)} onclick={() => choose(e)}>{isPicked(e) ? '選択中' : '選ぶ'}</button>
               {/if}
             {:else if !folderOnly}
-              <button type="button" class="btn ghost shared-picker-row" aria-pressed={toggling ? isPicked(e) : undefined} onclick={() => choose(e)}>{e.name}</button>
+              <button
+                type="button"
+                class="btn ghost shared-picker-row"
+                aria-pressed={toggling ? isPicked(e) : undefined}
+                onclick={() => choose(e)}
+                ontouchstart={(ev) => onRowTouchStart(ev, e)}
+                use:nonPassiveTouchMove
+                ontouchend={clearRowDrag}
+                ontouchcancel={clearRowDrag}
+              >{e.name}</button>
             {/if}
           </li>
         {/each}

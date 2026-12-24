@@ -177,3 +177,18 @@ fn io_errors_map_to_fixed_codes() {
         "no_space"
     );
 }
+
+#[test]
+fn d1_only_immutable_api_files_reuse_drag_cache() {
+    assert!(should_reuse_drag_cache("/api/files/01HX"));
+    assert!(!should_reuse_drag_cache("/api/shared/docs/a.docx"));
+    assert!(!should_reuse_drag_cache("/api/shared/photo.png"));
+}
+
+#[test]
+fn l4_drag_file_names_truncate_to_utf8_byte_limit_preserving_ext() {
+    let long_ja = format!("{}.txt", "あ".repeat(120));
+    let out = truncate_utf8_bytes_keeping_ext(&long_ja, MAX_NAME_BYTES);
+    assert!(out.len() <= MAX_NAME_BYTES);
+    assert!(out.ends_with(".txt"));
+}

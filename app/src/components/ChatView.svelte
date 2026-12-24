@@ -8,8 +8,9 @@
   import { client } from '../lib/stores/client.svelte';
   import { ui } from '../lib/stores/ui.svelte';
   import { needsFirstLoad } from '../lib/stores/timeline.svelte';
-  import { isLinuxDesktop } from '../lib/platform';
+  import { isAndroid, isLinuxDesktop } from '../lib/platform';
   import { listenNativeDrop, pointInRect, readDroppedFiles } from '../lib/dropFiles';
+  import { listenAndroidHover } from '../lib/androidDnd';
 
   let {
     placeholder,
@@ -30,10 +31,31 @@
   /** Linux: Tauri のドロップ（パス）でファイルをこの領域の上へ持ってきている最中 */
   let nativeOver = $state(false);
   let section: HTMLElement | undefined = $state();
+  /** Android: distinguish internal HTML5 text drags (inside inputs) from external app text drops. */
+  let internalDragActive = false;
 
   // 最初の 1 ページ。失敗したら読み直さない（画面の再試行・接続が戻ったとき。needsFirstLoad）
   $effect(() => {
     if (needsFirstLoad(client.ready, timeline)) void timeline.load();
+  });
+
+  // Android: track in-page dragstart/dragend so internal text drags are never appended as external drops.
+  // Also clear on drop (bubble phase, after ChatView.ondrop checks it) and touchstart so a missing dragend never locks external drops.
+  $effect(() => {
+    if (!isAndroid()) return;
+    const onStart = () => { internalDragActive = true; };
+    const onEnd = () => { internalDragActive = false; };
+    window.addEventListener('dragstart', onStart, true);
+    window.addEventListener('dragend', onEnd, true);
+    window.addEventListener('drop', onEnd, false);
+    window.addEventListener('touchstart', onEnd, true);
+    return () => {
+      window.removeEventListener('dragstart', onStart, true);
+      window.removeEventListener('dragend', onEnd, true);
+      window.removeEventListener('drop', onEnd, false);
+      window.removeEventListener('touchstart', onEnd, true);
+      internalDragActive = false;
+    };
   });
 
   // Linux では WebKitGTK の HTML5 のドロップで File が届かないため、Tauri のドロップ（パス）で受ける。
@@ -65,6 +87,29 @@
     };
   });
 
+  // Android: highlight the drop overlay during external drags (actual drops arrive via NotifierShare -> shareInbox).
+  $effect(() => {
+    if (!isAndroid()) return;
+    let stop: (() => void) | null = null;
+    let alive = true;
+    void listenAndroidHover((ev) => {
+      if (!section) return;
+      if (ev.type === 'leave') {
+        nativeOver = false;
+      } else {
+        nativeOver = ev.position !== null && overChat(ev.position, section);
+      }
+    }).then((u) => {
+      if (alive) stop = u;
+      else u();
+    }).catch(() => {});
+    return () => {
+      alive = false;
+      stop?.();
+      nativeOver = false;
+    };
+  });
+
   /**
    * 点がこのチャットの一番手前にあるか。矩形だけでは、前に出ているエクスプローラーや画面の下にあるチャットも当たるため、
    * 点の位置で一番手前の要素がこのチャットの中にあるかも確認する（前に出ているものへ落としたら、チャットへ添付しない）
@@ -86,6 +131,13 @@
     const types = [...(e.dataTransfer?.types ?? [])];
     return types.includes('Files') && !types.includes(SHARED_DRAG_TYPE);
   }
+
+  /** Android: external text-only drags bypass native listener and arrive here via HTML5 DnD. */
+  function hasExternalText(e: DragEvent) {
+    if (!isAndroid() || internalDragActive) return false;
+    const types = [...(e.dataTransfer?.types ?? [])];
+    return types.includes('text/plain') && !types.includes('Files') && !types.includes(SHARED_DRAG_TYPE);
+  }
 </script>
 
 <section
@@ -93,17 +145,26 @@
   class="chat-view"
   aria-label="チャット"
   ondragenter={(e) => {
-    if (!hasFiles(e)) return;
+    if (!hasFiles(e) && !hasExternalText(e)) return;
     e.preventDefault();
     dragDepth++;
   }}
   ondragover={(e) => {
-    if (hasFiles(e)) e.preventDefault();
+    if (hasFiles(e) || hasExternalText(e)) e.preventDefault();
   }}
   ondragleave={(e) => {
-    if (hasFiles(e)) dragDepth = Math.max(0, dragDepth - 1);
+    if (hasFiles(e) || hasExternalText(e)) dragDepth = Math.max(0, dragDepth - 1);
   }}
   ondrop={(e) => {
+    if (hasExternalText(e)) {
+      dragDepth = 0;
+      // R3: RichInput (ProseMirror) handles drops and calls preventDefault() without stopping propagation.
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      const text = e.dataTransfer?.getData('text/plain') ?? '';
+      if (text) composer?.appendText(text);
+      return;
+    }
     if (!hasFiles(e)) return;
     e.preventDefault();
     dragDepth = 0;

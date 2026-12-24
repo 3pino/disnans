@@ -4,8 +4,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import type { SharedEntry } from '../lib/protocol/SharedEntry';
 
-const mocks = vi.hoisted(() => ({ list: vi.fn() }));
-vi.mock('../lib/transport/shared', () => ({ sharedApi: { list: mocks.list } }));
+const mocks = vi.hoisted(() => ({
+  list: vi.fn(),
+  prepareAndroidDrag: vi.fn(async () => ({ ok: true as const, file: { path: '/c/a.txt', name: 'a.txt', mime: 'text/plain' } })),
+  readyAndroidDrag: vi.fn(() => null),
+  startAndroidDrag: vi.fn(async () => ({ ok: true as const })),
+  isAndroid: vi.fn(() => false),
+  isTauri: vi.fn(() => false),
+}));
+vi.mock('../lib/transport/shared', () => ({
+  sharedApi: { list: mocks.list },
+  sharedUrl: (path: string) => `http://server.test/api/shared/${path}`,
+}));
+vi.mock('../lib/platform', async (orig) => ({
+  ...(await orig<typeof import('../lib/platform')>()),
+  isAndroid: mocks.isAndroid,
+  isTauri: mocks.isTauri,
+}));
+vi.mock('../lib/androidDnd', () => ({
+  prepareAndroidDrag: mocks.prepareAndroidDrag,
+  readyAndroidDrag: mocks.readyAndroidDrag,
+  startAndroidDrag: mocks.startAndroidDrag,
+}));
 
 import SharedPicker from './SharedPicker.svelte';
 import { pickSharedFiles } from '../lib/plugins/sharedPicker';
@@ -30,6 +50,11 @@ let app: ReturnType<typeof mount> | undefined;
 beforeEach(() => {
   mocks.list.mockReset();
   mocks.list.mockImplementation(async (p: string) => tree[p] ?? []);
+  mocks.prepareAndroidDrag.mockClear();
+  mocks.readyAndroidDrag.mockReturnValue(null);
+  mocks.startAndroidDrag.mockClear();
+  mocks.isAndroid.mockReturnValue(false);
+  mocks.isTauri.mockReturnValue(false);
 });
 afterEach(async () => {
   if (app) await unmount(app);
@@ -118,6 +143,32 @@ describe('SharedPicker（共有フォルダから選ぶ）', () => {
     app = mount(SharedPicker, { target: document.body, props: { ondone: vi.fn() } });
     await flush();
     expect(document.querySelector('[role=alert]')?.textContent).toContain('サーバーに届きません');
+  });
+  it('D2: starts preparing Android drag only after long-press, not on touchstart', async () => {
+    mocks.isAndroid.mockReturnValue(true);
+    mocks.isTauri.mockReturnValue(true);
+    vi.useFakeTimers();
+    try {
+      app = mount(SharedPicker, { target: document.body, props: { ondone: vi.fn() } });
+      await flush();
+      const row = button('a.txt');
+      const touch = { clientX: 20, clientY: 20 } as Touch;
+      row.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [touch] }));
+      expect(mocks.prepareAndroidDrag).not.toHaveBeenCalled();
+
+      // Scrolling away before 450ms cancels without downloading.
+      row.dispatchEvent(new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: [{ clientX: 20, clientY: 60 } as Touch] }));
+      vi.advanceTimersByTime(500);
+      expect(mocks.prepareAndroidDrag).not.toHaveBeenCalled();
+
+      // Holding for 450ms starts preparation.
+      row.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [touch] }));
+      expect(mocks.prepareAndroidDrag).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(460);
+      expect(mocks.prepareAndroidDrag).toHaveBeenCalledWith('http://server.test/api/shared/a.txt', 'a.txt');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
