@@ -1,6 +1,5 @@
 package dev.disnans.app
 
-import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge
 import dev.disnans.notifier.NotifierOrientation
@@ -17,11 +16,7 @@ class MainActivity : TauriActivity() {
    * 保存がなければ manifest のまま。保存の名前とキーは notifier プラグイン（NotifierOrientation）が持つ。
    */
   private fun applySavedOrientation() {
-    val mode = NotifierOrientation.saved(this)
-    if (mode == "portrait") {
-      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-    } else if (mode == "user") {
-      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER
-    }
+    val orientation = NotifierOrientation.requested(NotifierOrientation.saved(this)) ?: return
+    requestedOrientation = orientation
   }
 }

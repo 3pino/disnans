@@ -1,5 +1,6 @@
 import { isAndroid, isTauri } from './platform';
 import { invokeNative } from '@3pino/app-kit-web/core/nativeInvoke';
+import type { NativeOrientation } from './orientation';
 
 let last: boolean | null = null;
 
@@ -42,12 +43,13 @@ export async function setImmersive(on: boolean): Promise<boolean> {
 }
 
 /**
- * Android の画面の向き。`portrait` は自動回転が ON でも縦に固定し、`user` はシステムの設定に従う。
- * 選んだ値はデバイスに保存され、次の起動では WebView の読み込みの前に使われる。
+ * Android の画面の向き。`portrait` は自動回転が ON でも縦に固定し、`user` はシステムの設定に従い、
+ * `sensor` はシステムの設定が OFF でもセンサーで回す。
+ * `startup` はデバイスに保存され、次の起動では WebView の読み込みの前に使われる。
  * デスクトップやブラウザでは何もせず false
  */
-export async function setScreenOrientation(mode: 'portrait' | 'user'): Promise<boolean> {
+export async function setScreenOrientation(mode: NativeOrientation, startup: NativeOrientation): Promise<boolean> {
   if (!isTauri() || !isAndroid()) return false;
-  await invokeNative('notifier', 'set_orientation', { mode });
+  await invokeNative('notifier', 'set_orientation', { mode, startup });
   return true;
 }

@@ -1,24 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { nativeOrientation, orientationLock } from './orientation';
+import { nativeOrientation, type OrientationMode } from './orientation';
 
-describe('orientationLock', () => {
-  it('自動回転は、全画面かどうかによらず回す', () => {
-    expect(orientationLock('auto', false)).toBe('unlocked');
-    expect(orientationLock('auto', true)).toBe('unlocked');
+describe('nativeOrientation', () => {
+  it('デバイスの設定に従うは、全画面かどうかによらず user', () => {
+    expect(nativeOrientation('auto', false)).toBe('user');
+    expect(nativeOrientation('auto', true)).toBe('user');
+  });
+
+  it('自動回転は、全画面かどうかによらずセンサーで回す', () => {
+    expect(nativeOrientation('sensor', false)).toBe('sensor');
+    expect(nativeOrientation('sensor', true)).toBe('sensor');
   });
 
   it('向きを固定は、全画面でも縦に固定', () => {
-    expect(orientationLock('portrait', false)).toBe('portrait');
-    expect(orientationLock('portrait', true)).toBe('portrait');
+    expect(nativeOrientation('portrait', false)).toBe('portrait');
+    expect(nativeOrientation('portrait', true)).toBe('portrait');
   });
 
-  it('メディアのみ自動回転は、全画面のメディアを見ている間だけ回す', () => {
-    expect(orientationLock('media', false)).toBe('portrait');
-    expect(orientationLock('media', true)).toBe('unlocked');
+  it('メディアのみ自動回転は、全画面のメディアを見ている間だけセンサーで回す', () => {
+    expect(nativeOrientation('media', false)).toBe('portrait');
+    expect(nativeOrientation('media', true)).toBe('sensor');
   });
 
-  it('ネイティブへは portrait（縦固定）か user（システムに従う）で渡す', () => {
-    expect(nativeOrientation('portrait')).toBe('portrait');
-    expect(nativeOrientation('unlocked')).toBe('user');
+  it('知らない値は、デバイスの設定に従う', () => {
+    expect(nativeOrientation('sideways' as OrientationMode, false)).toBe('user');
   });
 });

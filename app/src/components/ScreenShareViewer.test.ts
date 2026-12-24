@@ -219,21 +219,24 @@ describe('共有映像を拡大している間の自動回転', () => {
     s.viewerOpen = true;
     flushSync();
     expect(orientation.mediaFullscreen).toBe(true);
-    expect(orientation.lock).toBe('unlocked');
+    expect(orientation.lock).toBe('sensor');
     s.viewerOpen = false;
     flushSync();
     expect(orientation.mediaFullscreen).toBe(false);
     expect(orientation.lock).toBe('portrait');
   });
 
-  it('縦固定は解除しない。自動回転の設定では回転できる', () => {
+  it('縦固定は解除しない。自動回転・デバイスの設定に従うは、それぞれの向きになる', () => {
     deviceSettings.raw = { ...deviceSettings.raw, orientation: 'portrait' };
     render({ screen: fakeScreen({ sharers: [sharer('pa')], viewerOpen: true }), nameOf });
     expect(orientation.mediaFullscreen).toBe(true);
     expect(orientation.lock).toBe('portrait');
+    deviceSettings.raw = { ...deviceSettings.raw, orientation: 'sensor' };
+    flushSync();
+    expect(orientation.lock).toBe('sensor');
     deviceSettings.raw = { ...deviceSettings.raw, orientation: 'auto' };
     flushSync();
-    expect(orientation.lock).toBe('unlocked');
+    expect(orientation.lock).toBe('user');
   });
 
   it('共有の表示が破棄されても、別のメディア表示の回転許可を解除しない', async () => {
@@ -244,7 +247,7 @@ describe('共有映像を拡大している間の自動回転', () => {
       await unmount(instance!);
       instance = undefined;
       flushSync();
-      expect(orientation.lock).toBe('unlocked');
+      expect(orientation.lock).toBe('sensor');
       release();
       release();
       flushSync();

@@ -42,6 +42,7 @@ class SetAudioOutputArgs {
 @InvokeArg
 class SetOrientationArgs {
   lateinit var mode: String
+  lateinit var startup: String
 }
 
 @InvokeArg

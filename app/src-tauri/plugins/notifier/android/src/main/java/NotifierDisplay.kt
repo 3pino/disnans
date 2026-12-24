@@ -1,6 +1,5 @@
 package dev.disnans.notifier
 
-import android.content.pm.ActivityInfo
 import android.os.Build
 import android.webkit.WebView
 import app.tauri.plugin.Invoke
@@ -16,20 +15,18 @@ internal class NotifierDisplay(private val bridge: NotifierBridge) {
   private var keepWebView = true
 
   /**
-   * 画面の向き。`portrait` は自動回転が ON でも縦に固定、`user` はシステムの設定に従う。
-   * 選んだ値は常駐サービスの設定と同じ SharedPreferences に残し、次の起動では MainActivity が WebView の読み込みの前に使う。
+   * 画面の向き。`portrait` は自動回転が ON でも縦に固定、`user` はシステムの設定に従い、
+   * `sensor` はシステムの設定が OFF でもセンサーで回す。
+   * `startup`（全画面のメディアを見ていないときの向き）は常駐サービスの設定と同じ SharedPreferences に残し、次の起動では MainActivity が WebView の読み込みの前に使う。
    */
   fun setOrientation(invoke: Invoke) {
     val args = invoke.parseArgs(SetOrientationArgs::class.java)
-    val (name, orientation) = when (args.mode) {
-      "portrait" -> "portrait" to ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-      "user" -> "user" to ActivityInfo.SCREEN_ORIENTATION_USER
-      else -> {
-        invoke.reject("invalid_orientation")
-        return
-      }
+    val orientation = NotifierOrientation.requested(args.mode)
+    if (orientation == null || NotifierOrientation.requested(args.startup) == null) {
+      invoke.reject("invalid_orientation")
+      return
     }
-    bridge.prefs.orientation = name
+    bridge.prefs.orientation = args.startup
     activity.runOnUiThread { activity.requestedOrientation = orientation }
     invoke.resolve()
   }

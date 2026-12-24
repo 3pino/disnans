@@ -187,10 +187,12 @@ const THEME_OPTIONS: &[Opt] = &[
     },
 ];
 
+/// `auto` は「自動回転」ではなく「デバイスの設定に従う」。「自動回転」は `sensor`（理由は `settings::ORIENTATION_OPTIONS`）
 const ORIENTATION_OPTIONS: &[Opt] = &[
-    opt("portrait", "向きを固定"),
+    opt("auto", "デバイスの設定に従う"),
+    opt("sensor", "自動回転"),
     opt("media", "メディアのみ自動回転"),
-    opt("auto", "自動回転"),
+    opt("portrait", "向きを固定"),
 ];
 
 const ENTER_OPTIONS: &[Opt] = &[

@@ -80,8 +80,13 @@ export const SETTINGS_PAGES: readonly UiPage[] = [
               "type": "select",
               "options": [
                 {
-                  "value": "portrait",
-                  "label": "向きを固定",
+                  "value": "auto",
+                  "label": "デバイスの設定に従う",
+                  "icon": null
+                },
+                {
+                  "value": "sensor",
+                  "label": "自動回転",
                   "icon": null
                 },
                 {
@@ -90,8 +95,8 @@ export const SETTINGS_PAGES: readonly UiPage[] = [
                   "icon": null
                 },
                 {
-                  "value": "auto",
-                  "label": "自動回転",
+                  "value": "portrait",
+                  "label": "向きを固定",
                   "icon": null
                 }
               ]
