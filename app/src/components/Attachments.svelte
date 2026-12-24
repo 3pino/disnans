@@ -54,6 +54,8 @@
           style:--att-r={d.ratio}
           style:--att-h={d.height === null ? undefined : `${d.height}px`}
           style:aspect-ratio={d.ratio}
+          data-drag-url={fileUrl(a.id)}
+          data-drag-name={a.file_name}
           onclick={() => ui.openLightbox({ src: local[a.id] ?? fileUrl(a.id), alt: a.file_name, downloadUrl: fileUrl(a.id) }, chatGallery)}
           aria-label="{a.file_name} を開く"
         >
@@ -68,7 +70,10 @@
   <div class="attachment-files">
     {#each files as a (a.id)}
       <div class="attachment-item">
-        <a class="attachment-file" href={fileUrl(a.id)} download={a.file_name} target="_blank" rel="noopener" onclick={(ev) => {
+        <a class="attachment-file" href={fileUrl(a.id)} download={a.file_name} target="_blank" rel="noopener"
+          data-drag-url={fileUrl(a.id)}
+          data-drag-name={a.file_name}
+          onclick={(ev) => {
             // 文字のファイルは拡大表示で（色付き）。保存はそこのボタンから
             const item = textLightboxItem(a.file_name, fileUrl(a.id), a.mime);
             if (item) {

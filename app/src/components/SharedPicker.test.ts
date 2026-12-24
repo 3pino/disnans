@@ -5,7 +5,10 @@ import { flushSync, mount, unmount } from 'svelte';
 import type { SharedEntry } from '../lib/protocol/SharedEntry';
 
 const mocks = vi.hoisted(() => ({ list: vi.fn() }));
-vi.mock('../lib/transport/shared', () => ({ sharedApi: { list: mocks.list } }));
+vi.mock('../lib/transport/shared', () => ({
+  sharedApi: { list: mocks.list },
+  sharedUrl: (path: string) => `http://server.test/api/shared/${path}`,
+}));
 
 import SharedPicker from './SharedPicker.svelte';
 import { pickSharedFiles } from '../lib/plugins/sharedPicker';

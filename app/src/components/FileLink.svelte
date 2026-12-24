@@ -91,6 +91,8 @@
     type="button"
     class="file-link-embed-image"
     aria-label="{view.alt} を開く"
+    data-drag-url={view.src}
+    data-drag-name={view.alt}
     onclick={() => ui.openLightbox({ src: view.src, alt: view.alt, downloadUrl: view.src }, chatGallery)}
   >
     <img class="file-link-embed-image-img" src={view.src} alt={view.alt} loading="lazy" decoding="async" onerror={() => (broken = true)} />
@@ -102,6 +104,8 @@
     download={view.name}
     target="_blank"
     rel="noopener"
+    data-drag-url={view.href}
+    data-drag-name={view.name}
     onclick={(ev) => {
       const item = textLightboxItem(view.name, view.href);
       if (item) {

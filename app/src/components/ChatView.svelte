@@ -8,8 +8,9 @@
   import { client } from '../lib/stores/client.svelte';
   import { ui } from '../lib/stores/ui.svelte';
   import { needsFirstLoad } from '../lib/stores/timeline.svelte';
-  import { isLinuxDesktop } from '../lib/platform';
+  import { isAndroid, isLinuxDesktop } from '../lib/platform';
   import { listenNativeDrop, pointInRect, readDroppedFiles } from '../lib/dropFiles';
+  import { listenAndroidHover } from '../lib/androidDnd';
 
   let {
     placeholder,
@@ -58,6 +59,29 @@
       if (alive) stop = u;
       else u();
     });
+    return () => {
+      alive = false;
+      stop?.();
+      nativeOver = false;
+    };
+  });
+
+  // Android: highlight the drop overlay during external drags (actual drops arrive via NotifierShare -> shareInbox).
+  $effect(() => {
+    if (!isAndroid()) return;
+    let stop: (() => void) | null = null;
+    let alive = true;
+    void listenAndroidHover((ev) => {
+      if (!section) return;
+      if (ev.type === 'leave') {
+        nativeOver = false;
+      } else {
+        nativeOver = ev.position !== null && overChat(ev.position, section);
+      }
+    }).then((u) => {
+      if (alive) stop = u;
+      else u();
+    }).catch(() => {});
     return () => {
       alive = false;
       stop?.();

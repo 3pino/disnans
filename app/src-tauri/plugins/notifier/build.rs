@@ -13,6 +13,7 @@ const COMMANDS: &[&str] = &[
     "list_audio_outputs",
     "set_audio_output",
     "take_shared",
+    "start_drag",
     "status",
     "request_permission",
     "take_launch_target",

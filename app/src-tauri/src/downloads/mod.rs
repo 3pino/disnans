@@ -256,6 +256,84 @@ pub async fn api_download(
     })
 }
 
+#[cfg(target_os = "android")]
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparedDrag {
+    pub path: String,
+    pub name: String,
+    pub mime: String,
+}
+
+#[cfg(target_os = "android")]
+fn drag_cache_key(server: &str, path: &str) -> String {
+    fn fnv1a(seed: u64, data: &[u8]) -> u64 {
+        let mut h = seed;
+        for &b in data {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        h
+    }
+    let bytes = format!("{server}\0{path}").into_bytes();
+    let a = fnv1a(0xcbf29ce484222325, &bytes);
+    let b = fnv1a(0x84222325cbf29ce4, &bytes);
+    format!("{a:016x}{b:016x}")
+}
+
+/// Download a server file into `app_cache_dir/dnd-out/` for Android cross-app drag-and-drop.
+/// Returns immediately if the file is already cached.
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub async fn api_prepare_drag(
+    app: AppHandle<Wry>,
+    args: DownloadArgs,
+) -> Result<PreparedDrag, ReadFailure> {
+    use tauri::Manager;
+    if !is_download_path(&args.path) {
+        return Err(ReadFailure::invalid_request("取得できないパスです"));
+    }
+    let name = sanitize_name(&args.name);
+    let mime = mime_for(&name).to_owned();
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|_| fail("io", "保存できませんでした"))?
+        .join("dnd-out")
+        .join(drag_cache_key(&args.server, &args.path));
+    let dest = dir.join(&name);
+    if dest.is_file() {
+        return Ok(PreparedDrag {
+            path: dest.to_string_lossy().into_owned(),
+            name,
+            mime,
+        });
+    }
+    let mut download = client(&args.server, args.dev_user.as_deref())?
+        .download(&args.path)
+        .await?;
+    if download.len().is_some_and(|len| len > MAX_DOWNLOAD_BYTES) {
+        return Err(fail("too_large", "大きすぎるため保存しません"));
+    }
+    fs::create_dir_all(&dir).map_err(|err| io_failure(&err))?;
+    let (tmp, mut file) = reserve(&dir, "drag.part")?;
+    let streamed = stream_to(&mut download, &mut file).await;
+    drop(file);
+    if let Err(err) = streamed {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = fs::rename(&tmp, &dest) {
+        let _ = fs::remove_file(&tmp);
+        return Err(io_failure(&err));
+    }
+    Ok(PreparedDrag {
+        path: dest.to_string_lossy().into_owned(),
+        name,
+        mime,
+    })
+}
+
 /// 保存したものを開く。ハンドルが無ければ（この実行で保存したものでなければ）開かない
 #[tauri::command]
 pub async fn api_download_open(

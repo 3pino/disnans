@@ -32,6 +32,8 @@
   import { timelinePanels } from '../lib/stores/timelinePanel.svelte';
   import { atScrollEnd, swipeAxis, swipeOffset, swipeProgress, swipeTriggered, type SwipeAxis } from '@3pino/app-kit-web/core/swipe';
   import { vibrate } from '../lib/haptics';
+  import { isAndroid, isTauri } from '../lib/platform';
+  import { prepareAndroidDrag, readyAndroidDrag, startAndroidDrag } from '../lib/androidDnd';
 
   let {
     message,
@@ -77,6 +79,9 @@
   let editor: MessageInput | undefined = $state();
   let pressTimer: ReturnType<typeof setTimeout> | null = null;
   let pressFired = false;
+  let dragCandidate: { url: string; name: string; x: number; y: number } | null = null;
+  let dragArmed = false;
+  const ANDROID_DRAG_DISTANCE = 10;
 
   // ---- スワイプ（左へ動かして返信）。指の追跡は非リアクティブに持ち、描画に要る値だけ state にする ----
   let swipeFrom: { x: number; y: number } | null = null;
@@ -141,10 +146,27 @@
   function startPress(e: TouchEvent) {
     if (pending || editing || e.touches.length !== 1) return;
     pressFired = false;
+    dragArmed = false;
+    dragCandidate = null;
+    const t = e.touches[0];
+    if (isAndroid() && isTauri() && t && e.target instanceof Element) {
+      const target = e.target.closest<HTMLElement>('[data-drag-url]');
+      const url = target?.dataset.dragUrl;
+      const name = target?.dataset.dragName;
+      if (url && name) {
+        dragCandidate = { url, name, x: t.clientX, y: t.clientY };
+        void prepareAndroidDrag(url, name);
+      }
+    }
     pressTimer = setTimeout(() => {
       pressTimer = null;
       pressFired = true;
       vibrate(10);
+      // On Android attachments, defer opening the action sheet until lift so moving starts a cross-app drag.
+      if (dragCandidate) {
+        dragArmed = true;
+        return;
+      }
       sheet = true;
     }, 450);
   }
@@ -154,6 +176,15 @@
   }
   function endPress(e: TouchEvent) {
     cancelPress();
+    if (dragArmed) {
+      dragArmed = false;
+      dragCandidate = null;
+      if (e.cancelable) e.preventDefault();
+      pressFired = false;
+      sheet = true;
+      return;
+    }
+    dragCandidate = null;
     // 長押しで開いたシートを、指を離したときのクリックで閉じないようにする
     if (pressFired && e.cancelable) e.preventDefault();
     pressFired = false;
@@ -180,8 +211,27 @@
   }
 
   function onTouchMove(e: TouchEvent) {
-    cancelPress();
     const t = e.touches[0];
+    if (dragArmed && dragCandidate && t) {
+      if (e.cancelable) e.preventDefault();
+      if (Math.hypot(t.clientX - dragCandidate.x, t.clientY - dragCandidate.y) >= ANDROID_DRAG_DISTANCE) {
+        const picked = dragCandidate;
+        dragArmed = false;
+        dragCandidate = null;
+        pressFired = false;
+        resetSwipe();
+        const ready = readyAndroidDrag(picked.url);
+        if (ready) {
+          void startAndroidDrag(ready);
+        } else {
+          ui.toast(`ダウンロード中: ${picked.name}`);
+          void prepareAndroidDrag(picked.url, picked.name);
+        }
+      }
+      return;
+    }
+    cancelPress();
+    dragCandidate = null;
     if (!swipeFrom || e.touches.length !== 1 || !t) return;
     // 行がまだ右の端に着いていない（または今も動いている）あいだは、動きは行のスクロール。起点を今の位置に取り直し、端に着いてからさらに左へ動いたときだけ返信にする
     if (swipeRow && (!atScrollEnd(swipeRow) || swipeRow.scrollLeft !== swipeRowLeft)) {
@@ -215,6 +265,8 @@
 
   function onTouchCancel() {
     cancelPress();
+    dragArmed = false;
+    dragCandidate = null;
     resetSwipe();
   }
 
@@ -262,6 +314,7 @@
   oncontextmenu={(e) => {
     if (ui.isMobile && !pending) {
       e.preventDefault();
+      if (dragArmed) return;
       sheet = true;
     }
   }}

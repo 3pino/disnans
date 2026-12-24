@@ -48,6 +48,7 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   private val share = NotifierShare(bridge)
+  private val dnd = NotifierDnd(bridge, share)
   private val media = NotifierMedia(bridge)
   private val display = NotifierDisplay(bridge)
   private val call = NotifierCall(bridge)
@@ -61,12 +62,14 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
     notifications.load()
     call.load()
     share.handle(activity.intent)
+    dnd.install(webView)
   }
 
   override fun onDestroy() {
     DiagLog.i("[app] アクティビティを閉じます（汎用通話=${CallService.running} ネイティブ通話=${NativeCallService.running}）")
     call.close()
     webView = null
+    dnd.shutdown()
     share.shutdown()
   }
 
@@ -132,6 +135,10 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
   /** 起動時（コールドスタート）に共有されていた分を受け取る */
   @Command
   fun takeShared(invoke: Invoke) = share.take(invoke)
+
+  /** Start a read-only global cross-app drag for a prepared cache file. */
+  @Command
+  fun startDrag(invoke: Invoke) = dnd.startDrag(invoke)
 
   // ---- 最近の画像・クリップボード ----
 

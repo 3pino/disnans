@@ -306,7 +306,10 @@ pub fn run() {
     #[cfg(target_os = "android")]
     {
         builder = builder
-            .invoke_handler(shared_handler!(read_shared_file,))
+            .invoke_handler(shared_handler!(
+                read_shared_file,
+                downloads::api_prepare_drag,
+            ))
             .setup(|app| {
                 use tauri::Manager;
                 // 共有の設定と下書きは、アプリのデータの中に置く（Android には HOME が無い）
