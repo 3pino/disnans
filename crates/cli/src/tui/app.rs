@@ -117,7 +117,7 @@ pub enum NetEvent {
     },
     /// 下書きを保存できなかった。
     DraftError(String),
-    /// 画面に出す知らせ（サーバーのエラーなど）。
+    /// 画面に出す通知（サーバーのエラーなど）。
     Notice(String),
     /// サーバーからの通知（メンション・返信など）。
     Notify {
@@ -391,7 +391,7 @@ impl App {
         self.gfx = Some((cell.0.max(1), cell.1.max(1)));
     }
 
-    /// 画像が必要になったことを知らせる。未取得なら取得を依頼する。
+    /// 画像が必要になったことを通知する。未取得なら取得を依頼する。
     pub fn want_image(&mut self, key: &str) {
         if !self.images.contains_key(key) {
             self.images.insert(key.to_owned(), ImageState::Loading);

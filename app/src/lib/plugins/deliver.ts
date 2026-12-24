@@ -15,7 +15,7 @@ export function localHashes(entries: PluginEntry[]): Promise<Record<string, stri
   );
 }
 
-/** 配布済みと同じ範囲（自分だけなら自分だけ、みんななら みんな）へ、手元のアップデートを配布する。結果はトーストで知らせる */
+/** 配布済みと同じ範囲（自分だけなら自分だけ、みんななら みんな）へ、手元のアップデートを配布する。結果はトーストで表示する */
 export async function updatePlugin(e: PluginEntry): Promise<void> {
   if (!e.dev || !e.server) return;
   const visibility = e.server.visibility;

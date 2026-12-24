@@ -58,7 +58,7 @@ internal class NotifierCall(private val bridge: NotifierBridge) {
     return true
   }
 
-  /** 前景サービスを始められなかったことを、JS（リスナーがあれば）に知らせる */
+  /** 前景サービスを始められなかったことを、JS（リスナーがあれば）に伝える */
   private fun deliverServiceFailed() {
     if (bridge.webView == null || !bridge.hasListener("call_service_failed")) return
     bridge.trigger("call_service_failed", JSObject())

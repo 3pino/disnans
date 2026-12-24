@@ -195,7 +195,7 @@ class ShareRelayHost(
     }, LOG_EVERY_SEC, LOG_EVERY_SEC, TimeUnit.SECONDS)
   }
 
-  /** 終わり（一度だけ）。実行を止め、終わりを知らせる */
+  /** 終わり（一度だけ）。実行を止め、終わりを通知する */
   private fun finish(code: String) {
     if (!ended.compareAndSet(false, true)) return
     stopping.set(true)

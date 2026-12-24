@@ -18,7 +18,7 @@ use tauri::{Emitter, EventTarget, Manager};
 use crate::os_drop_sessions::Sessions;
 use crate::os_drop_walk::{self, ReadError, Root, WalkError};
 
-/// ドロップを知らせるイベント（JS の listen と合わせる）
+/// ドロップを通知するイベント（JS の listen と合わせる）
 pub const DROP_EVENT: &str = "os-drop";
 /// 同時に覚えるドロップの数の上限（未取得から譲る。全部が取得済みなら新しいドロップは拒む）
 pub const MAX_SESSIONS: usize = 4;
@@ -75,7 +75,7 @@ pub struct ListingOut {
 }
 
 /// 根を確認して覚える（fs の正規化・メタデータを使うので、GUI のスレッドでは行わない）。
-/// 戻り値は覚えた ID（失敗なら覚えていない）と、知らせる内容。
+/// 戻り値は覚えた ID（失敗なら覚えていない）と、通知する内容。
 fn register(
     state: &OsDropState,
     paths: &[PathBuf],
@@ -96,7 +96,7 @@ fn register(
     Ok((id, info, skipped))
 }
 
-/// 覚えたものを外す（知らせられなかったとき）
+/// 覚えたものを外す（通知できなかったとき）
 fn release(state: &OsDropState, id: u64) {
     state
         .sessions
@@ -105,9 +105,9 @@ fn release(state: &OsDropState, id: u64) {
         .remove(id);
 }
 
-/// ドロップを覚えて、そのウィンドウへ知らせる（ウィンドウのイベントから呼ぶ）。
-/// 根の確認と覚えること、知らせることは、ブロッキングの作業で行う（GUI のスレッドを塞がない）。
-/// 知らせられなかった（ウィンドウが無くなった等）ときは、覚えたものを外す。
+/// ドロップを覚えて、そのウィンドウへ通知する（ウィンドウのイベントから呼ぶ）。
+/// 根の確認、記憶、通知は、ブロッキングの作業で行う（GUI のスレッドを塞がない）。
+/// 通知できなかった（ウィンドウが無くなった等）ときは、覚えたものを外す。
 pub fn record(window: &tauri::Window, paths: &[PathBuf], position: Option<PhysicalPoint>) {
     let window = window.clone();
     let paths = paths.to_vec();

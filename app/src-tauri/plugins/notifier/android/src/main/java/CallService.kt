@@ -45,7 +45,7 @@ class CallService : Service() {
     /** ボタンが押されたときの届け先（プラグインが入れる）。届けたら true */
     @Volatile var actionSink: ((String) -> Boolean)? = null
 
-    /** 前景にできなかったときの届け先（プラグインが入れる）。JS に知らせる */
+    /** 前景にできなかったときの届け先（プラグインが入れる）。JS に伝える */
     @Volatile var failedSink: (() -> Unit)? = null
 
     /** 届けられなかったボタン。JS が準備できたら受け取る */
@@ -127,7 +127,7 @@ class CallService : Service() {
       try {
         failedSink?.invoke()
       } catch (ignored: Exception) {
-        // 知らせられなくても、通話は続ける
+        // 伝えられなくても、通話は続ける
       }
       stopSelf()
       return START_NOT_STICKY

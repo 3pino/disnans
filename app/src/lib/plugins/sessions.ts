@@ -125,7 +125,7 @@ export class SessionImpl implements Disnans.Session<unknown> {
       });
     } catch (e) {
       if (!isVersionConflict(e)) throw e;
-      // ぶつかった: 最新を読み直してから知らせる（プラグインは session.state で考え直す）
+      // ぶつかった: 最新を読み直してから通知する（プラグインは session.state で考え直す）
       try {
         this.apply(await this.services.api.getSession(this.id));
       } catch (e2) {

@@ -204,7 +204,7 @@ export function fillDeviceDefaults(raw: Raw): Raw {
   return { ...DEVICE_DEFAULTS, ...raw };
 }
 
-/** 設定の変更の失敗などを、利用者に知らせるための口（App が起動時に差し替える。既定は console） */
+/** 設定の変更の失敗などを、利用者に表示するための関数（App が起動時に差し替える。既定は console） */
 let settingsErrorHandler: (text: string) => void = (text) => console.error(text);
 
 export function setSettingsErrorHandler(fn: (text: string) => void): void {

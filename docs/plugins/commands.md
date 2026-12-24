@@ -36,7 +36,7 @@ this.addCommand({
 ホットキーもスラッシュコマンドもないコマンド（ダイスの「20面のサイコロを用意する」）は、パレットから実行します（利用者は設定でホットキーを付けられます）。
 
 - `/dice 2d6` のように送信すると、メッセージとしては送らずに `run` を呼びます
-- 入力の誤りは `disnans.ui.toast('…', 'error')` で知らせます。`run` が例外を投げた（reject した）ときも、本体がエラーのトーストを出します
+- 入力の誤りは `disnans.ui.toast('…', 'error')` で表示します。`run` が例外を投げた（reject した）ときも、本体がエラーのトーストを出します
 - 候補（`Suggestion`）は `{ value, label?, description? }`。`value` が入力欄に入ります
 - `hotkey` が読めない・`slash` の名前が正しくないときは、その部分を外して登録し、設定のプラグイン一覧にエラーを出します
 - ホットキーは、入力欄で文字を打っている間は Ctrl・Alt・Meta を含むもの（と F1〜F12）のみが効きます
@@ -94,7 +94,7 @@ this.addMessageAction({
 });
 ```
 
-`msg` は本体のメッセージ（`id` `author_id` `reply_to` `body` `reactions` `created_at` `edited_at` `card` `bot` など。型は `Disnans.Message`）。`when` が例外を投げた項目は出さず、`run` の例外はトーストで知らせます。
+`msg` は本体のメッセージ（`id` `author_id` `reply_to` `body` `reactions` `created_at` `edited_at` `card` `bot` など。型は `Disnans.Message`）。`when` が例外を投げた項目は出さず、`run` の例外はトーストで表示します。
 
 `openTimeline` は、メッセージの集合を**本体のメッセージ表示**（リアクション・返信の引用・長押しメニューもそのまま）で、パネル（デスクトップは右、モバイルは全画面）に並べます。返信のツリーと同じ枠です。
 

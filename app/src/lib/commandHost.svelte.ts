@@ -60,7 +60,7 @@ class CommandHost {
     window.addEventListener('keydown', (e) => this.onKeydown(e));
   }
 
-  /** コマンドを実行する。失敗はトーストで知らせる */
+  /** コマンドを実行する。失敗はトーストで表示する */
   async run(cmd: AppCommand, via: Exclude<CommandVia, 'slash'>): Promise<void> {
     try {
       await runCommand(cmd, { args: '', via });

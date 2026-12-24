@@ -21,7 +21,7 @@ export const LOCAL_KEYS: readonly LocalKey[] = [
   { key: 'disnans.devUser', scope: 'session', owner: 'lib/config.ts', purpose: '開発用のユーザー（DEV のみ。タブごと）', kind: 'state' },
   { key: 'disnans.forceMobile', scope: 'session', owner: 'lib/stores/ui.svelte.ts', purpose: 'モバイルの表示の強制（disnans dev mobile on）', kind: 'state' },
   { key: 'disnans.updateCheckedAt', scope: 'local', owner: 'App.svelte（土台の startUpdateWatch）', purpose: '最後に更新を確認した時刻', kind: 'state' },
-  { key: 'disnans.updateNotifiedVersion', scope: 'local', owner: 'App.svelte（土台の startUpdateWatch）', purpose: '更新を知らせた版', kind: 'state' },
+  { key: 'disnans.updateNotifiedVersion', scope: 'local', owner: 'App.svelte（土台の startUpdateWatch）', purpose: '更新を通知した版', kind: 'state' },
   { key: 'disnans.deviceName', scope: 'local', owner: 'lib/stores/deviceSettings.svelte.ts', purpose: 'このデバイスの名前', kind: 'state' },
   { key: 'disnans.diagLog', scope: 'local', owner: 'lib/diagLog.ts', purpose: '診断ログの行（Android はネイティブが持つ）', kind: 'state' },
   { key: 'disnans.draft.', prefix: true, scope: 'local', owner: 'lib/drafts.ts・lib/sharedStorage.ts', purpose: '打ちかけの文章（下書き）', kind: 'state' },

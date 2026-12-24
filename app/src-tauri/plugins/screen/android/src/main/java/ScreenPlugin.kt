@@ -88,7 +88,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   /** いま中継している画面（無ければ null）と、その番号 */
   @Volatile private var relay: ShareRelayHost? = null
   @Volatile private var relayCaptureId = 0L
-  /** 最後に終わった画面の番号（同じ終わりを二度知らせないため） */
+  /** 最後に終わった画面の番号（同じ終わりを二度通知しないため） */
   @Volatile private var endedCaptureId = 0L
   /** Activity が前面にいる（onResume で真、onPause で偽） */
   @Volatile private var resumed = true
@@ -231,7 +231,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     }
     val data = result.data
     if (result.resultCode != Activity.RESULT_OK || data == null) {
-      // ユーザーがダイアログで「キャンセル」を押した。JS 側は code で見分けて、何も知らせずに終える
+      // ユーザーがダイアログで「キャンセル」を押した。JS 側は code で見分けて、何も表示せずに終える
       CaptureService.owner.release(p.captureId)
       invoke.reject("画面の共有がキャンセルされました (cancelled)", "cancelled")
       return
@@ -378,7 +378,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   private fun deliverEnd(captureId: Long, reason: String) {
-    // 同じ画面の終わりは一度だけ知らせる（停止の経路が二つあっても、JS には一つ）
+    // 同じ画面の終わりの通知は一度のみ（停止の経路が二つあっても、JS には一つ）
     if (captureId != 0L && captureId == endedCaptureId) return
     endedCaptureId = captureId
     CaptureService.owner.release(captureId)

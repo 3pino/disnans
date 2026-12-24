@@ -70,7 +70,7 @@ export class ComposerAttachments {
   /** 本文から消された埋め込みの、消す時刻までのタイマー（キーは項目） */
   private orphans = new Map<number, unknown>();
   private timers: NonNullable<AttachDeps['timers']>;
-  /** いまの本文（最後に知らせてもらったもの） */
+  /** いまの本文（最後に通知されたもの） */
   private body = '';
 
   constructor(private deps: AttachDeps) {

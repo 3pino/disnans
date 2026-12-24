@@ -55,7 +55,7 @@ class NotifyService : Service() {
     private const val ASK_OPEN_ID = 3
 
     /**
-     * 起動時に常駐を始められなかったとき、アプリを開いてもらうよう一度だけ知らせる。
+     * 起動時に常駐を始められなかったとき、アプリを開くよう一度のみ通知する。
      * アプリを開くと TS 側の初期化が常駐を始め直す（通知を受け取れるようになる）。
      */
     fun askToOpen(context: Context) {
