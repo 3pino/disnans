@@ -40,7 +40,7 @@ export class NativeCallEngine implements CallEngine {
   private bytes = 0;
   private lastError = '';
   private settingsTimer: ReturnType<typeof setTimeout> | null = null;
-  /** 採用・参加の読み込み中か。読み込み中に来た接続先の知らせを覚える */
+  /** 採用・参加の読み込み中か。読み込み中に来た接続先の通知を覚える */
   private booting = false;
   private changedWhileBooting = false;
   /** ネイティブへ送っていて、まだ返事の来ていない操作（ミュート・スピーカーミュート） */
@@ -66,12 +66,12 @@ export class NativeCallEngine implements CallEngine {
     try {
       await this.session.adopt().catch(() => console.warn('[call] ネイティブの通話の状態を読めませんでした'));
     } finally {
-      // 読み込みの前後に接続先が変わっていても、採用のあとに一度だけ確認する（以後は、変わったときの知らせに任せる）
+      // 読み込みの前後に接続先が変わっていても、採用のあとに一度だけ確認する（以後は、変わったときの通知に任せる）
       this.checkAfterBoot();
     }
   }
 
-  /** 読み込み（採用・参加）の始まり。このあいだに来た接続先の知らせを覚える（まだ通話が無いので、その場では比べない） */
+  /** 読み込み（採用・参加）の始まり。このあいだに来た接続先の通知を覚える（まだ通話が無いので、その場では比べない） */
   private beginBoot(): void {
     this.booting = true;
     this.changedWhileBooting = false;
@@ -79,8 +79,8 @@ export class NativeCallEngine implements CallEngine {
 
   /**
    * 読み込み（採用・参加）が終わった時点で、採用した通話の接続先と今の接続先を一度だけ比べる。
-   * 読み込み中に接続先の変更の知らせが来ていたなら、結果が空（明示的に外した）でも比べる。
-   * 知らせが無い空の値は、まだ整っていない値として比べない（同じ接続先の初期化で止めないため）。
+   * 読み込み中に接続先の変更の通知が来ていたなら、結果が空（明示的に外した）でも比べる。
+   * 通知が無い空の値は、まだ整っていない値として比べない（同じ接続先の初期化で止めないため）。
    * 状態の更新のたびには比べない（止めようとして失敗が続くのを避ける）。
    */
   private checkAfterBoot(): void {
@@ -99,7 +99,7 @@ export class NativeCallEngine implements CallEngine {
   onServerChanged(): void {
     const s = this.session;
     if (!s.active) {
-      // 読み込みの途中なら、知らせを覚えておく（読み込みが終わったあとに比べる）
+      // 読み込みの途中なら、通知を覚えておく（読み込みが終わったあとに比べる）
       if (this.booting) this.changedWhileBooting = true;
       return;
     }
@@ -169,7 +169,7 @@ export class NativeCallEngine implements CallEngine {
     void this.leaveNative(reason);
   }
 
-  /** 止める。受け付けられたら true（失敗・すでに止めている最中は false。失敗の知らせは停止の側が出す） */
+  /** 止める。受け付けられたら true（失敗・すでに止めている最中は false。失敗の表示は停止の側が出す） */
   private leaveNative(reason: string): Promise<boolean> {
     this.h.stopScreen();
     const s = this.session;
@@ -268,7 +268,7 @@ export class NativeCallEngine implements CallEngine {
     h.refresh();
   }
 
-  /** 同じエラーは一度だけ知らせる。文章（ネイティブの説明）は出さず、固定の短いコードだけを使う */
+  /** 同じエラーの通知は一度のみ。文章（ネイティブの説明）は出さず、固定の短いコードだけを使う */
   private reportError(e: NativeError | null): void {
     const code = e ? safeCode(e.code) : '';
     const key = e ? `${code}|${e.by ?? ''}` : '';

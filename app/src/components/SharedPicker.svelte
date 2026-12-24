@@ -148,7 +148,7 @@
   }
 </script>
 
-<Modal title="共有フォルダから選ぶ" width={520} onclose={cancel}>
+<Modal title="共有フォルダから選択" width={520} onclose={cancel}>
   <div class="shared-picker">
     <div class="shared-picker-bar">
       <button type="button" class="btn" disabled={path === ''} onclick={up}>上へ</button>
@@ -168,7 +168,7 @@
             {#if e.kind === 'dir'}
               <button type="button" class="btn ghost shared-picker-row" onclick={() => void load(e.path)}>{e.name}/</button>
               {#if folderOnly}
-                <button type="button" class="btn" aria-pressed={isPicked(e)} onclick={() => choose(e)}>{isPicked(e) ? '選択中' : '選ぶ'}</button>
+                <button type="button" class="btn" aria-pressed={isPicked(e)} onclick={() => choose(e)}>{isPicked(e) ? '選択中' : '選択'}</button>
               {/if}
             {:else if !folderOnly}
               <button
@@ -190,7 +190,7 @@
     <div class="shared-picker-actions">
       <button type="button" class="btn" onclick={cancel}>取り消す</button>
       {#if toggling}
-        <button type="button" class="btn primary" disabled={picked.length === 0} onclick={confirmPicked}>選ぶ（{picked.length}）</button>
+        <button type="button" class="btn primary" disabled={picked.length === 0} onclick={confirmPicked}>選択（{picked.length}）</button>
       {/if}
     </div>
   </div>

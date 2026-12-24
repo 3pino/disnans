@@ -937,7 +937,7 @@ fn each_chat_event_is_written_as_its_wire_json_in_order() {
     wait_until("connected", || sink.len() >= 1);
 
     let events = vec![
-        serde_json::json!({"type": "message.edit", "message_id": "m1", "body": "直した"}),
+        serde_json::json!({"type": "message.edit", "message_id": "m1", "body": "修正後"}),
         serde_json::json!({"type": "message.delete", "message_id": "m2"}),
         serde_json::json!({"type": "reaction.add", "message_id": "m3", "emoji": "👍"}),
         serde_json::json!({"type": "reaction.remove", "message_id": "m3", "emoji": "👍"}),

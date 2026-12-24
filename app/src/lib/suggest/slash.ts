@@ -17,7 +17,7 @@ function argItems(c: SlashCommandDef, input: string): SuggestItem[] {
     list = c.suggestArgs(input);
   } catch (e) {
     // プラグインの不具合で入力欄を壊さない
-    console.error(`/${c.name} の引数の候補を出せませんでした`, e);
+    console.error(`/${c.name} の引数の候補を表示できませんでした`, e);
     return [];
   }
   return list

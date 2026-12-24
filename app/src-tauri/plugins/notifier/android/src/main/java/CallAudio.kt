@@ -81,7 +81,7 @@ object CallAudio {
   fun list(context: Context): List<AudioOutput> = try {
     listOrThrow(context)
   } catch (e: Exception) {
-    DiagLog.w("[call] 出力先の一覧を取れませんでした（既定の経路を使います）", e)
+    DiagLog.w("[call] 出力先の一覧を取得できませんでした（既定の経路を使います）", e)
     emptyList()
   }
 
@@ -127,7 +127,7 @@ object CallAudio {
   fun current(context: Context): String? = try {
     currentOrThrow(context)
   } catch (e: Exception) {
-    DiagLog.w("[call] 今の出力先を取れませんでした", e)
+    DiagLog.w("[call] 今の出力先を取得できませんでした", e)
     null
   }
 

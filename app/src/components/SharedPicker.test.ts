@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// プラグインの「共有フォルダから選ぶ」画面: 一覧・フォルダ・単一／複数／フォルダだけ・取り消し
+// プラグインの「共有フォルダから選択」画面: 一覧・フォルダ・単一／複数／フォルダだけ・取り消し
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import type { SharedEntry } from '../lib/protocol/SharedEntry';
@@ -71,7 +71,7 @@ const flush = async () => {
 const rows = () => [...document.querySelectorAll<HTMLButtonElement>('.shared-picker-row')].map((b) => b.textContent?.trim());
 const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
 
-describe('SharedPicker（共有フォルダから選ぶ）', () => {
+describe('SharedPicker（共有フォルダから選択）', () => {
   it('一覧を出す（フォルダが先）', async () => {
     const ondone = vi.fn();
     app = mount(SharedPicker, { target: document.body, props: { ondone } });
@@ -112,7 +112,7 @@ describe('SharedPicker（共有フォルダから選ぶ）', () => {
     const ondone = vi.fn();
     app = mount(SharedPicker, { target: document.body, props: { multiple: true, ondone } });
     await flush();
-    expect(button('選ぶ（0）').disabled).toBe(true);
+    expect(button('選択（0）').disabled).toBe(true);
     button('a.txt').click();
     flushSync();
     button('docs/').click();
@@ -121,20 +121,20 @@ describe('SharedPicker（共有フォルダから選ぶ）', () => {
     flushSync();
     button('上へ').click();
     await flush();
-    button('選ぶ（2）').click();
+    button('選択（2）').click();
     expect(ondone.mock.calls[0][0].map((x: SharedEntry) => x.path)).toEqual(['a.txt', 'docs/b.txt']);
   });
 
-  it('フォルダだけ: ファイルは並ばず、フォルダに「選ぶ」を押して確定できる', async () => {
+  it('フォルダだけ: ファイルは並ばず、フォルダに「選択」を押して確定できる', async () => {
     const ondone = vi.fn();
     app = mount(SharedPicker, { target: document.body, props: { folderOnly: true, ondone } });
     await flush();
     expect(rows()).toEqual(['docs/']);
-    expect(button('選ぶ（0）').disabled).toBe(true);
-    button('選ぶ').click();
+    expect(button('選択（0）').disabled).toBe(true);
+    button('選択').click();
     flushSync();
     expect(ondone).not.toHaveBeenCalled();
-    button('選ぶ（1）').click();
+    button('選択（1）').click();
     expect(ondone).toHaveBeenCalledWith([expect.objectContaining({ path: 'docs', kind: 'dir' })]);
   });
 

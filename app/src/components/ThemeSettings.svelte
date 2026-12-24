@@ -63,7 +63,7 @@
   <span class="field-label">カスタムテーマ</span>
   {#if entries.length === 0}
     <p class="muted theme-settings-small">
-      テーマはまだありません。{devFolderSupported() ? '開発用フォルダに置くか、' : ''}誰かが配布すると、ここで選べます。
+      テーマはまだありません。{devFolderSupported() ? '開発用フォルダに置くか、' : ''}誰かが配布すると、ここで選択できます。
     </p>
   {/if}
 

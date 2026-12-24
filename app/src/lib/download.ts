@@ -114,7 +114,7 @@ export async function openDownload(handle: string): Promise<void> {
 }
 
 /**
- * ファイルを保存する。Tauri では直接保存して、トーストで知らせる。それ以外はブラウザの既定の保存。
+ * ファイルを保存する。Tauri では直接保存して、トーストで表示する。それ以外はブラウザの既定の保存。
  * 同じパスの取得中は、2 回目を受けない。
  */
 export async function downloadFile(req: DownloadRequest): Promise<void> {

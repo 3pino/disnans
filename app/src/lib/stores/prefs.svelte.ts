@@ -73,7 +73,7 @@ export class Prefs {
   private raw = $state.raw<Raw>(BOOT.raw);
   /** 表示に使う値（Rust の正規化の結果。足りない項目は既定で埋める） */
   private view = $state.raw<Raw>(BOOT.view);
-  /** 保存中の数（その間に届いた prefs.updated は、自分の保存の知らせなので無視する） */
+  /** 保存中の数（その間に届いた prefs.updated は、自分の保存の通知なので無視する） */
   private saving = 0;
   private started = false;
   private listeners = new Set<() => void>();

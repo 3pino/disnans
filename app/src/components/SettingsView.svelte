@@ -217,7 +217,7 @@
           </button>
           {#if avatarMenuOpen}
             <Menu class="settings-avatar-menu" label="アバター" onclose={() => (avatarMenuOpen = false)}>
-              <MenuItem class="settings-avatar-menu-pick" icon={ImageUp} onclick={pickAvatar}>画像を選ぶ</MenuItem>
+              <MenuItem class="settings-avatar-menu-pick" icon={ImageUp} onclick={pickAvatar}>画像を選択</MenuItem>
               <MenuItem class="settings-avatar-menu-revert" icon={Undo2} onclick={() => void revertAvatar()}>Tailscale の画像に戻す</MenuItem>
             </Menu>
           {/if}

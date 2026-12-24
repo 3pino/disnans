@@ -63,7 +63,7 @@ export async function listOutputs(): Promise<Output[]> {
       const res = await invokeNotifier<{ outputs?: { id: string; label: string; kind: string }[]; current?: string | null }>('list_audio_outputs');
       return (res.outputs ?? []).map((o) => ({ id: o.id, label: o.label, kind: o.kind, selected: o.id === res.current }));
     } catch (e) {
-      console.warn('出力先の一覧を取れません', e);
+      console.warn('出力先の一覧を取得できません', e);
       return [];
     }
   }

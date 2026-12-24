@@ -167,7 +167,7 @@ export class DeviceSettings {
   /**
    * サーバーから読み直す（設定画面を開いたとき、ウィンドウに戻ったとき）。
    * 書き込みの途中は読まない。最短 REFRESH_MIN_MS の間隔（それより頻繁な呼び出しは何もしない）。
-   * quiet なら、失敗を利用者に知らせず記録だけにする（オフラインで戻ったときの連続の通知を避ける）。
+   * quiet なら、失敗を利用者に表示せず記録のみにする（オフラインで戻ったときの連続の通知を避ける）。
    */
   async refresh(opts: { quiet?: boolean } = {}): Promise<void> {
     const api = this.deps.api;

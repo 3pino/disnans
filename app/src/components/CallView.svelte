@@ -161,7 +161,7 @@
       <IconButton
         class={call.deafened ? 'call-active' : ''}
         label={call.deafened ? 'スピーカーミュートを解除' : 'スピーカーミュート'}
-        title={call.deafened ? 'スピーカーミュートを解除' : 'スピーカーミュート（相手の声を全部消す）'}
+        title={call.deafened ? 'スピーカーミュートを解除' : 'スピーカーミュート'}
         icon={call.deafened ? HeadphoneOff : HeadphonesIcon}
         iconSize={22}
         onclick={() => call.toggleDeafen()}

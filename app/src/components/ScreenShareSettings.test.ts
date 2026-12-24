@@ -178,7 +178,7 @@ describe('設定の見た目の構成（見出し・共通の一文・説明な�
     const h2 = el.querySelector('h2');
     expect(h2?.textContent).toBe('画面共有');
     expect(el.querySelectorAll('.screen-share-settings-note')).toHaveLength(1);
-    expect(el.querySelector('.screen-share-settings-note')!.textContent).toBe('次に共有を始めたときから使われます');
+    expect(el.querySelector('.screen-share-settings-note')!.textContent).toBe('次の共有から適用されます');
     expect(el.querySelector('.setting-row-description')).toBeNull();
   });
   it('行の名前は短い名前（画面共有の接頭辞なし）', () => {

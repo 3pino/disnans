@@ -26,5 +26,5 @@ export function pluginUpdateText(e: PluginEntry): string {
   const server = e.server;
   if (!server) return '';
   const same = localVersion(e) === server.version;
-  return `v${server.version} → v${localVersion(e)}${same ? '（版は同じで中身が変わりました）' : ''}（${visibilityLabel(server.visibility)}に配布）`;
+  return `v${server.version} → v${localVersion(e)}${same ? '（版は同じで、内容が変更されています）' : ''}（${visibilityLabel(server.visibility)}に配布）`;
 }

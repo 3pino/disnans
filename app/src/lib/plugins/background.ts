@@ -58,7 +58,7 @@ function ensureListener(): Promise<void> {
 }
 
 /**
- * 前景サービスを始められなかった（Android）ことを知らせる。戻り値の関数で外す。
+ * 前景サービスを始められなかった（Android）ことを通知する。戻り値の関数で外す。
  * 外れていなければ、サービスの失敗のたびに cb が呼ばれる（JS が準備できる前に起きた分は届かない）
  */
 export function onBackgroundServiceFailed(cb: () => void): () => void {

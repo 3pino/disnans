@@ -615,7 +615,7 @@ class NativeCallRuntime(
     }
     savedUnconfirmed = true
     count("persist.clear.failed")
-    log.warn("通話の保存を消せませんでした。次の起動で再開の確認が必要になることがあります")
+    log.warn("通話の保存データを削除できませんでした。次の起動で再開の確認が必要になることがあります")
     return false
   }
 
@@ -759,7 +759,7 @@ class NativeCallRuntime(
     onIo {
       if (audioToken != token) return@onIo // 取り消された開始は、資源を開かない
       if (!retirePrevious()) {
-        log.warn("前の音声が解放されないため、新しい録音を始めません")
+        log.warn("前の音声が解放されないため、新しい録音を開始しません")
         post { if (runId == currentRun) step(Input.AudioStarted(s, false, "audio_release_timeout")) }
         return@onIo
       }

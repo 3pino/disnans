@@ -17,15 +17,15 @@ class BootReceiver : BroadcastReceiver() {
     // pinohub がすでに通知を渡しているなら、常駐サービスは要らない。起動直後は pinohub がまだつながっていないことが多いが、
     // 始めたサービスは、pinohub がつながったら自分で止まる
     if (PushRoute.viaPinohub(context)) {
-      DiagLog.i("[notify] pinohub が通知を渡すので、常駐サービスは始めません")
+      DiagLog.i("[notify] pinohub が通知を渡すので、常駐サービスは起動しません")
       return
     }
     try {
       NotifyService.start(context)
     } catch (ex: Exception) {
       // Android 12 以降は、起動時（バックグラウンド）から FGS を始められないことがある（機種や OS の版による）。
-      // 黙って通知が来なくなるのを避けるため、アプリを開いてもらうよう知らせる
-      DiagLog.w("[notify] 起動時に常駐サービスを始められませんでした", ex)
+      // 黙って通知が来なくなるのを避けるため、アプリを開くよう通知する
+      DiagLog.w("[notify] 起動時に常駐サービスを起動できませんでした", ex)
       NotifyService.askToOpen(context)
     }
   }

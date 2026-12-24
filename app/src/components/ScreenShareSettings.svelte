@@ -98,7 +98,7 @@
 </script>
 
 <Section title="画面共有" class="screen-share-settings">
-  <p class="muted screen-share-settings-note">次に共有を始めたときから使われます</p>
+  <p class="muted screen-share-settings-note">次の共有から適用されます</p>
 
   <SettingRow name="フレームレート" icon={Monitor}>
     {#snippet control()}

@@ -50,7 +50,7 @@ export function onServerChange(fn: () => void): () => void {
   return () => serverChangeListeners.delete(fn);
 }
 
-/** 実効の URL が変わっていれば、変わったと知らせる */
+/** 実効の URL が変わっていれば、変わったと通知する */
 function notifyIfChanged(before: string): void {
   if (getServerUrl() === before) return;
   for (const fn of [...serverChangeListeners]) fn();

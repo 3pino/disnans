@@ -32,7 +32,7 @@ internal class NotifierDiag(private val bridge: NotifierBridge) {
 
   fun clear(invoke: Invoke) {
     DiagLog.clear()
-    DiagLog.i("[app] 診断ログを消しました")
+    DiagLog.i("[app] 診断ログを削除しました")
     invoke.resolve()
   }
 

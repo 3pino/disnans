@@ -430,7 +430,7 @@ pub struct ApiError {
     pub message: String,
 }
 
-/// 通話の参加者（接続）が自分で知らせる状態。サーバーは中身を解釈せずに保存して配る。
+/// 通話の参加者（接続）が自分で送る状態。サーバーは中身を解釈せずに保存して配る。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CallStatus {
@@ -488,7 +488,7 @@ pub enum ClientEvent {
         #[ts(type = "unknown")]
         payload: serde_json::Value,
     },
-    /// セッションを開いた（画面に出している）ことを知らせる。返事として `session.presence` が届く。
+    /// セッションを開いた（画面に出している）ことを通知する。返事として `session.presence` が届く。
     #[serde(rename = "session.open")]
     SessionOpen { session_id: Id },
     /// セッションを閉じた。接続が切れたときも自動で閉じる。
@@ -508,7 +508,7 @@ pub enum ClientEvent {
     /// 通話から抜ける。接続が切れたときも自動で抜ける。
     #[serde(rename = "call.leave")]
     CallLeave,
-    /// 参加中であることを知らせる（約 5 秒ごと）。音声や状態が止まっても、クライアントが生きていれば届く。
+    /// 参加中であることを伝える（約 5 秒ごと）。音声や状態が止まっても、クライアントが生きていれば届く。
     /// 20 秒届かない参加者はサーバーが通話から外す。
     #[serde(rename = "call.alive")]
     CallAlive,

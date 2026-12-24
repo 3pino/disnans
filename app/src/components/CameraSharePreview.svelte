@@ -8,7 +8,7 @@
   import { facingOf, pickVideo, stopTracks, switchableCamera } from '../lib/call/screen/webCapture';
   import type { ScreenShareView } from '../lib/call/screen/view';
 
-  // カメラの共有を始める前のプレビュー。映像を見て、向きを選んでから「共有を始める」で始める（開いた映像をそのまま共有に渡す）。
+  // カメラの共有を始める前のプレビュー。映像を見て、向きを選んでから「共有を開始」で始める（開いた映像をそのまま共有に渡す）。
   // 向きは前回の向き（無ければ外カメラ）。切り替えは、カメラが 2 つ以上あるときだけ出す。閉じたら、渡していない映像は止める
   let { screen, onclose }: { screen: ScreenShareView; onclose: () => void } = $props();
 
@@ -91,7 +91,7 @@
         <Button class="camera-share-preview-switch" icon={SwitchCamera} onclick={switchCamera}>カメラを切り替え</Button>
       {/if}
       <Button class="camera-share-preview-cancel" onclick={onclose}>キャンセル</Button>
-      <Button class="camera-share-preview-start" variant="primary" icon={Video} disabled={!ready} onclick={start}>共有を始める</Button>
+      <Button class="camera-share-preview-start" variant="primary" icon={Video} disabled={!ready} onclick={start}>共有を開始</Button>
     </div>
   </div>
 </Modal>

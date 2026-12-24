@@ -408,7 +408,7 @@ const dlg = ui.modal({
 ui.toast(text: string, kind?: 'info' | 'error'): void
 ```
 
-画面の下に短いお知らせを出します。入力の誤りなどは `'error'` で知らせます。
+画面の下に短い通知を出します。入力の誤りなどは `'error'` で表示します。
 
 ### ui.confirm
 

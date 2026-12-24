@@ -171,7 +171,7 @@ declare global {
       readonly joined: boolean;
       /** 参加者。参加していれば自分（`self: true`）が先頭。参加していなくても、いま通話にいる人が入る */
       readonly participants: CallParticipant[];
-      /** 通話に参加する（マイクの許可などの失敗は本体がトーストで知らせる） */
+      /** 通話に参加する（マイクの許可などの失敗は本体がトーストで表示する） */
       join(): Promise<void>;
       /** 通話から抜ける */
       leave(): void;
@@ -511,7 +511,7 @@ declare global {
       order?: number;
       /** このメッセージに出すか。省略すると常に出す（送信中の仮表示には出さない）。例外を投げると出さない */
       when?(msg: Message): boolean;
-      /** 選ばれたとき。例外は本体がトーストで知らせる */
+      /** 選ばれたとき。例外は本体がトーストで表示する */
       run(msg: Message): void | Promise<void>;
     };
 
@@ -816,7 +816,7 @@ declare global {
       readonly card: Card;
       /**
        * いまこのセッションのビューを開いている人のユーザー ID（自分を含む。API v14）。
-       * 開いた・閉じたのは本体が知らせる（プレゼンス）。他の人の分も、変わるたびに届く
+       * 開いた・閉じたのは本体が通知する（プレゼンス）。他の人の分も、変わるたびに届く
        */
       readonly viewers: string[];
 
