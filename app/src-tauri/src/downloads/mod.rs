@@ -213,8 +213,27 @@ async fn stream_to_bounded(
     max_bytes: u64,
     too_large_msg: &str,
 ) -> Result<(), ReadFailure> {
+    stream_to_bounded_cancellable(download, file, max_bytes, too_large_msg, None).await
+}
+
+async fn stream_to_bounded_cancellable(
+    download: &mut SharedDownload,
+    file: &mut File,
+    max_bytes: u64,
+    too_large_msg: &str,
+    cancelled: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<(), ReadFailure> {
     let mut total: u64 = 0;
-    while let Some(chunk) = download.chunk().await? {
+    loop {
+        if cancelled.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Err(fail("aborted", "取り消しました"));
+        }
+        let Some(chunk) = download.chunk().await? else {
+            break;
+        };
+        if cancelled.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Err(fail("aborted", "取り消しました"));
+        }
         total += chunk.len() as u64;
         if total > max_bytes {
             return Err(fail("too_large", too_large_msg));
@@ -348,7 +367,7 @@ pub struct PrepareDragArgs {
 #[cfg(target_os = "android")]
 #[derive(Default)]
 pub struct DragCancelRegistry {
-    active: Mutex<std::collections::HashMap<String, std::sync::Arc<tokio::sync::Notify>>>,
+    active: Mutex<std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>>,
 }
 
 #[cfg(target_os = "android")]
@@ -370,13 +389,13 @@ impl Drop for DragCancelGuard<'_> {
 
 #[cfg(target_os = "android")]
 impl DragCancelRegistry {
-    fn register(&self, id: &str) -> std::sync::Arc<tokio::sync::Notify> {
-        let notify = std::sync::Arc::new(tokio::sync::Notify::new());
+    fn register(&self, id: &str) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+        let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         self.active
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .insert(id.to_owned(), notify.clone());
-        notify
+            .insert(id.to_owned(), flag.clone());
+        flag
     }
 
     pub fn cancel(&self, id: &str) -> bool {
@@ -385,8 +404,8 @@ impl DragCancelRegistry {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(id);
-        if let Some(notify) = found {
-            notify.notify_waiters();
+        if let Some(flag) = found {
+            flag.store(true, Ordering::Relaxed);
             true
         } else {
             false
@@ -430,41 +449,35 @@ pub async fn api_prepare_drag(
             mime,
         });
     }
-    let cancel_notify = args.cancel_id.as_deref().filter(|s| !s.is_empty()).map(|id| {
-        let notify = cancels.register(id);
+    let cancel_entry = args.cancel_id.as_deref().filter(|s| !s.is_empty()).map(|id| {
+        let flag = cancels.register(id);
         let guard = DragCancelGuard {
             registry: &cancels,
             id: id.to_owned(),
         };
-        (notify, guard)
+        (flag, guard)
     });
-    let cancelled_wait = async {
-        match cancel_notify.as_ref() {
-            Some((notify, _)) => notify.notified().await,
-            None => std::future::pending::<()>().await,
-        }
-    };
-    tokio::pin!(cancelled_wait);
+    let cancel_flag = cancel_entry.as_ref().map(|(f, _)| f.as_ref());
 
-    let rest = client(&args.server, args.dev_user.as_deref())?;
-    let mut download = tokio::select! {
-        res = rest.download(&args.path) => res?,
-        _ = &mut cancelled_wait => return Err(fail("aborted", "取り消しました")),
-    };
+    let mut download = client(&args.server, args.dev_user.as_deref())?
+        .download(&args.path)
+        .await?;
+    if cancel_flag.is_some_and(|c| c.load(Ordering::Relaxed)) {
+        return Err(fail("aborted", "取り消しました"));
+    }
     if download.len().is_some_and(|len| len > MAX_DRAG_BYTES) {
         return Err(fail("too_large", "大きすぎるためドラッグできません"));
     }
     fs::create_dir_all(&dir).map_err(|err| io_failure(&err))?;
     let (tmp, mut file) = reserve(&dir, "drag.part")?;
-    let streamed = tokio::select! {
-        res = stream_to_bounded(
-            &mut download,
-            &mut file,
-            MAX_DRAG_BYTES,
-            "大きすぎるためドラッグできません",
-        ) => res,
-        _ = &mut cancelled_wait => Err(fail("aborted", "取り消しました")),
-    };
+    let streamed = stream_to_bounded_cancellable(
+        &mut download,
+        &mut file,
+        MAX_DRAG_BYTES,
+        "大きすぎるためドラッグできません",
+        cancel_flag,
+    )
+    .await;
     drop(file);
     if let Err(err) = streamed {
         let _ = fs::remove_file(&tmp);
