@@ -213,8 +213,27 @@ async fn stream_to_bounded(
     max_bytes: u64,
     too_large_msg: &str,
 ) -> Result<(), ReadFailure> {
+    stream_to_bounded_cancellable(download, file, max_bytes, too_large_msg, None).await
+}
+
+async fn stream_to_bounded_cancellable(
+    download: &mut SharedDownload,
+    file: &mut File,
+    max_bytes: u64,
+    too_large_msg: &str,
+    cancelled: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<(), ReadFailure> {
     let mut total: u64 = 0;
-    while let Some(chunk) = download.chunk().await? {
+    loop {
+        if cancelled.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Err(fail("aborted", "取り消しました"));
+        }
+        let Some(chunk) = download.chunk().await? else {
+            break;
+        };
+        if cancelled.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Err(fail("aborted", "取り消しました"));
+        }
         total += chunk.len() as u64;
         if total > max_bytes {
             return Err(fail("too_large", too_large_msg));
@@ -332,13 +351,83 @@ fn drag_cache_key(server: &str, path: &str) -> String {
     format!("{a:016x}{b:016x}")
 }
 
+#[cfg(target_os = "android")]
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PrepareDragArgs {
+    pub server: String,
+    #[serde(default)]
+    pub dev_user: Option<String>,
+    pub path: String,
+    pub name: String,
+    #[serde(default)]
+    pub cancel_id: Option<String>,
+}
+
+#[cfg(target_os = "android")]
+#[derive(Default)]
+pub struct DragCancelRegistry {
+    active: Mutex<std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>>,
+}
+
+#[cfg(target_os = "android")]
+struct DragCancelGuard<'a> {
+    registry: &'a DragCancelRegistry,
+    id: String,
+}
+
+#[cfg(target_os = "android")]
+impl Drop for DragCancelGuard<'_> {
+    fn drop(&mut self) {
+        self.registry
+            .active
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.id);
+    }
+}
+
+#[cfg(target_os = "android")]
+impl DragCancelRegistry {
+    fn register(&self, id: &str) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+        let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.active
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.to_owned(), flag.clone());
+        flag
+    }
+
+    pub fn cancel(&self, id: &str) -> bool {
+        let found = self
+            .active
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(id);
+        if let Some(flag) = found {
+            flag.store(true, Ordering::Relaxed);
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// Cancel an in-flight Android drag preparation download by its `cancelId`.
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub fn api_cancel_drag(cancels: State<'_, DragCancelRegistry>, cancel_id: String) -> bool {
+    cancels.cancel(&cancel_id)
+}
+
 /// Download a server file into `app_cache_dir/dnd-out/` for Android cross-app drag-and-drop.
 /// Reuses cache only for immutable `/api/files/` items; always refreshes `/api/shared/`.
 #[cfg(target_os = "android")]
 #[tauri::command]
 pub async fn api_prepare_drag(
     app: AppHandle<Wry>,
-    args: DownloadArgs,
+    cancels: State<'_, DragCancelRegistry>,
+    args: PrepareDragArgs,
 ) -> Result<PreparedDrag, ReadFailure> {
     use tauri::Manager;
     if !is_download_path(&args.path) {
@@ -360,19 +449,33 @@ pub async fn api_prepare_drag(
             mime,
         });
     }
+    let cancel_entry = args.cancel_id.as_deref().filter(|s| !s.is_empty()).map(|id| {
+        let flag = cancels.register(id);
+        let guard = DragCancelGuard {
+            registry: &cancels,
+            id: id.to_owned(),
+        };
+        (flag, guard)
+    });
+    let cancel_flag = cancel_entry.as_ref().map(|(f, _)| f.as_ref());
+
     let mut download = client(&args.server, args.dev_user.as_deref())?
         .download(&args.path)
         .await?;
+    if cancel_flag.is_some_and(|c| c.load(Ordering::Relaxed)) {
+        return Err(fail("aborted", "取り消しました"));
+    }
     if download.len().is_some_and(|len| len > MAX_DRAG_BYTES) {
         return Err(fail("too_large", "大きすぎるためドラッグできません"));
     }
     fs::create_dir_all(&dir).map_err(|err| io_failure(&err))?;
     let (tmp, mut file) = reserve(&dir, "drag.part")?;
-    let streamed = stream_to_bounded(
+    let streamed = stream_to_bounded_cancellable(
         &mut download,
         &mut file,
         MAX_DRAG_BYTES,
         "大きすぎるためドラッグできません",
+        cancel_flag,
     )
     .await;
     drop(file);

@@ -3,6 +3,7 @@
 @import '@3pino/design-system';
 /* UI の文字は、長押し・ドラッグで選択させない（入力欄の中身と、`.selectable` を付けたものだけ選べる。メッセージ本文・エラーの原因など） */
 @import '@3pino/design-system/no-select.css';
+@import './lib/drag.css';
 
 /* チャットの画像の大きさ（テーマの theme.css の :root で変えられる）。全デバイス共通 */
 :root {

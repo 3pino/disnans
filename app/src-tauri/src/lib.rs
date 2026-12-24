@@ -321,10 +321,12 @@ pub fn run() {
     #[cfg(target_os = "android")]
     {
         builder = builder
+            .manage(downloads::DragCancelRegistry::default())
             .invoke_handler(shared_handler!(
                 read_shared_file,
                 discard_shared_file,
                 downloads::api_prepare_drag,
+                downloads::api_cancel_drag,
             ))
             .setup(|app| {
                 use tauri::Manager;

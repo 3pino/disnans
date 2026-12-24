@@ -275,12 +275,38 @@ export class PluginHost {
               items: readonly { url: string; name: string; mime: string | null; size: number }[],
               opts?: { dragId?: string; begin?: () => boolean },
             ) => {
+              const activeToasts = new Map<string, number[]>();
+              const dismissToast = (name: string) => {
+                const queue = activeToasts.get(name);
+                if (!queue || queue.length === 0) return;
+                const id = queue.shift()!;
+                if (queue.length === 0) activeToasts.delete(name);
+                ui.dismiss(id);
+              };
               const res = await startAndroidDeferredDrag(items, {
                 ...opts,
                 onDownloadStart: (name, cancel) => {
-                  ui.toast(`ダウンロード中: ${name}`, 'info', { label: '取り消す', run: cancel });
+                  const id = ui.toast(
+                    `ダウンロード中: ${name}`,
+                    'info',
+                    {
+                      label: '取り消す',
+                      run: () => {
+                        dismissToast(name);
+                        cancel();
+                      },
+                    },
+                    null,
+                  );
+                  const queue = activeToasts.get(name) ?? [];
+                  queue.push(id);
+                  activeToasts.set(name, queue);
                 },
-                onDownloadError: (_name, err) => {
+                onDownloadEnd: (name) => {
+                  dismissToast(name);
+                },
+                onDownloadError: (name, err) => {
+                  dismissToast(name);
                   ui.toast(`ファイルを渡せませんでした: ${err}`, 'error');
                 },
               });
