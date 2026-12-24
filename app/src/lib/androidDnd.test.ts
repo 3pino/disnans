@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -24,12 +25,16 @@ vi.mock('./config', async (orig) => ({
 }));
 
 import {
+  createAndroidPluginOsDrop,
   listenAndroidHover,
+  listenAndroidOwnDrop,
   prepareAndroidDrag,
   readyAndroidDrag,
   resetAndroidDragCache,
+  routeAndroidDrop,
   SHARED_FRESH_TTL_MS,
   startAndroidDrag,
+  startAndroidDragMany,
 } from './androidDnd';
 
 describe('androidDnd', () => {
@@ -143,15 +148,98 @@ describe('androidDnd', () => {
 
     const events: unknown[] = [];
     const off = await listenAndroidHover((ev) => events.push(ev));
-    emit({ type: 'over', x: 10, y: 20 });
+    emit({ type: 'over', x: 10, y: 20, own: true, dragId: 'p-1' });
     emit({ type: 'leave' });
     emit({ type: 'bad' });
     expect(mocks.addPluginListener).toHaveBeenCalledWith('notifier', 'dnd_hover', expect.any(Function));
     expect(events).toEqual([
-      { type: 'over', position: { x: 10, y: 20 } },
+      { type: 'over', position: { x: 10, y: 20 }, own: true, dragId: 'p-1' },
       { type: 'leave', position: null },
     ]);
     off();
     expect(unregister).toHaveBeenCalledTimes(1);
+  });
+
+  it('forwards dnd_own_drop and starts multi-file plugin drags', async () => {
+    const unregister = vi.fn(async () => {});
+    let emit!: (p: unknown) => void;
+    mocks.addPluginListener.mockImplementationOnce(async (_p, _e, cb) => {
+      emit = cb;
+      return { unregister };
+    });
+    const ownDrops: unknown[] = [];
+    const off = await listenAndroidOwnDrop((ev) => ownDrops.push(ev));
+    emit({ dragId: 'p-2', x: 30, y: 40 });
+    emit({ x: 10, y: 20 });
+    expect(mocks.addPluginListener).toHaveBeenCalledWith('notifier', 'dnd_own_drop', expect.any(Function));
+    expect(ownDrops).toEqual([{ dragId: 'p-2', position: { x: 30, y: 40 } }]);
+    off();
+    expect(unregister).toHaveBeenCalledTimes(1);
+
+    mocks.invoke.mockResolvedValueOnce(undefined);
+    const res = await startAndroidDragMany(
+      [
+        { file: { path: '/cache/dnd-out/1/a.png', name: 'a.png', mime: 'image/png' }, url: 'http://server.test/api/shared/a.png' },
+        { file: { path: '/cache/dnd-out/2/b.txt', name: 'b.txt', mime: 'text/plain' }, url: 'http://server.test/api/shared/b.txt' },
+      ],
+      'p-3',
+    );
+    expect(res).toEqual({ ok: true });
+    expect(mocks.invoke).toHaveBeenCalledWith('plugin:notifier|start_drag', {
+      items: [
+        { path: '/cache/dnd-out/1/a.png', name: 'a.png', mime: 'image/png' },
+        { path: '/cache/dnd-out/2/b.txt', name: 'b.txt', mime: 'text/plain' },
+      ],
+      dragId: 'p-3',
+    });
+  });
+
+  it('routes Android drops to plugin .file-explorer, reads entries, and discards unread files on release', async () => {
+    const explorerEl = document.createElement('div');
+    explorerEl.className = 'file-explorer';
+    document.body.appendChild(explorerEl);
+    const orig = (document as Document & { elementFromPoint?: unknown }).elementFromPoint;
+    (document as Document & { elementFromPoint: unknown }).elementFromPoint = () => explorerEl;
+    try {
+      const osDrop = createAndroidPluginOsDrop();
+      const got: unknown[] = [];
+      const off = await osDrop.listen((ev) => got.push(ev));
+
+      const routed = routeAndroidDrop({
+        source: 'drop',
+        x: 15,
+        y: 25,
+        files: [
+          { path: '/cache/disnans-share/1/a.txt', name: 'a.txt', mime: 'text/plain', size: 3 },
+          { path: '/cache/disnans-share/2/b.txt', name: 'b.txt', mime: 'text/plain', size: 4 },
+        ],
+        errors: ['warn'],
+      });
+      expect(routed).toBe(true);
+      expect(got).toHaveLength(1);
+      const id = (got[0] as { id: number }).id;
+      const { entries, skipped } = await osDrop.entries(id);
+      expect(skipped).toEqual(['warn']);
+      expect(entries).toHaveLength(2);
+
+      // Read only the first file; release must discard the second unread file without reading it.
+      mocks.invoke.mockResolvedValueOnce(new Uint8Array([1, 2, 3]).buffer);
+      const first = entries[0];
+      if (!first.dir) {
+        const blob = await first.read();
+        expect(blob.size).toBe(3);
+      }
+      expect(mocks.invoke).toHaveBeenCalledWith('read_shared_file', { path: '/cache/disnans-share/1/a.txt' });
+
+      mocks.invoke.mockResolvedValueOnce(undefined);
+      await osDrop.release(id);
+      expect(mocks.invoke).toHaveBeenCalledWith('discard_shared_file', { path: '/cache/disnans-share/2/b.txt' });
+      expect(mocks.invoke).not.toHaveBeenCalledWith('discard_shared_file', { path: '/cache/disnans-share/1/a.txt' });
+
+      off();
+    } finally {
+      (document as Document & { elementFromPoint?: unknown }).elementFromPoint = orig;
+      explorerEl.remove();
+    }
   });
 });

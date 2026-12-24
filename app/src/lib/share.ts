@@ -1,5 +1,6 @@
 import { isAndroid, isTauri } from './platform';
 import { invokeNative } from '@3pino/app-kit-web/core/nativeInvoke';
+import { routeAndroidDrop } from './androidDnd';
 import { shareInbox } from './stores/shareInbox.svelte';
 import { ui } from './stores/ui.svelte';
 
@@ -35,6 +36,7 @@ function dropHitsChat(share: Share): boolean {
 
 async function receive(share: Share): Promise<void> {
   const isDrop = share.source === 'drop';
+  if (isDrop && routeAndroidDrop(share)) return;
   const label = isDrop ? 'ドロップを受け取れませんでした' : '共有を受け取れませんでした';
   for (const err of share.errors ?? []) ui.toast(`${label}（${err}）`, 'error');
   if (isDrop && !dropHitsChat(share)) return;

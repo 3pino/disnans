@@ -44,22 +44,22 @@ async function loadWith(id: string, minApiVersion: number): Promise<PluginHost> 
 }
 
 describe('ホスト API の版', () => {
-  it('本体の版は 20', () => {
-    expect(API_VERSION).toBe(20);
+  it('本体の版は 21', () => {
+    expect(API_VERSION).toBe(21);
   });
 
-  it.each([2, 9, 17, 18, 19, 20])('minApiVersion %i のプラグインは読み込む', async (min) => {
+  it.each([2, 9, 17, 18, 19, 20, 21])('minApiVersion %i のプラグインは読み込む', async (min) => {
     const host = await loadWith(`p${min}`, min);
     expect(scripts.some((t) => t.includes(`main p${min}`))).toBe(true);
     // 版の判定では止まらない（import の失敗は、このテストの偽の Blob URL のため）
     expect(host.errors[`p${min}`] ?? '').not.toContain('ホスト API');
   });
 
-  it('minApiVersion 21（本体より新しい）は読み込まず、版を示して更新を促す', async () => {
-    const host = await loadWith('p21', 21);
+  it('minApiVersion 22（本体より新しい）は読み込まず、版を示して更新を促す', async () => {
+    const host = await loadWith('p22', 22);
     expect(scripts).toEqual([]);
-    expect(host.errors['p21']).toContain('v20');
-    expect(host.errors['p21']).toContain('v21');
-    expect(host.errors['p21']).toContain('アプリを更新');
+    expect(host.errors['p22']).toContain('v21');
+    expect(host.errors['p22']).toContain('v22');
+    expect(host.errors['p22']).toContain('アプリを更新');
   });
 });

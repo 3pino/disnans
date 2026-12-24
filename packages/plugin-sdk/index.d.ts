@@ -731,11 +731,13 @@ declare global {
 
     /** 本体の OS ドロップ（API 19。explorer-kit の osDrop と同じ形）。プラグインが view を出している間だけ listen する */
     type OsDropEntry = { rel: string; dir: true } | { rel: string; dir: false; size: number; read: () => Promise<Blob> };
-    type NativeDropEvent = { type: 'enter' | 'over' | 'drop' | 'leave'; paths: string[]; position: { x: number; y: number } | null };
+    type NativeDropEvent = { type: 'enter' | 'over' | 'drop' | 'leave'; paths: string[]; position: { x: number; y: number } | null; own?: boolean; dragId?: string };
+    type OwnDropEvent = { dragId: string; position: { x: number; y: number } | null };
     type OsDropEvent = { id: number | null; error?: string | null; position: { x: number; y: number } | null };
     interface OsDropPort {
       listenNative(handler: (ev: NativeDropEvent) => void): Promise<Cleanup>;
       listen(handler: (ev: OsDropEvent) => void): Promise<Cleanup>;
+      listenOwnDrop?(handler: (ev: OwnDropEvent) => void): Promise<Cleanup>;
       entries(id: number): Promise<{ entries: OsDropEntry[]; skipped: string[] }>;
       release(id: number): Promise<void>;
       rootsOf(dt: DataTransfer | null | undefined): FileSystemEntry[];
@@ -1095,6 +1097,8 @@ declare global {
       pickSharedFiles(opts?: { multiple?: boolean; folderOnly?: boolean }): Promise<SharedEntry[] | null>;
       /** OS からのドロップの口（API 19）。explorer-kit の osDrop と同じ形。プラグインが view を出している間だけ listen する */
       readonly osDrop: OsDropPort;
+      /** Optional (API 21, Android): start a cross-app read-only drag for shared files on the current server. */
+      dragOut?(items: readonly { url: string; name: string }[], opts?: { dragId?: string }): Promise<void>;
       /** チャットからフォルダへ持っていくドラッグの型（API 19。本体の値と同じ） */
       readonly dragType: string;
     }

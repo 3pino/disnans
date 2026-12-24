@@ -22,8 +22,8 @@ describe('API_CHANGES', () => {
 });
 
 describe('API v19（files.url・upload・size・ゴミ箱・ui.navItem・openLightbox など。追加だけ）', () => {
-  it('本体の版は 20。v19 の表には行を足さない（追加の版は 20 の行で書く）', () => {
-    expect(API_VERSION).toBe(20);
+  it('本体の版は 21。v19 の表には行を足さない（追加の版は 20 の行で書く）', () => {
+    expect(API_VERSION).toBe(21);
     expect(API_CHANGES.some((c) => c.version === 19)).toBe(false);
   });
 

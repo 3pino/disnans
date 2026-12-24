@@ -33,7 +33,7 @@ import { loadLucide, registerIcon } from '../icons.svelte';
 import { API_VERSION, errorMessage, type HostServices, type Manifest, type PluginClass } from './types';
 import { viewTexts } from '../viewTexts';
 import { onServerChange } from '../config';
-import { isLinuxDesktop, isTauri, osName } from '../platform';
+import { isAndroid, isLinuxDesktop, isTauri, osName } from '../platform';
 import { downloadFile, interceptDownload } from '../download';
 import { messageSearch } from '../stores/search.svelte';
 import { copyText } from '@3pino/app-kit-web/core/clipboard';
@@ -42,6 +42,7 @@ import { readClipboardImage, readNativeClipboardImage } from '../clipboardImage'
 import { mountPdfThumb } from './ui/pdfThumb';
 import { setLinkOpener } from '../linkOpener.svelte';
 import { listenNativeDrop, listenOsDrop, osDropEntries, osDropRelease, dropRootsOf, entriesFromDropRoots } from '../dropFiles';
+import { createAndroidPluginOsDrop, prepareAndroidDrag, startAndroidDragMany, type PreparedDrag } from '../androidDnd';
 import { pickSharedFiles } from './sharedPicker';
 import { legacyExplorerDirs } from '../legacyExplorer';
 import type { UiDeps } from './ui';
@@ -365,14 +366,34 @@ export class PluginHost {
           return ok;
         }),
         ...this.apiV19Ui(),
-        osDrop: {
-          listenNative: (handler) => listenNativeDrop(handler),
-          listen: (handler) => listenOsDrop(handler),
-          entries: (id) => osDropEntries(id),
-          release: (id) => osDropRelease(id),
-          rootsOf: (dt) => dropRootsOf(dt),
-          entriesFromRoots: (roots) => entriesFromDropRoots(roots),
-        },
+        osDrop: isAndroid()
+          ? createAndroidPluginOsDrop()
+          : {
+              listenNative: (handler) => listenNativeDrop(handler),
+              listen: (handler) => listenOsDrop(handler),
+              entries: (id) => osDropEntries(id),
+              release: (id) => osDropRelease(id),
+              rootsOf: (dt) => dropRootsOf(dt),
+              entriesFromRoots: (roots) => entriesFromDropRoots(roots),
+            },
+        ...(isAndroid()
+          ? {
+              dragOut: async (items: readonly { url: string; name: string }[], opts?: { dragId?: string }) => {
+                if (!Array.isArray(items) || items.length === 0) return;
+                const prepared: { file: PreparedDrag; url: string }[] = [];
+                for (const item of items) {
+                  if (!item || typeof item.url !== 'string' || typeof item.name !== 'string') {
+                    throw new PluginError('invalid_argument', 'dragOut の引数が不正です');
+                  }
+                  const res = await prepareAndroidDrag(item.url, item.name);
+                  if (!res.ok) throw new PluginError('failed', res.error);
+                  prepared.push({ file: res.file, url: item.url });
+                }
+                const started = await startAndroidDragMany(prepared, opts?.dragId);
+                if (!started.ok) throw new PluginError('failed', started.error);
+              },
+            }
+          : {}),
       }),
       PluginError,
       VersionConflictError,
