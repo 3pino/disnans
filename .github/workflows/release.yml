@@ -57,7 +57,7 @@ jobs:
             . -> target
             app/src-tauri -> target
           cache-key: release-desktop
-          linux-packages: libunwind-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire
+          linux-packages: libunwind-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
           tauri-signing-private-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           tauri-signing-private-key-password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       # 公開（publish）の前に、同梱した CLI を確かめる。失敗すると desktop が失敗し、公開に進まない。
@@ -194,3 +194,4 @@ jobs:
         with:
           app: disnans
           version: ${{ needs.create-release.outputs.version }}
+          bundles: deb nsis

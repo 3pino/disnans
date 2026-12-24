@@ -24,7 +24,6 @@ Discord 代替の SNS
 | Android | `disnans_*_android-arm64.apk` | ダウンロードした APK を開く。「この提供元のアプリを許可」の確認が出たら許可する |
 | Windows | `disnans_*_x64-setup.exe` | 実行してインストールする。「Windows によって PC が保護されました」と出たら「詳細情報」→「実行」 |
 | Linux（Ubuntu / Debian） | `disnans_*_amd64.deb` | `sudo apt install ./disnans_*_amd64.deb` |
-| Linux（その他） | `disnans_*_amd64.AppImage` | `chmod +x` で実行権限を付けて起動する |
 
 Windows の `.exe` と Linux の `.deb` を入れると、CLI・TUI の `disnans` も使えるようになります。
 
@@ -44,7 +43,7 @@ Windows の `.exe` と Linux の `.deb` を入れると、CLI・TUI の `disnans
 - メインチャットに投稿されると、投稿者以外の全員に通知が届きます。「サイレント送信」（送信ボタンを上へなぞって送る）では通知しません。
 - Android: [Pinohub](https://github.com/3pino/pinohub) を入れて、サーバーにつないでいれば、通知は Pinohub が届けます（通知を出すのは Disnans です）。このとき、「通知を受け取っています」という常駐の通知は出ません。
 - Android で Pinohub を入れていない、または止まっているときは、これまでどおり Disnans が自分でサーバーにつなぎます。「通知を受け取っています」という通知が常に表示されますが、オフにして構いません。
-- Linux のトレイ: システムトレイのアイコンに `libayatana-appindicator3-1` が要ります（`.deb` は依存として入れます。AppImage などでは `sudo apt install libayatana-appindicator3-1`。GNOME ではトレイを出す拡張機能「AppIndicator and KStatusNotifierItem Support」も要ります）。
+- Linux のトレイ: システムトレイのアイコンに `libayatana-appindicator3-1` が要ります（`.deb` は依存として入れます。GNOME ではトレイを出す拡張機能「AppIndicator and KStatusNotifierItem Support」も要ります）。
 
 ### 通話
 
@@ -66,7 +65,6 @@ Windows の `.exe` と Linux の `.deb` を入れると、CLI・TUI の `disnans
 
 ```sh
 scripts/log-linux.sh                             # deb で入れた disnans-app
-scripts/log-linux.sh /path/to/disnans.AppImage    # AppImage の場合
 ```
 
 GTK・GStreamer・Rust のログを `${XDG_STATE_HOME:-$HOME/.local/state}/disnans/logs/` に保存して起動します（保存先は起動時に表示）。ターミナルを閉じても記録は続き、ファイルはその利用者のみが読める権限で作ります。JavaScript の Console はこのログに保存されません。普段の起動設定は変わりません。

@@ -4,7 +4,7 @@ set -euo pipefail
 
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
   printf '使い方: %s [実行ファイル [引数...]]\n' "$0"
-  printf '既定: disnans-app（deb）。AppImage はそのパスを指定。\n'
+  printf '既定: disnans-app（deb）。\n'
   printf '先にトレイの「終了」で完全に終了してください。\n'
   printf '保存先: ${XDG_STATE_HOME:-$HOME/.local/state}/disnans/logs\n'
   printf 'DISNANS_LOG_DIR / GST_DEBUG / G_MESSAGES_DEBUG / RUST_BACKTRACE で変更できます。\n'
@@ -21,7 +21,7 @@ if command -v pgrep >/dev/null && pgrep -u "$(id -u)" -x disnans-app >/dev/null;
 fi
 if [[ $# == 0 ]]; then set -- disnans-app; fi
 if ! command -v "$1" >/dev/null; then
-  echo "実行ファイルを開けません: $1（AppImage は実行権限も確認してください）" >&2
+  echo "実行ファイルを開けません: $1" >&2
   exit 1
 fi
 

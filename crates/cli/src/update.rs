@@ -3,7 +3,7 @@
 //! GUI のアップデートと同じ `latest.json` を見る。入れ方は導入方法で変わる。
 //! - Linux の `.deb`（`/usr/bin/disnans`）: 同じリリースの `.deb` を取得して `apt-get install`（root でなければ `sudo` 経由）。
 //! - Windows: `latest.json` のインストーラー（NSIS）を取得して起動する（このコマンドは待たずに終わる）。
-//! - それ以外（AppImage・ソースからのビルドなど）: 自動では入れず、案内だけ出す。
+//! - それ以外（ソースからのビルドなど）: 自動では入れず、案内だけ出す。
 //!
 //! 注意: 取得物の署名（minisign）はこのコマンドでは検証しない。信頼の根拠は HTTPS（OS の証明書ストア）と
 //! GitHub のリリースだけ。
@@ -60,7 +60,7 @@ fn detect_method(exe: &Path, os: &str, arch: &str) -> Method {
         "windows" => Method::WindowsSetup,
         "linux" if exe.starts_with("/usr/bin") => Method::Deb,
         "linux" => Method::Manual(
-            "/usr/bin にインストールした .deb ではないため、自動更新できません（AppImage などは GUI のアップデートか、リリースページから入れ直してください）"
+            "/usr/bin にインストールした .deb ではないため、自動更新できません（リリースページの .deb をインストールしてください）"
                 .into(),
         ),
         other => Method::Manual(format!("{other} には対応していません")),
