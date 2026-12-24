@@ -5,6 +5,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Pure validation and sanitization helpers for Android cross-app drag and drop.
@@ -26,24 +27,56 @@ object DndRules {
 
   class DropLimitException(message: String) : IOException(message)
 
+  enum class DragDecision {
+    OWN_DRAG,
+    IGNORE_TO_WEBVIEW,
+    EXTERNAL_ACCEPT,
+  }
+
   /**
-   * Remembers whether the current drag was accepted at ACTION_DRAG_STARTED.
-   * Once a drag is ignored, every subsequent event until ACTION_DRAG_ENDED returns false
-   * so WebView continues receiving internal and text drags untouched.
+   * Single-shot token attached as DragEvent.localState for Disnans's own outgoing drags.
+   * Ensures our own drags never leak to WebView as external HTML5 file drops (which would
+   * leave the drop overlay stuck) and plugin own drops can never fire twice.
+   */
+  class OwnDragToken(val dragId: String) {
+    private val claimed = AtomicBoolean(false)
+
+    fun tryClaim(): Boolean = claimed.compareAndSet(false, true)
+  }
+
+  /**
+   * Remembers how the current drag was classified at ACTION_DRAG_STARTED.
+   * OWN_DRAG and EXTERNAL_ACCEPT are consumed natively until ACTION_DRAG_ENDED.
+   * IGNORE_TO_WEBVIEW returns false until ACTION_DRAG_ENDED so WebView keeps internal/text drags.
    */
   class DragEventGate {
-    private var accepted = false
+    private var decision = DragDecision.IGNORE_TO_WEBVIEW
 
-    fun onStarted(ignored: Boolean): Boolean {
-      accepted = !ignored
-      return accepted
+    fun onStarted(decision: DragDecision): Boolean {
+      this.decision = decision
+      return decision != DragDecision.IGNORE_TO_WEBVIEW
     }
+
+    fun onStarted(ignored: Boolean): Boolean =
+      onStarted(if (ignored) DragDecision.IGNORE_TO_WEBVIEW else DragDecision.EXTERNAL_ACCEPT)
 
     fun shouldProcess(isEnded: Boolean): Boolean {
-      val allow = accepted
-      if (isEnded) accepted = false
+      val allow = decision == DragDecision.EXTERNAL_ACCEPT
+      if (isEnded) decision = DragDecision.IGNORE_TO_WEBVIEW
       return allow
     }
+
+    fun consume(isEnded: Boolean): DragDecision {
+      val d = decision
+      if (isEnded) decision = DragDecision.IGNORE_TO_WEBVIEW
+      return d
+    }
+  }
+
+  fun classifyDragStart(isOwnDrag: Boolean, hasLocalState: Boolean, mimeTypes: List<String> = emptyList()): DragDecision {
+    if (isOwnDrag) return DragDecision.OWN_DRAG
+    if (shouldIgnoreDragStart(hasLocalState, mimeTypes)) return DragDecision.IGNORE_TO_WEBVIEW
+    return DragDecision.EXTERNAL_ACCEPT
   }
 
   /**

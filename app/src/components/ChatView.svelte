@@ -39,6 +39,30 @@
     if (needsFirstLoad(client.ready, timeline)) void timeline.load();
   });
 
+  // Ensure the drop overlay ("ここに添付") never stays stuck under any termination path:
+  // drop, leaving the screen, drag cancel, touch cancel, focus loss, or app switching.
+  $effect(() => {
+    const clearOverlay = () => {
+      dragDepth = 0;
+      nativeOver = false;
+    };
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') clearOverlay();
+    };
+    window.addEventListener('dragend', clearOverlay, true);
+    window.addEventListener('drop', clearOverlay, false);
+    window.addEventListener('blur', clearOverlay);
+    window.addEventListener('touchcancel', clearOverlay, true);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('dragend', clearOverlay, true);
+      window.removeEventListener('drop', clearOverlay, false);
+      window.removeEventListener('blur', clearOverlay);
+      window.removeEventListener('touchcancel', clearOverlay, true);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  });
+
   // Android: track in-page dragstart/dragend so internal text drags are never appended as external drops.
   // Also clear on drop (bubble phase, after ChatView.ondrop checks it) and touchstart so a missing dragend never locks external drops.
   $effect(() => {
@@ -94,7 +118,7 @@
     let alive = true;
     void listenAndroidHover((ev) => {
       if (!section) return;
-      if (ev.type === 'leave') {
+      if (ev.type === 'leave' || ev.own) {
         nativeOver = false;
       } else {
         nativeOver = ev.position !== null && overChat(ev.position, section);
@@ -156,8 +180,9 @@
     if (hasFiles(e) || hasExternalText(e)) dragDepth = Math.max(0, dragDepth - 1);
   }}
   ondrop={(e) => {
+    dragDepth = 0;
+    nativeOver = false;
     if (hasExternalText(e)) {
-      dragDepth = 0;
       // R3: RichInput (ProseMirror) handles drops and calls preventDefault() without stopping propagation.
       if (e.defaultPrevented) return;
       e.preventDefault();
@@ -167,7 +192,6 @@
     }
     if (!hasFiles(e)) return;
     e.preventDefault();
-    dragDepth = 0;
     // Linux は上の Tauri のドロップで受けるので、ここでは受けない（同じファイルを二重に添付しないため）
     if (isLinuxDesktop()) return;
     const files = [...(e.dataTransfer?.files ?? [])];

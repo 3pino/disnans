@@ -8,8 +8,14 @@ vi.mock('../lib/platform', async (orig) => ({
   isAndroid: () => true,
   isLinuxDesktop: () => false,
 }));
+const hoverMock = vi.hoisted(() => ({
+  handler: null as null | ((ev: { type: 'enter' | 'over' | 'leave'; position: { x: number; y: number } | null; own?: boolean }) => void),
+}));
 vi.mock('../lib/androidDnd', () => ({
-  listenAndroidHover: async () => () => {},
+  listenAndroidHover: async (fn: (ev: { type: 'enter' | 'over' | 'leave'; position: { x: number; y: number } | null; own?: boolean }) => void) => {
+    hoverMock.handler = fn;
+    return () => { hoverMock.handler = null; };
+  },
 }));
 vi.mock('./MessageList.svelte', async () => ({ default: (await import('../test-support/ChatChildStub.svelte')).default }));
 vi.mock('./SearchResults.svelte', async () => ({ default: (await import('../test-support/ChatChildStub.svelte')).default }));
@@ -88,5 +94,40 @@ describe('ChatView Android text drops (R3 & internalDragActive)', () => {
     window.dispatchEvent(new Event('touchstart', { bubbles: true }));
     chat().dispatchEvent(makeTextDragEvent('drop', 'external-after-touch'));
     expect(appended()).toEqual(['external-after-drop', 'external-after-touch']);
+  });
+
+  it('clears the drop overlay on dragend, blur, touchcancel, visibilitychange, and ignores own drags', () => {
+    const show = () => {
+      chat().dispatchEvent(makeTextDragEvent('dragenter', 'hello'));
+      flushSync();
+      expect(overlay()).not.toBeNull();
+    };
+
+    show();
+    window.dispatchEvent(new Event('dragend', { bubbles: true }));
+    flushSync();
+    expect(overlay()).toBeNull();
+
+    show();
+    window.dispatchEvent(new Event('blur'));
+    flushSync();
+    expect(overlay()).toBeNull();
+
+    show();
+    window.dispatchEvent(new Event('touchcancel', { bubbles: true }));
+    flushSync();
+    expect(overlay()).toBeNull();
+
+    show();
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    flushSync();
+    expect(overlay()).toBeNull();
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+
+    // Own drag hover events from plugins never show the chat drop overlay.
+    hoverMock.handler?.({ type: 'over', position: { x: 10, y: 10 }, own: true });
+    flushSync();
+    expect(overlay()).toBeNull();
   });
 });

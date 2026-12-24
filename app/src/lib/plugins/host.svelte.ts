@@ -33,7 +33,7 @@ import { loadLucide, registerIcon } from '../icons.svelte';
 import { API_VERSION, errorMessage, type HostServices, type Manifest, type PluginClass } from './types';
 import { viewTexts } from '../viewTexts';
 import { onServerChange } from '../config';
-import { isLinuxDesktop, isTauri, osName } from '../platform';
+import { isAndroid, isLinuxDesktop, isTauri, osName } from '../platform';
 import { downloadFile, interceptDownload } from '../download';
 import { messageSearch } from '../stores/search.svelte';
 import { copyText } from '@3pino/app-kit-web/core/clipboard';
@@ -42,6 +42,7 @@ import { readClipboardImage, readNativeClipboardImage } from '../clipboardImage'
 import { mountPdfThumb } from './ui/pdfThumb';
 import { setLinkOpener } from '../linkOpener.svelte';
 import { listenNativeDrop, listenOsDrop, osDropEntries, osDropRelease, dropRootsOf, entriesFromDropRoots } from '../dropFiles';
+import { createAndroidPluginOsDrop, startAndroidDeferredDrag } from '../androidDnd';
 import { pickSharedFiles } from './sharedPicker';
 import { legacyExplorerDirs } from '../legacyExplorer';
 import type { UiDeps } from './ui';
@@ -268,6 +269,25 @@ export class PluginHost {
           this.fileListeners.delete(cb);
         };
       },
+      ...(isAndroid()
+        ? {
+            dragOut: async (
+              items: readonly { url: string; name: string; mime: string | null; size: number }[],
+              opts?: { dragId?: string; begin?: () => boolean },
+            ) => {
+              const res = await startAndroidDeferredDrag(items, {
+                ...opts,
+                onDownloadStart: (name, cancel) => {
+                  ui.toast(`ダウンロード中: ${name}`, 'info', { label: '取り消す', run: cancel });
+                },
+                onDownloadError: (_name, err) => {
+                  ui.toast(`ファイルを渡せませんでした: ${err}`, 'error');
+                },
+              });
+              if (!res.ok) throw new PluginError('failed', res.error);
+            },
+          }
+        : {}),
     },
     pluginIcon: (id) => this.pluginIcon(id),
     registerIcon: (name, svg) => registerIcon(name, svg),
@@ -365,14 +385,16 @@ export class PluginHost {
           return ok;
         }),
         ...this.apiV19Ui(),
-        osDrop: {
-          listenNative: (handler) => listenNativeDrop(handler),
-          listen: (handler) => listenOsDrop(handler),
-          entries: (id) => osDropEntries(id),
-          release: (id) => osDropRelease(id),
-          rootsOf: (dt) => dropRootsOf(dt),
-          entriesFromRoots: (roots) => entriesFromDropRoots(roots),
-        },
+        osDrop: isAndroid()
+          ? createAndroidPluginOsDrop()
+          : {
+              listenNative: (handler) => listenNativeDrop(handler),
+              listen: (handler) => listenOsDrop(handler),
+              entries: (id) => osDropEntries(id),
+              release: (id) => osDropRelease(id),
+              rootsOf: (dt) => dropRootsOf(dt),
+              entriesFromRoots: (roots) => entriesFromDropRoots(roots),
+            },
       }),
       PluginError,
       VersionConflictError,

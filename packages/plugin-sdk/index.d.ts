@@ -731,11 +731,13 @@ declare global {
 
     /** 本体の OS ドロップ（API 19。explorer-kit の osDrop と同じ形）。プラグインが view を出している間だけ listen する */
     type OsDropEntry = { rel: string; dir: true } | { rel: string; dir: false; size: number; read: () => Promise<Blob> };
-    type NativeDropEvent = { type: 'enter' | 'over' | 'drop' | 'leave'; paths: string[]; position: { x: number; y: number } | null };
+    type NativeDropEvent = { type: 'enter' | 'over' | 'drop' | 'leave'; paths: string[]; position: { x: number; y: number } | null; own?: boolean; dragId?: string };
+    type OwnDropEvent = { dragId: string; position: { x: number; y: number } | null };
     type OsDropEvent = { id: number | null; error?: string | null; position: { x: number; y: number } | null };
     interface OsDropPort {
       listenNative(handler: (ev: NativeDropEvent) => void): Promise<Cleanup>;
       listen(handler: (ev: OsDropEvent) => void): Promise<Cleanup>;
+      listenOwnDrop?(handler: (ev: OwnDropEvent) => void): Promise<Cleanup>;
       entries(id: number): Promise<{ entries: OsDropEntry[]; skipped: string[] }>;
       release(id: number): Promise<void>;
       rootsOf(dt: DataTransfer | null | undefined): FileSystemEntry[];
@@ -796,6 +798,12 @@ declare global {
       restore(id: string): Promise<SharedEntry>;
       /** ゴミ箱から完全に消す（元に戻せない） */
       purge(id: string): Promise<void>;
+      /**
+       * Optional (API 21, Android): start a deferred cross-app read-only drag for shared files.
+       * Downloads only run when an external receiver calls openFile(). Dropping inside the same app
+       * triggers no download.
+       */
+      dragOut?(items: readonly SharedEntry[], opts?: { dragId?: string; begin?: () => boolean }): Promise<void>;
     }
 
     interface Sessions {

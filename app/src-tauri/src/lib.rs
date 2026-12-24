@@ -76,6 +76,21 @@ fn read_shared_file(path: String) -> Result<tauri::ipc::Response, String> {
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+/// Remove an unread staged file under `disnans-share/` without loading it into memory (Android).
+#[cfg(target_os = "android")]
+#[tauri::command]
+fn discard_shared_file(path: String) -> Result<(), String> {
+    let Ok(p) = std::fs::canonicalize(&path) else { return Ok(()); };
+    if !p.ancestors().skip(1).any(|a| a.file_name().is_some_and(|n| n == "disnans-share")) {
+        return Err("共有されたファイルではありません".into());
+    }
+    let _ = std::fs::remove_file(&p);
+    if let Some(dir) = p.parent() {
+        let _ = std::fs::remove_dir(dir);
+    }
+    Ok(())
+}
+
 /// WebKitGTK で getUserMedia / WebRTC を使えるようにする（通話用）。
 /// 動くには、システムに GStreamer のプラグイン（gst-plugins-good / -bad、libnice の gstreamer プラグイン）が要る。
 #[cfg(target_os = "linux")]
@@ -308,6 +323,7 @@ pub fn run() {
         builder = builder
             .invoke_handler(shared_handler!(
                 read_shared_file,
+                discard_shared_file,
                 downloads::api_prepare_drag,
             ))
             .setup(|app| {

@@ -23,13 +23,44 @@ import app.tauri.plugin.JSObject
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
+
+@InvokeArg
+internal class StartDragItem {
+  var path: String? = null
+  var name: String? = null
+  var mime: String? = null
+}
 
 @InvokeArg
 internal class StartDragArgs {
   var path: String? = null
   var name: String? = null
   var mime: String? = null
+  var dragId: String? = null
+  var items: List<StartDragItem>? = null
+}
+
+@InvokeArg
+internal class DeferredDragItemArg {
+  var key: String? = null
+  var name: String? = null
+  var mime: String? = null
+  var size: Long = -1L
+}
+
+@InvokeArg
+internal class StartDeferredDragArgs {
+  var items: List<DeferredDragItemArg>? = null
+  var dragId: String? = null
+}
+
+@InvokeArg
+internal class ProvideDndFileArgs {
+  var token: String? = null
+  var path: String? = null
+  var error: String? = null
 }
 
 /**
@@ -45,10 +76,15 @@ internal class NotifierDnd(
   private val activity get() = bridge.activity
   private val executor = Executors.newFixedThreadPool(2)
   private val dragGate = DndRules.DragEventGate()
+  private val nextDropId = AtomicLong(1L)
+  private var activeOwnDrag: DndRules.OwnDragToken? = null
   private var lastHoverX = Float.NaN
   private var lastHoverY = Float.NaN
 
   fun install(webView: WebView) {
+    DndContentProvider.onOpenRequested = { token, key ->
+      bridge.trigger("dnd_open_request", JSObject().put("token", token).put("key", key))
+    }
     webView.post { installListener(webView) }
     val outRoot = File(activity.cacheDir, DND_OUT_DIR)
     executor.execute { DndRules.cleanupStaleDirs(outRoot, MAX_OUT_CACHE_AGE_MS) }
@@ -59,52 +95,94 @@ internal class NotifierDnd(
       val density = view.resources.displayMetrics.density
       when (event.action) {
         DragEvent.ACTION_DRAG_STARTED -> {
+          val own = event.localState as? DndRules.OwnDragToken
           val desc = event.clipDescription
           val mimes = if (desc != null) {
             (0 until desc.mimeTypeCount).mapNotNull { desc.getMimeType(it) }
           } else {
             emptyList()
           }
-          val ignored = DndRules.shouldIgnoreDragStart(event.localState != null, mimes)
-          dragGate.onStarted(ignored)
+          val decision = DndRules.classifyDragStart(own != null, event.localState != null, mimes)
+          activeOwnDrag = if (decision == DndRules.DragDecision.OWN_DRAG) own else null
+          lastHoverX = Float.NaN
+          lastHoverY = Float.NaN
+          dragGate.onStarted(decision)
         }
         DragEvent.ACTION_DRAG_ENTERED -> {
-          if (!dragGate.shouldProcess(isEnded = false)) return@setOnDragListener false
+          val decision = dragGate.consume(isEnded = false)
+          if (decision == DndRules.DragDecision.IGNORE_TO_WEBVIEW) return@setOnDragListener false
           // ENTERED coordinates are undefined on Android; wait for ACTION_DRAG_LOCATION.
           lastHoverX = Float.NaN
           lastHoverY = Float.NaN
           true
         }
         DragEvent.ACTION_DRAG_LOCATION -> {
-          if (!dragGate.shouldProcess(isEnded = false)) return@setOnDragListener false
+          val decision = dragGate.consume(isEnded = false)
+          if (decision == DndRules.DragDecision.IGNORE_TO_WEBVIEW) return@setOnDragListener false
+          if (decision == DndRules.DragDecision.OWN_DRAG) {
+            val own = activeOwnDrag
+            if (own != null && own.dragId.isNotEmpty()) {
+              if (lastHoverX.isNaN() || abs(event.x - lastHoverX) >= HOVER_MIN_DELTA_PX || abs(event.y - lastHoverY) >= HOVER_MIN_DELTA_PX) {
+                lastHoverX = event.x
+                lastHoverY = event.y
+                emitHover("over", DndRules.toCssPx(event.x, density), DndRules.toCssPx(event.y, density), own)
+              }
+            }
+            return@setOnDragListener true
+          }
           if (lastHoverX.isNaN() || abs(event.x - lastHoverX) >= HOVER_MIN_DELTA_PX || abs(event.y - lastHoverY) >= HOVER_MIN_DELTA_PX) {
             lastHoverX = event.x
             lastHoverY = event.y
-            emitHover("over", DndRules.toCssPx(event.x, density), DndRules.toCssPx(event.y, density))
+            emitHover("over", DndRules.toCssPx(event.x, density), DndRules.toCssPx(event.y, density), null)
           }
           true
         }
         DragEvent.ACTION_DRAG_EXITED -> {
-          if (!dragGate.shouldProcess(isEnded = false)) return@setOnDragListener false
+          val decision = dragGate.consume(isEnded = false)
+          if (decision == DndRules.DragDecision.IGNORE_TO_WEBVIEW) return@setOnDragListener false
           lastHoverX = Float.NaN
           lastHoverY = Float.NaN
-          emitHover("leave", null, null)
+          val own = if (decision == DndRules.DragDecision.OWN_DRAG) activeOwnDrag else null
+          if (own == null || own.dragId.isNotEmpty()) emitHover("leave", null, null, own)
           true
         }
         DragEvent.ACTION_DRAG_ENDED -> {
-          if (!dragGate.shouldProcess(isEnded = true)) return@setOnDragListener false
+          val decision = dragGate.consume(isEnded = true)
+          val own = activeOwnDrag
+          activeOwnDrag = null
+          if (decision == DndRules.DragDecision.IGNORE_TO_WEBVIEW) return@setOnDragListener false
           lastHoverX = Float.NaN
           lastHoverY = Float.NaN
-          emitHover("leave", null, null)
+          if (decision != DndRules.DragDecision.OWN_DRAG || (own != null && own.dragId.isNotEmpty())) {
+            emitHover("leave", null, null, if (decision == DndRules.DragDecision.OWN_DRAG) own else null)
+          }
           true
         }
         DragEvent.ACTION_DROP -> {
-          if (!dragGate.shouldProcess(isEnded = false)) return@setOnDragListener false
+          val decision = dragGate.consume(isEnded = false)
+          if (decision == DndRules.DragDecision.IGNORE_TO_WEBVIEW) return@setOnDragListener false
           val cssX = DndRules.toCssPx(event.x, density)
           val cssY = DndRules.toCssPx(event.y, density)
           lastHoverX = Float.NaN
           lastHoverY = Float.NaN
-          emitHover("leave", null, null)
+          if (decision == DndRules.DragDecision.OWN_DRAG) {
+            val own = (event.localState as? DndRules.OwnDragToken) ?: activeOwnDrag
+            if (own != null && own.dragId.isNotEmpty()) {
+              emitHover("leave", null, null, own)
+              if (own.tryClaim() && bridge.hasListener("dnd_own_drop")) {
+                bridge.trigger(
+                  "dnd_own_drop",
+                  JSObject()
+                    .put("dragId", own.dragId)
+                    .put("x", cssX.toDouble())
+                    .put("y", cssY.toDouble()),
+                )
+              }
+            }
+            // Consume our own drag so WebView never treats it as an external file drop.
+            return@setOnDragListener true
+          }
+          emitHover("leave", null, null, null)
           handleDrop(event, cssX, cssY)
         }
         else -> false
@@ -112,12 +190,16 @@ internal class NotifierDnd(
     }
   }
 
-  private fun emitHover(type: String, x: Float?, y: Float?) {
+  private fun emitHover(type: String, x: Float?, y: Float?, own: DndRules.OwnDragToken?) {
     if (!bridge.hasListener("dnd_hover")) return
     val payload = JSObject().put("type", type)
     if (x != null && y != null) {
       payload.put("x", x.toDouble())
       payload.put("y", y.toDouble())
+    }
+    if (own != null) {
+      payload.put("own", true)
+      if (own.dragId.isNotEmpty()) payload.put("dragId", own.dragId)
     }
     bridge.trigger("dnd_hover", payload)
   }
@@ -166,6 +248,18 @@ internal class NotifierDnd(
       uris.subList(0, DndRules.MAX_DROP_FILES).toList()
     } else {
       uris
+    }
+
+    val dropId = nextDropId.getAndIncrement()
+    // D1: Emit drop coordinates immediately on ACTION_DROP so JS locks the destination before copying finishes.
+    if (bridge.hasListener("dnd_drop_start")) {
+      bridge.trigger(
+        "dnd_drop_start",
+        JSObject()
+          .put("id", dropId)
+          .put("x", cssX.toDouble())
+          .put("y", cssY.toDouble()),
+      )
     }
 
     val batchId = UUID.randomUUID().toString()
@@ -236,48 +330,72 @@ internal class NotifierDnd(
         perms.release()
       }
 
-      share.enqueue(dropPayload(files, errors, cssX, cssY))
+      share.enqueue(dropPayload(files, errors, cssX, cssY, dropId))
     }
     return true
   }
 
-  private fun dropPayload(files: JSArray, errors: JSArray, cssX: Float, cssY: Float): JSObject =
+  private fun dropPayload(files: JSArray, errors: JSArray, cssX: Float, cssY: Float, dropId: Long? = null): JSObject =
     JSObject()
       .put("source", "drop")
       .put("x", cssX.toDouble())
       .put("y", cssY.toDouble())
       .put("files", files)
       .put("errors", errors)
+      .also { if (dropId != null) it.put("dropId", dropId) }
 
   /**
-   * Start a read-only global cross-app drag for a prepared cache file under cacheDir/dnd-out/.
+   * Start a read-only global cross-app drag for prepared cache files under cacheDir/dnd-out/.
    */
   fun startDrag(invoke: Invoke) {
     try {
       val args = invoke.parseArgs(StartDragArgs::class.java)
-      val rawPath = args.path ?: run {
+      val requested = args.items?.takeIf { it.isNotEmpty() } ?: listOfNotNull(
+        args.path?.let { p ->
+          StartDragItem().apply {
+            path = p
+            name = args.name
+            mime = args.mime
+          }
+        },
+      )
+      if (requested.isEmpty()) {
         invoke.reject("ドラッグするファイルがありません")
         return
       }
-      val file = File(rawPath)
-      val root = File(activity.cacheDir, DND_OUT_DIR)
-      if (!file.exists() || !file.isFile || !DndRules.isSafeOutgoingFile(file.canonicalPath, root.canonicalPath)) {
-        invoke.reject("このファイルはドラッグできません")
-        return
+      val rootCanonical = File(activity.cacheDir, DND_OUT_DIR).canonicalPath
+      val uris = ArrayList<Uri>(requested.size)
+      val mimes = ArrayList<String>(requested.size)
+      var firstName = ""
+      for (item in requested) {
+        val rawPath = item.path ?: run {
+          invoke.reject("ドラッグするファイルがありません")
+          return
+        }
+        val file = File(rawPath)
+        if (!file.exists() || !file.isFile || !DndRules.isSafeOutgoingFile(file.canonicalPath, rootCanonical)) {
+          invoke.reject("このファイルはドラッグできません")
+          return
+        }
+        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
+        val mime = item.mime?.takeIf { it.isNotBlank() }
+          ?: activity.contentResolver.getType(uri)
+          ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())
+          ?: "*/*"
+        if (firstName.isEmpty()) firstName = DndRules.sanitizeFileName(item.name ?: file.name)
+        uris.add(uri)
+        mimes.add(mime)
       }
-      val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
-      val mime = args.mime?.takeIf { it.isNotBlank() }
-        ?: activity.contentResolver.getType(uri)
-        ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())
-        ?: "*/*"
-      val label = DndRules.sanitizeFileName(args.name ?: file.name)
-      val desc = ClipDescription(label, DndRules.outgoingMimeTypesFor(listOf(mime)))
-      val clip = ClipData(desc, ClipData.Item(uri))
+      val label = if (uris.size == 1) firstName else "${uris.size} 件"
+      val desc = ClipDescription(label, DndRules.outgoingMimeTypesFor(mimes))
+      val clip = ClipData(desc, ClipData.Item(uris[0]))
+      for (i in 1 until uris.size) clip.addItem(ClipData.Item(uris[i]))
+      val token = DndRules.OwnDragToken(args.dragId ?: "")
       activity.runOnUiThread {
         try {
           val view = bridge.webView ?: activity.window.decorView
           val flags = View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ
-          val started = view.startDragAndDrop(clip, LabelDragShadowBuilder(view, label), DRAG_OUT_MARKER, flags)
+          val started = view.startDragAndDrop(clip, LabelDragShadowBuilder(view, label), token, flags)
           if (started) invoke.resolve()
           else invoke.reject("ドラッグを開始できませんでした")
         } catch (ex: Exception) {
@@ -289,7 +407,87 @@ internal class NotifierDnd(
     }
   }
 
+  /**
+   * Start a deferred cross-app drag immediately without waiting for downloads.
+   * ClipData holds unguessable DndContentProvider URIs; downloads only run when an external
+   * receiver calls openFile(). Dropping inside the same app never calls openFile().
+   */
+  fun startDeferredDrag(invoke: Invoke) {
+    try {
+      val args = invoke.parseArgs(StartDeferredDragArgs::class.java)
+      val items = args.items ?: emptyList()
+      if (items.isEmpty()) {
+        invoke.reject("ドラッグするファイルがありません")
+        return
+      }
+      val tokens = ArrayList<String>(items.size)
+      val uris = ArrayList<Uri>(items.size)
+      val mimes = ArrayList<String>(items.size)
+      var firstName = ""
+      for (item in items) {
+        val key = item.key?.takeIf { it.isNotBlank() } ?: run {
+          DndContentProvider.registry.removeTokens(tokens)
+          invoke.reject("ドラッグする項目が不正です")
+          return
+        }
+        val safeName = DndRules.sanitizeFileName(item.name)
+        val mime = item.mime?.trim()?.takeIf { it.isNotEmpty() && !it.endsWith("/*") }
+          ?: safeName.substringAfterLast('.', "").lowercase().takeIf { it.isNotEmpty() }
+            ?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+          ?: "application/octet-stream"
+        val tok = DndContentProvider.registry.register(key = key, rawName = safeName, rawMime = mime, size = item.size)
+        tokens.add(tok)
+        uris.add(DndContentProvider.uriFor(activity.packageName, tok))
+        mimes.add(mime)
+        if (firstName.isEmpty()) firstName = safeName
+      }
+      val label = if (uris.size == 1) firstName else "${uris.size} 件"
+      val desc = ClipDescription(label, DndRules.outgoingMimeTypesFor(mimes))
+      val clip = ClipData(desc, ClipData.Item(uris[0]))
+      for (i in 1 until uris.size) clip.addItem(ClipData.Item(uris[i]))
+      val tokenObj = DndRules.OwnDragToken(args.dragId ?: "")
+      activity.runOnUiThread {
+        try {
+          val view = bridge.webView ?: activity.window.decorView
+          val flags = View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ
+          val started = view.startDragAndDrop(clip, LabelDragShadowBuilder(view, label), tokenObj, flags)
+          if (started) {
+            val arr = JSArray()
+            for (t in tokens) arr.put(t)
+            invoke.resolve(JSObject().put("tokens", arr))
+          } else {
+            DndContentProvider.registry.removeTokens(tokens)
+            invoke.reject("ドラッグを開始できませんでした")
+          }
+        } catch (ex: Exception) {
+          DndContentProvider.registry.removeTokens(tokens)
+          invoke.reject("ドラッグを開始できませんでした: ${ex.message}")
+        }
+      }
+    } catch (ex: Exception) {
+      invoke.reject("ドラッグを開始できませんでした: ${ex.message}")
+    }
+  }
+
+  /**
+   * Complete a pending DndContentProvider openFile() request with a downloaded file inside
+   * cacheDir/dnd-out/, or with an error message to fail the binder waiter cleanly.
+   */
+  fun provideDndFile(invoke: Invoke) {
+    val args = invoke.parseArgs(ProvideDndFileArgs::class.java)
+    val rootCanonical = try {
+      File(activity.cacheDir, DND_OUT_DIR).canonicalPath
+    } catch (_: Exception) {
+      ""
+    }
+    val file = args.path?.takeIf { it.isNotBlank() }?.let { File(it) }
+    val ok = DndContentProvider.registry.provide(args.token, file, rootCanonical, args.error)
+    invoke.resolve(JSObject().put("ok", ok))
+  }
+
   fun shutdown() {
+    DndContentProvider.onOpenRequested = null
+    DndContentProvider.registry.failAll("アプリが終了しました")
     executor.shutdown()
   }
 
@@ -327,6 +525,5 @@ internal class NotifierDnd(
     private const val DND_OUT_DIR = "dnd-out"
     private const val MAX_OUT_CACHE_AGE_MS = 24L * 60 * 60 * 1000
     private const val HOVER_MIN_DELTA_PX = 4f
-    private val DRAG_OUT_MARKER = Any()
   }
 }

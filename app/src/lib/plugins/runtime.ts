@@ -168,12 +168,18 @@ export class PluginRuntime {
     readonly services: HostServices,
   ) {
     this.sessions = new SessionsImpl(manifest.id, services);
-    this.files = new PluginFiles(hasPermission(manifest.permissions, PERMISSION_FILES), services.files.api, (cb) => {
-      // 外したら（stop）、変更の受け取りも外す
-      const off = services.files.onChanged(cb);
-      this.register(off);
-      return off;
-    });
+    this.files = new PluginFiles(
+      hasPermission(manifest.permissions, PERMISSION_FILES),
+      services.files.api,
+      (cb) => {
+        // 外したら（stop）、変更の受け取りも外す
+        const off = services.files.onChanged(cb);
+        this.register(off);
+        return off;
+      },
+      undefined,
+      services.files.dragOut,
+    );
   }
 
   get id(): string {

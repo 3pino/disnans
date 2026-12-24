@@ -17,6 +17,8 @@ permissions = [
   "allow-set-audio-output",
   "allow-take-shared",
   "allow-start-drag",
+  "allow-start-deferred-drag",
+  "allow-provide-dnd-file",
   "allow-status",
   "allow-request-permission",
   "allow-set-orientation",
