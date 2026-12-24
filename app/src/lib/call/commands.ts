@@ -31,7 +31,7 @@ export function callCommands(): AppCommand[] {
       name: 'スピーカーミュートを切り替える',
       icon: VolumeX,
       slash: 'vc-deafen',
-      description: '相手の声を全部消す（自分の側でのみ）',
+      description: '相手全員の声をミュート（自分の側のみ）',
       run: () => call.toggleDeafen(),
     },
     {

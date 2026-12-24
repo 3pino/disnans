@@ -108,7 +108,7 @@ class Client {
     }
   }
 
-  /** 接続の状態（バナーなど）。open / 切れた の変化を購読者（通話など）へ知らせる */
+  /** 接続の状態（バナーなど）。open / 切れた の変化を購読者（通話など）へ通知する */
   subscribeLink(fn: (up: boolean) => void): () => void {
     this.linkListeners.add(fn);
     return () => this.linkListeners.delete(fn);
@@ -645,13 +645,13 @@ class Client {
         const text = errorText(ev.code, ev.message);
         if (ev.client_id) {
           const { state, changed } = this.settleAll(ev.client_id, isRejectedSendCode(ev.code));
-          // 送信結果と同じ失敗が二重に届いても、状態が変わったときだけ知らせる
+          // 送信結果と同じ失敗が二重に届いても、状態が変わったときのみ表示する
           if (state) {
             if (changed) ui.toast(`${state === 'failed' ? SEND_TEXT.failed : SEND_TEXT.unknownToast}: ${text}`, 'error');
             break;
           }
         }
-        // 通話の操作の失敗は、通話の状態（call.store）が利用者へ知らせる（「通話に参加していません」を出さない）
+        // 通話の操作の失敗は、通話の状態（call.store）が利用者へ表示する（「通話に参加していません」を出さない）
         if (CALL_ERROR_CODES.has(ev.code)) break;
         ui.toast(text, 'error');
         break;

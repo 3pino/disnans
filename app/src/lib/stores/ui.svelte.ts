@@ -112,7 +112,7 @@ class Ui {
     setInterval(() => (this.now = Date.now()), 30_000);
     // 「自動」のときはシステムの切り替えにも追従する
     window.matchMedia(DARK_QUERY).addEventListener('change', () => this.applyTheme());
-    // 設定の失敗は、トーストで知らせる（stores 側は UI に依存しない）
+    // 設定の失敗は、トーストで表示する（stores 側は UI に依存しない）
     setSettingsErrorHandler((text) => this.toast(text, 'error'));
     // テーマ・ナビバーを隠す（起動時のキャッシュの値から始め、サーバーの値が届いたら追う）
     $effect.root(() => {

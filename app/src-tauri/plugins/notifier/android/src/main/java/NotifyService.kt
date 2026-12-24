@@ -55,7 +55,7 @@ class NotifyService : Service() {
     private const val ASK_OPEN_ID = 3
 
     /**
-     * 起動時に常駐を始められなかったとき、アプリを開いてもらうよう一度だけ知らせる。
+     * 起動時に常駐を始められなかったとき、アプリを開くよう一度のみ通知する。
      * アプリを開くと TS 側の初期化が常駐を始め直す（通知を受け取れるようになる）。
      */
     fun askToOpen(context: Context) {
@@ -77,7 +77,7 @@ class NotifyService : Service() {
       try {
         context.getSystemService(NotificationManager::class.java).notify(ASK_OPEN_ID, n)
       } catch (ex: SecurityException) {
-        DiagLog.w("[notify] 「アプリを開いて」の通知を出せませんでした", ex)
+        DiagLog.w("[notify] 「アプリを開いて」の通知を表示できませんでした", ex)
       }
     }
 
@@ -165,7 +165,7 @@ class NotifyService : Service() {
 
   /** 最近使ったアプリの一覧から消された。サービスはそのまま続く（機種によってはここで止められる） */
   override fun onTaskRemoved(rootIntent: Intent?) {
-    DiagLog.i("[notify] アプリのタスクが消されました")
+    DiagLog.i("[notify] アプリのタスクが閉じられました")
     super.onTaskRemoved(rootIntent)
   }
 
@@ -227,7 +227,7 @@ class NotifyService : Service() {
       getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(cb)
       networkCallback = cb
     } catch (ex: Exception) {
-      DiagLog.w("[notify] ネットワークの監視を始められませんでした", ex)
+      DiagLog.w("[notify] ネットワークの監視を開始できませんでした", ex)
     }
   }
 

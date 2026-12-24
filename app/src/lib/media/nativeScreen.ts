@@ -325,7 +325,7 @@ async function snapshotAndroid(): Promise<ScreenSnapshot> {
       }),
     ]);
     if (!f || typeof f.data !== 'string' || !f.data || !(f.width > 0) || !(f.height > 0)) {
-      throw new MediaError('failed', '画面を撮れませんでした（アプリから届いた画像が空です）');
+      throw new MediaError('failed', '画面を撮れませんでした（受信した画像が空です）');
     }
     return { dataUrl: `data:${f.mime || 'image/jpeg'};base64,${f.data}`, width: f.width, height: f.height, source: 'app' };
   } catch (e) {

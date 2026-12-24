@@ -45,7 +45,7 @@ class CallService : Service() {
     /** ボタンが押されたときの届け先（プラグインが入れる）。届けたら true */
     @Volatile var actionSink: ((String) -> Boolean)? = null
 
-    /** 前景にできなかったときの届け先（プラグインが入れる）。JS に知らせる */
+    /** 前景にできなかったときの届け先（プラグインが入れる）。JS に伝える */
     @Volatile var failedSink: (() -> Unit)? = null
 
     /** 届けられなかったボタン。JS が準備できたら受け取る */
@@ -122,12 +122,12 @@ class CallService : Service() {
       ForegroundSupport.startForeground(this, ONGOING_ID, n, Build.VERSION_CODES.Q, type)
     } catch (e: Exception) {
       // 前景にできなかった（マイクの許可の失効・開始できない条件など）。ここで落とすとアプリごと止まるので、記録して常駐なしで続ける
-      DiagLog.w("[call] 前景サービスを始められませんでした", e)
+      DiagLog.w("[call] 前景サービスを起動できませんでした", e)
       running = false
       try {
         failedSink?.invoke()
       } catch (ignored: Exception) {
-        // 知らせられなくても、通話は続ける
+        // 伝えられなくても、通話は続ける
       }
       stopSelf()
       return START_NOT_STICKY
@@ -177,7 +177,7 @@ class CallService : Service() {
 
   /** 最近使ったアプリの一覧から消された（通話はサービスが続く限り続く） */
   override fun onTaskRemoved(rootIntent: Intent?) {
-    DiagLog.i("[call] アプリのタスクが消されました（running=$running）")
+    DiagLog.i("[call] アプリのタスクが閉じられました（running=$running）")
     super.onTaskRemoved(rootIntent)
   }
 

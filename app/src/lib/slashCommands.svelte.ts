@@ -65,7 +65,7 @@ export function parseSlashInput(body: string): SlashInput {
 export async function runSlashCommand(name: string, args: string): Promise<void> {
   const cmd = findSlashCommand(name);
   if (!cmd) {
-    throw new Error(`「/${name}」というコマンドはありません（/ で始まる文を送るときは // で始めます）`);
+    throw new Error(`「/${name}」というコマンドはありません（/ で始まる文は // を付けて送ります）`);
   }
   try {
     await cmd.run({ args });

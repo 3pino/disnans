@@ -10,7 +10,7 @@ export const SEND_TEXT = {
   discard: '取り消す',
   /** 投稿されたか分からない（再送しない） */
   unknown: '送信できたか確認できません。二重投稿を防ぐため、自動では再送しません',
-  dismissUnknown: '確認したので消す',
+  dismissUnknown: '確認して閉じる',
   /** 結果不明のときの error の前置き */
   unknownToast: '送信結果を確認できません',
   /** 結果不明の理由（toast の後ろに付く。Rust 経路の理由） */
@@ -59,7 +59,7 @@ export function isRejectedSendCode(code: string): boolean {
 /** 編集・削除・リアクション・スレッド作成が失敗したときの toast（provisional。文言の変更は利用者確認後） */
 export const EMIT_TEXT = {
   notConnected: '接続中ではないため送れませんでした。接続が戻ってから、もう一度操作してください',
-  writeFailed: '送信できたか確認できません。自動では再送しません。必要なら操作をやり直してください',
+  writeFailed: '送信できたか確認できません。自動では再送しません。必要なら再試行してください',
   notAllowed: 'この操作はここからは送れません',
   /** 音声の書込み枠が一杯（取りこぼし。通話では表示しない） */
   busy: '混み合っているため送れませんでした',

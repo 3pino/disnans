@@ -343,13 +343,13 @@
     }}
     onclick={updateSuggest}
     onkeyup={(e) => {
-      // キャレットのみを動かしたときも、補完を出し直す
+      // キャレットのみを動かしたときも、補完を再表示する
       if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) updateSuggest();
     }}
     oncompositionstart={() => (composing = true)}
     oncompositionend={() => (composing = false)}
     onblur={() => {
-      // 候補を選ぶために外したときは、続けて出す候補を消さない
+      // 候補の選択のために外したときは、続けて表示する候補を閉じない
       if (!picking) setTimeout(() => (suggest = null), 150);
     }}
     enterkeyhint={prefs.enterKeys.enter === 'send' ? 'send' : 'enter'}

@@ -15,7 +15,7 @@ export class CallOutputs {
       const list = await this.h.deps.audio.listOutputs();
       if (JSON.stringify(list) !== JSON.stringify(this.h.outputs)) this.h.outputs = list;
     } catch (e) {
-      console.warn('[call] 出力先の一覧を取れません', e);
+      console.warn('[call] 出力先の一覧を取得できません', e);
     } finally {
       this.busy = false;
     }

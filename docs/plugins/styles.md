@@ -53,7 +53,7 @@
 }
 /* view の中のタブのバー（本体の .nav-bar）を、自分のクラスの下でのみ調整する */
 .dice-view .nav-bar {
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: max(env(safe-area-inset-bottom), var(--space-2));
 }
 ```
 

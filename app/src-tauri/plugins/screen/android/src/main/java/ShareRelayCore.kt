@@ -87,7 +87,7 @@ interface RelayPort {
   fun emit(b: RelayBinding, name: String, payloadJson: String): RelayEmit
   /** 送信待ちのバイト数。読めないときは null（送らずに待つ。0 とは扱わない） */
   fun queuedBytes(): Long?
-  /** 1 フレームが大きすぎた。画質を下げてよいと知らせる（上限は呼び出し側で守る） */
+  /** 1 フレームが大きすぎた。画質を下げてよいと伝える（上限は呼び出し側で守る） */
   fun onOversize()
   /** 中継が終わった（同じ code を 1 回だけ） */
   fun onEnded(code: String)

@@ -58,7 +58,7 @@ internal class NotifierCall(private val bridge: NotifierBridge) {
     return true
   }
 
-  /** 前景サービスを始められなかったことを、JS（リスナーがあれば）に知らせる */
+  /** 前景サービスを始められなかったことを、JS（リスナーがあれば）に伝える */
   private fun deliverServiceFailed() {
     if (bridge.webView == null || !bridge.hasListener("call_service_failed")) return
     bridge.trigger("call_service_failed", JSObject())
@@ -81,7 +81,7 @@ internal class NotifierCall(private val bridge: NotifierBridge) {
       CallService.start(activity, args.title, args.text, args.microphone, actions)
       invoke.resolve()
     } catch (ex: Exception) {
-      DiagLog.w("[call] 通話のサービスを始められませんでした", ex)
+      DiagLog.w("[call] 通話のサービスを起動できませんでした", ex)
       invoke.reject(ex.message)
     }
   }
