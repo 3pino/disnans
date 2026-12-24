@@ -21,6 +21,12 @@ use tauri::{AppHandle, State, Wry};
 
 /// 保存できる大きさの上限（バイト）。これを超えるものは、取得を始める前か、途中で止める
 pub const MAX_DOWNLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// Upper bound for Android cross-app drag cache files (kept lower than full downloads).
+#[cfg(target_os = "android")]
+pub const MAX_DRAG_BYTES: u64 = 100 * 1024 * 1024;
+/// Upper bound on drag cache file name length in UTF-8 bytes (Android filesystem limit).
+#[cfg(any(target_os = "android", test))]
+const MAX_NAME_BYTES: usize = 255;
 /// 同じ名前を何番まで試すか（超えたら保存しない）
 const MAX_NAME_TRIES: u32 = 1000;
 /// 「開く」のために覚えておく、この実行で保存したものの数
@@ -160,13 +166,58 @@ fn reserve(dir: &Path, name: &str) -> Result<(PathBuf, File), ReadFailure> {
     Err(fail("io", "保存先の名前が決まりませんでした"))
 }
 
+/// Only immutable `/api/files/` entries may reuse the drag cache across drags.
+/// Shared folder files (`/api/shared/...`) can be updated in place and must be re-fetched.
+#[cfg(any(target_os = "android", test))]
+pub fn should_reuse_drag_cache(path: &str) -> bool {
+    path.starts_with("/api/files/")
+}
+
+/// Truncate a sanitized file name to at most `max_bytes` UTF-8 bytes while preserving extension.
+#[cfg(any(target_os = "android", test))]
+pub fn truncate_utf8_bytes_keeping_ext(name: &str, max_bytes: usize) -> String {
+    if name.len() <= max_bytes {
+        return name.to_owned();
+    }
+    let (stem, ext) = split_extension(name);
+    let use_ext = if ext.len() < max_bytes.saturating_sub(1) {
+        ext
+    } else {
+        ""
+    };
+    let stem_limit = max_bytes.saturating_sub(use_ext.len());
+    let mut out = String::new();
+    let source = if use_ext.is_empty() { name } else { stem };
+    for ch in source.chars() {
+        if out.len() + ch.len_utf8() > stem_limit {
+            break;
+        }
+        out.push(ch);
+    }
+    out.push_str(use_ext);
+    if out.is_empty() || out == "." || out == ".." {
+        "download".to_owned()
+    } else {
+        out
+    }
+}
+
 /// 本文を断片ごとに書く。上限を超えたら止める
 async fn stream_to(download: &mut SharedDownload, file: &mut File) -> Result<(), ReadFailure> {
+    stream_to_bounded(download, file, MAX_DOWNLOAD_BYTES, "大きすぎるため保存しません").await
+}
+
+async fn stream_to_bounded(
+    download: &mut SharedDownload,
+    file: &mut File,
+    max_bytes: u64,
+    too_large_msg: &str,
+) -> Result<(), ReadFailure> {
     let mut total: u64 = 0;
     while let Some(chunk) = download.chunk().await? {
         total += chunk.len() as u64;
-        if total > MAX_DOWNLOAD_BYTES {
-            return Err(fail("too_large", "大きすぎるため保存しません"));
+        if total > max_bytes {
+            return Err(fail("too_large", too_large_msg));
         }
         file.write_all(&chunk).map_err(|err| io_failure(&err))?;
     }
@@ -253,6 +304,90 @@ pub async fn api_download(
     Ok(Downloaded {
         handle,
         name: saved_name,
+    })
+}
+
+#[cfg(target_os = "android")]
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparedDrag {
+    pub path: String,
+    pub name: String,
+    pub mime: String,
+}
+
+#[cfg(target_os = "android")]
+fn drag_cache_key(server: &str, path: &str) -> String {
+    fn fnv1a(seed: u64, data: &[u8]) -> u64 {
+        let mut h = seed;
+        for &b in data {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        h
+    }
+    let bytes = format!("{server}\0{path}").into_bytes();
+    let a = fnv1a(0xcbf29ce484222325, &bytes);
+    let b = fnv1a(0x84222325cbf29ce4, &bytes);
+    format!("{a:016x}{b:016x}")
+}
+
+/// Download a server file into `app_cache_dir/dnd-out/` for Android cross-app drag-and-drop.
+/// Reuses cache only for immutable `/api/files/` items; always refreshes `/api/shared/`.
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub async fn api_prepare_drag(
+    app: AppHandle<Wry>,
+    args: DownloadArgs,
+) -> Result<PreparedDrag, ReadFailure> {
+    use tauri::Manager;
+    if !is_download_path(&args.path) {
+        return Err(ReadFailure::invalid_request("取得できないパスです"));
+    }
+    let name = truncate_utf8_bytes_keeping_ext(&sanitize_name(&args.name), MAX_NAME_BYTES);
+    let mime = mime_for(&name).to_owned();
+    let dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|_| fail("io", "保存できませんでした"))?
+        .join("dnd-out")
+        .join(drag_cache_key(&args.server, &args.path));
+    let dest = dir.join(&name);
+    if should_reuse_drag_cache(&args.path) && dest.is_file() {
+        return Ok(PreparedDrag {
+            path: dest.to_string_lossy().into_owned(),
+            name,
+            mime,
+        });
+    }
+    let mut download = client(&args.server, args.dev_user.as_deref())?
+        .download(&args.path)
+        .await?;
+    if download.len().is_some_and(|len| len > MAX_DRAG_BYTES) {
+        return Err(fail("too_large", "大きすぎるためドラッグできません"));
+    }
+    fs::create_dir_all(&dir).map_err(|err| io_failure(&err))?;
+    let (tmp, mut file) = reserve(&dir, "drag.part")?;
+    let streamed = stream_to_bounded(
+        &mut download,
+        &mut file,
+        MAX_DRAG_BYTES,
+        "大きすぎるためドラッグできません",
+    )
+    .await;
+    drop(file);
+    if let Err(err) = streamed {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = fs::rename(&tmp, &dest) {
+        let _ = fs::remove_file(&tmp);
+        return Err(io_failure(&err));
+    }
+    Ok(PreparedDrag {
+        path: dest.to_string_lossy().into_owned(),
+        name,
+        mime,
     })
 }
 

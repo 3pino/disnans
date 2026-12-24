@@ -120,6 +120,14 @@ internal class NotifierShare(private val bridge: NotifierBridge) {
     root.listFiles()?.forEach { if (it.lastModified() < limit) it.deleteRecursively() }
   }
 
+  /** Queue a share payload (e.g. from drag-and-drop) and flush immediately if JS is listening. */
+  fun enqueue(item: JSObject) {
+    activity.runOnUiThread {
+      synchronized(shareLock) { pendingShares.add(item) }
+      flush()
+    }
+  }
+
   /** リスナー（JS）がいれば、溜まった共有を全部届ける。いなければ take_shared を待つ */
   fun flush() {
     if (!bridge.hasListener("share")) return

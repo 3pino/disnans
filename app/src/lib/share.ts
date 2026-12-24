@@ -11,7 +11,14 @@ import { ui } from './stores/ui.svelte';
  */
 
 type SharedFile = { path: string; name: string; mime: string; size: number };
-type Share = { files?: SharedFile[]; text?: string; errors?: string[] };
+type Share = {
+  files?: SharedFile[];
+  text?: string;
+  errors?: string[];
+  source?: 'drop' | 'share';
+  x?: number;
+  y?: number;
+};
 
 async function toFile(f: SharedFile): Promise<File> {
   const { invoke } = await import('@tauri-apps/api/core');
@@ -19,19 +26,29 @@ async function toFile(f: SharedFile): Promise<File> {
   return new File([buf], f.name, { type: f.mime });
 }
 
+function dropHitsChat(share: Share): boolean {
+  if (typeof share.x !== 'number' || typeof share.y !== 'number') return true;
+  if (typeof document === 'undefined' || typeof document.elementFromPoint !== 'function') return true;
+  const top = document.elementFromPoint(share.x, share.y);
+  return !!top?.closest('.chat-view');
+}
+
 async function receive(share: Share): Promise<void> {
-  for (const err of share.errors ?? []) ui.toast(`共有を受け取れませんでした（${err}）`, 'error');
+  const isDrop = share.source === 'drop';
+  const label = isDrop ? 'ドロップを受け取れませんでした' : '共有を受け取れませんでした';
+  for (const err of share.errors ?? []) ui.toast(`${label}（${err}）`, 'error');
+  if (isDrop && !dropHitsChat(share)) return;
   const files: File[] = [];
   for (const f of share.files ?? []) {
     try {
       files.push(await toFile(f));
     } catch (e) {
-      ui.toast(`共有を受け取れませんでした（${f.name}: ${e instanceof Error ? e.message : String(e)}）`, 'error');
+      ui.toast(`${label}（${f.name}: ${e instanceof Error ? e.message : String(e)}）`, 'error');
     }
   }
   if (files.length === 0 && !share.text) return;
-  // メインチャットの入力欄に入るので、開いているスレッドや設定は閉じてチャットを見せる
-  ui.showMain('always');
+  // OS share closes panels to show main chat; in-app drops attach to the visible chat Composer without closing panels.
+  if (!isDrop) ui.showMain('always');
   shareInbox.push(files, share.text);
 }
 

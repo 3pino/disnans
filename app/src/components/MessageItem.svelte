@@ -32,6 +32,8 @@
   import { timelinePanels } from '../lib/stores/timelinePanel.svelte';
   import { atScrollEnd, swipeAxis, swipeOffset, swipeProgress, swipeTriggered, type SwipeAxis } from '@3pino/app-kit-web/core/swipe';
   import { vibrate } from '../lib/haptics';
+  import { isAndroid, isTauri } from '../lib/platform';
+  import { prepareAndroidDrag, readyAndroidDrag, startAndroidDrag } from '../lib/androidDnd';
 
   let {
     message,
@@ -77,6 +79,30 @@
   let editor: MessageInput | undefined = $state();
   let pressTimer: ReturnType<typeof setTimeout> | null = null;
   let pressFired = false;
+  let dragCandidate: { url: string; name: string; x: number; y: number } | null = null;
+  let dragArmed = false;
+  let dragPrep: Promise<import('../lib/androidDnd').PrepareDragResult> | null = null;
+  let dragPrepError: string | null = null;
+  let rowEl: HTMLElement | undefined = $state();
+  const ANDROID_DRAG_DISTANCE = 10;
+
+  function armAndroidDrag(cand: { url: string; name: string; x: number; y: number }) {
+    dragArmed = true;
+    dragPrepError = null;
+    // D2: Start downloading only after long-press is established, never on touchstart.
+    const p = prepareAndroidDrag(cand.url, cand.name);
+    dragPrep = p;
+    void p.then((res) => {
+      if (dragPrep === p && !res.ok) dragPrepError = res.error;
+    });
+  }
+
+  function resetAndroidDrag() {
+    dragArmed = false;
+    dragCandidate = null;
+    dragPrep = null;
+    dragPrepError = null;
+  }
 
   // ---- スワイプ（左へ動かして返信）。指の追跡は非リアクティブに持ち、描画に要る値だけ state にする ----
   let swipeFrom: { x: number; y: number } | null = null;
@@ -141,10 +167,25 @@
   function startPress(e: TouchEvent) {
     if (pending || editing || e.touches.length !== 1) return;
     pressFired = false;
+    resetAndroidDrag();
+    const t = e.touches[0];
+    if (isAndroid() && isTauri() && t && e.target instanceof Element) {
+      const target = e.target.closest<HTMLElement>('[data-drag-url]');
+      const url = target?.dataset.dragUrl;
+      const name = target?.dataset.dragName;
+      if (url && name) {
+        dragCandidate = { url, name, x: t.clientX, y: t.clientY };
+      }
+    }
     pressTimer = setTimeout(() => {
       pressTimer = null;
       pressFired = true;
       vibrate(10);
+      // On Android attachments, defer opening the action sheet until lift so moving starts a cross-app drag.
+      if (dragCandidate) {
+        armAndroidDrag(dragCandidate);
+        return;
+      }
       sheet = true;
     }, 450);
   }
@@ -154,6 +195,14 @@
   }
   function endPress(e: TouchEvent) {
     cancelPress();
+    if (dragArmed) {
+      resetAndroidDrag();
+      if (e.cancelable) e.preventDefault();
+      pressFired = false;
+      sheet = true;
+      return;
+    }
+    dragCandidate = null;
     // 長押しで開いたシートを、指を離したときのクリックで閉じないようにする
     if (pressFired && e.cancelable) e.preventDefault();
     pressFired = false;
@@ -180,8 +229,35 @@
   }
 
   function onTouchMove(e: TouchEvent) {
-    cancelPress();
     const t = e.touches[0];
+    if (dragArmed && dragCandidate && t) {
+      if (e.cancelable) e.preventDefault();
+      if (Math.hypot(t.clientX - dragCandidate.x, t.clientY - dragCandidate.y) >= ANDROID_DRAG_DISTANCE) {
+        const picked = dragCandidate;
+        const prep = dragPrep;
+        const prepError = dragPrepError;
+        resetAndroidDrag();
+        pressFired = false;
+        resetSwipe();
+        const ready = readyAndroidDrag(picked.url);
+        if (ready) {
+          void startAndroidDrag(ready, picked.url).then((res) => {
+            if (!res.ok) ui.toast(`ドラッグを開始できませんでした: ${res.error}`, 'error');
+          });
+        } else if (prepError) {
+          ui.toast(`ドラッグできませんでした: ${prepError}`, 'error');
+        } else {
+          ui.toast(`ダウンロード中: ${picked.name}`);
+          const active = prep ?? prepareAndroidDrag(picked.url, picked.name);
+          void active.then((res) => {
+            if (!res.ok) ui.toast(`ドラッグできませんでした: ${res.error}`, 'error');
+          });
+        }
+      }
+      return;
+    }
+    cancelPress();
+    dragCandidate = null;
     if (!swipeFrom || e.touches.length !== 1 || !t) return;
     // 行がまだ右の端に着いていない（または今も動いている）あいだは、動きは行のスクロール。起点を今の位置に取り直し、端に着いてからさらに左へ動いたときだけ返信にする
     if (swipeRow && (!atScrollEnd(swipeRow) || swipeRow.scrollLeft !== swipeRowLeft)) {
@@ -215,8 +291,19 @@
 
   function onTouchCancel() {
     cancelPress();
+    resetAndroidDrag();
     resetSwipe();
   }
+
+  // D3: Svelte binds ontouchmove as passive, so register non-passive touchmove to block scroll during drag.
+  $effect(() => {
+    const el = rowEl;
+    if (!el) return;
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    return () => {
+      el.removeEventListener('touchmove', onTouchMove);
+    };
+  });
 
   $effect(() => {
     if (editing) queueMicrotask(() => editor?.focus());
@@ -246,6 +333,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
+  bind:this={rowEl}
   class="message-item"
   class:message-item-grouped={grouped}
   class:message-item-pending={!!pending}
@@ -257,11 +345,19 @@
   data-id={message.id}
   ontouchstart={onTouchStart}
   ontouchend={onTouchEnd}
-  ontouchmove={onTouchMove}
   ontouchcancel={onTouchCancel}
   oncontextmenu={(e) => {
     if (ui.isMobile && !pending) {
       e.preventDefault();
+      if (dragArmed) return;
+      // L5: WebView contextmenu (~400ms) can beat our 450ms timer; arm drag instead of opening sheet.
+      if (dragCandidate) {
+        cancelPress();
+        pressFired = true;
+        vibrate(10);
+        armAndroidDrag(dragCandidate);
+        return;
+      }
       sheet = true;
     }
   }}

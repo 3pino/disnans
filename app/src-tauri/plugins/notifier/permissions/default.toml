@@ -16,6 +16,7 @@ permissions = [
   "allow-list-audio-outputs",
   "allow-set-audio-output",
   "allow-take-shared",
+  "allow-start-drag",
   "allow-status",
   "allow-request-permission",
   "allow-set-orientation",
