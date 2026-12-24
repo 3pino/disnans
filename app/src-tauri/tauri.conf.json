@@ -29,7 +29,6 @@
     "category": "SocialNetworking",
     "targets": [
       "deb",
-      "appimage",
       "nsis"
     ],
     "icon": [
@@ -40,9 +39,6 @@
       "icons/icon.ico"
     ],
     "linux": {
-      "appimage": {
-        "bundleMediaFramework": true
-      },
       "deb": {
         "files": {
           "/usr/share/applications/disnans-app.desktop": "linux/disnans-app.desktop"
