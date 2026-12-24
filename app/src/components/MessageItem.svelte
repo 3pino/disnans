@@ -33,7 +33,16 @@
   import { atScrollEnd, swipeAxis, swipeOffset, swipeProgress, swipeTriggered, type SwipeAxis } from '@3pino/app-kit-web/core/swipe';
   import { vibrate } from '../lib/haptics';
   import { isAndroid, isTauri } from '../lib/platform';
-  import { markDraggingElement, readyAndroidDrag, startAndroidDeferredDrag, startAndroidDrag } from '../lib/androidDnd';
+  import {
+    listenAndroidDragEnd,
+    listenAndroidOwnDrop,
+    markDraggingElement,
+    readyAndroidDrag,
+    startAndroidDeferredDrag,
+    startAndroidDrag,
+  } from '../lib/androidDnd';
+  import { DragAnimator } from '../lib/dragAnim';
+  import { isImage } from '../lib/fileLink';
 
   let {
     message,
@@ -83,6 +92,52 @@
   let dragArmed = false;
   let rowEl: HTMLElement | undefined = $state();
   const ANDROID_DRAG_DISTANCE = 10;
+  const chatDragAnim = new DragAnimator();
+  let chatDragActive = false;
+  let chatSelfDropped = false;
+  let chatLastPos = { x: 0, y: 0 };
+  let unlistenChatOwnDrop: (() => void) | null = null;
+  let unlistenChatDragEnd: (() => void) | null = null;
+  let chatListenersReady = false;
+
+  const esc = (s: string): string =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function chatCardLabel(name: string): string {
+    const dot = name.lastIndexOf('.');
+    if (dot > 0 && dot < name.length - 1) {
+      return `<span class="file-explorer-name-stem">${esc(name.slice(0, dot))}</span><span class="file-explorer-name-ext">${esc(name.slice(dot))}</span>`;
+    }
+    return `<span class="file-explorer-name-stem">${esc(name)}</span>`;
+  }
+  function chatCardIcon(name: string, mime: string | null): string {
+    if (isImage(name, mime)) {
+      return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>';
+    }
+    return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/></svg>';
+  }
+  function ensureChatDragListeners(): void {
+    if (chatListenersReady || !isAndroid() || !isTauri()) return;
+    chatListenersReady = true;
+    void listenAndroidOwnDrop((ev) => {
+      if (!chatDragActive || ev.dragId !== '') return;
+      chatSelfDropped = true;
+      void chatDragAnim.dropBack(ev.position ?? chatLastPos);
+      chatDragActive = false;
+    }).then((u) => { unlistenChatOwnDrop = u; }).catch(() => {});
+    void listenAndroidDragEnd((ev) => {
+      if (ev.dragId !== '') return;
+      if (chatSelfDropped) {
+        chatSelfDropped = false;
+        chatDragActive = false;
+        return;
+      }
+      if (chatDragActive) {
+        if (!ev.accepted) void chatDragAnim.dropBack(chatLastPos);
+        else chatDragAnim.reset();
+        chatDragActive = false;
+      }
+    }).then((u) => { unlistenChatDragEnd = u; }).catch(() => {});
+  }
 
   function armAndroidDrag(cand: { url: string; name: string; mime: string | null; size: number; el: HTMLElement; x: number; y: number }) {
     dragArmed = true;
@@ -234,10 +289,27 @@
         pressFired = false;
         resetSwipe();
         markDraggingElement(picked.el);
+        ensureChatDragListeners();
+        chatDragActive = true;
+        chatSelfDropped = false;
+        chatLastPos = { x: t.clientX, y: t.clientY };
+        chatDragAnim.grab({
+          x: t.clientX,
+          y: t.clientY,
+          mode: 'touch',
+          sources: [picked.el],
+          draggingClass: 'is-dragging',
+          iconHtml: chatCardIcon(picked.name, picked.mime),
+          labelHtml: chatCardLabel(picked.name),
+          many: false,
+          nativeCard: true,
+        });
         const ready = readyAndroidDrag(picked.url);
         if (ready) {
           void startAndroidDrag(ready, picked.url).then((res) => {
             if (!res.ok) {
+              chatDragActive = false;
+              chatDragAnim.reset();
               markDraggingElement(null);
               ui.toast(`ドラッグを開始できませんでした: ${res.error}`, 'error');
             }
@@ -279,6 +351,8 @@
             },
           ).then((res) => {
             if (!res.ok) {
+              chatDragActive = false;
+              chatDragAnim.reset();
               markDraggingElement(null);
               ui.toast(`ドラッグを開始できませんでした: ${res.error}`, 'error');
             }
@@ -331,8 +405,27 @@
     const el = rowEl;
     if (!el) return;
     el.addEventListener('touchmove', onTouchMove, { passive: false });
+    const onReset = () => {
+      if (chatDragActive) {
+        chatDragActive = false;
+        chatSelfDropped = false;
+        chatDragAnim.reset();
+      }
+    };
+    window.addEventListener('resize', onReset);
+    window.addEventListener('orientationchange', onReset);
+    window.addEventListener('blur', onReset);
     return () => {
       el.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('resize', onReset);
+      window.removeEventListener('orientationchange', onReset);
+      window.removeEventListener('blur', onReset);
+      chatDragAnim.destroy();
+      unlistenChatOwnDrop?.();
+      unlistenChatDragEnd?.();
+      unlistenChatOwnDrop = null;
+      unlistenChatDragEnd = null;
+      chatListenersReady = false;
     };
   });
 

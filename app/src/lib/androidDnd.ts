@@ -8,6 +8,7 @@ export type PrepareDragResult = { ok: true; file: PreparedDrag } | { ok: false; 
 export type StartDragResult = { ok: true } | { ok: false; error: string };
 export type AndroidHoverEvent = { type: 'enter' | 'over' | 'leave'; position: { x: number; y: number } | null; own?: boolean; dragId?: string };
 export type AndroidOwnDropEvent = { dragId: string; position: { x: number; y: number } | null };
+export type AndroidDragEndEvent = { dragId: string; accepted: boolean };
 export type AndroidDropShareFile = { path: string; name: string; mime: string; size: number };
 export type AndroidDropShare = {
   files?: AndroidDropShareFile[];
@@ -222,18 +223,36 @@ export async function listenAndroidHover(handler: (ev: AndroidHoverEvent) => voi
 }
 
 /**
- * Listen for Android own-drag drop events triggered by plugins using `ui.dragOut(..., { dragId })`.
+ * Listen for Android own-drag drop events triggered by plugins or chat attachments.
+ * Note: chat attachment drags pass an empty `dragId`.
  */
 export async function listenAndroidOwnDrop(handler: (ev: AndroidOwnDropEvent) => void): Promise<() => void> {
   if (!isTauri() || !isAndroid()) return () => {};
   const { addPluginListener } = await import('@tauri-apps/api/core');
   const listener = await addPluginListener<{ dragId?: string; x?: number; y?: number }>('notifier', 'dnd_own_drop', (p) => {
-    if (typeof p?.dragId !== 'string' || !p.dragId) return;
+    if (typeof p?.dragId !== 'string') return;
     const position =
       typeof p.x === 'number' && typeof p.y === 'number' && Number.isFinite(p.x) && Number.isFinite(p.y)
         ? { x: p.x, y: p.y }
         : null;
     handler({ dragId: p.dragId, position });
+  });
+  return () => {
+    void listener.unregister().catch(() => {});
+  };
+}
+
+/**
+ * Listen for Android native drag-ended events (fires for external drops, cancels, and after self drops).
+ */
+export async function listenAndroidDragEnd(handler: (ev: AndroidDragEndEvent) => void): Promise<() => void> {
+  if (!isTauri() || !isAndroid()) return () => {};
+  const { addPluginListener } = await import('@tauri-apps/api/core');
+  const listener = await addPluginListener<{ dragId?: string; accepted?: boolean }>('notifier', 'dnd_drag_ended', (p) => {
+    handler({
+      dragId: typeof p?.dragId === 'string' ? p.dragId : '',
+      accepted: p?.accepted === true,
+    });
   });
   return () => {
     void listener.unregister().catch(() => {});
@@ -566,10 +585,13 @@ export function routeAndroidDrop(share: AndroidDropShare): boolean {
  * Android `ui.osDrop` adapter for plugins (such as Fixplor).
  * Files stay inside `disnans-share/` and are read/discarded strictly via dedicated commands.
  */
-export function createAndroidPluginOsDrop(): Disnans.OsDropPort {
+export function createAndroidPluginOsDrop(): Disnans.OsDropPort & {
+  listenDragEnd?: (handler: (ev: AndroidDragEndEvent) => void) => Promise<() => void>;
+} {
   return {
     listenNative: (handler) => listenAndroidHover((ev) => handler({ type: ev.type, paths: [], position: ev.position, own: ev.own, dragId: ev.dragId })),
-    listenOwnDrop: (handler) => listenAndroidOwnDrop(handler),
+    listenOwnDrop: (handler) => listenAndroidOwnDrop((ev) => { if (ev.dragId) handler(ev); }),
+    listenDragEnd: (handler) => listenAndroidDragEnd(handler),
     async listen(handler) {
       pluginDropHandlers.add(handler);
       await ensureDropStartListener();
