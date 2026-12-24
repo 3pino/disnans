@@ -1,8 +1,10 @@
 package dev.disnans.notifier
 
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.Locale
 
 /**
  * Pure validation and sanitization helpers for Android cross-app drag and drop.
@@ -10,14 +12,49 @@ import java.io.OutputStream
  */
 object DndRules {
   const val MAX_NAME_BYTES = 255
+  const val MAX_DROP_FILES = 10
   const val MAX_DROP_BYTES = 200L * 1024 * 1024
+  const val MAX_DROP_TOTAL_BYTES = 200L * 1024 * 1024
   private const val DEFAULT_NAME = "shared"
   private val SAFE_EXT = Regex("^[a-zA-Z0-9]{1,16}$")
 
+  private val TEXT_ONLY_MIME_TYPES: Set<String> = setOf(
+    "text/plain",
+    "text/html",
+  )
+
+  class DropLimitException(message: String) : IOException(message)
+
   /**
-   * Ignore drags originating inside this process (including our own outgoing drag).
+   * Remembers whether the current drag was accepted at ACTION_DRAG_STARTED.
+   * Once a drag is ignored, every subsequent event until ACTION_DRAG_ENDED returns false
+   * so WebView continues receiving internal and text drags untouched.
    */
-  fun shouldIgnoreDragStart(hasLocalState: Boolean): Boolean = hasLocalState
+  class DragEventGate {
+    private var accepted = false
+
+    fun onStarted(ignored: Boolean): Boolean {
+      accepted = !ignored
+      return accepted
+    }
+
+    fun shouldProcess(isEnded: Boolean): Boolean {
+      val allow = accepted
+      if (isEnded) accepted = false
+      return allow
+    }
+  }
+
+  /**
+   * Ignore drags originating inside this process (including our own outgoing drag)
+   * and text-only drags (so WebView handles input drags and JS distinguishes internal vs external text).
+   */
+  fun shouldIgnoreDragStart(hasLocalState: Boolean, mimeTypes: List<String> = emptyList()): Boolean {
+    if (hasLocalState) return true
+    val lower = mimeTypes.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }
+    if (lower.isNotEmpty() && lower.all { it in TEXT_ONLY_MIME_TYPES }) return true
+    return false
+  }
 
   /**
    * Only accept content:// URIs from other apps. Reject file:// and any authority
@@ -115,6 +152,7 @@ object DndRules {
     input: InputStream,
     output: OutputStream,
     maxBytes: Long = MAX_DROP_BYTES,
+    limitMessage: String = "大きすぎます（${maxBytes / 1024 / 1024} MB まで）",
     bufferSize: Int = 64 * 1024,
   ): Long {
     val buf = ByteArray(bufferSize)
@@ -124,7 +162,7 @@ object DndRules {
       if (n < 0) break
       total += n
       if (total > maxBytes) {
-        throw IllegalArgumentException("大きすぎます（${maxBytes / 1024 / 1024} MB まで）")
+        throw DropLimitException(limitMessage)
       }
       output.write(buf, 0, n)
     }

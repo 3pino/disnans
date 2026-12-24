@@ -284,6 +284,13 @@
     input?.focus();
   }
 
+  /** Append text dropped onto the chat area without sending. */
+  export function appendText(text: string) {
+    if (!text) return;
+    input?.appendText(text);
+    input?.focus();
+  }
+
   // 返信先を選んだら、すぐ入力できるように入力欄にフォーカスする
   $effect(() => {
     if (reply.get()) untrack(() => input?.focus());

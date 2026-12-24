@@ -3,16 +3,29 @@ import { downloadPath } from './download';
 import { isAndroid, isTauri } from './platform';
 
 export type PreparedDrag = { path: string; name: string; mime: string };
+export type PrepareDragResult = { ok: true; file: PreparedDrag } | { ok: false; error: string };
+export type StartDragResult = { ok: true } | { ok: false; error: string };
 export type AndroidHoverEvent = { type: 'enter' | 'over' | 'leave'; position: { x: number; y: number } | null };
 
 const prepared = new Map<string, PreparedDrag>();
-const inflight = new Map<string, Promise<PreparedDrag | null>>();
+const inflight = new Map<string, Promise<PrepareDragResult>>();
 
 function keyFor(url: string): { server: string; path: string; key: string } | null {
   const server = getServerUrl();
   const path = downloadPath(url, server);
   if (!path) return null;
   return { server, path, key: `${server}\0${path}` };
+}
+
+function isImmutableDragPath(path: string): boolean {
+  return path.startsWith('/api/files/');
+}
+
+function errorMessageOf(err: unknown): string {
+  if (err && typeof err === 'object' && 'message' in err && typeof err.message === 'string' && err.message.trim()) {
+    return err.message.trim();
+  }
+  return err instanceof Error ? err.message : String(err || 'ドラッグを準備できませんでした');
 }
 
 /**
@@ -24,27 +37,47 @@ export function readyAndroidDrag(url: string): PreparedDrag | null {
 }
 
 /**
- * Download an attachment or shared folder file into cacheDir/dnd-out/ so a subsequent
- * Android drag can start synchronously with a FileProvider content:// URI.
+ * Drop a prepared drag entry from memory (e.g. after a mutable shared file drag or start failure).
  */
-export async function prepareAndroidDrag(url: string, name: string): Promise<PreparedDrag | null> {
-  if (!isTauri() || !isAndroid()) return null;
+export function clearPreparedAndroidDrag(url: string): void {
   const info = keyFor(url);
-  if (!info) return null;
-  const existing = prepared.get(info.key);
-  if (existing) return existing;
+  if (!info) return;
+  prepared.delete(info.key);
+}
+
+/**
+ * Download an attachment or shared folder file into cacheDir/dnd-out/ so a subsequent
+ * Android drag can start with a FileProvider content:// URI.
+ * Only immutable `/api/files/` items are reused across drags; `/api/shared/` is re-fetched.
+ */
+export async function prepareAndroidDrag(
+  url: string,
+  name: string,
+  opts?: { force?: boolean },
+): Promise<PrepareDragResult> {
+  if (!isTauri() || !isAndroid()) return { ok: false, error: 'この環境ではドラッグできません' };
+  const info = keyFor(url);
+  if (!info) return { ok: false, error: 'このファイルはドラッグできません' };
+  const immutable = isImmutableDragPath(info.path);
   const running = inflight.get(info.key);
   if (running) return running;
-  const promise = (async () => {
+  if (immutable && !opts?.force) {
+    const existing = prepared.get(info.key);
+    if (existing) return { ok: true, file: existing };
+  }
+  if (!immutable) prepared.delete(info.key);
+
+  const promise = (async (): Promise<PrepareDragResult> => {
     try {
       const { invoke } = await import('@tauri-apps/api/core');
-      const result = await invoke<PreparedDrag>('api_prepare_drag', {
+      const file = await invoke<PreparedDrag>('api_prepare_drag', {
         args: { server: info.server, devUser, path: info.path, name },
       });
-      prepared.set(info.key, result);
-      return result;
-    } catch {
-      return null;
+      prepared.set(info.key, file);
+      return { ok: true, file };
+    } catch (err) {
+      prepared.delete(info.key);
+      return { ok: false, error: errorMessageOf(err) };
     } finally {
       inflight.delete(info.key);
     }
@@ -55,9 +88,11 @@ export async function prepareAndroidDrag(url: string, name: string): Promise<Pre
 
 /**
  * Trigger View.startDragAndDrop with DRAG_FLAG_GLOBAL | DRAG_FLAG_GLOBAL_URI_READ.
+ * Clears cached entry on failure (e.g. OS evicted cache) or when the source URL is mutable.
  */
-export async function startAndroidDrag(file: PreparedDrag): Promise<boolean> {
-  if (!isTauri() || !isAndroid()) return false;
+export async function startAndroidDrag(file: PreparedDrag, url?: string): Promise<StartDragResult> {
+  if (!isTauri() || !isAndroid()) return { ok: false, error: 'この環境ではドラッグできません' };
+  const info = url ? keyFor(url) : null;
   try {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('plugin:notifier|start_drag', {
@@ -65,9 +100,11 @@ export async function startAndroidDrag(file: PreparedDrag): Promise<boolean> {
       name: file.name,
       mime: file.mime,
     });
-    return true;
-  } catch {
-    return false;
+    if (info && !isImmutableDragPath(info.path)) prepared.delete(info.key);
+    return { ok: true };
+  } catch (err) {
+    if (info) prepared.delete(info.key);
+    return { ok: false, error: errorMessageOf(err) };
   }
 }
 

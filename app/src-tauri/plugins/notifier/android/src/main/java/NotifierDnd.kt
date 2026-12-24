@@ -43,7 +43,8 @@ internal class NotifierDnd(
   private val share: NotifierShare,
 ) {
   private val activity get() = bridge.activity
-  private val executor = Executors.newSingleThreadExecutor()
+  private val executor = Executors.newFixedThreadPool(2)
+  private val dragGate = DndRules.DragEventGate()
   private var lastHoverX = Float.NaN
   private var lastHoverY = Float.NaN
 
@@ -57,14 +58,25 @@ internal class NotifierDnd(
     target.setOnDragListener { view, event ->
       val density = view.resources.displayMetrics.density
       when (event.action) {
-        DragEvent.ACTION_DRAG_STARTED -> !DndRules.shouldIgnoreDragStart(event.localState != null)
+        DragEvent.ACTION_DRAG_STARTED -> {
+          val desc = event.clipDescription
+          val mimes = if (desc != null) {
+            (0 until desc.mimeTypeCount).mapNotNull { desc.getMimeType(it) }
+          } else {
+            emptyList()
+          }
+          val ignored = DndRules.shouldIgnoreDragStart(event.localState != null, mimes)
+          dragGate.onStarted(ignored)
+        }
         DragEvent.ACTION_DRAG_ENTERED -> {
-          lastHoverX = event.x
-          lastHoverY = event.y
-          emitHover("enter", DndRules.toCssPx(event.x, density), DndRules.toCssPx(event.y, density))
+          if (!dragGate.shouldProcess(isEnded = false)) return@setOnDragListener false
+          // ENTERED coordinates are undefined on Android; wait for ACTION_DRAG_LOCATION.
+          lastHoverX = Float.NaN
+          lastHoverY = Float.NaN
           true
         }
         DragEvent.ACTION_DRAG_LOCATION -> {
+          if (!dragGate.shouldProcess(isEnded = false)) return@setOnDragListener false
           if (lastHoverX.isNaN() || abs(event.x - lastHoverX) >= HOVER_MIN_DELTA_PX || abs(event.y - lastHoverY) >= HOVER_MIN_DELTA_PX) {
             lastHoverX = event.x
             lastHoverY = event.y
@@ -72,17 +84,28 @@ internal class NotifierDnd(
           }
           true
         }
-        DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> {
+        DragEvent.ACTION_DRAG_EXITED -> {
+          if (!dragGate.shouldProcess(isEnded = false)) return@setOnDragListener false
+          lastHoverX = Float.NaN
+          lastHoverY = Float.NaN
+          emitHover("leave", null, null)
+          true
+        }
+        DragEvent.ACTION_DRAG_ENDED -> {
+          if (!dragGate.shouldProcess(isEnded = true)) return@setOnDragListener false
           lastHoverX = Float.NaN
           lastHoverY = Float.NaN
           emitHover("leave", null, null)
           true
         }
         DragEvent.ACTION_DROP -> {
+          if (!dragGate.shouldProcess(isEnded = false)) return@setOnDragListener false
+          val cssX = DndRules.toCssPx(event.x, density)
+          val cssY = DndRules.toCssPx(event.y, density)
           lastHoverX = Float.NaN
           lastHoverY = Float.NaN
           emitHover("leave", null, null)
-          handleDrop(event)
+          handleDrop(event, cssX, cssY)
         }
         else -> false
       }
@@ -99,54 +122,60 @@ internal class NotifierDnd(
     bridge.trigger("dnd_hover", payload)
   }
 
-  private fun handleDrop(event: DragEvent): Boolean {
+  private fun handleDrop(event: DragEvent, cssX: Float, cssY: Float): Boolean {
     val clip = event.clipData ?: return false
-    var sawContent = false
+    var sawUri = false
     val uris = ArrayList<Uri>()
-    val texts = ArrayList<String>()
     var rejectedCount = 0
     for (i in 0 until clip.itemCount) {
-      val item = clip.getItemAt(i)
-      val uri = item.uri
-      if (uri != null) {
-        sawContent = true
-        if (DndRules.isSafeIncomingUri(uri.scheme, uri.authority, uri.userInfo, activity.packageName)) {
-          uris.add(uri)
-        } else {
-          rejectedCount++
-        }
+      val uri = clip.getItemAt(i).uri ?: continue
+      sawUri = true
+      if (DndRules.isSafeIncomingUri(uri.scheme, uri.authority, uri.userInfo, activity.packageName)) {
+        uris.add(uri)
       } else {
-        val text = item.text?.toString()
-        if (!text.isNullOrEmpty()) {
-          sawContent = true
-          texts.add(text)
-        }
+        rejectedCount++
       }
     }
-    if (!sawContent) return false
+    // Text-only drags are left to WebView so input fields and JS internal-vs-external checks handle them.
+    if (!sawUri) return false
 
-    val perms = if (uris.isNotEmpty()) {
-      try {
-        activity.requestDragAndDropPermissions(event)
-      } catch (_: Exception) {
-        null
-      }
-    } else {
+    val files = JSArray()
+    val errors = JSArray()
+    for (i in 0 until rejectedCount) {
+      errors.put("非対応の項目")
+    }
+    if (uris.isEmpty()) {
+      share.enqueue(dropPayload(files, errors, cssX, cssY))
+      return true
+    }
+
+    // L3: Reject when the sender did not grant temporary read permissions.
+    val perms = try {
+      activity.requestDragAndDropPermissions(event)
+    } catch (_: Exception) {
       null
+    }
+    if (perms == null) {
+      errors.put("この項目は受け取れません")
+      share.enqueue(dropPayload(files, errors, cssX, cssY))
+      return true
+    }
+
+    val batch = if (uris.size > DndRules.MAX_DROP_FILES) {
+      errors.put("一度に ${DndRules.MAX_DROP_FILES} 件までです")
+      uris.subList(0, DndRules.MAX_DROP_FILES).toList()
+    } else {
+      uris
     }
 
     val batchId = UUID.randomUUID().toString()
     executor.execute {
-      val files = JSArray()
-      val errors = JSArray()
-      for (i in 0 until rejectedCount) {
-        errors.put("非対応の項目")
-      }
+      var totalBatchBytes = 0L
       try {
         val shareRoot = File(activity.cacheDir, SHARE_DIR)
         DndRules.cleanupStaleDirs(shareRoot, MAX_OUT_CACHE_AGE_MS)
         val resolver = activity.contentResolver
-        for ((index, uri) in uris.withIndex()) {
+        for ((index, uri) in batch.withIndex()) {
           val mime = try { resolver.getType(uri) } catch (_: Exception) { null }
             ?.takeIf { it.isNotBlank() && !it.endsWith("/*") }
             ?: "application/octet-stream"
@@ -166,18 +195,30 @@ internal class NotifierDnd(
             // Fall back to URI segment or MIME extension below.
           }
           val safeName = DndRules.sanitizeFileName(rawName ?: uri.lastPathSegment, fallbackExt)
+          val remainingTotal = (DndRules.MAX_DROP_TOTAL_BYTES - totalBatchBytes).coerceAtLeast(0L)
+          val allowedBytes = minOf(DndRules.MAX_DROP_BYTES, remainingTotal)
           if (declaredSize > DndRules.MAX_DROP_BYTES) {
             errors.put("$safeName: 大きすぎます（${DndRules.MAX_DROP_BYTES / 1024 / 1024} MB まで）")
+            continue
+          }
+          if (declaredSize > remainingTotal) {
+            errors.put("$safeName: 合計 ${DndRules.MAX_DROP_TOTAL_BYTES / 1024 / 1024} MB までです")
             continue
           }
           val itemDir = File(shareRoot, "$batchId-$index").apply { mkdirs() }
           val out = File(itemDir, safeName)
           try {
+            val limitMsg = if (remainingTotal < DndRules.MAX_DROP_BYTES) {
+              "合計 ${DndRules.MAX_DROP_TOTAL_BYTES / 1024 / 1024} MB までです"
+            } else {
+              "大きすぎます（${DndRules.MAX_DROP_BYTES / 1024 / 1024} MB まで）"
+            }
             val total = resolver.openInputStream(uri)?.use { input ->
               out.outputStream().buffered().use { output ->
-                DndRules.copyStreamBounded(input, output)
+                DndRules.copyStreamBounded(input, output, maxBytes = allowedBytes, limitMessage = limitMsg)
               }
             } ?: throw IllegalStateException("開けませんでした")
+            totalBatchBytes += total
             files.put(
               JSObject()
                 .put("path", out.absolutePath)
@@ -192,19 +233,21 @@ internal class NotifierDnd(
           }
         }
       } finally {
-        perms?.release()
+        perms.release()
       }
 
-      val payload = JSObject()
-        .put("files", files)
-        .put("errors", errors)
-      if (texts.isNotEmpty()) {
-        payload.put("text", texts.joinToString("\n"))
-      }
-      share.enqueue(payload)
+      share.enqueue(dropPayload(files, errors, cssX, cssY))
     }
     return true
   }
+
+  private fun dropPayload(files: JSArray, errors: JSArray, cssX: Float, cssY: Float): JSObject =
+    JSObject()
+      .put("source", "drop")
+      .put("x", cssX.toDouble())
+      .put("y", cssY.toDouble())
+      .put("files", files)
+      .put("errors", errors)
 
   /**
    * Start a read-only global cross-app drag for a prepared cache file under cacheDir/dnd-out/.

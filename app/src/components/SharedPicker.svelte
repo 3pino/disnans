@@ -72,6 +72,8 @@
   let dragTimer: ReturnType<typeof setTimeout> | null = null;
   let dragArmed = false;
   let dragTarget: { url: string; name: string; x: number; y: number } | null = null;
+  let dragPrep: Promise<import('../lib/androidDnd').PrepareDragResult> | null = null;
+  let dragPrepError: string | null = null;
 
   function onRowTouchStart(ev: TouchEvent, e: SharedEntry): void {
     if (!isAndroid() || !isTauri() || ev.touches.length !== 1) return;
@@ -80,11 +82,19 @@
     const url = sharedUrl(e.path);
     dragTarget = { url, name: e.name, x: t.clientX, y: t.clientY };
     dragArmed = false;
-    void prepareAndroidDrag(url, e.name);
+    dragPrep = null;
+    dragPrepError = null;
     if (dragTimer) clearTimeout(dragTimer);
+    // D2: Start downloading only after long-press is established, never on touchstart.
     dragTimer = setTimeout(() => {
       dragTimer = null;
+      if (!dragTarget) return;
       dragArmed = true;
+      const p = prepareAndroidDrag(dragTarget.url, dragTarget.name);
+      dragPrep = p;
+      void p.then((res) => {
+        if (dragPrep === p && !res.ok) dragPrepError = res.error;
+      });
     }, 450);
   }
 
@@ -98,13 +108,22 @@
     if (ev.cancelable) ev.preventDefault();
     if (Math.hypot(t.clientX - dragTarget.x, t.clientY - dragTarget.y) >= 10) {
       const picked = dragTarget;
+      const prep = dragPrep;
+      const prepError = dragPrepError;
       clearRowDrag();
       const ready = readyAndroidDrag(picked.url);
       if (ready) {
-        void startAndroidDrag(ready);
+        void startAndroidDrag(ready, picked.url).then((res) => {
+          if (!res.ok) ui.toast(`ドラッグを開始できませんでした: ${res.error}`, 'error');
+        });
+      } else if (prepError) {
+        ui.toast(`ドラッグできませんでした: ${prepError}`, 'error');
       } else {
         ui.toast(`ダウンロード中: ${picked.name}`);
-        void prepareAndroidDrag(picked.url, picked.name);
+        const active = prep ?? prepareAndroidDrag(picked.url, picked.name);
+        void active.then((res) => {
+          if (!res.ok) ui.toast(`ドラッグできませんでした: ${res.error}`, 'error');
+        });
       }
     }
   }
@@ -114,6 +133,18 @@
     dragTimer = null;
     dragArmed = false;
     dragTarget = null;
+    dragPrep = null;
+    dragPrepError = null;
+  }
+
+  // D3: Svelte binds ontouchmove as passive, so register non-passive touchmove to block scroll during drag.
+  function nonPassiveTouchMove(node: HTMLElement) {
+    node.addEventListener('touchmove', onRowTouchMove, { passive: false });
+    return {
+      destroy() {
+        node.removeEventListener('touchmove', onRowTouchMove);
+      },
+    };
   }
 </script>
 
@@ -146,7 +177,7 @@
                 aria-pressed={toggling ? isPicked(e) : undefined}
                 onclick={() => choose(e)}
                 ontouchstart={(ev) => onRowTouchStart(ev, e)}
-                ontouchmove={onRowTouchMove}
+                use:nonPassiveTouchMove
                 ontouchend={clearRowDrag}
                 ontouchcancel={clearRowDrag}
               >{e.name}</button>

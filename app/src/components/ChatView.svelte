@@ -31,10 +31,26 @@
   /** Linux: Tauri のドロップ（パス）でファイルをこの領域の上へ持ってきている最中 */
   let nativeOver = $state(false);
   let section: HTMLElement | undefined = $state();
+  /** Android: distinguish internal HTML5 text drags (inside inputs) from external app text drops. */
+  let internalDragActive = false;
 
   // 最初の 1 ページ。失敗したら読み直さない（画面の再試行・接続が戻ったとき。needsFirstLoad）
   $effect(() => {
     if (needsFirstLoad(client.ready, timeline)) void timeline.load();
+  });
+
+  // Android: track in-page dragstart/dragend so internal text drags are never appended as external drops.
+  $effect(() => {
+    if (!isAndroid()) return;
+    const onStart = () => { internalDragActive = true; };
+    const onEnd = () => { internalDragActive = false; };
+    window.addEventListener('dragstart', onStart, true);
+    window.addEventListener('dragend', onEnd, true);
+    return () => {
+      window.removeEventListener('dragstart', onStart, true);
+      window.removeEventListener('dragend', onEnd, true);
+      internalDragActive = false;
+    };
   });
 
   // Linux では WebKitGTK の HTML5 のドロップで File が届かないため、Tauri のドロップ（パス）で受ける。
@@ -110,6 +126,13 @@
     const types = [...(e.dataTransfer?.types ?? [])];
     return types.includes('Files') && !types.includes(SHARED_DRAG_TYPE);
   }
+
+  /** Android: external text-only drags bypass native listener and arrive here via HTML5 DnD. */
+  function hasExternalText(e: DragEvent) {
+    if (!isAndroid() || internalDragActive) return false;
+    const types = [...(e.dataTransfer?.types ?? [])];
+    return types.includes('text/plain') && !types.includes('Files') && !types.includes(SHARED_DRAG_TYPE);
+  }
 </script>
 
 <section
@@ -117,17 +140,24 @@
   class="chat-view"
   aria-label="チャット"
   ondragenter={(e) => {
-    if (!hasFiles(e)) return;
+    if (!hasFiles(e) && !hasExternalText(e)) return;
     e.preventDefault();
     dragDepth++;
   }}
   ondragover={(e) => {
-    if (hasFiles(e)) e.preventDefault();
+    if (hasFiles(e) || hasExternalText(e)) e.preventDefault();
   }}
   ondragleave={(e) => {
-    if (hasFiles(e)) dragDepth = Math.max(0, dragDepth - 1);
+    if (hasFiles(e) || hasExternalText(e)) dragDepth = Math.max(0, dragDepth - 1);
   }}
   ondrop={(e) => {
+    if (hasExternalText(e)) {
+      e.preventDefault();
+      dragDepth = 0;
+      const text = e.dataTransfer?.getData('text/plain') ?? '';
+      if (text) composer?.appendText(text);
+      return;
+    }
     if (!hasFiles(e)) return;
     e.preventDefault();
     dragDepth = 0;

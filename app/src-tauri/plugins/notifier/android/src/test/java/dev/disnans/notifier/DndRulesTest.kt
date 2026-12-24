@@ -11,9 +11,31 @@ import java.nio.file.Files
 
 class DndRulesTest {
   @Test
-  fun ignoresInProcessDrags() {
+  fun ignoresInProcessAndTextOnlyDrags() {
     assertTrue(DndRules.shouldIgnoreDragStart(hasLocalState = true))
+    assertTrue(DndRules.shouldIgnoreDragStart(false, listOf("text/plain")))
+    assertTrue(DndRules.shouldIgnoreDragStart(false, listOf("text/html", "TEXT/PLAIN")))
+    assertFalse(DndRules.shouldIgnoreDragStart(false, listOf("image/png")))
+    assertFalse(DndRules.shouldIgnoreDragStart(false, listOf("text/plain", "image/png")))
     assertFalse(DndRules.shouldIgnoreDragStart(hasLocalState = false))
+  }
+
+  @Test
+  fun dragEventGateReturnsFalseUntilEndedForIgnoredDrag() {
+    val gate = DndRules.DragEventGate()
+    assertFalse(gate.onStarted(ignored = true))
+    assertFalse(gate.shouldProcess(isEnded = false)) // ENTERED
+    assertFalse(gate.shouldProcess(isEnded = false)) // LOCATION
+    assertFalse(gate.shouldProcess(isEnded = false)) // DROP
+    assertFalse(gate.shouldProcess(isEnded = false)) // EXITED
+    assertFalse(gate.shouldProcess(isEnded = true))  // ENDED
+
+    assertTrue(gate.onStarted(ignored = false))
+    assertTrue(gate.shouldProcess(isEnded = false)) // ENTERED
+    assertTrue(gate.shouldProcess(isEnded = false)) // LOCATION
+    assertTrue(gate.shouldProcess(isEnded = false)) // DROP
+    assertTrue(gate.shouldProcess(isEnded = true))  // ENDED
+    assertFalse(gate.shouldProcess(isEnded = false))
   }
 
   @Test
@@ -59,7 +81,7 @@ class DndRulesTest {
     val tooBig = try {
       DndRules.copyStreamBounded(ByteArrayInputStream(src), ByteArrayOutputStream(), maxBytes = 9_999L, bufferSize = 1024)
       false
-    } catch (_: IllegalArgumentException) {
+    } catch (_: DndRules.DropLimitException) {
       true
     }
     assertTrue(tooBig)
