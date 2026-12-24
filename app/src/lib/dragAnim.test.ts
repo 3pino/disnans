@@ -326,4 +326,13 @@ describe('DragAnimator', () => {
       Element.prototype.animate = origAnimate;
     }
   });
+
+  it('never flips prepareDragImage above the cursor near the viewport bottom (L3)', () => {
+    const top = animator.prepareDragImage({ iconHtml: '<svg></svg>', labelHtml: 'top.txt', many: false, x: 100, y: 100 });
+    const bot = animator.prepareDragImage({ iconHtml: '<svg></svg>', labelHtml: 'bot.txt', many: false, x: 100, y: 760 });
+    expect(top).not.toBeNull();
+    expect(bot).not.toBeNull();
+    expect(bot!.offsetX).toBe(top!.offsetX);
+    expect(bot!.offsetY).toBe(top!.offsetY);
+  });
 });
