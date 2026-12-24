@@ -1,6 +1,7 @@
 package dev.disnans.notifier
 
 import android.content.Context
+import android.content.pm.ActivityInfo
 
 /** 常駐サービスの設定。サービスはアプリ（WebView）が起動していなくても動くので、ここに保存しておく */
 internal class Prefs(context: Context) {
@@ -10,7 +11,7 @@ internal class Prefs(context: Context) {
     get() = prefs.getString("server_url", null)
     set(v) = prefs.edit().putString("server_url", v).apply()
 
-  /** 画面の向き（`portrait` / `user`）。未設定なら manifest のまま（MainActivity と同じキー） */
+  /** 起動の直後の画面の向き（`portrait` / `user` / `sensor`）。未設定なら manifest のまま（MainActivity と同じキー） */
   var orientation: String?
     get() = prefs.getString(ORIENTATION_KEY, null)
     set(v) = prefs.edit().putString(ORIENTATION_KEY, v).apply()
@@ -59,7 +60,15 @@ internal class Prefs(context: Context) {
  * 書くのは set_orientation だけ。
  */
 object NotifierOrientation {
-  /** "portrait"・"user"、未設定なら null（manifest のまま） */
+  /** "portrait"・"user"・"sensor"、未設定なら null（manifest のまま） */
   fun saved(context: Context): String? =
     context.getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE).getString(Prefs.ORIENTATION_KEY, null)
+
+  /** [mode] に対応する `Activity.requestedOrientation` の値。知らない値・未設定は null */
+  fun requested(mode: String?): Int? = when (mode) {
+    "portrait" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    "user" -> ActivityInfo.SCREEN_ORIENTATION_USER
+    "sensor" -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+    else -> null
+  }
 }

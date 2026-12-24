@@ -97,7 +97,11 @@ pub struct Def {
 }
 
 /// 文字列の選択肢の候補（`Kind::Choice`）
-pub const ORIENTATION_OPTIONS: &[&str] = &["portrait", "media", "auto"];
+///
+/// 画面の向きの `auto` は、画面の「自動回転」ではなく「デバイスの設定に従う」。以前の「自動回転」はデバイスの設定に
+/// 従う動作で、選んでいない人にも既定値として `auto` が保存されているため、値の意味（動作）を変えていない。
+/// 「自動回転」は `sensor`。`sensor` を知らない版は `auto` に戻す
+pub const ORIENTATION_OPTIONS: &[&str] = &["auto", "sensor", "media", "portrait"];
 pub const DEVICE_KIND_OPTIONS: &[&str] = &["smartphone", "tablet", "laptop", "monitor"];
 pub const THEME_OPTIONS: &[&str] = &["system", "light", "dark"];
 /// 通話に参加したときの状態: なし（既定）・ミュート（マイクを止める）・スピーカーミュート（相手の音も止める）。
@@ -882,6 +886,14 @@ mod tests {
             json!({"keep": true}),
             "unknown keys are kept"
         );
+    }
+
+    #[test]
+    fn every_orientation_option_is_kept() {
+        for value in ORIENTATION_OPTIONS {
+            let out = normalize_device_prefs(&json!({ "orientation": value }));
+            assert_eq!(out["orientation"], *value);
+        }
     }
 
     #[test]
