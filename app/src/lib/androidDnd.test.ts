@@ -309,13 +309,31 @@ describe('androidDnd', () => {
     expect(skipped).toEqual({ ok: true });
     expect(mocks.invoke).not.toHaveBeenCalled();
 
-    // N3: rejects files exceeding MAX_ANDROID_DRAG_BYTES before starting drag.
-    const tooLarge = await startAndroidDeferredDrag(
+    // M5: Fixplor plugin drags (dragId present) allow >100 MiB items so in-app moves still work.
+    // Chat attachments (no dragId) still reject >100 MiB before starting the drag.
+    const chatTooLarge = await startAndroidDeferredDrag(
+      [{ url: 'http://server.test/api/files/01HUGE', name: 'huge.bin', mime: null, size: MAX_ANDROID_DRAG_BYTES + 1 }],
+      { begin: () => true },
+    );
+    expect(chatTooLarge.ok).toBe(false);
+    expect(mocks.invoke).not.toHaveBeenCalled();
+
+    mocks.invoke.mockResolvedValueOnce({ tokens: ['tok-big'] });
+    const pluginBig = await startAndroidDeferredDrag(
       [{ url: 'http://server.test/api/shared/huge.bin', name: 'huge.bin', mime: null, size: MAX_ANDROID_DRAG_BYTES + 1 }],
       { dragId: 'p-big', begin: () => true },
     );
-    expect(tooLarge.ok).toBe(false);
-    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(pluginBig.ok).toBe(true);
+    const bigArgs = mocks.invoke.mock.calls[0][1] as { items: { key: string }[] };
+    mocks.invoke.mockResolvedValueOnce({ ok: true });
+    emitOpen({ token: 'tok-big-ext', key: bigArgs.items[0].key });
+    await vi.waitFor(() =>
+      expect(mocks.invoke).toHaveBeenCalledWith('plugin:notifier|provide_dnd_file', {
+        token: 'tok-big-ext',
+        error: '大きすぎるためドラッグできません',
+      }),
+    );
+    mocks.invoke.mockClear();
 
     const onDownloadStart = vi.fn();
     const onDownloadEnd = vi.fn();

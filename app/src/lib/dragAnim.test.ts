@@ -227,4 +227,103 @@ describe('DragAnimator', () => {
       Element.prototype.animate = origAnimate;
     }
   });
+
+  it('hides .ghost in nativeCard mode when prefers-reduced-motion is enabled (M3)', () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (q: string) => ({
+        matches: q.includes('prefers-reduced-motion'),
+        addEventListener() {},
+        removeEventListener() {},
+      }),
+    });
+    const row = document.createElement('li');
+    document.body.append(row);
+    mockRect(row, { top: 40, height: 36 });
+    animator.grab({
+      x: 150,
+      y: 120,
+      mode: 'touch',
+      sources: [row],
+      iconHtml: '<svg></svg>',
+      labelHtml: 'a.txt',
+      many: false,
+      nativeCard: true,
+    });
+    expect(document.querySelector<HTMLElement>('.ghost')?.hidden).toBe(true);
+    expect(document.querySelector<HTMLElement>('.ghost-card')?.hidden).toBe(true);
+    animator.reset();
+  });
+
+  it('holds collapsed rows until releaseCollapses() is called (M7)', async () => {
+    const row = document.createElement('li');
+    document.body.append(row);
+    Object.defineProperty(row, 'offsetHeight', { configurable: true, value: 32 });
+    const cancelSpy = vi.fn();
+    const origAnimate = Element.prototype.animate;
+    Element.prototype.animate = vi.fn(() => ({
+      finished: Promise.resolve(),
+      cancel: cancelSpy,
+    })) as unknown as typeof Element.prototype.animate;
+    try {
+      const tok = animator.grab({
+        x: 150,
+        y: 120,
+        mode: 'mouse',
+        sources: [row],
+        iconHtml: '<svg></svg>',
+        labelHtml: 'a.txt',
+        many: false,
+      });
+      await animator.collapseRows([row], tok);
+      expect(cancelSpy).not.toHaveBeenCalled();
+      expect(row.style.overflow).toBe('hidden');
+      animator.releaseCollapses(tok);
+      expect(cancelSpy).toHaveBeenCalledTimes(1);
+      expect(row.style.overflow).toBe('');
+    } finally {
+      Element.prototype.animate = origAnimate;
+    }
+  });
+
+  it('keeps newer drag dimmed when an older transfer fails (L2)', async () => {
+    const a = document.createElement('li');
+    const b = document.createElement('li');
+    document.body.append(a, b);
+    mockRect(a, { top: 40, height: 36 });
+    mockRect(b, { top: 80, height: 36 });
+    const origAnimate = Element.prototype.animate;
+    Element.prototype.animate = vi.fn(() => ({
+      finished: Promise.resolve(),
+      cancel: vi.fn(),
+    })) as unknown as typeof Element.prototype.animate;
+    try {
+      const tok1 = animator.grab({
+        x: 100,
+        y: 50,
+        mode: 'mouse',
+        sources: [a],
+        iconHtml: '',
+        labelHtml: 'a',
+        many: false,
+      });
+      await animator.dropInto(null, { x: 200, y: 200 }, { keepDimmed: true });
+      animator.grab({
+        x: 100,
+        y: 90,
+        mode: 'mouse',
+        sources: [b],
+        iconHtml: '',
+        labelHtml: 'b',
+        many: false,
+      });
+      expect(a.classList.contains('is-dragging')).toBe(true);
+      expect(b.classList.contains('is-dragging')).toBe(true);
+      animator.restoreRows(tok1);
+      expect(a.classList.contains('is-dragging')).toBe(false);
+      expect(b.classList.contains('is-dragging')).toBe(true);
+    } finally {
+      Element.prototype.animate = origAnimate;
+    }
+  });
 });

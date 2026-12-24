@@ -402,7 +402,12 @@ export async function startAndroidDeferredDrag(
   if (opts.begin && !opts.begin()) return { ok: true };
   for (const item of items) {
     if (!keyFor(item.url)) return { ok: false, error: 'このファイルはドラッグできません' };
-    if (item.size > MAX_ANDROID_DRAG_BYTES) return { ok: false, error: '大きすぎるためドラッグできません' };
+    // M5: Only reject oversized items before starting when there is no in-app destination (chat attachments).
+    // Fixplor plugin drags (dragId present) can move >100 MiB files in-app with zero download;
+    // external drops are still rejected inside dnd_open_request before downloading.
+    if (!opts.dragId && item.size > MAX_ANDROID_DRAG_BYTES) {
+      return { ok: false, error: '大きすぎるためドラッグできません' };
+    }
   }
   pruneDeferredItems();
   const now = Date.now();

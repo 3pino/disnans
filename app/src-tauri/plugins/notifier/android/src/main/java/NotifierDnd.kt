@@ -43,7 +43,20 @@ internal class DragShadowStyleArg {
   var padXDp: Float? = null
   var gapDp: Float? = null
   var textSizeDp: Float? = null
+  var borderWidthDp: Float? = null
+  var stackOffsetDp: Float? = null
+  var iconTileSizeDp: Float? = null
+  var iconTileRadiusDp: Float? = null
+  var iconSizeDp: Float? = null
+  var shadowPadDp: Float? = null
+  var shadowSpreadDp: Float? = null
+  var shadowOffsetYDp: Float? = null
   var grabMs: Long? = null
+  var animStartScale: Float? = null
+  var animPopScale: Float? = null
+  var animTotalRatio: Float? = null
+  var animStartStop: Float? = null
+  var animPopStop: Float? = null
 }
 
 @InvokeArg
@@ -443,7 +456,7 @@ internal class NotifierDnd(
             cardStyle = shadowStyle,
             animationsEnabled = FileCardDragShadowBuilder.areAnimationsEnabled(view),
           )
-          val flags = View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ
+          val flags = View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ or View.DRAG_FLAG_OPAQUE
           val started = view.startDragAndDrop(clip, shadow, token, flags)
           if (started) {
             activeShadowCancel = shadow.startEntranceAnimation(view)
@@ -514,7 +527,7 @@ internal class NotifierDnd(
             cardStyle = shadowStyle,
             animationsEnabled = FileCardDragShadowBuilder.areAnimationsEnabled(view),
           )
-          val flags = View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ
+          val flags = View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ or View.DRAG_FLAG_OPAQUE
           val started = view.startDragAndDrop(clip, shadow, tokenObj, flags)
           if (started) {
             activeShadowCancel = shadow.startEntranceAnimation(view)
@@ -585,7 +598,20 @@ internal class NotifierDnd(
       padXDp = arg?.padXDp,
       gapDp = arg?.gapDp,
       textSizeDp = arg?.textSizeDp,
+      borderWidthDp = arg?.borderWidthDp,
+      stackOffsetDp = arg?.stackOffsetDp,
+      iconTileSizeDp = arg?.iconTileSizeDp,
+      iconTileRadiusDp = arg?.iconTileRadiusDp,
+      iconSizeDp = arg?.iconSizeDp,
+      shadowPadDp = arg?.shadowPadDp,
+      shadowSpreadDp = arg?.shadowSpreadDp,
+      shadowOffsetYDp = arg?.shadowOffsetYDp,
       grabMs = arg?.grabMs,
+      animStartScale = arg?.animStartScale,
+      animPopScale = arg?.animPopScale,
+      animTotalRatio = arg?.animTotalRatio,
+      animStartStop = arg?.animStartStop,
+      animPopStop = arg?.animPopStop,
     )
 
   companion object {
