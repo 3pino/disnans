@@ -1,6 +1,6 @@
 # 開発者 CLI（`disnans dev`）
 
-最終更新: v0.2.97-beta.1
+最終更新: v0.2.98-beta.1
 
 起動中の Windows・Linux のデスクトップ版 Disnans を、ターミナルから操作します。
 
@@ -76,3 +76,5 @@ echo 'document.title' | disnans dev eval -
 | `3` | アプリが起動していない、応答がない、処理中 |
 
 Linux では、アプリと CLI の `XDG_RUNTIME_DIR` が同じである必要があります。
+
+Windows でアプリを管理者として実行している場合、または昇格状態を判定できない場合（UAC が無効な環境を含む）は、接続できません。
