@@ -24,6 +24,10 @@ base64 = "0.22"
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "rustls-tls-native-roots", "stream"] }
 
+# インストーラーの PATH の処理（src/user_path.rs）
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }
+
 [dev-dependencies]
 axum = "0.8"
 # The server lives in 3pino/pino-works-server (the root Cargo.toml patches its disnans-shared to crates/shared)

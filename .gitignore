@@ -30,6 +30,3 @@ node_modules/
 scripts/deploy.sh
 AGENTS.md
 FEEDBACKS.md
-# NSIS 単体テストの生成物（scripts/nsis）
-/scripts/nsis/*.exe
-/scripts/nsis/cli-path-results.txt
