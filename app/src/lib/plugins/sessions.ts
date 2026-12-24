@@ -129,7 +129,7 @@ export class SessionImpl implements Disnans.Session<unknown> {
       try {
         this.apply(await this.services.api.getSession(this.id));
       } catch (e2) {
-        console.error(`[plugin:${this.plugin}] セッションを読み直せませんでした: ${errorMessage(e2)}`);
+        console.error(`[plugin:${this.plugin}] セッションを再読み込みできませんでした: ${errorMessage(e2)}`);
       }
       throw new VersionConflictError();
     }

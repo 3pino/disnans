@@ -455,7 +455,7 @@ mod tests {
         // GUI と同じ順。プロフィール・通知・プラグインは GUI だけ
         assert_eq!(sections, ["外観", "操作", "接続", "アプリ"]);
         assert_eq!(top[0].label, "テーマ");
-        assert_eq!(top[0].value, "ダーク", "選択肢は木の文言で出す");
+        assert_eq!(top[0].value, "ダーク", "選択肢は木の文言で表示する");
         assert!(
             matches!(top[0].editor, Editor::Choice(o) if o.iter().any(|o| o.value == "system"))
         );
@@ -477,7 +477,7 @@ mod tests {
         assert_eq!(enter[0].value, "改行");
         assert_eq!(enter[2].value, "送信", "ctrl は保存済み");
         assert_eq!(enter[1].value, "改行", "shift は既定");
-        assert!(!enter.last().unwrap().selectable(), "補足の文は選べない");
+        assert!(!enter.last().unwrap().selectable(), "補足の文は選択できない");
         let devices = page("devices");
         assert_eq!(devices[0].target, Target::DeviceName);
         let keys = page("tuiKeys");
@@ -486,7 +486,7 @@ mod tests {
             .find(|r| r.target == Target::Keys(Mode::Select, commands::MESSAGE_SELECT_NEXT))
             .unwrap();
         assert_eq!(next.value, "Down, j");
-        assert!(page("call").is_empty(), "GUI 専用のページは出さない");
+        assert!(page("call").is_empty(), "GUI 専用のページは表示しない");
         assert_eq!(title("enterKeys"), "設定 › 入力欄のキー");
         assert_eq!(title(SETTINGS_TOP), "設定");
     }

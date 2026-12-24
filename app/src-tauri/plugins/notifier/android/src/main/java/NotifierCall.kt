@@ -81,7 +81,7 @@ internal class NotifierCall(private val bridge: NotifierBridge) {
       CallService.start(activity, args.title, args.text, args.microphone, actions)
       invoke.resolve()
     } catch (ex: Exception) {
-      DiagLog.w("[call] 通話のサービスを始められませんでした", ex)
+      DiagLog.w("[call] 通話のサービスを起動できませんでした", ex)
       invoke.reject(ex.message)
     }
   }

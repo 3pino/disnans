@@ -58,7 +58,7 @@
 {/if}
 
 <div class="device-list-settings-actions">
-  <IconButton class="device-list-settings-refresh" label="一覧を読み直す" disabled={busy} onclick={() => void deviceList.load()}>
+  <IconButton class="device-list-settings-refresh" label="一覧を更新" disabled={busy} onclick={() => void deviceList.load()}>
     <RefreshCw size={18} />
   </IconButton>
   {#if busy}

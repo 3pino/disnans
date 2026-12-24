@@ -313,7 +313,7 @@ export class WebCallEngine implements CallEngine {
         });
         this.notifyKey = JSON.stringify(this.notification());
       } catch (e) {
-        console.error('[call] 常駐を始められませんでした', e);
+        console.error('[call] 常駐を開始できませんでした', e);
         this.noticeBackground();
       }
 

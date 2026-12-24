@@ -41,7 +41,7 @@ describe('画面共有の押すボタン', () => {
     expect(s.toggleCamera).not.toHaveBeenCalled();
     expect(getUserMedia).toHaveBeenCalledWith({ audio: false, video: { frameRate: { ideal: 5, max: 30 }, facingMode: { ideal: 'environment' } } });
     expect(document.querySelector('video[aria-label="共有するカメラの映像"]')).not.toBeNull();
-    const start = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('共有を始める'))!;
+    const start = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('共有を開始'))!;
     expect(start.disabled).toBe(false);
     start.click();
     flushSync();

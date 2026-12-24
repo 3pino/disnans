@@ -245,7 +245,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
         val read = ShareRelayHost.readBinding(activity)
         if (read is BindingRead.Unavailable) {
           CaptureService.owner.release(p.captureId)
-          invoke.reject("通話の状態を読めなかったため、画面の共有を始めませんでした", "unavailable")
+          invoke.reject("通話の状態を読めなかったため、画面の共有を開始しませんでした", "unavailable")
           return
         }
         val now = RelayPolicy.callOf(read)
@@ -421,7 +421,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
       }
     }
     // PixelCopy の応答が来ないまま待ち続けないようにする
-    val onTimeout = Runnable { finish(null, "${SNAPSHOT_TIMEOUT_MS / 1000} 秒待っても画面の画像が届きませんでした") }
+    val onTimeout = Runnable { finish(null, "${SNAPSHOT_TIMEOUT_MS / 1000} 秒待っても画面の画像を受信できませんでした") }
     timeout = onTimeout
     main.postDelayed(onTimeout, SNAPSHOT_TIMEOUT_MS)
     main.post {

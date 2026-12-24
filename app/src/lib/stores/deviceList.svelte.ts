@@ -55,10 +55,10 @@ export class DeviceList {
   private refusal(): string | null {
     if (this.loading) return '一覧を読み込み中です。読み込みが終わってから操作してください';
     if (this.busy !== null) return '他の操作が終わってから、もう一度操作してください';
-    if (this.listedScope === null) return '一覧を読み直してから操作してください';
+    if (this.listedScope === null) return '一覧を更新してから操作してください';
     if (this.listedScope !== this.deps.scope()) {
       this.clear();
-      return '接続先が変わりました。一覧を読み直してから操作してください';
+      return '接続先が変わりました。一覧を更新してから操作してください';
     }
     return null;
   }
@@ -101,7 +101,7 @@ export class DeviceList {
       return false;
     }
     if (!this.isSelf(id) && !this.items.some((d) => d.device_id === id)) {
-      this.error = 'このデバイスは一覧にありません（一覧を読み直してください）';
+      this.error = 'このデバイスは一覧にありません（一覧を更新してください）';
       return false;
     }
     this.busy = id;
@@ -133,7 +133,7 @@ export class DeviceList {
       return false;
     }
     if (!this.items.some((d) => d.device_id === id)) {
-      this.error = 'このデバイスは一覧にありません（一覧を読み直してください）';
+      this.error = 'このデバイスは一覧にありません（一覧を更新してください）';
       return false;
     }
     this.busy = id;

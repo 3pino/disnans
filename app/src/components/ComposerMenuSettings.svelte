@@ -74,7 +74,7 @@
       deleteLabel="{x.entry.label} をメニューから外す"
     >
       {#snippet control()}
-        <Toggle checked={!x.hidden} label="{x.entry.label} を「＋」メニューに出す" onchange={(on) => setShown(x.entry.id, on)} />
+        <Toggle checked={!x.hidden} label="{x.entry.label} を「＋」メニューに表示" onchange={(on) => setShown(x.entry.id, on)} />
       {/snippet}
     </SettingRow>
   {/snippet}
