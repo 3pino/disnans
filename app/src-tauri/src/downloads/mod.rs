@@ -22,7 +22,7 @@ use tauri::{AppHandle, State, Wry};
 /// 保存できる大きさの上限（バイト）。これを超えるものは、取得を始める前か、途中で止める
 pub const MAX_DOWNLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 /// Upper bound for Android cross-app drag cache files (kept lower than full downloads).
-#[cfg(any(target_os = "android", test))]
+#[cfg(target_os = "android")]
 pub const MAX_DRAG_BYTES: u64 = 100 * 1024 * 1024;
 /// Upper bound on drag cache file name length in UTF-8 bytes (Android filesystem limit).
 #[cfg(any(target_os = "android", test))]
