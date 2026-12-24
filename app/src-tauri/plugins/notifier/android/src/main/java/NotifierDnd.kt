@@ -271,7 +271,7 @@ internal class NotifierDnd(
         ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())
         ?: "*/*"
       val label = DndRules.sanitizeFileName(args.name ?: file.name)
-      val desc = ClipDescription(label, DndRules.mimeTypesFor(listOf(mime)))
+      val desc = ClipDescription(label, DndRules.outgoingMimeTypesFor(listOf(mime)))
       val clip = ClipData(desc, ClipData.Item(uri))
       activity.runOnUiThread {
         try {

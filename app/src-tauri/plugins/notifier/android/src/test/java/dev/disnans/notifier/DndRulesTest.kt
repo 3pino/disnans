@@ -91,6 +91,14 @@ class DndRulesTest {
   fun deduplicatesMimeTypesAndConvertsCssPx() {
     assertArrayEquals(arrayOf("image/png", "text/plain"), DndRules.mimeTypesFor(listOf("image/png", "", "text/plain", "image/png")))
     assertArrayEquals(arrayOf("*/*"), DndRules.mimeTypesFor(emptyList()))
+    val txtOutgoing = DndRules.outgoingMimeTypesFor(listOf("text/plain"))
+    assertArrayEquals(arrayOf("text/plain", "text/uri-list"), txtOutgoing)
+    assertFalse(DndRules.shouldIgnoreDragStart(false, txtOutgoing.toList()))
+    assertArrayEquals(arrayOf("text/html", "text/uri-list"), DndRules.outgoingMimeTypesFor(listOf("text/html")))
+    assertArrayEquals(arrayOf("TEXT/URI-LIST"), DndRules.outgoingMimeTypesFor(listOf("TEXT/URI-LIST")))
+    assertArrayEquals(arrayOf("*/*", "text/uri-list"), DndRules.outgoingMimeTypesFor(emptyList()))
+    assertEquals(50, DndRules.MAX_DROP_FILES)
+    assertEquals(200L * 1024 * 1024, DndRules.MAX_DROP_TOTAL_BYTES)
     assertEquals(50f, DndRules.toCssPx(100f, 2f), 0.001f)
     assertEquals(100f, DndRules.toCssPx(100f, 0f), 0.001f)
   }

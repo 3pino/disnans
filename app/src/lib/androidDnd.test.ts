@@ -28,6 +28,7 @@ import {
   prepareAndroidDrag,
   readyAndroidDrag,
   resetAndroidDragCache,
+  SHARED_FRESH_TTL_MS,
   startAndroidDrag,
 } from './androidDnd';
 
@@ -59,15 +60,41 @@ describe('androidDnd', () => {
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
   });
 
-  it('D1: re-fetches /api/shared/ files instead of serving stale cache', async () => {
+  it('D1: reuses /api/shared/ once right after preparation, then re-fetches', async () => {
     const v1 = { path: '/cache/dnd-out/s/a.docx', name: 'a.docx', mime: 'application/octet-stream' };
     const v2 = { path: '/cache/dnd-out/s/a.docx', name: 'a.docx', mime: 'application/octet-stream' };
-    mocks.invoke.mockResolvedValueOnce(v1).mockResolvedValueOnce(v2);
+    const v3 = { path: '/cache/dnd-out/s/a.docx', name: 'a.docx', mime: 'application/octet-stream' };
 
     const url = 'http://server.test/api/shared/docs/a.docx';
+    // Initial fetch finishes -> usable once without re-downloading on immediate retry.
+    mocks.invoke.mockResolvedValueOnce(v1);
     expect(await prepareAndroidDrag(url, 'a.docx')).toEqual({ ok: true, file: v1 });
+    expect(await prepareAndroidDrag(url, 'a.docx')).toEqual({ ok: true, file: v1 });
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+
+    // After the one-time reuse is consumed, the next prepare re-fetches.
+    mocks.invoke.mockResolvedValueOnce(v2);
     expect(await prepareAndroidDrag(url, 'a.docx')).toEqual({ ok: true, file: v2 });
     expect(mocks.invoke).toHaveBeenCalledTimes(2);
+
+    // Starting the drag deletes the entry immediately so the next drag re-fetches.
+    mocks.invoke.mockResolvedValueOnce(undefined);
+    expect(await startAndroidDrag(v2, url)).toEqual({ ok: true });
+    expect(readyAndroidDrag(url)).toBeNull();
+
+    // Wait past TTL -> also re-fetches even if unused.
+    const nowSpy = vi.spyOn(Date, 'now');
+    try {
+      nowSpy.mockReturnValue(1_000);
+      mocks.invoke.mockResolvedValueOnce(v3);
+      expect(await prepareAndroidDrag(url, 'a.docx')).toEqual({ ok: true, file: v3 });
+      nowSpy.mockReturnValue(1_000 + SHARED_FRESH_TTL_MS + 1);
+      mocks.invoke.mockResolvedValueOnce(v3);
+      expect(await prepareAndroidDrag(url, 'a.docx')).toEqual({ ok: true, file: v3 });
+    } finally {
+      nowSpy.mockRestore();
+    }
+    expect(mocks.invoke).toHaveBeenCalledTimes(5);
   });
 
   it('L4: returns error reasons and clears cache on startDrag failure', async () => {

@@ -12,9 +12,10 @@ import java.util.Locale
  */
 object DndRules {
   const val MAX_NAME_BYTES = 255
-  const val MAX_DROP_FILES = 10
-  const val MAX_DROP_BYTES = 200L * 1024 * 1024
+  const val MAX_DROP_FILES = 50
   const val MAX_DROP_TOTAL_BYTES = 200L * 1024 * 1024
+  const val MAX_DROP_BYTES = 200L * 1024 * 1024
+  const val MIME_URI_LIST = "text/uri-list"
   private const val DEFAULT_NAME = "shared"
   private val SAFE_EXT = Regex("^[a-zA-Z0-9]{1,16}$")
 
@@ -140,6 +141,18 @@ object DndRules {
       if (trimmed.isNotEmpty()) clean.add(trimmed)
     }
     return if (clean.isEmpty()) arrayOf("*/*") else clean.toTypedArray()
+  }
+
+  /**
+   * MIME types for outgoing cross-app drags. Always includes `text/uri-list`
+   * so receivers that ignore text-only drags still accept `.txt` / `.md` / `.log` files.
+   */
+  fun outgoingMimeTypesFor(mimes: List<String>): Array<String> {
+    val list = mimeTypesFor(mimes).toMutableList()
+    if (list.none { it.equals(MIME_URI_LIST, ignoreCase = true) }) {
+      list.add(MIME_URI_LIST)
+    }
+    return list.toTypedArray()
   }
 
   fun toCssPx(px: Float, density: Float): Float =

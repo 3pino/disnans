@@ -40,15 +40,20 @@
   });
 
   // Android: track in-page dragstart/dragend so internal text drags are never appended as external drops.
+  // Also clear on drop (bubble phase, after ChatView.ondrop checks it) and touchstart so a missing dragend never locks external drops.
   $effect(() => {
     if (!isAndroid()) return;
     const onStart = () => { internalDragActive = true; };
     const onEnd = () => { internalDragActive = false; };
     window.addEventListener('dragstart', onStart, true);
     window.addEventListener('dragend', onEnd, true);
+    window.addEventListener('drop', onEnd, false);
+    window.addEventListener('touchstart', onEnd, true);
     return () => {
       window.removeEventListener('dragstart', onStart, true);
       window.removeEventListener('dragend', onEnd, true);
+      window.removeEventListener('drop', onEnd, false);
+      window.removeEventListener('touchstart', onEnd, true);
       internalDragActive = false;
     };
   });
@@ -152,8 +157,10 @@
   }}
   ondrop={(e) => {
     if (hasExternalText(e)) {
-      e.preventDefault();
       dragDepth = 0;
+      // R3: RichInput (ProseMirror) handles drops and calls preventDefault() without stopping propagation.
+      if (e.defaultPrevented) return;
+      e.preventDefault();
       const text = e.dataTransfer?.getData('text/plain') ?? '';
       if (text) composer?.appendText(text);
       return;

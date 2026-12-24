@@ -7,7 +7,11 @@ export type PrepareDragResult = { ok: true; file: PreparedDrag } | { ok: false; 
 export type StartDragResult = { ok: true } | { ok: false; error: string };
 export type AndroidHoverEvent = { type: 'enter' | 'over' | 'leave'; position: { x: number; y: number } | null };
 
-const prepared = new Map<string, PreparedDrag>();
+export const SHARED_FRESH_TTL_MS = 60_000;
+
+type PreparedEntry = { file: PreparedDrag; freshOnce: boolean; fetchedAtMs: number };
+
+const prepared = new Map<string, PreparedEntry>();
 const inflight = new Map<string, Promise<PrepareDragResult>>();
 
 function keyFor(url: string): { server: string; path: string; key: string } | null {
@@ -33,7 +37,7 @@ function errorMessageOf(err: unknown): string {
  */
 export function readyAndroidDrag(url: string): PreparedDrag | null {
   const info = keyFor(url);
-  return info ? (prepared.get(info.key) ?? null) : null;
+  return info ? (prepared.get(info.key)?.file ?? null) : null;
 }
 
 /**
@@ -48,7 +52,9 @@ export function clearPreparedAndroidDrag(url: string): void {
 /**
  * Download an attachment or shared folder file into cacheDir/dnd-out/ so a subsequent
  * Android drag can start with a FileProvider content:// URI.
- * Only immutable `/api/files/` items are reused across drags; `/api/shared/` is re-fetched.
+ * Immutable `/api/files/` items are reused across drags.
+ * Mutable `/api/shared/` items allow one immediate reuse right after preparation completes
+ * (so retrying after moving too early works), then re-fetch on subsequent drags (D1).
  */
 export async function prepareAndroidDrag(
   url: string,
@@ -61,9 +67,16 @@ export async function prepareAndroidDrag(
   const immutable = isImmutableDragPath(info.path);
   const running = inflight.get(info.key);
   if (running) return running;
-  if (immutable && !opts?.force) {
+  if (!opts?.force) {
     const existing = prepared.get(info.key);
-    if (existing) return { ok: true, file: existing };
+    if (existing) {
+      if (immutable) return { ok: true, file: existing.file };
+      if (existing.freshOnce && Date.now() - existing.fetchedAtMs < SHARED_FRESH_TTL_MS) {
+        // Consume the one-time reuse; startAndroidDrag deletes it after the drag completes.
+        existing.freshOnce = false;
+        return { ok: true, file: existing.file };
+      }
+    }
   }
   if (!immutable) prepared.delete(info.key);
 
@@ -73,7 +86,7 @@ export async function prepareAndroidDrag(
       const file = await invoke<PreparedDrag>('api_prepare_drag', {
         args: { server: info.server, devUser, path: info.path, name },
       });
-      prepared.set(info.key, file);
+      prepared.set(info.key, { file, freshOnce: true, fetchedAtMs: Date.now() });
       return { ok: true, file };
     } catch (err) {
       prepared.delete(info.key);
