@@ -33,15 +33,17 @@ import {
   resetAndroidDragCache,
   routeAndroidDrop,
   SHARED_FRESH_TTL_MS,
+  startAndroidDeferredDrag,
   startAndroidDrag,
   startAndroidDragMany,
+  uniqueDropName,
 } from './androidDnd';
 
 describe('androidDnd', () => {
   beforeEach(() => {
     resetAndroidDragCache();
-    mocks.invoke.mockReset();
-    mocks.addPluginListener.mockReset();
+    mocks.invoke.mockReset().mockResolvedValue(undefined);
+    mocks.addPluginListener.mockReset().mockResolvedValue({ unregister: vi.fn(async () => {}) });
     mocks.isAndroid.mockReturnValue(true);
     mocks.isTauri.mockReturnValue(true);
     mocks.getServerUrl.mockReturnValue('http://server.test');
@@ -241,5 +243,88 @@ describe('androidDnd', () => {
       (document as Document & { elementFromPoint?: unknown }).elementFromPoint = orig;
       explorerEl.remove();
     }
+  });
+
+  it('D1/D2: locks plugin drop destination at dnd_drop_start even after panel closes, and deduplicates names', async () => {
+    const explorerEl = document.createElement('div');
+    explorerEl.className = 'file-explorer';
+    document.body.appendChild(explorerEl);
+    let emitDropStart!: (p: unknown) => void;
+    mocks.addPluginListener.mockImplementationOnce(async (_p, e, cb) => {
+      if (e === 'dnd_drop_start') emitDropStart = cb;
+      return { unregister: vi.fn(async () => {}) };
+    });
+    const orig = (document as Document & { elementFromPoint?: unknown }).elementFromPoint;
+    (document as Document & { elementFromPoint: unknown }).elementFromPoint = () => explorerEl;
+    try {
+      const osDrop = createAndroidPluginOsDrop();
+      const got: Disnans.OsDropEvent[] = [];
+      const off = await osDrop.listen((ev) => got.push(ev));
+
+      emitDropStart({ id: 77, x: 20, y: 30 });
+      expect(got).toEqual([{ id: 77, error: null, position: { x: 20, y: 30 } }]);
+
+      // Panel closes before native staging completes: elementFromPoint now returns document.body.
+      (document as Document & { elementFromPoint: unknown }).elementFromPoint = () => document.body;
+      const entriesPromise = osDrop.entries(77);
+      const routed = routeAndroidDrop({
+        source: 'drop',
+        dropId: 77,
+        x: 20,
+        y: 30,
+        files: [
+          { path: '/cache/disnans-share/a/image.jpg', name: 'image.jpg', mime: 'image/jpeg', size: 10 },
+          { path: '/cache/disnans-share/b/image.jpg', name: 'image.jpg', mime: 'image/jpeg', size: 12 },
+          { path: '/cache/disnans-share/c/IMAGE.JPG', name: 'IMAGE.JPG', mime: 'image/jpeg', size: 14 },
+        ],
+        errors: [],
+      });
+      expect(routed).toBe(true);
+      const { entries } = await entriesPromise;
+      expect(entries.map((e) => e.rel)).toEqual(['image.jpg', 'image (2).jpg', 'IMAGE (3).JPG']);
+      expect(uniqueDropName('doc.pdf', new Set(['doc.pdf']))).toBe('doc (2).pdf');
+      await osDrop.release(77);
+      off();
+    } finally {
+      (document as Document & { elementFromPoint?: unknown }).elementFromPoint = orig;
+      explorerEl.remove();
+    }
+  });
+
+  it('F1: startAndroidDeferredDrag respects begin() and downloads only on dnd_open_request', async () => {
+    let emitOpen!: (p: { token: string; key: string }) => void;
+    mocks.addPluginListener.mockImplementationOnce(async (_p, e, cb) => {
+      if (e === 'dnd_open_request') emitOpen = cb;
+      return { unregister: vi.fn(async () => {}) };
+    });
+
+    // begin() === false (finger already lifted) -> never invokes start_deferred_drag.
+    const skipped = await startAndroidDeferredDrag(
+      [{ url: 'http://server.test/api/shared/a.pdf', name: 'a.pdf', mime: 'application/pdf', size: 100 }],
+      { dragId: 'p-skip', begin: () => false },
+    );
+    expect(skipped).toEqual({ ok: true });
+    expect(mocks.invoke).not.toHaveBeenCalled();
+
+    mocks.invoke.mockResolvedValueOnce({ tokens: ['tok-a'] });
+    const started = await startAndroidDeferredDrag(
+      [{ url: 'http://server.test/api/shared/a.pdf', name: 'a.pdf', mime: 'application/pdf', size: 100 }],
+      { dragId: 'p-ok', begin: () => true },
+    );
+    expect(started).toEqual({ ok: true });
+    const startArgs = mocks.invoke.mock.calls[0][1] as { items: { key: string }[] };
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+    expect(mocks.invoke).toHaveBeenCalledWith('plugin:notifier|start_deferred_drag', expect.objectContaining({ dragId: 'p-ok' }));
+
+    mocks.invoke
+      .mockResolvedValueOnce({ path: '/cache/dnd-out/k/a.pdf', name: 'a.pdf', mime: 'application/pdf' })
+      .mockResolvedValueOnce({ ok: true });
+    emitOpen({ token: 'tok-a', key: startArgs.items[0].key });
+    await vi.waitFor(() =>
+      expect(mocks.invoke).toHaveBeenCalledWith('plugin:notifier|provide_dnd_file', {
+        token: 'tok-a',
+        path: '/cache/dnd-out/k/a.pdf',
+      }),
+    );
   });
 });

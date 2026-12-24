@@ -798,6 +798,12 @@ declare global {
       restore(id: string): Promise<SharedEntry>;
       /** ゴミ箱から完全に消す（元に戻せない） */
       purge(id: string): Promise<void>;
+      /**
+       * Optional (API 21, Android): start a deferred cross-app read-only drag for shared files.
+       * Downloads only run when an external receiver calls openFile(). Dropping inside the same app
+       * triggers no download.
+       */
+      dragOut?(items: readonly SharedEntry[], opts?: { dragId?: string; begin?: () => boolean }): Promise<void>;
     }
 
     interface Sessions {
@@ -1097,8 +1103,6 @@ declare global {
       pickSharedFiles(opts?: { multiple?: boolean; folderOnly?: boolean }): Promise<SharedEntry[] | null>;
       /** OS からのドロップの口（API 19）。explorer-kit の osDrop と同じ形。プラグインが view を出している間だけ listen する */
       readonly osDrop: OsDropPort;
-      /** Optional (API 21, Android): start a cross-app read-only drag for shared files on the current server. */
-      dragOut?(items: readonly { url: string; name: string }[], opts?: { dragId?: string }): Promise<void>;
       /** チャットからフォルダへ持っていくドラッグの型（API 19。本体の値と同じ） */
       readonly dragType: string;
     }

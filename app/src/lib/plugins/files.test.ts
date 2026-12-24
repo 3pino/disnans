@@ -113,7 +113,8 @@ describe('権限（manifest.json の permissions）', () => {
 
   it('権限がなければ、どの操作も permission_denied（呼ぶと非同期で失敗・onChange は同期で投げる）', async () => {
     const f = fakeApi([entry('a.txt')]);
-    const files = new PluginFiles(false, f.api, noSubscribe);
+    const dragOut = vi.fn(async () => {});
+    const files = new PluginFiles(false, f.api, noSubscribe, undefined, dragOut);
     const calls = [
       files.list(),
       files.stat('a.txt'),
@@ -123,10 +124,28 @@ describe('権限（manifest.json の permissions）', () => {
       files.remove('a.txt'),
       files.move('a.txt', 'b.txt'),
       files.copy('a.txt', 'b.txt'),
+      files.dragOut([entry('a.txt')]),
     ];
     for (const p of calls) expect(await codeOf(p)).toBe('permission_denied');
     expect(() => files.onChange(() => {})).toThrow(expect.objectContaining({ code: 'permission_denied' }));
+    expect(dragOut).not.toHaveBeenCalled();
     expect(f.calls).toEqual([]);
+  });
+
+  it('D3: files.dragOut は権限を確認し、SharedEntry から URL を導出する（フォルダ・不正パスを拒否）', async () => {
+    const f = fakeApi([entry('a.txt')]);
+    const dragOut = vi.fn(async () => {});
+    const files = new PluginFiles(true, f.api, noSubscribe, undefined, dragOut);
+    expect(await codeOf(files.dragOut([entry('docs', 'dir')]))).toBe('invalid_argument');
+    expect(await codeOf(files.dragOut([entry('../secret.txt')]))).toBe('invalid_argument');
+    expect(dragOut).not.toHaveBeenCalled();
+
+    const begin = () => true;
+    await files.dragOut([entry('docs/a.txt', 'file', { mime: 'text/plain', size: 12 })], { dragId: 'd1', begin });
+    expect(dragOut).toHaveBeenCalledWith(
+      [expect.objectContaining({ name: 'a.txt', mime: 'text/plain', size: 12, url: expect.stringContaining('/api/shared/docs/a.txt') })],
+      { dragId: 'd1', begin },
+    );
   });
 });
 

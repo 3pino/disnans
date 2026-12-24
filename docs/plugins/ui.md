@@ -483,3 +483,8 @@ ui.setImmersive(on: boolean): Promise<boolean>
 - `ui.dragType`: チャットから共有フォルダへのドラッグの型（本体の値と同じ）
 
 使えない環境で呼ぶと、`disnans.PluginError` の `code` が `unsupported` になります。非同期の API は、失敗を Promise の拒否で返します。
+
+## API 21 の追加（Android のドラッグ＆ドロップ）
+
+- `ui.osDrop.listenOwnDrop(handler)`: プラグイン自身が開始したドラッグがアプリ内（`.file-explorer`）へドロップされたときに呼ばれます（`{ dragId, position }`）。同じ場所での移動など、WebView の外部ドラッグへ流さずに扱うときに使います。解除関数を返します。
+- `this.files.dragOut(items, opts?)`: 共有フォルダのファイル（`SharedEntry[]`、`permissions` に `"files"` が必須）を Android の他アプリへドラッグで渡します。`ClipData` には本体 `ContentProvider` の一時 URI がすぐ入り、受け手が `openFile` を呼んだ時に初めてダウンロードされます（アプリ内へ落とした時はダウンロードしません）。`opts.dragId` を渡すと `listenOwnDrop` で自分のドロップを区別でき、`opts.begin()` が `false` を返した時はドラッグを始めません。

@@ -36,8 +36,6 @@ export type UiDeps = {
   pickSharedFiles?(opts?: { multiple?: boolean; folderOnly?: boolean }): Promise<Disnans.SharedEntry[] | null>;
   /** OS からのドロップの口（本体の dropFiles。省くと unsupported） */
   osDrop?: Disnans.OsDropPort;
-  /** Optional Android cross-app drag-out handler (API 21). */
-  dragOut?(items: readonly { url: string; name: string }[], opts?: { dragId?: string }): Promise<void>;
   /** 保存（ブラウザ・Tauri の本体の経路） */
   /** 拡大表示（本体の lightbox）。items は本体の形に直して渡す */
   openLightbox?(item: Disnans.LightboxItemOptions, gallery?: () => Disnans.LightboxItemOptions[]): void;
@@ -560,8 +558,6 @@ export function createUi(deps: UiDeps): Disnans.Ui {
     },
 
     osDrop: deps.osDrop ?? unsupportedOsDrop(),
-
-    ...(deps.dragOut ? { dragOut: (items: readonly { url: string; name: string }[], opts?: { dragId?: string }) => deps.dragOut!(items, opts) } : {}),
 
     dragType: SHARED_DRAG_TYPE,
   };

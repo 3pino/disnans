@@ -140,6 +140,14 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun startDrag(invoke: Invoke) = dnd.startDrag(invoke)
 
+  /** Start a deferred cross-app drag backed by DndContentProvider URIs. */
+  @Command
+  fun startDeferredDrag(invoke: Invoke) = dnd.startDeferredDrag(invoke)
+
+  /** Complete a pending DndContentProvider openFile() request. */
+  @Command
+  fun provideDndFile(invoke: Invoke) = dnd.provideDndFile(invoke)
+
   // ---- 最近の画像・クリップボード ----
 
   @Command

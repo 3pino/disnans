@@ -40,7 +40,12 @@ export type HostTimelineHandle = TimelineHandle;
 export interface HostServices {
   app: Disnans.App;
   /** 共有フォルダ（disnans.Plugin の files。権限は各プラグインの PluginFiles が見る） */
-  files: { api: SharedApi; onChanged: (cb: (path: string) => void) => () => void };
+  files: {
+    api: SharedApi;
+    onChanged: (cb: (path: string) => void) => () => void;
+    /** Optional (API 21, Android): deferred cross-app drag-out for shared files. */
+    dragOut?: (items: readonly { url: string; name: string; mime: string | null; size: number }[], opts?: { dragId?: string; begin?: () => boolean }) => Promise<void>;
+  };
   api: {
     createSession(body: CreateSession): Promise<SessionData>;
     getSession(id: string): Promise<SessionData>;

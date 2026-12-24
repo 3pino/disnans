@@ -42,7 +42,7 @@ import { readClipboardImage, readNativeClipboardImage } from '../clipboardImage'
 import { mountPdfThumb } from './ui/pdfThumb';
 import { setLinkOpener } from '../linkOpener.svelte';
 import { listenNativeDrop, listenOsDrop, osDropEntries, osDropRelease, dropRootsOf, entriesFromDropRoots } from '../dropFiles';
-import { createAndroidPluginOsDrop, prepareAndroidDrag, startAndroidDragMany, type PreparedDrag } from '../androidDnd';
+import { createAndroidPluginOsDrop, startAndroidDeferredDrag } from '../androidDnd';
 import { pickSharedFiles } from './sharedPicker';
 import { legacyExplorerDirs } from '../legacyExplorer';
 import type { UiDeps } from './ui';
@@ -269,6 +269,25 @@ export class PluginHost {
           this.fileListeners.delete(cb);
         };
       },
+      ...(isAndroid()
+        ? {
+            dragOut: async (
+              items: readonly { url: string; name: string; mime: string | null; size: number }[],
+              opts?: { dragId?: string; begin?: () => boolean },
+            ) => {
+              const res = await startAndroidDeferredDrag(items, {
+                ...opts,
+                onDownloadStart: (name, cancel) => {
+                  ui.toast(`ダウンロード中: ${name}`, 'info', { label: '取り消す', run: cancel });
+                },
+                onDownloadError: (_name, err) => {
+                  ui.toast(`ファイルを渡せませんでした: ${err}`, 'error');
+                },
+              });
+              if (!res.ok) throw new PluginError('failed', res.error);
+            },
+          }
+        : {}),
     },
     pluginIcon: (id) => this.pluginIcon(id),
     registerIcon: (name, svg) => registerIcon(name, svg),
@@ -376,24 +395,6 @@ export class PluginHost {
               rootsOf: (dt) => dropRootsOf(dt),
               entriesFromRoots: (roots) => entriesFromDropRoots(roots),
             },
-        ...(isAndroid()
-          ? {
-              dragOut: async (items: readonly { url: string; name: string }[], opts?: { dragId?: string }) => {
-                if (!Array.isArray(items) || items.length === 0) return;
-                const prepared: { file: PreparedDrag; url: string }[] = [];
-                for (const item of items) {
-                  if (!item || typeof item.url !== 'string' || typeof item.name !== 'string') {
-                    throw new PluginError('invalid_argument', 'dragOut の引数が不正です');
-                  }
-                  const res = await prepareAndroidDrag(item.url, item.name);
-                  if (!res.ok) throw new PluginError('failed', res.error);
-                  prepared.push({ file: res.file, url: item.url });
-                }
-                const started = await startAndroidDragMany(prepared, opts?.dragId);
-                if (!started.ok) throw new PluginError('failed', started.error);
-              },
-            }
-          : {}),
       }),
       PluginError,
       VersionConflictError,

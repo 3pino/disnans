@@ -15,6 +15,15 @@ export type AndroidDropShare = {
   source?: 'drop' | 'share';
   x?: number;
   y?: number;
+  dropId?: number;
+};
+
+export type DeferredDragItem = { url: string; name: string; mime: string | null; size: number };
+export type DeferredDragOpts = {
+  dragId?: string;
+  begin?: () => boolean;
+  onDownloadStart?: (name: string, cancel: () => void) => void;
+  onDownloadError?: (name: string, error: string) => void;
 };
 
 export const SHARED_FRESH_TTL_MS = 60_000;
@@ -203,27 +212,234 @@ export async function listenAndroidOwnDrop(handler: (ev: AndroidOwnDropEvent) =>
   };
 }
 
+const DEFERRED_TTL_MS = 15 * 60 * 1000;
+type DeferredEntry = { url: string; name: string; expiresAtMs: number; onDownloadStart?: DeferredDragOpts['onDownloadStart']; onDownloadError?: DeferredDragOpts['onDownloadError'] };
+const deferredItems = new Map<string, DeferredEntry>();
+let deferredSeq = 0;
+let deferredListenerPromise: Promise<void> | null = null;
+
+function pruneDeferredItems(now = Date.now()): void {
+  for (const [k, v] of deferredItems) {
+    if (now >= v.expiresAtMs) deferredItems.delete(k);
+  }
+}
+
+async function provideDeferredFile(token: string, path: string | null, error: string | null): Promise<void> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('plugin:notifier|provide_dnd_file', {
+    token,
+    ...(path ? { path } : {}),
+    ...(error ? { error } : {}),
+  }).catch(() => {});
+}
+
+function ensureDeferredOpenListener(): Promise<void> {
+  if (deferredListenerPromise) return deferredListenerPromise;
+  deferredListenerPromise = (async () => {
+    const { addPluginListener } = await import('@tauri-apps/api/core');
+    await addPluginListener<{ token?: string; key?: string }>('notifier', 'dnd_open_request', (p) => {
+      const token = typeof p?.token === 'string' ? p.token : '';
+      const key = typeof p?.key === 'string' ? p.key : '';
+      if (!token) return;
+      pruneDeferredItems();
+      const item = key ? deferredItems.get(key) : undefined;
+      if (!item) {
+        void provideDeferredFile(token, null, '期限切れです');
+        return;
+      }
+      let cancelled = false;
+      item.onDownloadStart?.(item.name, () => {
+        cancelled = true;
+        void provideDeferredFile(token, null, '取り消しました');
+      });
+      void prepareAndroidDrag(item.url, item.name).then(async (res) => {
+        if (cancelled) return;
+        if (res.ok) {
+          await provideDeferredFile(token, res.file.path, null);
+        } else {
+          item.onDownloadError?.(item.name, res.error);
+          await provideDeferredFile(token, null, res.error);
+        }
+      });
+    });
+  })().catch(() => {
+    deferredListenerPromise = null;
+  });
+  return deferredListenerPromise;
+}
+
+/**
+ * Start a deferred Android cross-app drag immediately with opaque DndContentProvider URIs.
+ * Actual downloads run only when another app calls openFile() on a binder thread.
+ * Dropping inside the same app triggers zero downloads.
+ */
+export async function startAndroidDeferredDrag(
+  items: readonly DeferredDragItem[],
+  opts: DeferredDragOpts = {},
+): Promise<StartDragResult> {
+  if (!isTauri() || !isAndroid()) return { ok: false, error: 'この環境ではドラッグできません' };
+  if (items.length === 0) return { ok: false, error: 'ドラッグするファイルがありません' };
+  if (opts.begin && !opts.begin()) return { ok: true };
+  for (const item of items) {
+    if (!keyFor(item.url)) return { ok: false, error: 'このファイルはドラッグできません' };
+  }
+  pruneDeferredItems();
+  const now = Date.now();
+  const keys: string[] = [];
+  const payloadItems = items.map((item) => {
+    const key = `d-${now.toString(36)}-${++deferredSeq}`;
+    keys.push(key);
+    deferredItems.set(key, {
+      url: item.url,
+      name: item.name,
+      expiresAtMs: now + DEFERRED_TTL_MS,
+      onDownloadStart: opts.onDownloadStart,
+      onDownloadError: opts.onDownloadError,
+    });
+    return { key, name: item.name, mime: item.mime, size: item.size >= 0 ? item.size : -1 };
+  });
+  try {
+    await ensureDeferredOpenListener();
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('plugin:notifier|start_deferred_drag', {
+      items: payloadItems,
+      ...(opts.dragId ? { dragId: opts.dragId } : {}),
+    });
+    return { ok: true };
+  } catch (err) {
+    for (const k of keys) deferredItems.delete(k);
+    return { ok: false, error: errorMessageOf(err) };
+  }
+}
+
 // ---- Android plugin osDrop router (Fixplor plugin receives drops without exposing raw paths) ----
 
 type PluginDropHandler = (ev: Disnans.OsDropEvent) => void;
-type PendingPluginDrop = { files: AndroidDropShareFile[]; errors: string[]; read: Set<string> };
+type PendingPluginDrop = {
+  files: AndroidDropShareFile[];
+  errors: string[];
+  read: Set<string>;
+  ready: Promise<void>;
+  resolveReady: () => void;
+  done: boolean;
+};
 
 const pluginDropHandlers = new Set<PluginDropHandler>();
 const pendingPluginDrops = new Map<number, PendingPluginDrop>();
-let nextPluginDropId = 1;
+const releasedPluginDrops = new Set<number>();
+let nextPluginDropId = 1_000_000;
+let dropStartListener: (() => void) | null = null;
+let dropStartPromise: Promise<void> | null = null;
+
+function createPendingDrop(id: number): PendingPluginDrop {
+  let resolveReady!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    resolveReady = resolve;
+  });
+  const session: PendingPluginDrop = { files: [], errors: [], read: new Set(), ready, resolveReady, done: false };
+  pendingPluginDrops.set(id, session);
+  return session;
+}
+
+function hitsExplorer(x: number, y: number): boolean {
+  if (typeof document === 'undefined' || typeof document.elementFromPoint !== 'function') return false;
+  return !!document.elementFromPoint(x, y)?.closest('.file-explorer');
+}
+
+function ensureDropStartListener(): Promise<void> {
+  if (dropStartPromise) return dropStartPromise;
+  dropStartPromise = (async () => {
+    const { addPluginListener } = await import('@tauri-apps/api/core');
+    const listener = await addPluginListener<{ id?: number; x?: number; y?: number }>('notifier', 'dnd_drop_start', (p) => {
+      if (pluginDropHandlers.size === 0) return;
+      if (typeof p?.id !== 'number' || typeof p?.x !== 'number' || typeof p?.y !== 'number') return;
+      if (!hitsExplorer(p.x, p.y)) return;
+      createPendingDrop(p.id);
+      const position = { x: p.x, y: p.y };
+      for (const h of [...pluginDropHandlers]) h({ id: p.id, error: null, position });
+    });
+    dropStartListener = () => {
+      void listener?.unregister?.().catch(() => {});
+    };
+  })().catch(() => {
+    dropStartPromise = null;
+  });
+  return dropStartPromise;
+}
 
 /**
- * Route an incoming Android native drop to an active plugin `.file-explorer` view when
- * the drop lands on top of it. Returns true if handled by the plugin router.
+ * D2: Make duplicate dropped filenames unique within a batch (case-insensitive, <= 255 UTF-8 bytes)
+ * so two files named `image.jpg` from different folders never silently overwrite each other.
+ */
+export function uniqueDropName(name: string, usedLower: Set<string>): string {
+  const firstKey = name.toLowerCase();
+  if (!usedLower.has(firstKey)) {
+    usedLower.add(firstKey);
+    return name;
+  }
+  const encoder = new TextEncoder();
+  const truncateUtf8 = (src: string, maxBytes: number): string => {
+    let out = '';
+    let used = 0;
+    for (const ch of src) {
+      const len = encoder.encode(ch).length;
+      if (used + len > maxBytes) break;
+      out += ch;
+      used += len;
+    }
+    return out;
+  };
+  const dot = name.lastIndexOf('.');
+  const hasExt = dot > 0 && dot < name.length - 1;
+  const stem = hasExt ? name.slice(0, dot) : name;
+  const ext = hasExt ? name.slice(dot) : '';
+  let n = 2;
+  while (true) {
+    const suffix = ` (${n})${ext}`;
+    const limit = Math.max(1, 255 - encoder.encode(suffix).length);
+    const candidate = `${truncateUtf8(stem, limit)}${suffix}`;
+    const key = candidate.toLowerCase();
+    if (!usedLower.has(key)) {
+      usedLower.add(key);
+      return candidate;
+    }
+    n++;
+  }
+}
+
+async function discardSharedFiles(files: readonly AndroidDropShareFile[]): Promise<void> {
+  if (files.length === 0) return;
+  const { invoke } = await import('@tauri-apps/api/core');
+  await Promise.all(files.map((f) => invoke('discard_shared_file', { path: f.path }).catch(() => {})));
+}
+
+/**
+ * Route an incoming Android native drop to an active plugin `.file-explorer` view.
+ * When `share.dropId` was locked at drop time (`dnd_drop_start`), routes to that locked
+ * session even if the user navigated away or closed the panel during staging (D1).
  */
 export function routeAndroidDrop(share: AndroidDropShare): boolean {
-  if (share.source !== 'drop' || pluginDropHandlers.size === 0) return false;
-  if (typeof share.x !== 'number' || typeof share.y !== 'number') return false;
-  if (typeof document === 'undefined' || typeof document.elementFromPoint !== 'function') return false;
-  const top = document.elementFromPoint(share.x, share.y);
-  if (!top?.closest('.file-explorer')) return false;
+  if (share.source !== 'drop') return false;
   const files = share.files ?? [];
   const errors = share.errors ?? [];
+  if (typeof share.dropId === 'number') {
+    if (releasedPluginDrops.delete(share.dropId)) {
+      void discardSharedFiles(files);
+      return true;
+    }
+    const locked = pendingPluginDrops.get(share.dropId);
+    if (locked) {
+      locked.files = files;
+      locked.errors = errors;
+      locked.done = true;
+      locked.resolveReady();
+      return true;
+    }
+    return false;
+  }
+  if (pluginDropHandlers.size === 0) return false;
+  if (typeof share.x !== 'number' || typeof share.y !== 'number') return false;
+  if (!hitsExplorer(share.x, share.y)) return false;
   const position = { x: share.x, y: share.y };
   if (files.length === 0) {
     const error = errors.length > 0 ? errors.join(' / ') : null;
@@ -231,7 +447,11 @@ export function routeAndroidDrop(share: AndroidDropShare): boolean {
     return true;
   }
   const id = nextPluginDropId++;
-  pendingPluginDrops.set(id, { files, errors, read: new Set() });
+  const session = createPendingDrop(id);
+  session.files = files;
+  session.errors = errors;
+  session.done = true;
+  session.resolveReady();
   for (const h of [...pluginDropHandlers]) h({ id, error: null, position });
   return true;
 }
@@ -246,6 +466,7 @@ export function createAndroidPluginOsDrop(): Disnans.OsDropPort {
     listenOwnDrop: (handler) => listenAndroidOwnDrop(handler),
     async listen(handler) {
       pluginDropHandlers.add(handler);
+      await ensureDropStartListener();
       return () => {
         pluginDropHandlers.delete(handler);
       };
@@ -253,8 +474,11 @@ export function createAndroidPluginOsDrop(): Disnans.OsDropPort {
     async entries(id) {
       const session = pendingPluginDrops.get(id);
       if (!session) return { entries: [], skipped: [] };
+      await session.ready;
+      if (!pendingPluginDrops.has(id)) return { entries: [], skipped: [] };
+      const usedLower = new Set<string>();
       const entries: Disnans.OsDropEntry[] = session.files.map((f) => ({
-        rel: f.name,
+        rel: uniqueDropName(f.name, usedLower),
         dir: false as const,
         size: f.size,
         read: async () => {
@@ -270,10 +494,13 @@ export function createAndroidPluginOsDrop(): Disnans.OsDropPort {
       const session = pendingPluginDrops.get(id);
       if (!session) return;
       pendingPluginDrops.delete(id);
+      if (!session.done) {
+        releasedPluginDrops.add(id);
+        session.resolveReady();
+        return;
+      }
       const unread = session.files.filter((f) => !session.read.has(f.path));
-      if (unread.length === 0) return;
-      const { invoke } = await import('@tauri-apps/api/core');
-      await Promise.all(unread.map((f) => invoke('discard_shared_file', { path: f.path }).catch(() => {})));
+      await discardSharedFiles(unread);
     },
     rootsOf: () => [],
     entriesFromRoots: async () => [],
@@ -284,6 +511,12 @@ export function createAndroidPluginOsDrop(): Disnans.OsDropPort {
 export function resetAndroidDragCache(): void {
   prepared.clear();
   inflight.clear();
+  deferredItems.clear();
+  deferredListenerPromise = null;
   pluginDropHandlers.clear();
   pendingPluginDrops.clear();
+  releasedPluginDrops.clear();
+  dropStartListener?.();
+  dropStartListener = null;
+  dropStartPromise = null;
 }

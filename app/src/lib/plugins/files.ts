@@ -52,12 +52,18 @@ export { parentOf };
  * 権限がなければ、どの操作も PluginError（permission_denied）で失敗する。
  * サーバーの失敗（not_found・forbidden・exists・parent_missing・too_large・insufficient_storage）は、その code のまま。
  */
+export type FilesDragOut = (
+  items: readonly { url: string; name: string; mime: string | null; size: number }[],
+  opts?: { dragId?: string; begin?: () => boolean },
+) => Promise<void>;
+
 export class PluginFiles {
   constructor(
     private readonly allowed: boolean,
     private readonly api: SharedApi,
     private readonly subscribe: FilesChangedSubscribe,
     private readonly capSet: SharedCapSet = DISNANS_SHARED_CAPS,
+    private readonly nativeDragOut?: FilesDragOut,
   ) {}
 
   private need(): void {
@@ -224,5 +230,29 @@ export class PluginFiles {
     this.needTrash();
     if (typeof id !== 'string' || id === '') throw new PluginError('invalid_argument', 'id は空でない文字列にしてください');
     return this.call(() => this.api.purge(id));
+  }
+
+  /**
+   * Optional (API 21, Android): start a deferred cross-app read-only drag for shared files.
+   * Requires the `"files"` permission and derives download URLs from SharedEntry (never raw URLs).
+   */
+  async dragOut(items: readonly SharedEntry[], opts: { dragId?: string; begin?: () => boolean } = {}): Promise<void> {
+    this.need();
+    if (!this.nativeDragOut) throw new PluginError('unsupported', 'files.dragOut は、この環境では使えません');
+    if (!Array.isArray(items) || items.length === 0) return;
+    const mapped = items.map((entry) => {
+      if (typeof entry !== 'object' || entry === null || typeof entry.path !== 'string' || typeof entry.name !== 'string') {
+        throw new PluginError('invalid_argument', 'entry は files.list などが返した項目で渡してください');
+      }
+      if (entry.kind !== 'file') throw new PluginError('invalid_argument', 'ファイル以外はドラッグできません');
+      checkSharedPath(entry.path);
+      return {
+        url: readUrl(entry, false),
+        name: entry.name,
+        mime: entry.mime ?? null,
+        size: typeof entry.size === 'number' && Number.isFinite(entry.size) && entry.size >= 0 ? entry.size : -1,
+      };
+    });
+    return this.nativeDragOut(mapped, opts);
   }
 }
