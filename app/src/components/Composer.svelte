@@ -531,7 +531,7 @@
           onfiles={addFiles}
           onarrowupempty={editLast}
           oninput={(t) => {
-            // 埋め込みを消された添付は、すぐ取り消す
+            // 埋め込みを削除された添付は、すぐ取り消す
             attach.sync(t);
             hasText = t.trim().length > 0;
             const target = draftTarget;
@@ -586,7 +586,7 @@
       info={target.info!}
       value={target.crop}
       onpick={(crop) => {
-        // {@const target} は cropping から導かれるので、cropping を空にすると target も null になる。先に key を取っておく
+        // {@const target} は cropping から導かれるので、cropping を空にすると target も null になる。先に key を保持する
         const key = target.key;
         cropping = null;
         // 送れたあとの切り抜きは、切り抜いたものを上げ直して埋め込みを入れ替える
