@@ -25,6 +25,7 @@ vi.mock('./config', async (orig) => ({
 }));
 
 import {
+  canStartAndroidDeferredDrag,
   createAndroidPluginOsDrop,
   listenAndroidHover,
   listenAndroidOwnDrop,
@@ -376,5 +377,17 @@ describe('androidDnd', () => {
     emitCancel({ token: 'tok-timeout', reason: 'timeout' });
     await vi.waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith('api_cancel_drag', { cancelId: 'dc-3' }));
     expect(onDownloadEnd).toHaveBeenCalledTimes(3);
+    // Pre-check prevents showing a drag card for oversized or unsupported items.
+    expect(canStartAndroidDeferredDrag('http://server.test/api/files/01OK', 100, false)).toBe(true);
+    expect(canStartAndroidDeferredDrag('http://server.test/api/files/01HUGE', MAX_ANDROID_DRAG_BYTES + 1, false)).toBe(false);
+    expect(canStartAndroidDeferredDrag('http://server.test/api/shared/01HUGE', MAX_ANDROID_DRAG_BYTES + 1, true)).toBe(true);
+    expect(canStartAndroidDeferredDrag('https://other.example/file.png', 100, false)).toBe(false);
+
+    const ownDropCb = vi.fn();
+    await listenAndroidOwnDrop(ownDropCb);
+    const emitOwn = mocks.addPluginListener.mock.calls.find((c) => c[1] === 'dnd_own_drop')?.[2];
+    expect(emitOwn).toBeTypeOf('function');
+    emitOwn({ dragId: '', x: 50, y: 80, moved: false });
+    expect(ownDropCb).toHaveBeenCalledWith({ dragId: '', position: { x: 50, y: 80 }, moved: false });
   });
 });

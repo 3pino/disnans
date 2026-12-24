@@ -34,7 +34,9 @@
   import { vibrate } from '../lib/haptics';
   import { isAndroid, isTauri } from '../lib/platform';
   import {
+    canStartAndroidDeferredDrag,
     listenAndroidDragEnd,
+    listenAndroidHover,
     listenAndroidOwnDrop,
     markDraggingElement,
     readyAndroidDrag,
@@ -89,16 +91,22 @@
   let pressTimer: ReturnType<typeof setTimeout> | null = null;
   let pressFired = false;
   let dragCandidate: { url: string; name: string; mime: string | null; size: number; el: HTMLElement; x: number; y: number } | null = null;
-  let dragArmed = false;
   let rowEl: HTMLElement | undefined = $state();
   const ANDROID_DRAG_DISTANCE = 10;
   const chatDragAnim = new DragAnimator();
   let chatDragActive = false;
+  let chatDragSeq = 0;
+  let chatDragOsStarted = false;
+  let chatDragMoved = false;
+  let chatDragStartPos: { x: number; y: number } | null = null;
   let chatSelfDropped = false;
   let chatLastPos = { x: 0, y: 0 };
+  let chatTouchSeq = 0;
+  let chatListenersReady = false;
+  let chatDestroyed = false;
+  let unlistenChatHover: (() => void) | null = null;
   let unlistenChatOwnDrop: (() => void) | null = null;
   let unlistenChatDragEnd: (() => void) | null = null;
-  let chatListenersReady = false;
 
   const esc = (s: string): string =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -115,41 +123,160 @@
     }
     return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/></svg>';
   }
+  function clearChatDragState(): void {
+    chatDragActive = false;
+    chatDragOsStarted = false;
+    chatDragMoved = false;
+    chatDragStartPos = null;
+  }
+  function finishChatDragBack(pos: { x: number; y: number }, seq: number): void {
+    void chatDragAnim.dropBack(pos).finally(() => {
+      if (chatDragSeq === seq) markDraggingElement(null);
+    });
+  }
   function ensureChatDragListeners(): void {
     if (chatListenersReady || !isAndroid() || !isTauri()) return;
     chatListenersReady = true;
+    void listenAndroidHover((ev) => {
+      if (!chatDragActive || !ev.own || ev.dragId) return;
+      chatDragOsStarted = true;
+      if (ev.position) {
+        chatLastPos = ev.position;
+        if (
+          chatDragStartPos &&
+          Math.hypot(ev.position.x - chatDragStartPos.x, ev.position.y - chatDragStartPos.y) >= ANDROID_DRAG_DISTANCE
+        ) {
+          chatDragMoved = true;
+        }
+        chatDragAnim.move(ev.position.x, ev.position.y);
+      }
+    }).then((u) => {
+      if (chatDestroyed) u();
+      else unlistenChatHover = u;
+    }).catch(() => {});
     void listenAndroidOwnDrop((ev) => {
       if (!chatDragActive || ev.dragId !== '') return;
+      const seq = chatDragSeq;
+      const pos = ev.position ?? chatLastPos;
+      const moved =
+        ev.moved === true ||
+        chatDragMoved ||
+        (chatDragStartPos !== null &&
+          Math.hypot(pos.x - chatDragStartPos.x, pos.y - chatDragStartPos.y) >= ANDROID_DRAG_DISTANCE);
       chatSelfDropped = true;
-      void chatDragAnim.dropBack(ev.position ?? chatLastPos);
-      chatDragActive = false;
-    }).then((u) => { unlistenChatOwnDrop = u; }).catch(() => {});
+      clearChatDragState();
+      finishChatDragBack(pos, seq);
+      // Lifting without moving opens the action sheet (same as previous long-press).
+      if (!moved) sheet = true;
+    }).then((u) => {
+      if (chatDestroyed) u();
+      else unlistenChatOwnDrop = u;
+    }).catch(() => {});
     void listenAndroidDragEnd((ev) => {
       if (ev.dragId !== '') return;
       if (chatSelfDropped) {
         chatSelfDropped = false;
-        chatDragActive = false;
+        clearChatDragState();
         return;
       }
-      if (chatDragActive) {
-        if (!ev.accepted) void chatDragAnim.dropBack(chatLastPos);
-        else chatDragAnim.reset();
-        chatDragActive = false;
+      if (!chatDragActive) return;
+      const seq = chatDragSeq;
+      const pos = chatLastPos;
+      clearChatDragState();
+      if (!ev.accepted && document.visibilityState === 'visible' && document.hasFocus()) {
+        finishChatDragBack(pos, seq);
+      } else {
+        chatDragAnim.reset();
+        markDraggingElement(null);
       }
-    }).then((u) => { unlistenChatDragEnd = u; }).catch(() => {});
+    }).then((u) => {
+      if (chatDestroyed) u();
+      else unlistenChatDragEnd = u;
+    }).catch(() => {});
   }
 
-  function armAndroidDrag(cand: { url: string; name: string; mime: string | null; size: number; el: HTMLElement; x: number; y: number }) {
-    dragArmed = true;
-    cand.el.dataset.dragState = 'armed';
-  }
-
-  function resetAndroidDrag() {
-    if (dragCandidate && dragCandidate.el.dataset.dragState === 'armed') {
-      delete dragCandidate.el.dataset.dragState;
+  function startChatDrag(
+    picked: { url: string; name: string; mime: string | null; size: number; el: HTMLElement; x: number; y: number },
+    expectedTouchSeq: number,
+  ): void {
+    const ready = readyAndroidDrag(picked.url);
+    // Do not show a card for undraggable items (e.g. >100 MiB attachments or unsupported URLs).
+    if (!ready && !canStartAndroidDeferredDrag(picked.url, picked.size, false)) {
+      sheet = true;
+      return;
     }
-    dragArmed = false;
-    dragCandidate = null;
+    resetSwipe();
+    ensureChatDragListeners();
+    const mySeq = ++chatDragSeq;
+    chatDragActive = true;
+    chatDragOsStarted = false;
+    chatDragMoved = false;
+    chatSelfDropped = false;
+    chatDragStartPos = { x: picked.x, y: picked.y };
+    chatLastPos = { x: picked.x, y: picked.y };
+    markDraggingElement(picked.el);
+    chatDragAnim.grab({
+      x: picked.x,
+      y: picked.y,
+      mode: 'touch',
+      sources: [picked.el],
+      draggingClass: 'is-dragging',
+      iconHtml: chatCardIcon(picked.name, picked.mime),
+      labelHtml: chatCardLabel(picked.name),
+      many: false,
+      nativeCard: true,
+    });
+    const onStartFail = (err: string) => {
+      if (chatDragSeq !== mySeq) return;
+      clearChatDragState();
+      chatDragAnim.reset();
+      markDraggingElement(null);
+      ui.toast(`ドラッグを開始できませんでした: ${err}`, 'error');
+    };
+    if (ready) {
+      void startAndroidDrag(ready, picked.url).then((res) => {
+        if (!res.ok) onStartFail(res.error);
+      });
+      return;
+    }
+    // Start immediately with an opaque DndContentProvider URI so the drag card appears
+    // on long-press without waiting for download; bytes only transfer if another app drops.
+    let toastId: number | null = null;
+    const dismissToast = () => {
+      if (toastId !== null) {
+        const id = toastId;
+        toastId = null;
+        ui.dismiss(id);
+      }
+    };
+    void startAndroidDeferredDrag(
+      [{ url: picked.url, name: picked.name, mime: picked.mime, size: picked.size }],
+      {
+        begin: () => chatDragActive && chatDragSeq === mySeq && chatTouchSeq === expectedTouchSeq,
+        onDownloadStart: (name, cancel) => {
+          dismissToast();
+          toastId = ui.toast(
+            `ダウンロード中: ${name}`,
+            'info',
+            {
+              label: '取り消す',
+              run: () => {
+                dismissToast();
+                cancel();
+              },
+            },
+            null,
+          );
+        },
+        onDownloadEnd: dismissToast,
+        onDownloadError: (_name, err) => {
+          dismissToast();
+          ui.toast(`ドラッグできませんでした: ${err}`, 'error');
+        },
+      },
+    ).then((res) => {
+      if (!res.ok) onStartFail(res.error);
+    });
   }
 
   // ---- スワイプ（左へ動かして返信）。指の追跡は非リアクティブに持ち、描画に要る値だけ state にする ----
@@ -213,9 +340,22 @@
   }
 
   function startPress(e: TouchEvent) {
+    if (e.touches.length > 1) {
+      cancelPress();
+      dragCandidate = null;
+      chatTouchSeq++;
+      if (chatDragActive && !chatDragOsStarted) {
+        const seq = chatDragSeq;
+        const pos = chatLastPos;
+        clearChatDragState();
+        finishChatDragBack(pos, seq);
+      }
+      return;
+    }
     if (pending || editing || e.touches.length !== 1) return;
     pressFired = false;
-    resetAndroidDrag();
+    dragCandidate = null;
+    const expectedTouchSeq = ++chatTouchSeq;
     const t = e.touches[0];
     if (isAndroid() && isTauri() && t && e.target instanceof Element) {
       const target = e.target.closest<HTMLElement>('[data-drag-url]');
@@ -226,15 +366,18 @@
         const mime = target.dataset.dragMime?.trim() || null;
         const size = Number.isFinite(rawSize) && rawSize >= 0 ? rawSize : -1;
         dragCandidate = { url, name, mime, size, el: target, x: t.clientX, y: t.clientY };
+        ensureChatDragListeners();
       }
     }
     pressTimer = setTimeout(() => {
       pressTimer = null;
       pressFired = true;
       vibrate(10);
-      // On Android attachments, defer opening the action sheet until lift so moving starts a cross-app drag.
+      // On Android draggable attachments, start the OS drag card immediately on long-press.
       if (dragCandidate) {
-        armAndroidDrag(dragCandidate);
+        const picked = dragCandidate;
+        dragCandidate = null;
+        startChatDrag(picked, expectedTouchSeq);
         return;
       }
       sheet = true;
@@ -246,11 +389,17 @@
   }
   function endPress(e: TouchEvent) {
     cancelPress();
-    if (dragArmed) {
-      resetAndroidDrag();
-      if (e.cancelable) e.preventDefault();
+    if (chatDragActive && !chatDragOsStarted) {
+      // Finger lifted before OS drag took over (Android sends touchcancel on takeover).
+      chatTouchSeq++;
+      const seq = chatDragSeq;
+      const pos = chatLastPos;
+      const openSheet = !chatDragMoved;
+      clearChatDragState();
+      finishChatDragBack(pos, seq);
       pressFired = false;
-      sheet = true;
+      if (e.cancelable) e.preventDefault();
+      if (openSheet) sheet = true;
       return;
     }
     dragCandidate = null;
@@ -281,83 +430,17 @@
 
   function onTouchMove(e: TouchEvent) {
     const t = e.touches[0];
-    if (dragArmed && dragCandidate && t) {
+    if (chatDragActive) {
       if (e.cancelable) e.preventDefault();
-      if (Math.hypot(t.clientX - dragCandidate.x, t.clientY - dragCandidate.y) >= ANDROID_DRAG_DISTANCE) {
-        const picked = dragCandidate;
-        resetAndroidDrag();
-        pressFired = false;
-        resetSwipe();
-        markDraggingElement(picked.el);
-        ensureChatDragListeners();
-        chatDragActive = true;
-        chatSelfDropped = false;
+      if (t) {
         chatLastPos = { x: t.clientX, y: t.clientY };
-        chatDragAnim.grab({
-          x: t.clientX,
-          y: t.clientY,
-          mode: 'touch',
-          sources: [picked.el],
-          draggingClass: 'is-dragging',
-          iconHtml: chatCardIcon(picked.name, picked.mime),
-          labelHtml: chatCardLabel(picked.name),
-          many: false,
-          nativeCard: true,
-        });
-        const ready = readyAndroidDrag(picked.url);
-        if (ready) {
-          void startAndroidDrag(ready, picked.url).then((res) => {
-            if (!res.ok) {
-              chatDragActive = false;
-              chatDragAnim.reset();
-              markDraggingElement(null);
-              ui.toast(`ドラッグを開始できませんでした: ${res.error}`, 'error');
-            }
-          });
-        } else {
-          // Start immediately with an opaque DndContentProvider URI so the drag card appears
-          // without waiting for download; bytes only transfer if another app accepts the drop.
-          let toastId: number | null = null;
-          const dismissToast = () => {
-            if (toastId !== null) {
-              const id = toastId;
-              toastId = null;
-              ui.dismiss(id);
-            }
-          };
-          void startAndroidDeferredDrag(
-            [{ url: picked.url, name: picked.name, mime: picked.mime, size: picked.size }],
-            {
-              onDownloadStart: (name, cancel) => {
-                dismissToast();
-                toastId = ui.toast(
-                  `ダウンロード中: ${name}`,
-                  'info',
-                  {
-                    label: '取り消す',
-                    run: () => {
-                      dismissToast();
-                      cancel();
-                    },
-                  },
-                  null,
-                );
-              },
-              onDownloadEnd: dismissToast,
-              onDownloadError: (_name, err) => {
-                dismissToast();
-                ui.toast(`ドラッグできませんでした: ${err}`, 'error');
-              },
-            },
-          ).then((res) => {
-            if (!res.ok) {
-              chatDragActive = false;
-              chatDragAnim.reset();
-              markDraggingElement(null);
-              ui.toast(`ドラッグを開始できませんでした: ${res.error}`, 'error');
-            }
-          });
+        if (
+          chatDragStartPos &&
+          Math.hypot(t.clientX - chatDragStartPos.x, t.clientY - chatDragStartPos.y) >= ANDROID_DRAG_DISTANCE
+        ) {
+          chatDragMoved = true;
         }
+        chatDragAnim.move(t.clientX, t.clientY);
       }
       return;
     }
@@ -386,6 +469,7 @@
   }
 
   function onTouchEnd(e: TouchEvent) {
+    if (e.touches.length > 0) return;
     endPress(e);
     if (swipeAxisNow === 'x' && swipeTriggered(dragDx)) {
       vibrate(10);
@@ -396,7 +480,7 @@
 
   function onTouchCancel() {
     cancelPress();
-    resetAndroidDrag();
+    dragCandidate = null;
     resetSwipe();
   }
 
@@ -404,25 +488,38 @@
   $effect(() => {
     const el = rowEl;
     if (!el) return;
+    chatDestroyed = false;
     el.addEventListener('touchmove', onTouchMove, { passive: false });
     const onReset = () => {
-      if (chatDragActive) {
-        chatDragActive = false;
+      if (chatDragActive || chatDragAnim.isActive) {
+        chatDragSeq++;
+        clearChatDragState();
         chatSelfDropped = false;
         chatDragAnim.reset();
+        markDraggingElement(null);
       }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') onReset();
     };
     window.addEventListener('resize', onReset);
     window.addEventListener('orientationchange', onReset);
     window.addEventListener('blur', onReset);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      chatDestroyed = true;
       el.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('resize', onReset);
       window.removeEventListener('orientationchange', onReset);
       window.removeEventListener('blur', onReset);
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (chatDragActive) markDraggingElement(null);
+      clearChatDragState();
       chatDragAnim.destroy();
+      unlistenChatHover?.();
       unlistenChatOwnDrop?.();
       unlistenChatDragEnd?.();
+      unlistenChatHover = null;
       unlistenChatOwnDrop = null;
       unlistenChatDragEnd = null;
       chatListenersReady = false;
@@ -473,13 +570,15 @@
   oncontextmenu={(e) => {
     if (ui.isMobile && !pending) {
       e.preventDefault();
-      if (dragArmed) return;
-      // L5: WebView contextmenu (~400ms) can beat our 450ms timer; arm drag instead of opening sheet.
+      if (chatDragActive) return;
+      // L5: WebView contextmenu (~400ms) can beat our 450ms timer; start drag card immediately instead of opening sheet.
       if (dragCandidate) {
         cancelPress();
         pressFired = true;
         vibrate(10);
-        armAndroidDrag(dragCandidate);
+        const picked = dragCandidate;
+        dragCandidate = null;
+        startChatDrag(picked, chatTouchSeq);
         return;
       }
       sheet = true;

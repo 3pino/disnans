@@ -151,13 +151,16 @@ internal class NotifierDnd(
         DragEvent.ACTION_DRAG_LOCATION -> {
           val decision = dragGate.consume(isEnded = false)
           if (decision == DndRules.DragDecision.IGNORE_TO_WEBVIEW) return@setOnDragListener false
+          val cssX = DndRules.toCssPx(event.x, density)
+          val cssY = DndRules.toCssPx(event.y, density)
           if (decision == DndRules.DragDecision.OWN_DRAG) {
             val own = activeOwnDrag
-            if (own != null && own.dragId.isNotEmpty()) {
+            own?.recordPosition(cssX, cssY)
+            if (own != null) {
               if (lastHoverX.isNaN() || abs(event.x - lastHoverX) >= HOVER_MIN_DELTA_PX || abs(event.y - lastHoverY) >= HOVER_MIN_DELTA_PX) {
                 lastHoverX = event.x
                 lastHoverY = event.y
-                emitHover("over", DndRules.toCssPx(event.x, density), DndRules.toCssPx(event.y, density), own)
+                emitHover("over", cssX, cssY, own)
               }
             }
             return@setOnDragListener true
@@ -165,7 +168,7 @@ internal class NotifierDnd(
           if (lastHoverX.isNaN() || abs(event.x - lastHoverX) >= HOVER_MIN_DELTA_PX || abs(event.y - lastHoverY) >= HOVER_MIN_DELTA_PX) {
             lastHoverX = event.x
             lastHoverY = event.y
-            emitHover("over", DndRules.toCssPx(event.x, density), DndRules.toCssPx(event.y, density), null)
+            emitHover("over", cssX, cssY, null)
           }
           true
         }
@@ -208,26 +211,19 @@ internal class NotifierDnd(
           lastHoverY = Float.NaN
           if (decision == DndRules.DragDecision.OWN_DRAG) {
             val own = (event.localState as? DndRules.OwnDragToken) ?: activeOwnDrag
-            if (own != null && own.dragId.isNotEmpty()) {
-              emitHover("leave", null, null, own)
+            if (own != null) {
+              own.recordPosition(cssX, cssY)
+              if (own.dragId.isNotEmpty()) emitHover("leave", null, null, own)
               if (own.tryClaim() && bridge.hasListener("dnd_own_drop")) {
                 bridge.trigger(
                   "dnd_own_drop",
                   JSObject()
                     .put("dragId", own.dragId)
                     .put("x", cssX.toDouble())
-                    .put("y", cssY.toDouble()),
+                    .put("y", cssY.toDouble())
+                    .put("moved", own.moved),
                 )
               }
-            } else if (own != null && own.tryClaim() && bridge.hasListener("dnd_own_drop")) {
-              // Chat attachment self-drop: emit coordinates so WebView animates card back to source.
-              bridge.trigger(
-                "dnd_own_drop",
-                JSObject()
-                  .put("dragId", "")
-                  .put("x", cssX.toDouble())
-                  .put("y", cssY.toDouble()),
-              )
             }
             // Consume our own drag so WebView never treats it as an external file drop.
             return@setOnDragListener true

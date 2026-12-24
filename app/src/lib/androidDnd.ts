@@ -7,7 +7,7 @@ export type PreparedDrag = { path: string; name: string; mime: string };
 export type PrepareDragResult = { ok: true; file: PreparedDrag } | { ok: false; error: string };
 export type StartDragResult = { ok: true } | { ok: false; error: string };
 export type AndroidHoverEvent = { type: 'enter' | 'over' | 'leave'; position: { x: number; y: number } | null; own?: boolean; dragId?: string };
-export type AndroidOwnDropEvent = { dragId: string; position: { x: number; y: number } | null };
+export type AndroidOwnDropEvent = { dragId: string; position: { x: number; y: number } | null; moved?: boolean };
 export type AndroidDragEndEvent = { dragId: string; accepted: boolean };
 export type AndroidDropShareFile = { path: string; name: string; mime: string; size: number };
 export type AndroidDropShare = {
@@ -229,13 +229,15 @@ export async function listenAndroidHover(handler: (ev: AndroidHoverEvent) => voi
 export async function listenAndroidOwnDrop(handler: (ev: AndroidOwnDropEvent) => void): Promise<() => void> {
   if (!isTauri() || !isAndroid()) return () => {};
   const { addPluginListener } = await import('@tauri-apps/api/core');
-  const listener = await addPluginListener<{ dragId?: string; x?: number; y?: number }>('notifier', 'dnd_own_drop', (p) => {
+  const listener = await addPluginListener<{ dragId?: string; x?: number; y?: number; moved?: boolean }>('notifier', 'dnd_own_drop', (p) => {
     if (typeof p?.dragId !== 'string') return;
     const position =
       typeof p.x === 'number' && typeof p.y === 'number' && Number.isFinite(p.x) && Number.isFinite(p.y)
         ? { x: p.x, y: p.y }
         : null;
-    handler({ dragId: p.dragId, position });
+    const ev: AndroidOwnDropEvent = { dragId: p.dragId, position };
+    if (typeof p.moved === 'boolean') ev.moved = p.moved;
+    handler(ev);
   });
   return () => {
     void listener.unregister().catch(() => {});
@@ -386,6 +388,17 @@ function ensureDeferredOpenListener(): Promise<void> {
     deferredListenerPromise = null;
   });
   return deferredListenerPromise;
+}
+
+/**
+ * Return whether an item can start a deferred Android drag right away.
+ * Used before long-press shows a drag card so undraggable items (e.g. >100 MiB attachments)
+ * never flash a card that immediately fails.
+ */
+export function canStartAndroidDeferredDrag(url: string, size: number, hasDragId = false): boolean {
+  if (!keyFor(url)) return false;
+  if (!hasDragId && size > MAX_ANDROID_DRAG_BYTES) return false;
+  return true;
 }
 
 /**
