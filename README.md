@@ -1,6 +1,6 @@
 # Disnans
 
-最終更新: v0.2.96
+最終更新: v0.2.98-beta.1
 
 Discord 代替の SNS
 
@@ -28,7 +28,6 @@ Discord 代替の SNS
 Windows の `.exe` と Linux の `.deb` を入れると、CLI・TUI の `disnans` も使えるようになります。
 
 - Windows: インストール時にユーザーの PATH へ入れます。新しく開いたターミナルで `disnans` と打てます。
-  - PATH が長すぎるときは、インストーラーは PATH を一切変えません。その場合は `%LOCALAPPDATA%\disnans` を手で PATH に追加してください。
 - Linux（`.deb`）: `/usr/bin/disnans` に入ります。
 
 ### 3. サーバーに接続する

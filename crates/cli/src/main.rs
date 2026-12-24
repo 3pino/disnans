@@ -9,6 +9,8 @@ mod send;
 mod timefmt;
 mod tui;
 mod update;
+#[cfg(any(windows, test))]
+mod user_path;
 mod watch;
 
 use std::io::{self, Write};
@@ -349,6 +351,11 @@ fn is_dev_dom(args: &[std::ffi::OsString]) -> bool {
 #[tokio::main]
 async fn main() -> ExitCode {
     let argv: Vec<_> = std::env::args_os().collect();
+    // インストーラーのフック専用。文書に載せないので、clap を通さない。
+    #[cfg(windows)]
+    if argv.get(1).is_some_and(|a| a == "__path") {
+        return user_path::run(argv.get(2));
+    }
     let cli = match Cli::try_parse_from(&argv) {
         Ok(cli) => cli,
         Err(error) if error.use_stderr() && is_dev_dom(&argv) => {

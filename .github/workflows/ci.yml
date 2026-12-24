@@ -182,69 +182,11 @@ jobs:
         working-directory: app/src-tauri
         run: cargo test --locked
 
-  # NSIS インストーラのフック（PATH の追加と削除）の文字列処理を、レジストリに触れずにテストする。
-  # 本物のインストーラのコンパイルと実際の PATH の確認は release.yml が行う。
-  nsis-hook:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - name: NSIS を入れる
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          function Find-Makensis {
-            $command = Get-Command makensis.exe -ErrorAction SilentlyContinue
-            if ($command) { return $command.Source }
-            foreach ($base in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
-              $candidate = Join-Path $base 'NSIS\makensis.exe'
-              if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
-            }
-          }
-          # Chocolatey の取得失敗で、終了コードが 0 でも未インストールになる場合がある。
-          for ($attempt = 1; $attempt -le 3; $attempt++) {
-            $makensis = Find-Makensis
-            if ($makensis) { break }
-            choco install nsis -y --no-progress
-            $installExit = $LASTEXITCODE
-            $makensis = Find-Makensis
-            if ($makensis) { break }
-            if ($attempt -eq 3) { throw "NSIS を取得できませんでした（終了コード: $installExit）" }
-            Write-Warning "NSIS がありません。取得を再試行します（$attempt/3、終了コード: $installExit）"
-            Start-Sleep -Seconds (10 * $attempt)
-          }
-          "NSIS_MAKENSIS=$makensis" >> $env:GITHUB_ENV
-          $global:LASTEXITCODE = 0
-      - name: テストをコンパイルして実行し、結果を確かめる
-        working-directory: scripts/nsis
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $makensis = $env:NSIS_MAKENSIS
-          if (-not (Test-Path -LiteralPath $makensis -PathType Leaf)) { throw 'NSIS の実行ファイルがありません' }
-          # Tauri のインストーラと同じく、スクリプトは UTF-8 として読む（既定の ANSI だと日本語の文字列が崩れる）
-          & $makensis -INPUTCHARSET UTF8 /WX cli-path-harness.nsi
-          if ($LASTEXITCODE -ne 0) { throw 'makensis が失敗しました' }
-          # NSIS の exe は GUI アプリなので、& で呼ぶと終わりを待たない（終了コードも取れない）。Start-Process -Wait で待つ
-          $harness = Start-Process -FilePath .\cli-path-harness.exe -Wait -PassThru
-          $harnessExit = $harness.ExitCode
-          if (-not (Test-Path cli-path-results.txt)) {
-            Write-Host "結果ファイルがありません（harness の終了コード: $harnessExit）。このフォルダの中身:"
-            Get-ChildItem -Force | Format-Table Name, Length | Out-String | Write-Host
-            throw 'harness が結果を書きませんでした'
-          }
-          # .onInit で Quit すると NSIS は終了コード 2（中断）を返す。成否は結果ファイルの内容で判定する
-          Write-Host "harness の終了コード: $harnessExit"
-          node check-cli-path-results.mjs cli-path-results.txt
-          if ($LASTEXITCODE -ne 0) { throw '期待と違う結果があります' }
-
   # wip の CI がすべて通ったら、master をその commit まで進める（早送りだけ。master が先にあれば何もしない）。
   # GITHUB_TOKEN での更新はワークフローを起動しないので、master で CI は二重に動かない。
   promote:
     if: github.ref == 'refs/heads/wip' && github.event_name == 'push'
-    needs: [rust, client-windows, app, android-call, app-windows, app-linux, nsis-hook]
+    needs: [rust, client-windows, app, android-call, app-windows, app-linux]
     runs-on: ubuntu-26.04
     permissions:
       contents: write
