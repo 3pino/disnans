@@ -1,6 +1,7 @@
 package dev.disnans.notifier
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -92,7 +93,8 @@ object NativeCallRuntimeTest {
   }
 
   private class FakeSockets(private val trace: Trace) : CallSocketFactory {
-    val made = ArrayList<FakeSocket>()
+    // 実行のスレッドが足し、試験のスレッドが読む（下の runs・started も同じ）
+    val made = CopyOnWriteArrayList<FakeSocket>()
     override fun create(listener: CallSocketListener): CallSocket {
       val s = FakeSocket(listener, trace, made.size + 1)
       made.add(s)
@@ -127,8 +129,9 @@ object NativeCallRuntimeTest {
   }
 
   private class FakeAudio(private val trace: Trace) : AudioFactory {
-    val runs = ArrayList<FakeRun>()
-    @Volatile var created = 0
+    val runs = CopyOnWriteArrayList<FakeRun>()
+    /** 作った数は一覧の長さにする（別に数えると、一覧に入る前に数だけが増えて見える） */
+    val created: Int get() = runs.size
     /** 直近に作られた録音へ渡された、実物の混合器（音量・上限の結果を、出た音で確かめるため） */
     @Volatile var lastMixer: NativeMixer? = null
     /** 作られる録音に、解放されない印を付ける（前の録音が解放されない状況を模す） */
@@ -143,7 +146,6 @@ object NativeCallRuntimeTest {
       sender: (seq: Long, pcm: ByteArray) -> Unit,
       onFailure: (code: String) -> Unit,
     ): AudioRun {
-      created += 1
       lastMixer = mixer
       val r = FakeRun(trace, runs.size + 1, sender, onFailure, startGate, startCode)
       r.unreleased = makeUnreleased
@@ -153,16 +155,16 @@ object NativeCallRuntimeTest {
   }
 
   private class FakeRoute : RoutePort {
-    var begins = 0
-    var ends = 0
+    @Volatile var begins = 0
+    @Volatile var ends = 0
     override fun begin() { begins++ }
     override fun end() { ends++ }
     override fun select(outputId: String): Boolean = true
   }
 
   private class FakeService(private val trace: Trace) : ServicePort {
-    val started = ArrayList<String>()
-    var stops = 0
+    val started = CopyOnWriteArrayList<String>()
+    @Volatile var stops = 0
     var running = false
     override fun start(session: String): Boolean { started.add(session); return true }
     override fun stop() { stops++; trace.add("service:stop") }
@@ -580,7 +582,8 @@ object NativeCallRuntimeTest {
         waitUntil("join") { r.sockets.made[0].sent().any { it.contains("call.join") } }
         val peer = r.runtime.snapshot().peer!!
         r.sockets.made[0].listener.onFrame(ServerFrame.CallState(listOf(NativeCallMember(peer, "ua", status))))
-        waitUntil("run created") { r.audio.runs.isNotEmpty() }
+        // 一覧に入っただけでは、実行の中心への登録の前のことがある。start まで進んでから止める
+        waitUntil("run starting") { r.audio.runs.firstOrNull()?.startCount == 1 }
         Check.that(r.runtime.stop("s1", "user")) { "stop while audio is starting" }
         Check.that(r.audio.runs[0].stopped) { "pending run receives stop before the acknowledgement" }
         gate.countDown()
