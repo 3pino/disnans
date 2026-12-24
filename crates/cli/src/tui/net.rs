@@ -266,7 +266,7 @@ fn open_draft(
         Ok(store) => match store.load_draft_state(&key) {
             Ok(StoredValue::Value(body)) => (Some(Arc::new(store)), key, Some(body), None),
             Ok(_) => (Some(Arc::new(store)), key, None, None),
-            // 壊れた下書きは入力と送信を妨げない。上書きもしない（保存は失敗として知らせる）。
+            // 壊れた下書きは入力と送信を妨げない。上書きもしない（保存は失敗として表示する）。
             Err(e) => (
                 Some(Arc::new(store)),
                 key,
@@ -559,7 +559,7 @@ fn spawn_send(
     });
 }
 
-/// リアクションの付け外し。確認の応答は無く、結果は `reaction.updated` で届く。書けなかったときだけ知らせる。
+/// リアクションの付け外し。確認の応答は無く、結果は `reaction.updated` で届く。書けなかったときのみ表示する。
 fn spawn_react(
     session: &ChatSession,
     tx: &UnboundedSender<NetEvent>,

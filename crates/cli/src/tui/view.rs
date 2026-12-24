@@ -462,7 +462,7 @@ fn search_lines(app: &App, width: u16, height: u16) -> Vec<Line<'static>> {
         Phase::Loading => return note("検索中…"),
         Phase::Editing if s.results.is_empty() => {
             return note(
-                "語を入力して Enter（空白で区切った語をすべて含むメッセージを、新しい順に出します）",
+                "語を入力して Enter（空白で区切った語をすべて含むメッセージを、新しい順に表示します）",
             );
         }
         Phase::Browsing if s.results.is_empty() => return note("一致するメッセージはありません"),

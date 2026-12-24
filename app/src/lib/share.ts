@@ -67,6 +67,6 @@ export async function startShareReceiver(): Promise<void> {
     for (const s of shares ?? []) await receive(s);
   } catch (e) {
     started = false;
-    console.warn('共有の受け取りを始められませんでした', e);
+    console.warn('共有の受け取りを開始できませんでした', e);
   }
 }

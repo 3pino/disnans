@@ -43,13 +43,13 @@ internal object NotifyShow {
     val logId = n.messageId ?: if (n.sample) "sample" else "-"
     // アプリが前面にあるときは、アプリ内の表示に任せる（サンプルは確認用なので必ず出す）
     if (!n.sample && isAppInForeground()) {
-      DiagLog.i("[notify] 受信($via) $logId: アプリが前面なので出しません")
+      DiagLog.i("[notify] 受信($via) $logId: アプリが前面なので通知しません")
       return false
     }
     val prefs = Prefs(context)
     // 既読のメッセージ、接続が切れていた間の再送や二重に届いたもの（ws と push の両方など）は、出さない
     if (!NotifyPolicy.shouldShow(n.messageId, prefs.lastRead(account), prefs.shownMessages)) {
-      DiagLog.i("[notify] 受信($via) $logId: 既読か表示済みなので出しません")
+      DiagLog.i("[notify] 受信($via) $logId: 既読か表示済みなので通知しません")
       return false
     }
     if (n.messageId != null) prefs.shownMessages = prefs.shownMessages + n.messageId
@@ -71,11 +71,11 @@ internal object NotifyShow {
     return try {
       val nm = context.getSystemService(NotificationManager::class.java)
       nm.notify(tag, id, notification)
-      DiagLog.i("[notify] 受信($via) $logId: 通知を出しました（許可=${nm.areNotificationsEnabled()}）")
+      DiagLog.i("[notify] 受信($via) $logId: 通知を表示しました（許可=${nm.areNotificationsEnabled()}）")
       true
     } catch (ex: SecurityException) {
       // 通知が許可されていない
-      DiagLog.w("[notify] 受信($via) $logId: 通知を出せませんでした", ex)
+      DiagLog.w("[notify] 受信($via) $logId: 通知を表示できませんでした", ex)
       false
     }
   }

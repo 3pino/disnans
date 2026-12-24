@@ -201,7 +201,7 @@ export class PluginHost {
   errors = $state<Record<string, string>>({});
   /** 常時表示のステータス欄に出している要素（addStatusBarItem） */
   statusItems = $state.raw<{ pluginId: string; el: HTMLElement }[]>([]);
-  /** 動いているものや登録物が変わったら増やす（loaded はリアクティブでないので、これで知らせる） */
+  /** 動いているものや登録物が変わったら増やす（loaded はリアクティブでないので、これで通知する） */
   private rev = $state(0);
 
   private loaded = new Map<string, Loaded>();
@@ -425,7 +425,7 @@ export class PluginHost {
   private onHello(): void {
     // 再接続のたびに一覧を取り直す（切れている間の配布・削除を拾う）
     void this.refreshServer();
-    // 開いているセッションは、サーバーの側では閉じられているので、開いたと知らせ直す（プレゼンス）
+    // 開いているセッションは、サーバーの側では閉じられているので、開いたと通知し直す（プレゼンス）
     for (const l of this.loaded.values()) l.runtime.resendPresence();
     if (!this.helloSeen) {
       this.helloSeen = true;

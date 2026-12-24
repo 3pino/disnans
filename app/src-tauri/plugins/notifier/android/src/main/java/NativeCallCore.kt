@@ -758,7 +758,7 @@ object NativeCallMessages {
     code == "auth_rejected" -> "認証されず、通話に入れませんでした"
     code == "bad_server_url" -> "サーバーの URL が正しくありません"
     code == "bad_dev_user" -> "開発用のユーザー指定が正しくありません"
-    code == "service_failed" -> "通話の常駐を始められませんでした"
+    code == "service_failed" -> "通話の常駐を開始できませんでした"
     code == "persist_failed" -> "通話の状態を保存できませんでした"
     code == "server_removed" -> "サーバーの通話から外れました"
     code == "kicked" -> "通話から外されました"

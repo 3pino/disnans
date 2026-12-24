@@ -150,7 +150,7 @@
     ui.editing = null;
   }
 
-  /** 項目を実行する。例外は握りつぶさずトーストで知らせる */
+  /** 項目を実行する。例外は握りつぶさずトーストで表示する */
   async function runAction(a: { label: string; run: (anchor: DOMRect, openPicker: (anchor: DOMRect) => void) => void | Promise<void> }, anchor: DOMRect) {
     try {
       await a.run(anchor, (r) => (picker = r));

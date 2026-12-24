@@ -8,7 +8,7 @@
 //!    videorate の次のフレーム待ちを避け、静止した画面の最初の 1 枚もすぐ取り込む。
 //! 3. 専用スレッドで、fps の上限・変化の検出（diffThreshold）・縮小（maxEdge）・減色（color）を行い、JPEG（base64）にして
 //!    `linux-screen-frame`（{ data, mime, width, height }）を送る。変わらなくても keepaliveMs ごとに直前の 1 枚を送り直す。
-//! 4. 終わり（stop・portal の切断・映像の終了・エラー）は `linux-screen-end`（{ reason }）で知らせる。
+//! 4. 終わり（stop・portal の切断・映像の終了・エラー）は `linux-screen-end`（{ reason }）で通知する。
 //!    reason: "stopped" / "replaced"（開始し直した）/ "portal-closed" / "source-ended" / "error"（message 付き）
 //!
 //! 失敗は `{ code, message }` で返す。code:
@@ -403,7 +403,7 @@ struct Active {
     fd: OwnedFd,
     pipeline: gst::Pipeline,
     settings: Arc<Mutex<Settings>>,
-    /// 付随するスレッド・タスクに止まるよう知らせる
+    /// 付随するスレッド・タスクに停止を指示する
     stop: Arc<AtomicBool>,
 }
 
@@ -433,7 +433,7 @@ fn lock_settings(m: &Mutex<Settings>) -> MutexGuard<'_, Settings> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// 共有を止めて、終了を知らせる。portal のセッションは背景で閉じる
+/// 共有を止めて、終了を通知する。portal のセッションは背景で閉じる
 fn retire(active: Active, reason: &'static str, message: Option<String>) {
     let window = active.window.clone();
     let capture_id = active.capture_id;
@@ -547,7 +547,7 @@ async fn negotiate(token: &CancellationToken) -> Result<Negotiated, CaptureError
             .streams()
             .first()
             .map(|s| s.pipe_wire_node_id())
-            .ok_or_else(|| CaptureError::failed("選ばれた画面がありません"))?;
+            .ok_or_else(|| CaptureError::failed("画面が選択されていません"))?;
         let fd = screencast
             .open_pipe_wire_remote(&session, OpenPipeWireRemoteOptions::default())
             .await
@@ -681,13 +681,13 @@ fn build_pipeline(
 
     if pipeline.set_state(gst::State::Playing).is_err() {
         let _ = pipeline.set_state(gst::State::Null);
-        return Err(CaptureError::failed("画面の取り込みを始められません"));
+        return Err(CaptureError::failed("画面の取り込みを開始できません"));
     }
     let (state, _, _) = pipeline.state(gst::ClockTime::from_seconds(5));
     if state.is_err() {
         let _ = pipeline.set_state(gst::State::Null);
         return Err(CaptureError::failed(
-            "画面の取り込みを始められません（再生の開始に失敗）",
+            "画面の取り込みを開始できません（再生に失敗）",
         ));
     }
     Ok(pipeline)
@@ -724,7 +724,7 @@ fn wait_first_frame(
                 return Err(CaptureError::failed("画面の取得が終了しました"))
             }
             Err(RecvTimeoutError::Timeout) if started.elapsed() >= Duration::from_secs(8) => {
-                return Err(CaptureError::failed("画面の映像が届きません（portal / PipeWire）。共有を停止して、もう一度試してください"));
+                return Err(CaptureError::failed("画面の映像を受信できません（portal / PipeWire）。共有を停止して、もう一度試してください"));
             }
             Err(RecvTimeoutError::Timeout) => {}
         }
@@ -747,7 +747,7 @@ fn emit_active(shared: &Shared, id: u64, window: &WebviewWindow, payload: &Frame
 
 // ---- 付随するスレッド・タスク ----
 
-/// GStreamer のバスを見て、映像の終わりとエラーを知らせる
+/// GStreamer のバスを見て、映像の終わりとエラーを通知する
 fn run_bus(shared: Arc<Shared>, id: u64, pipeline: gst::Pipeline, stop: Arc<AtomicBool>) {
     let Some(bus) = pipeline.bus() else {
         finish(&shared, id, "error", Some("バスがありません".into()));
@@ -774,7 +774,7 @@ fn run_bus(shared: Arc<Shared>, id: u64, pipeline: gst::Pipeline, stop: Arc<Atom
     }
 }
 
-/// portal のセッションが閉じられたら（利用者が共有を止めた・portal が終えた）知らせる。
+/// portal のセッションが閉じられたら（利用者が共有を止めた・portal が終えた）通知する。
 /// 購読はこのタスクの中で行う（購読の戻り値はセッションを借りるため、タスクの中に置く）
 fn spawn_closed_watch(
     shared: Arc<Shared>,
@@ -955,7 +955,7 @@ async fn start_capture(
         Ok(Ok(p)) => p,
         Ok(Err(e)) => return Err(abort_start(&shared, id, &session, e).await),
         Err(e) => {
-            let e = CaptureError::failed(format!("画面の取り込みを始められません: {e}"));
+            let e = CaptureError::failed(format!("画面の取り込みを開始できません: {e}"));
             return Err(abort_start(&shared, id, &session, e).await);
         }
     };

@@ -15,7 +15,7 @@ export function webPipAvailable(): boolean {
   return typeof document !== 'undefined' && (document as Document & { pictureInPictureEnabled?: boolean }).pictureInPictureEnabled === true && typeof HTMLCanvasElement !== 'undefined' && typeof HTMLCanvasElement.prototype.captureStream === 'function';
 }
 
-/** 小窓を始める。失敗したら例外（呼び出し側が知らせる） */
+/** 小窓を始める。失敗したら例外（呼び出し側が表示する） */
 export async function startWebPip(first: HTMLImageElement, onLeave: () => void): Promise<WebPip> {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');

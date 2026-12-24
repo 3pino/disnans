@@ -49,7 +49,7 @@ export interface HostServices {
     postMessage(pluginId: string, body: PluginPostMessage): Promise<void>;
   };
   send(ev: ClientEvent): void;
-  /** セッションのビューを開いた（open）・閉じた（!open）ことを、サーバーに知らせる（プレゼンス。API v14） */
+  /** セッションのビューを開いた（open）・閉じた（!open）ことを、サーバーに通知する（プレゼンス。API v14） */
   presence(sessionId: string, open: boolean): void;
   registerSlashCommand(def: HostSlashCommand): Cleanup;
   registerComposerAction(action: HostComposerAction): Cleanup;

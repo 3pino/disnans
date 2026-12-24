@@ -50,7 +50,7 @@ async function exchange<T>(timeoutMs: number | undefined, task: (signal?: AbortS
     return await task(ctl?.signal);
   } catch (e) {
     if (ctl?.signal.aborted) throw new ConnectionError('timeout', `応答がありません（${Math.round((timeoutMs ?? 0) / 1000)} 秒）`);
-    if (e instanceof TypeError) throw new ConnectionError('network', 'サーバーに届きませんでした');
+    if (e instanceof TypeError) throw new ConnectionError('network', 'サーバーに接続できませんでした');
     throw e;
   } finally {
     if (timer !== undefined) clearTimeout(timer);

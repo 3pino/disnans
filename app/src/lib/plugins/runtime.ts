@@ -270,7 +270,7 @@ export class PluginRuntime {
               }
             }
           : undefined,
-        // run の例外は本体（入力欄）がトーストで知らせる
+        // run の例外は本体（入力欄）がトーストで表示する
         run: ({ args }) => cmd.run({ args: args.trim() }),
         // 省くとプラグインのアイコン（icon.svg はあとから読めることがあるので、そのつど引く）
         get icon() {
@@ -298,7 +298,7 @@ export class PluginRuntime {
       get icon() {
         return action.icon || services.pluginIcon(id);
       },
-      // run の例外は本体（入力欄）がトーストで知らせる
+      // run の例外は本体（入力欄）がトーストで表示する
       run: () => action.run(),
       source: this.manifest.name,
     });
@@ -340,7 +340,7 @@ export class PluginRuntime {
             }
           }
         : undefined,
-      // run の例外は本体（メッセージの操作）がトーストで知らせる
+      // run の例外は本体（メッセージの操作）がトーストで表示する
       run: (c) => action.run(c.message as unknown as Disnans.Message),
       source: this.manifest.name,
     });
@@ -457,7 +457,7 @@ export class PluginRuntime {
             }
           : undefined,
         source: this.manifest.name,
-        // run の例外は本体（入力欄・ホットキー・パレット）がトーストで知らせる
+        // run の例外は本体（入力欄・ホットキー・パレット）がトーストで表示する
         run: ({ args, via }) => cmd.run({ args: args.trim(), via }),
       });
     } catch (e) {

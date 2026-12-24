@@ -345,7 +345,7 @@ export function createUi(deps: UiDeps): Disnans.Ui {
 
     menu(opts) {
       const o = requireOpts<Disnans.MenuOptions>(opts, 'ui.menu');
-      if (!(o.anchor instanceof HTMLElement)) throw invalid('anchor（メニューを出す位置の基準の要素）を渡してください');
+      if (!(o.anchor instanceof HTMLElement)) throw invalid('anchor（メニューの表示位置の基準にする要素）を渡してください');
       if (!Array.isArray(o.items) || o.items.length === 0) throw invalid('items には、項目を 1 つ以上並べてください');
       if (o.align !== undefined && o.align !== 'start' && o.align !== 'end') throw invalid("align は 'start' か 'end' で渡してください");
       const onClose = optFn<[]>(o.onClose, 'onClose');

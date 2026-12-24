@@ -41,7 +41,7 @@
   });
 </script>
 
-<div class="emoji-picker" bind:this={el} style:top="{pos.top}px" style:left="{pos.left}px" role="dialog" aria-label="リアクションを選ぶ">
+<div class="emoji-picker" bind:this={el} style:top="{pos.top}px" style:left="{pos.left}px" role="dialog" aria-label="リアクションを選択">
   {#each EMOJI_SET as e (e)}
     <button type="button" class="emoji-picker-option" onclick={() => onpick(e)} aria-label={e}>{e}</button>
   {/each}

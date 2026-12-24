@@ -19,7 +19,7 @@ export class CallExtensions {
     if (set) for (const cb of [...set]) this.safe(() => cb(event));
   }
 
-  /** 変更の購読者へ知らせる */
+  /** 変更の購読者へ通知する */
   notifyChange(): void {
     for (const cb of [...this.changeListeners]) this.safe(cb);
   }

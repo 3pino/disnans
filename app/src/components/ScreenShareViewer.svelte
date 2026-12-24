@@ -196,7 +196,7 @@
     }
     const imgEl = shownImage();
     if (!imgEl || !webPipAvailable()) {
-      ui.toast('この環境では小窓を出せません', 'error');
+      ui.toast('この環境では小窓を表示できません', 'error');
       return;
     }
     const mine = session;

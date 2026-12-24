@@ -86,10 +86,10 @@ export function requestRecentImagesPermission(): Promise<RecentPermission> {
 /** 許可の案内（denied・limited のときパネルに出す文）。設定の場所は Android の文 */
 export function permissionNotice(permission: RecentPermission): string | null {
   if (permission === 'denied') {
-    return '写真へのアクセスが許可されていないため、最近の画像は出せません。設定 > アプリ > Disnans > 権限 で写真の許可を与えると表示されます';
+    return '写真へのアクセスが許可されていないため、最近の画像は表示できません。設定 > アプリ > Disnans > 権限 で写真の許可を与えると表示されます';
   }
   if (permission === 'limited') {
-    return '選んだ写真のみ表示しています。すべての写真を表示するには、設定 > アプリ > Disnans > 権限 で変更してください';
+    return '選択した写真のみ表示しています。すべての写真を表示するには、設定 > アプリ > Disnans > 権限 で変更してください';
   }
   return null;
 }

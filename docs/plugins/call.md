@@ -14,7 +14,7 @@
 const { call } = disnans;
 call.joined;
 call.participants; // [{ peer, user, self, muted, deafened, connected, speaking, device }]
-await call.join(); // 失敗は本体がトーストで知らせる
+await call.join(); // 失敗は本体がトーストで表示する
 call.leave();
 ```
 

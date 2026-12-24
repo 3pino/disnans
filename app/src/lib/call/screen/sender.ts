@@ -38,7 +38,7 @@ function nextFrameId(): number { return (lastFrameId = Math.max(lastFrameId + 1,
 export type ScreenSenderDeps = {
   call: ScreenCallPort;
   settings: ScreenSettingsPort;
-  /** 送れない・取れないと知らせる（固定の理由の文字列のみ。例外の文言やトラック名は渡さない） */
+  /** 送れない・取れないと通知する（固定の理由の文字列のみ。例外の文言やトラック名は渡さない） */
   onStall: (reason: string) => void;
   onTune?: (value: Readonly<TuneState>) => void;
   now?: () => number;
@@ -267,7 +267,7 @@ export class ScreenSender {
     }
   }
 
-  /** 取り込めない状態が続いたら、ImageCapture に替える。それでもだめなら一度だけ知らせる（トラックの名前やログは出さない） */
+  /** 取り込めない状態が続いたら、ImageCapture に替える。それでもだめなら一度のみ通知する（トラックの名前やログは出さない） */
   #noteStall(why: string): void {
     const now = this.#now();
     if (now - (this.#lastGrabAt || this.#startedAt) < VIDEO_STALL_MS) return;

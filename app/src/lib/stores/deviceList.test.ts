@@ -323,7 +323,7 @@ describe('DeviceList（読み込みの競合と接続先の切替）', () => {
   it('一度も読んでいないときの操作は、読み直しを促す', async () => {
     const { list, raw } = make();
     expect(await list.remove(OTHER)).toBe(false);
-    expect(list.error).toContain('読み直して');
+    expect(list.error).toContain('更新して');
     expect(raw!.remove).not.toHaveBeenCalled();
   });
 });

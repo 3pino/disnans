@@ -283,7 +283,7 @@ async fn rm(client: RestClient, args: FilesRmArgs) -> Result<String, CliError> {
         None => return Err(not_found(&path)),
         Some(e) if e.kind == SharedKind::Dir && !args.recursive => {
             return Err(usage(format!(
-                "`{path}` はフォルダです。中身ごと消すなら -r を付けてください"
+                "`{path}` はフォルダです。フォルダごと削除するには -r を付けてください"
             )));
         }
         Some(_) => {}

@@ -362,7 +362,7 @@ pub fn run() {
                 api.prevent_close();
                 let _ = window.hide();
             }
-            // Linux のネイティブのドロップ（dragDropEnabled）。ドロップされたパスを覚え、JS へ根だけを知らせる
+            // Linux のネイティブのドロップ（dragDropEnabled）。ドロップされたパスを覚え、JS へ根のみを伝える
             tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop {
                 paths, position, ..
             }) => {

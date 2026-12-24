@@ -12,7 +12,7 @@ import type { CallEngine, CallHost } from './types';
 
 /** 参加を送ったあと、サーバーの参加者一覧に自分が居るかを確認するまでの時間（診断用） */
 const LISTED_CHECK_MS = 3000;
-/** 参加中であることを知らせる間隔（サーバーは ALIVE_TIMEOUT の 20 秒届かなければ外す） */
+/** 参加中であることを伝える間隔（サーバーは ALIVE_TIMEOUT の 20 秒届かなければ外す） */
 const ALIVE_MS = 5000;
 /** 診断用に、直近に送った call.* を覚えておく件数 */
 const TRAIL_MAX = 8;
@@ -90,7 +90,7 @@ export class WebCallEngine implements CallEngine {
     if (code === 'not_in_call') this.onRemoved();
   }
 
-  /** 参加が通らなかった（一覧に載らない・拒否された）。通話の表示を閉じて、理由を知らせる */
+  /** 参加が通らなかった（一覧に載らない・拒否された）。通話の表示を閉じて、理由を表示する */
   private failJoin(reason: string): void {
     console.warn(`[call] 参加できませんでした: ${reason} 直近の送信=${this.trailText()}`);
     this.leave(true, 'join-failed');
@@ -120,7 +120,7 @@ export class WebCallEngine implements CallEngine {
 
   /**
    * チャットの接続が切れた・戻った（client.subscribeLink）。切れているあいだは音声を取りこぼす（許容）。
-   * 戻ったら hello（onReconnect）で入り直す。ここでは利用者へ知らせるだけ。
+   * 戻ったら hello（onReconnect）で入り直す。ここでは利用者への表示のみ。
    */
   onLink(up: boolean): void {
     if (!this.h.joined) return;
@@ -136,7 +136,7 @@ export class WebCallEngine implements CallEngine {
     this.h.deps.toast('通話の接続が切れました。つながると自動で入り直します', 'info');
   }
 
-  /** つなぎ直したら、サーバーは自分を通話から外している。入り直す（入り直したことは 1 回知らせる） */
+  /** つなぎ直したら、サーバーは自分を通話から外している。入り直す（入り直したことは 1 回通知する） */
   private onReconnect(): void {
     if (!this.h.joined) return;
     // 前の接続 ID は、前の接続がサーバーに残っているあいだは使えない（peer_in_use）。新しい ID で入る
@@ -158,7 +158,7 @@ export class WebCallEngine implements CallEngine {
       if (here) {
         if (!this.h.listed) {
           this.h.listed = true;
-          // 参加中に変えた状態（ミュートなど）を、載った時点で一度知らせる。そのあと積んだ emit を送る
+          // 参加中に変えた状態（ミュートなど）を、載った時点で一度送る。そのあと積んだ emit を送る
           this.sendStatus();
           this.h.flushEmits();
         }
@@ -174,7 +174,7 @@ export class WebCallEngine implements CallEngine {
 
   /**
    * サーバーの一覧から自分が外れた（見回りで外された・接続が替わった）。JS が止まっていたあとに戻ったときも、ここに来る。
-   * 一度だけ入り直す。入り直しが載らなければ rejoin → checkListed → failJoin で知らせて閉じる。
+   * 一度だけ入り直す。入り直しが載らなければ rejoin → checkListed → failJoin で理由を表示して閉じる。
    * その入り直しもまた外れたら、通話から外れる。
    */
   private onRemoved(): void {
@@ -313,7 +313,7 @@ export class WebCallEngine implements CallEngine {
         });
         this.notifyKey = JSON.stringify(this.notification());
       } catch (e) {
-        console.error('[call] 常駐を始められませんでした', e);
+        console.error('[call] 常駐を開始できませんでした', e);
         this.noticeBackground();
       }
 

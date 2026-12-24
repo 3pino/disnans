@@ -89,12 +89,12 @@
   async function browseDevDir() {
     try {
       const { open } = await import('@tauri-apps/plugin-dialog');
-      const picked = await open({ directory: true, multiple: false, defaultPath: devDir.trim() || undefined, title: '開発用フォルダを選ぶ' });
+      const picked = await open({ directory: true, multiple: false, defaultPath: devDir.trim() || undefined, title: '開発用フォルダを選択' });
       if (typeof picked !== 'string') return;
       devDir = picked;
       pluginHost.setDevDir(picked);
     } catch (err) {
-      ui.toast(`フォルダを選べませんでした: ${message(err)}`, 'error');
+      ui.toast(`フォルダを選択できませんでした: ${message(err)}`, 'error');
     }
   }
 </script>
