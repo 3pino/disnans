@@ -43,7 +43,7 @@
     startAndroidDeferredDrag,
     startAndroidDrag,
   } from '../lib/androidDnd';
-  import { DragAnimator } from '../lib/dragAnim';
+  import { DragAnimator, measureElementDragMetrics } from '../lib/dragAnim';
   import { isImage } from '../lib/fileLink';
 
   let {
@@ -215,6 +215,16 @@
     chatDragStartPos = { x: picked.x, y: picked.y };
     chatLastPos = { x: picked.x, y: picked.y };
     markDraggingElement(picked.el);
+    const metricTextEl =
+      picked.el.querySelector('.attachment-file-name, .file-link-card-name') ??
+      (picked.el.matches('.attachment-file, .file-link-card') ? picked.el : null) ??
+      rowEl?.querySelector('.attachment-file-name, .file-link-card-name') ??
+      null;
+    const metricIconEl =
+      picked.el.querySelector('svg') ??
+      rowEl?.querySelector('.attachment-file svg, .file-link-card svg') ??
+      null;
+    const cardMetrics = measureElementDragMetrics(metricTextEl, metricIconEl);
     chatDragAnim.grab({
       x: picked.x,
       y: picked.y,
@@ -224,6 +234,7 @@
       iconHtml: chatCardIcon(picked.name, picked.mime),
       labelHtml: chatCardLabel(picked.name),
       many: false,
+      metrics: cardMetrics,
       nativeCard: true,
     });
     const onStartFail = (err: string) => {
@@ -234,7 +245,7 @@
       ui.toast(`ドラッグを開始できませんでした: ${err}`, 'error');
     };
     if (ready) {
-      void startAndroidDrag(ready, picked.url).then((res) => {
+      void startAndroidDrag(ready, picked.url, undefined, cardMetrics).then((res) => {
         if (!res.ok) onStartFail(res.error);
       });
       return;
@@ -253,6 +264,7 @@
       [{ url: picked.url, name: picked.name, mime: picked.mime, size: picked.size }],
       {
         begin: () => chatDragActive && chatDragSeq === mySeq && chatTouchSeq === expectedTouchSeq,
+        ...(cardMetrics ? { cardMetrics } : {}),
         onDownloadStart: (name, cancel) => {
           dismissToast();
           toastId = ui.toast(
