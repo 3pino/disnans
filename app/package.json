@@ -1,7 +1,7 @@
 {
   "name": "disnans-app",
   "private": true,
-  "version": "0.2.97",
+  "version": "0.2.98-beta.1",
   "type": "module",
   "scripts": {
     "predev": "node scripts/fetch-core-plugins.mjs",
