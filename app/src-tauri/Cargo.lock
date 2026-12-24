@@ -902,7 +902,7 @@ dependencies = [
 
 [[package]]
 name = "disnans-app"
-version = "0.2.98-beta.1"
+version = "0.2.98-beta.2"
 dependencies = [
  "ashpd",
  "base64 0.22.1",
@@ -950,7 +950,7 @@ dependencies = [
 
 [[package]]
 name = "disnans-client-core"
-version = "0.2.98-beta.1"
+version = "0.2.98-beta.2"
 dependencies = [
  "disnans-shared",
  "fastrand",
