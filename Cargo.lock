@@ -681,7 +681,7 @@ dependencies = [
 
 [[package]]
 name = "disnans-cli"
-version = "0.2.98-beta.2"
+version = "0.2.98-beta.3"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -706,7 +706,7 @@ dependencies = [
 
 [[package]]
 name = "disnans-client-core"
-version = "0.2.98-beta.2"
+version = "0.2.98-beta.3"
 dependencies = [
  "disnans-shared",
  "fastrand",
