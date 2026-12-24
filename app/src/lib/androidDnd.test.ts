@@ -28,6 +28,7 @@ import {
   createAndroidPluginOsDrop,
   listenAndroidHover,
   listenAndroidOwnDrop,
+  MAX_ANDROID_DRAG_BYTES,
   prepareAndroidDrag,
   readyAndroidDrag,
   resetAndroidDragCache,
@@ -293,8 +294,10 @@ describe('androidDnd', () => {
 
   it('F1: startAndroidDeferredDrag respects begin() and downloads only on dnd_open_request', async () => {
     let emitOpen!: (p: { token: string; key: string }) => void;
-    mocks.addPluginListener.mockImplementationOnce(async (_p, e, cb) => {
+    let emitCancel!: (p: { token: string; reason?: string }) => void;
+    mocks.addPluginListener.mockImplementation(async (_p, e, cb) => {
       if (e === 'dnd_open_request') emitOpen = cb;
+      if (e === 'dnd_open_cancel') emitCancel = cb;
       return { unregister: vi.fn(async () => {}) };
     });
 
@@ -306,10 +309,21 @@ describe('androidDnd', () => {
     expect(skipped).toEqual({ ok: true });
     expect(mocks.invoke).not.toHaveBeenCalled();
 
+    // N3: rejects files exceeding MAX_ANDROID_DRAG_BYTES before starting drag.
+    const tooLarge = await startAndroidDeferredDrag(
+      [{ url: 'http://server.test/api/shared/huge.bin', name: 'huge.bin', mime: null, size: MAX_ANDROID_DRAG_BYTES + 1 }],
+      { dragId: 'p-big', begin: () => true },
+    );
+    expect(tooLarge.ok).toBe(false);
+    expect(mocks.invoke).not.toHaveBeenCalled();
+
+    const onDownloadStart = vi.fn();
+    const onDownloadEnd = vi.fn();
+    const onDownloadError = vi.fn();
     mocks.invoke.mockResolvedValueOnce({ tokens: ['tok-a'] });
     const started = await startAndroidDeferredDrag(
-      [{ url: 'http://server.test/api/shared/a.pdf', name: 'a.pdf', mime: 'application/pdf', size: 100 }],
-      { dragId: 'p-ok', begin: () => true },
+      [{ url: 'http://server.test/api/files/01PDF', name: 'a.pdf', mime: 'application/pdf', size: 100 }],
+      { dragId: 'p-ok', begin: () => true, onDownloadStart, onDownloadEnd, onDownloadError },
     );
     expect(started).toEqual({ ok: true });
     const startArgs = mocks.invoke.mock.calls[0][1] as { items: { key: string }[] };
@@ -326,5 +340,23 @@ describe('androidDnd', () => {
         path: '/cache/dnd-out/k/a.pdf',
       }),
     );
+    expect(onDownloadStart).toHaveBeenCalledTimes(1);
+    expect(onDownloadEnd).toHaveBeenCalledTimes(1);
+    expect(onDownloadError).not.toHaveBeenCalled();
+
+    // N1: ok: false clears cached immutable entry and reports error.
+    expect(readyAndroidDrag('http://server.test/api/files/01PDF')).not.toBeNull();
+    mocks.invoke.mockResolvedValueOnce({ ok: false });
+    emitOpen({ token: 'tok-evicted', key: startArgs.items[0].key });
+    await vi.waitFor(() => expect(onDownloadError).toHaveBeenCalledTimes(1));
+    expect(readyAndroidDrag('http://server.test/api/files/01PDF')).toBeNull();
+
+    // N1/N3: dnd_open_cancel triggers api_cancel_drag and dismisses progress.
+    mocks.invoke.mockImplementation((cmd) => (cmd === 'api_prepare_drag' ? new Promise(() => {}) : Promise.resolve(true)));
+    emitOpen({ token: 'tok-timeout', key: startArgs.items[0].key });
+    await vi.waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith('api_prepare_drag', expect.objectContaining({ args: expect.objectContaining({ cancelId: 'dc-3' }) })));
+    emitCancel({ token: 'tok-timeout', reason: 'timeout' });
+    await vi.waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith('api_cancel_drag', { cancelId: 'dc-3' }));
+    expect(onDownloadEnd).toHaveBeenCalledTimes(3);
   });
 });

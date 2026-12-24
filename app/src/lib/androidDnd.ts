@@ -1,5 +1,6 @@
 import { devUser, getServerUrl } from './config';
 import { downloadPath } from './download';
+import { readDragShadowStyle } from './dragShadowStyle';
 import { isAndroid, isTauri } from './platform';
 
 export type PreparedDrag = { path: string; name: string; mime: string };
@@ -23,10 +24,12 @@ export type DeferredDragOpts = {
   dragId?: string;
   begin?: () => boolean;
   onDownloadStart?: (name: string, cancel: () => void) => void;
+  onDownloadEnd?: (name: string) => void;
   onDownloadError?: (name: string, error: string) => void;
 };
 
 export const SHARED_FRESH_TTL_MS = 60_000;
+export const MAX_ANDROID_DRAG_BYTES = 100 * 1024 * 1024;
 
 type PreparedEntry = { file: PreparedDrag; freshOnce: boolean; fetchedAtMs: number };
 
@@ -78,14 +81,16 @@ export function clearPreparedAndroidDrag(url: string): void {
 export async function prepareAndroidDrag(
   url: string,
   name: string,
-  opts?: { force?: boolean },
+  opts?: { force?: boolean; cancelId?: string; isCancelled?: () => boolean },
 ): Promise<PrepareDragResult> {
   if (!isTauri() || !isAndroid()) return { ok: false, error: 'この環境ではドラッグできません' };
   const info = keyFor(url);
   if (!info) return { ok: false, error: 'このファイルはドラッグできません' };
   const immutable = isImmutableDragPath(info.path);
-  const running = inflight.get(info.key);
-  if (running) return running;
+  if (!opts?.cancelId) {
+    const running = inflight.get(info.key);
+    if (running) return running;
+  }
   if (!opts?.force) {
     const existing = prepared.get(info.key);
     if (existing) {
@@ -99,11 +104,19 @@ export async function prepareAndroidDrag(
   }
   if (!immutable) prepared.delete(info.key);
 
-  const promise = (async (): Promise<PrepareDragResult> => {
+  let promise!: Promise<PrepareDragResult>;
+  promise = (async (): Promise<PrepareDragResult> => {
     try {
       const { invoke } = await import('@tauri-apps/api/core');
+      if (opts?.isCancelled?.()) return { ok: false, error: '取り消しました' };
       const file = await invoke<PreparedDrag>('api_prepare_drag', {
-        args: { server: info.server, devUser, path: info.path, name },
+        args: {
+          server: info.server,
+          devUser,
+          path: info.path,
+          name,
+          ...(opts?.cancelId ? { cancelId: opts.cancelId } : {}),
+        },
       });
       prepared.set(info.key, { file, freshOnce: true, fetchedAtMs: Date.now() });
       return { ok: true, file };
@@ -111,11 +124,22 @@ export async function prepareAndroidDrag(
       prepared.delete(info.key);
       return { ok: false, error: errorMessageOf(err) };
     } finally {
-      inflight.delete(info.key);
+      if (inflight.get(info.key) === promise) inflight.delete(info.key);
     }
   })();
-  inflight.set(info.key, promise);
+  if (!opts?.cancelId) inflight.set(info.key, promise);
   return promise;
+}
+
+/** Cancel an in-flight Android drag download in Rust. */
+export async function cancelAndroidDrag(cancelId: string): Promise<void> {
+  if (!isTauri() || !isAndroid() || !cancelId) return;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('api_cancel_drag', { cancelId });
+  } catch {
+    // Best-effort cancellation; caller already marks state cancelled.
+  }
 }
 
 /**
@@ -127,11 +151,13 @@ export async function startAndroidDrag(file: PreparedDrag, url?: string, dragId?
   const info = url ? keyFor(url) : null;
   try {
     const { invoke } = await import('@tauri-apps/api/core');
+    const shadowStyle = readDragShadowStyle();
     await invoke('plugin:notifier|start_drag', {
       path: file.path,
       name: file.name,
       mime: file.mime,
       ...(dragId ? { dragId } : {}),
+      ...(shadowStyle ? { shadowStyle } : {}),
     });
     if (info && !isImmutableDragPath(info.path)) prepared.delete(info.key);
     return { ok: true };
@@ -152,9 +178,11 @@ export async function startAndroidDragMany(
   if (items.length === 0) return { ok: false, error: 'ドラッグするファイルがありません' };
   try {
     const { invoke } = await import('@tauri-apps/api/core');
+    const shadowStyle = readDragShadowStyle();
     await invoke('plugin:notifier|start_drag', {
       items: items.map(({ file }) => ({ path: file.path, name: file.name, mime: file.mime })),
       ...(dragId ? { dragId } : {}),
+      ...(shadowStyle ? { shadowStyle } : {}),
     });
     for (const { url } of items) {
       const info = keyFor(url);
@@ -213,10 +241,45 @@ export async function listenAndroidOwnDrop(handler: (ev: AndroidOwnDropEvent) =>
 }
 
 const DEFERRED_TTL_MS = 15 * 60 * 1000;
-type DeferredEntry = { url: string; name: string; expiresAtMs: number; onDownloadStart?: DeferredDragOpts['onDownloadStart']; onDownloadError?: DeferredDragOpts['onDownloadError'] };
+type DeferredEntry = {
+  url: string;
+  name: string;
+  size: number;
+  expiresAtMs: number;
+  onDownloadStart?: DeferredDragOpts['onDownloadStart'];
+  onDownloadEnd?: DeferredDragOpts['onDownloadEnd'];
+  onDownloadError?: DeferredDragOpts['onDownloadError'];
+};
 const deferredItems = new Map<string, DeferredEntry>();
+const activeDeferredCancels = new Map<string, (reason?: string) => void>();
 let deferredSeq = 0;
+let cancelSeq = 0;
 let deferredListenerPromise: Promise<void> | null = null;
+let dragEndListenerPromise: Promise<void> | null = null;
+let draggingEl: HTMLElement | null = null;
+
+function clearDraggingElement(): void {
+  if (draggingEl) {
+    if (draggingEl.dataset.dragState === 'dragging') delete draggingEl.dataset.dragState;
+    draggingEl = null;
+  }
+}
+
+/** Dim the source attachment element while an Android drag is active, clearing on drag end. */
+export function markDraggingElement(el: HTMLElement | null): void {
+  clearDraggingElement();
+  if (!el) return;
+  el.dataset.dragState = 'dragging';
+  draggingEl = el;
+  if (!dragEndListenerPromise && isTauri() && isAndroid()) {
+    dragEndListenerPromise = (async () => {
+      const { addPluginListener } = await import('@tauri-apps/api/core');
+      await addPluginListener('notifier', 'dnd_drag_ended', () => clearDraggingElement());
+    })().catch(() => {
+      dragEndListenerPromise = null;
+    });
+  }
+}
 
 function pruneDeferredItems(now = Date.now()): void {
   for (const [k, v] of deferredItems) {
@@ -224,44 +287,82 @@ function pruneDeferredItems(now = Date.now()): void {
   }
 }
 
-async function provideDeferredFile(token: string, path: string | null, error: string | null): Promise<void> {
-  const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('plugin:notifier|provide_dnd_file', {
-    token,
-    ...(path ? { path } : {}),
-    ...(error ? { error } : {}),
-  }).catch(() => {});
+async function provideDeferredFile(token: string, path: string | null, error: string | null): Promise<boolean> {
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const res = await invoke<{ ok?: boolean } | null>('plugin:notifier|provide_dnd_file', {
+      token,
+      ...(path ? { path } : {}),
+      ...(error ? { error } : {}),
+    });
+    return res?.ok === true;
+  } catch {
+    return false;
+  }
 }
 
 function ensureDeferredOpenListener(): Promise<void> {
   if (deferredListenerPromise) return deferredListenerPromise;
   deferredListenerPromise = (async () => {
     const { addPluginListener } = await import('@tauri-apps/api/core');
-    await addPluginListener<{ token?: string; key?: string }>('notifier', 'dnd_open_request', (p) => {
-      const token = typeof p?.token === 'string' ? p.token : '';
-      const key = typeof p?.key === 'string' ? p.key : '';
-      if (!token) return;
-      pruneDeferredItems();
-      const item = key ? deferredItems.get(key) : undefined;
-      if (!item) {
-        void provideDeferredFile(token, null, '期限切れです');
-        return;
-      }
-      let cancelled = false;
-      item.onDownloadStart?.(item.name, () => {
-        cancelled = true;
-        void provideDeferredFile(token, null, '取り消しました');
-      });
-      void prepareAndroidDrag(item.url, item.name).then(async (res) => {
-        if (cancelled) return;
-        if (res.ok) {
-          await provideDeferredFile(token, res.file.path, null);
-        } else {
-          item.onDownloadError?.(item.name, res.error);
-          await provideDeferredFile(token, null, res.error);
+    await Promise.all([
+      addPluginListener<{ token?: string; key?: string }>('notifier', 'dnd_open_request', (p) => {
+        const token = typeof p?.token === 'string' ? p.token : '';
+        const key = typeof p?.key === 'string' ? p.key : '';
+        if (!token) return;
+        pruneDeferredItems();
+        const item = key ? deferredItems.get(key) : undefined;
+        if (!item) {
+          void provideDeferredFile(token, null, '期限切れです');
+          return;
         }
-      });
-    });
+        if (item.size > MAX_ANDROID_DRAG_BYTES) {
+          const msg = '大きすぎるためドラッグできません';
+          item.onDownloadError?.(item.name, msg);
+          void provideDeferredFile(token, null, msg);
+          return;
+        }
+        const cancelId = `dc-${++cancelSeq}`;
+        let cancelled = false;
+        const cancel = (reason = '取り消しました') => {
+          if (cancelled) return;
+          cancelled = true;
+          activeDeferredCancels.delete(token);
+          void cancelAndroidDrag(cancelId);
+          item.onDownloadEnd?.(item.name);
+          if (reason === '時間切れです') {
+            item.onDownloadError?.(item.name, reason);
+          } else {
+            void provideDeferredFile(token, null, reason);
+          }
+        };
+        activeDeferredCancels.set(token, cancel);
+        item.onDownloadStart?.(item.name, () => cancel('取り消しました'));
+        void prepareAndroidDrag(item.url, item.name, { cancelId, isCancelled: () => cancelled }).then(async (res) => {
+          activeDeferredCancels.delete(token);
+          item.onDownloadEnd?.(item.name);
+          if (cancelled) return;
+          if (res.ok) {
+            const ok = await provideDeferredFile(token, res.file.path, null);
+            if (!ok) {
+              // N1: OS may have evicted the cached copy, or token expired/timed out.
+              clearPreparedAndroidDrag(item.url);
+              item.onDownloadError?.(item.name, '期限切れまたは取り消しました');
+            }
+          } else {
+            item.onDownloadError?.(item.name, res.error);
+            await provideDeferredFile(token, null, res.error);
+          }
+        });
+      }),
+      addPluginListener<{ token?: string; reason?: string }>('notifier', 'dnd_open_cancel', (p) => {
+        const token = typeof p?.token === 'string' ? p.token : '';
+        if (!token) return;
+        const cancel = activeDeferredCancels.get(token);
+        if (!cancel) return;
+        cancel(p?.reason === 'timeout' ? '時間切れです' : '取り消しました');
+      }),
+    ]);
   })().catch(() => {
     deferredListenerPromise = null;
   });
@@ -282,6 +383,7 @@ export async function startAndroidDeferredDrag(
   if (opts.begin && !opts.begin()) return { ok: true };
   for (const item of items) {
     if (!keyFor(item.url)) return { ok: false, error: 'このファイルはドラッグできません' };
+    if (item.size > MAX_ANDROID_DRAG_BYTES) return { ok: false, error: '大きすぎるためドラッグできません' };
   }
   pruneDeferredItems();
   const now = Date.now();
@@ -292,8 +394,10 @@ export async function startAndroidDeferredDrag(
     deferredItems.set(key, {
       url: item.url,
       name: item.name,
+      size: item.size >= 0 ? item.size : -1,
       expiresAtMs: now + DEFERRED_TTL_MS,
       onDownloadStart: opts.onDownloadStart,
+      onDownloadEnd: opts.onDownloadEnd,
       onDownloadError: opts.onDownloadError,
     });
     return { key, name: item.name, mime: item.mime, size: item.size >= 0 ? item.size : -1 };
@@ -301,9 +405,11 @@ export async function startAndroidDeferredDrag(
   try {
     await ensureDeferredOpenListener();
     const { invoke } = await import('@tauri-apps/api/core');
+    const shadowStyle = readDragShadowStyle();
     await invoke('plugin:notifier|start_deferred_drag', {
       items: payloadItems,
       ...(opts.dragId ? { dragId: opts.dragId } : {}),
+      ...(shadowStyle ? { shadowStyle } : {}),
     });
     return { ok: true };
   } catch (err) {
@@ -512,7 +618,10 @@ export function resetAndroidDragCache(): void {
   prepared.clear();
   inflight.clear();
   deferredItems.clear();
+  activeDeferredCancels.clear();
   deferredListenerPromise = null;
+  dragEndListenerPromise = null;
+  clearDraggingElement();
   pluginDropHandlers.clear();
   pendingPluginDrops.clear();
   releasedPluginDrops.clear();

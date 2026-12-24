@@ -106,6 +106,7 @@
     rel="noopener"
     data-drag-url={view.href}
     data-drag-name={view.name}
+    data-drag-size={view.size}
     onclick={(ev) => {
       const item = textLightboxItem(view.name, view.href);
       if (item) {

@@ -64,3 +64,23 @@
   text-decoration: underline;
   text-decoration-color: var(--mention);
 }
+
+/* Android ドラッグ: 長押しで少し浮かせ、ドラッグ中は元を薄くする */
+[data-drag-state='armed'] {
+  position: relative;
+  z-index: 2;
+  transform: scale(1.02);
+  box-shadow: var(--shadow);
+  transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+[data-drag-state='dragging'] {
+  opacity: 0.4;
+  transition: opacity var(--dur) var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-drag-state='armed'],
+  [data-drag-state='dragging'] {
+    transition: none;
+    transform: none;
+  }
+}

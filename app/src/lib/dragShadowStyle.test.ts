@@ -1,0 +1,39 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest';
+import { readDragShadowStyle, rgbStringToHex } from './dragShadowStyle';
+
+describe('dragShadowStyle', () => {
+  it('converts rgb and rgba strings into Android hex colors', () => {
+    expect(rgbStringToHex('rgb(19, 25, 31)')).toBe('#13191F');
+    expect(rgbStringToHex('rgba(20, 88, 143, 0.5)')).toBe('#8014588F');
+    expect(rgbStringToHex('rgb(228 236 245 / 1)')).toBe('#E4ECF5');
+    expect(rgbStringToHex('oklch(0.5 0.1 248)')).toBeNull();
+  });
+
+  it('reads CSS custom properties from :root', () => {
+    const root = document.documentElement;
+    root.style.setProperty('--surface', '#E4ECF5');
+    root.style.setProperty('--border', '#C3CCD4');
+    root.style.setProperty('--text', '#151B21');
+    root.style.setProperty('--accent', '#14588F');
+    root.style.setProperty('--radius-lg', '14px');
+    root.style.setProperty('--space-6', '12px');
+    root.style.setProperty('--space-4', '8px');
+    root.style.setProperty('--space-5', '10px');
+    root.style.setProperty('--fs-base', '14px');
+    root.style.setProperty('--dur', '0.17s');
+    const style = readDragShadowStyle();
+    expect(style).toMatchObject({
+      bg: '#E4ECF5',
+      border: '#C3CCD4',
+      text: '#151B21',
+      accent: '#14588F',
+      radiusDp: 14,
+      padXDp: 12,
+      padYDp: 8,
+      gapDp: 10,
+      textSizeDp: 14,
+      animDurationMs: 170,
+    });
+  });
+});

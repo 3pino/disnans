@@ -33,7 +33,7 @@
   import { atScrollEnd, swipeAxis, swipeOffset, swipeProgress, swipeTriggered, type SwipeAxis } from '@3pino/app-kit-web/core/swipe';
   import { vibrate } from '../lib/haptics';
   import { isAndroid, isTauri } from '../lib/platform';
-  import { prepareAndroidDrag, readyAndroidDrag, startAndroidDrag } from '../lib/androidDnd';
+  import { markDraggingElement, readyAndroidDrag, startAndroidDeferredDrag, startAndroidDrag } from '../lib/androidDnd';
 
   let {
     message,
@@ -79,29 +79,22 @@
   let editor: MessageInput | undefined = $state();
   let pressTimer: ReturnType<typeof setTimeout> | null = null;
   let pressFired = false;
-  let dragCandidate: { url: string; name: string; x: number; y: number } | null = null;
+  let dragCandidate: { url: string; name: string; mime: string | null; size: number; el: HTMLElement; x: number; y: number } | null = null;
   let dragArmed = false;
-  let dragPrep: Promise<import('../lib/androidDnd').PrepareDragResult> | null = null;
-  let dragPrepError: string | null = null;
   let rowEl: HTMLElement | undefined = $state();
   const ANDROID_DRAG_DISTANCE = 10;
 
-  function armAndroidDrag(cand: { url: string; name: string; x: number; y: number }) {
+  function armAndroidDrag(cand: { url: string; name: string; mime: string | null; size: number; el: HTMLElement; x: number; y: number }) {
     dragArmed = true;
-    dragPrepError = null;
-    // D2: Start downloading only after long-press is established, never on touchstart.
-    const p = prepareAndroidDrag(cand.url, cand.name);
-    dragPrep = p;
-    void p.then((res) => {
-      if (dragPrep === p && !res.ok) dragPrepError = res.error;
-    });
+    cand.el.dataset.dragState = 'armed';
   }
 
   function resetAndroidDrag() {
+    if (dragCandidate && dragCandidate.el.dataset.dragState === 'armed') {
+      delete dragCandidate.el.dataset.dragState;
+    }
     dragArmed = false;
     dragCandidate = null;
-    dragPrep = null;
-    dragPrepError = null;
   }
 
   // ---- スワイプ（左へ動かして返信）。指の追跡は非リアクティブに持ち、描画に要る値だけ state にする ----
@@ -173,8 +166,11 @@
       const target = e.target.closest<HTMLElement>('[data-drag-url]');
       const url = target?.dataset.dragUrl;
       const name = target?.dataset.dragName;
-      if (url && name) {
-        dragCandidate = { url, name, x: t.clientX, y: t.clientY };
+      if (target && url && name) {
+        const rawSize = Number(target.dataset.dragSize);
+        const mime = target.dataset.dragMime?.trim() || null;
+        const size = Number.isFinite(rawSize) && rawSize >= 0 ? rawSize : -1;
+        dragCandidate = { url, name, mime, size, el: target, x: t.clientX, y: t.clientY };
       }
     }
     pressTimer = setTimeout(() => {
@@ -234,23 +230,58 @@
       if (e.cancelable) e.preventDefault();
       if (Math.hypot(t.clientX - dragCandidate.x, t.clientY - dragCandidate.y) >= ANDROID_DRAG_DISTANCE) {
         const picked = dragCandidate;
-        const prep = dragPrep;
-        const prepError = dragPrepError;
         resetAndroidDrag();
         pressFired = false;
         resetSwipe();
+        markDraggingElement(picked.el);
         const ready = readyAndroidDrag(picked.url);
         if (ready) {
           void startAndroidDrag(ready, picked.url).then((res) => {
-            if (!res.ok) ui.toast(`ドラッグを開始できませんでした: ${res.error}`, 'error');
+            if (!res.ok) {
+              markDraggingElement(null);
+              ui.toast(`ドラッグを開始できませんでした: ${res.error}`, 'error');
+            }
           });
-        } else if (prepError) {
-          ui.toast(`ドラッグできませんでした: ${prepError}`, 'error');
         } else {
-          ui.toast(`ダウンロード中: ${picked.name}`);
-          const active = prep ?? prepareAndroidDrag(picked.url, picked.name);
-          void active.then((res) => {
-            if (!res.ok) ui.toast(`ドラッグできませんでした: ${res.error}`, 'error');
+          // Start immediately with an opaque DndContentProvider URI so the drag card appears
+          // without waiting for download; bytes only transfer if another app accepts the drop.
+          let toastId: number | null = null;
+          const dismissToast = () => {
+            if (toastId !== null) {
+              const id = toastId;
+              toastId = null;
+              ui.dismiss(id);
+            }
+          };
+          void startAndroidDeferredDrag(
+            [{ url: picked.url, name: picked.name, mime: picked.mime, size: picked.size }],
+            {
+              onDownloadStart: (name, cancel) => {
+                dismissToast();
+                toastId = ui.toast(
+                  `ダウンロード中: ${name}`,
+                  'info',
+                  {
+                    label: '取り消す',
+                    run: () => {
+                      dismissToast();
+                      cancel();
+                    },
+                  },
+                  null,
+                );
+              },
+              onDownloadEnd: dismissToast,
+              onDownloadError: (_name, err) => {
+                dismissToast();
+                ui.toast(`ドラッグできませんでした: ${err}`, 'error');
+              },
+            },
+          ).then((res) => {
+            if (!res.ok) {
+              markDraggingElement(null);
+              ui.toast(`ドラッグを開始できませんでした: ${res.error}`, 'error');
+            }
           });
         }
       }

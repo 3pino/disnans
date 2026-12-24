@@ -2,15 +2,8 @@ package dev.disnans.notifier
 
 import android.content.ClipData
 import android.content.ClipDescription
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Point
-import android.graphics.RectF
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.text.TextPaint
-import android.text.TextUtils
 import android.view.DragEvent
 import android.view.View
 import android.webkit.MimeTypeMap
@@ -34,12 +27,30 @@ internal class StartDragItem {
 }
 
 @InvokeArg
+internal class DragShadowStyleArg {
+  var bg: String? = null
+  var border: String? = null
+  var text: String? = null
+  var textMuted: String? = null
+  var accent: String? = null
+  var accentSoft: String? = null
+  var shadow: String? = null
+  var radiusDp: Float? = null
+  var padXDp: Float? = null
+  var padYDp: Float? = null
+  var gapDp: Float? = null
+  var textSizeDp: Float? = null
+  var animDurationMs: Long? = null
+}
+
+@InvokeArg
 internal class StartDragArgs {
   var path: String? = null
   var name: String? = null
   var mime: String? = null
   var dragId: String? = null
   var items: List<StartDragItem>? = null
+  var shadowStyle: DragShadowStyleArg? = null
 }
 
 @InvokeArg
@@ -54,6 +65,7 @@ internal class DeferredDragItemArg {
 internal class StartDeferredDragArgs {
   var items: List<DeferredDragItemArg>? = null
   var dragId: String? = null
+  var shadowStyle: DragShadowStyleArg? = null
 }
 
 @InvokeArg
@@ -78,12 +90,16 @@ internal class NotifierDnd(
   private val dragGate = DndRules.DragEventGate()
   private val nextDropId = AtomicLong(1L)
   private var activeOwnDrag: DndRules.OwnDragToken? = null
+  private var activeShadowCancel: (() -> Unit)? = null
   private var lastHoverX = Float.NaN
   private var lastHoverY = Float.NaN
 
   fun install(webView: WebView) {
     DndContentProvider.onOpenRequested = { token, key ->
       bridge.trigger("dnd_open_request", JSObject().put("token", token).put("key", key))
+    }
+    DndContentProvider.onOpenTimeout = { token, key ->
+      bridge.trigger("dnd_open_cancel", JSObject().put("token", token).put("key", key).put("reason", "timeout"))
     }
     webView.post { installListener(webView) }
     val outRoot = File(activity.cacheDir, DND_OUT_DIR)
@@ -147,6 +163,10 @@ internal class NotifierDnd(
           true
         }
         DragEvent.ACTION_DRAG_ENDED -> {
+          cancelActiveShadowAnimation()
+          if (bridge.hasListener("dnd_drag_ended")) {
+            bridge.trigger("dnd_drag_ended", JSObject())
+          }
           val decision = dragGate.consume(isEnded = true)
           val own = activeOwnDrag
           activeOwnDrag = null
@@ -386,18 +406,34 @@ internal class NotifierDnd(
         uris.add(uri)
         mimes.add(mime)
       }
-      val label = if (uris.size == 1) firstName else "${uris.size} 件"
+      val label = DragShadowSpec.formatLabel(firstName, uris.size)
+      val fileKind = DragShadowSpec.classifyFileKind(firstName, mimes.firstOrNull())
       val desc = ClipDescription(label, DndRules.outgoingMimeTypesFor(mimes))
       val clip = ClipData(desc, ClipData.Item(uris[0]))
       for (i in 1 until uris.size) clip.addItem(ClipData.Item(uris[i]))
       val token = DndRules.OwnDragToken(args.dragId ?: "")
+      val styleArg = args.shadowStyle
       activity.runOnUiThread {
         try {
+          cancelActiveShadowAnimation()
           val view = bridge.webView ?: activity.window.decorView
+          val shadowStyle = resolveShadowStyle(view, styleArg)
+          val shadow = FileCardDragShadowBuilder(
+            host = view,
+            rawLabel = label,
+            kind = fileKind,
+            count = uris.size,
+            style = shadowStyle,
+            animationsEnabled = FileCardDragShadowBuilder.areAnimationsEnabled(view),
+          )
           val flags = View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ
-          val started = view.startDragAndDrop(clip, LabelDragShadowBuilder(view, label), token, flags)
-          if (started) invoke.resolve()
-          else invoke.reject("ドラッグを開始できませんでした")
+          val started = view.startDragAndDrop(clip, shadow, token, flags)
+          if (started) {
+            activeShadowCancel = shadow.startEntranceAnimation(view)
+            invoke.resolve()
+          } else {
+            invoke.reject("ドラッグを開始できませんでした")
+          }
         } catch (ex: Exception) {
           invoke.reject("ドラッグを開始できませんでした: ${ex.message}")
         }
@@ -441,17 +477,30 @@ internal class NotifierDnd(
         mimes.add(mime)
         if (firstName.isEmpty()) firstName = safeName
       }
-      val label = if (uris.size == 1) firstName else "${uris.size} 件"
+      val label = DragShadowSpec.formatLabel(firstName, uris.size)
+      val fileKind = DragShadowSpec.classifyFileKind(firstName, mimes.firstOrNull())
       val desc = ClipDescription(label, DndRules.outgoingMimeTypesFor(mimes))
       val clip = ClipData(desc, ClipData.Item(uris[0]))
       for (i in 1 until uris.size) clip.addItem(ClipData.Item(uris[i]))
       val tokenObj = DndRules.OwnDragToken(args.dragId ?: "")
+      val styleArg = args.shadowStyle
       activity.runOnUiThread {
         try {
+          cancelActiveShadowAnimation()
           val view = bridge.webView ?: activity.window.decorView
+          val shadowStyle = resolveShadowStyle(view, styleArg)
+          val shadow = FileCardDragShadowBuilder(
+            host = view,
+            rawLabel = label,
+            kind = fileKind,
+            count = uris.size,
+            style = shadowStyle,
+            animationsEnabled = FileCardDragShadowBuilder.areAnimationsEnabled(view),
+          )
           val flags = View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ
-          val started = view.startDragAndDrop(clip, LabelDragShadowBuilder(view, label), tokenObj, flags)
+          val started = view.startDragAndDrop(clip, shadow, tokenObj, flags)
           if (started) {
+            activeShadowCancel = shadow.startEntranceAnimation(view)
             val arr = JSArray()
             for (t in tokens) arr.put(t)
             invoke.resolve(JSObject().put("tokens", arr))
@@ -487,38 +536,37 @@ internal class NotifierDnd(
 
   fun shutdown() {
     DndContentProvider.onOpenRequested = null
+    DndContentProvider.onOpenTimeout = null
     DndContentProvider.registry.failAll("アプリが終了しました")
+    cancelActiveShadowAnimation()
     executor.shutdown()
   }
 
-  private class LabelDragShadowBuilder(private val host: View, label: String) : View.DragShadowBuilder(host) {
-    private val density = host.resources.displayMetrics.density
-    private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = Color.WHITE
-      textSize = 14f * density
-    }
-    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = Color.argb(220, 32, 36, 44)
-    }
-    private val maxTextWidth = 220f * density
-    private val padX = 14f * density
-    private val padY = 8f * density
-    private val display = TextUtils.ellipsize(label, textPaint, maxTextWidth, TextUtils.TruncateAt.END).toString()
-    private val shadowWidth = (textPaint.measureText(display) + padX * 2f).toInt().coerceAtLeast(1)
-    private val shadowHeight = (textPaint.fontMetrics.let { it.descent - it.ascent } + padY * 2f).toInt().coerceAtLeast(1)
-
-    override fun onProvideShadowMetrics(outShadowSize: Point, outShadowTouchPoint: Point) {
-      outShadowSize.set(shadowWidth, shadowHeight)
-      outShadowTouchPoint.set(shadowWidth / 2, shadowHeight / 2)
-    }
-
-    override fun onDrawShadow(canvas: Canvas) {
-      val radius = shadowHeight / 2f
-      canvas.drawRoundRect(RectF(0f, 0f, shadowWidth.toFloat(), shadowHeight.toFloat()), radius, radius, bgPaint)
-      val baseline = padY - textPaint.fontMetrics.ascent
-      canvas.drawText(display, padX, baseline, textPaint)
+  private fun cancelActiveShadowAnimation() {
+    val cancel = activeShadowCancel
+    activeShadowCancel = null
+    if (cancel != null) {
+      activity.runOnUiThread { runCatching { cancel() } }
     }
   }
+
+  private fun resolveShadowStyle(view: View, arg: DragShadowStyleArg?): DragShadowSpec.Style =
+    DragShadowSpec.resolveStyle(
+      dark = FileCardDragShadowBuilder.isDarkTheme(view),
+      bg = arg?.bg,
+      border = arg?.border,
+      text = arg?.text,
+      textMuted = arg?.textMuted,
+      accent = arg?.accent,
+      accentSoft = arg?.accentSoft,
+      shadow = arg?.shadow,
+      radiusDp = arg?.radiusDp,
+      padXDp = arg?.padXDp,
+      padYDp = arg?.padYDp,
+      gapDp = arg?.gapDp,
+      textSizeDp = arg?.textSizeDp,
+      animDurationMs = arg?.animDurationMs,
+    )
 
   companion object {
     private const val SHARE_DIR = "disnans-share"
