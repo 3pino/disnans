@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: create
-        uses: 3pino/works/.github/actions/release-create@v0.24.0
+        uses: 3pino/works/.github/actions/release-create@v0.25.0
         with:
           app: disnans
 
@@ -45,7 +45,7 @@ jobs:
       - uses: actions/checkout@v7
       # Node・Rust・依存ライブラリ・npm ci・tauri-action（3pino/works の tauri-build）。
       # タグのときは下書きへ載せる。温めのときはビルドだけ（キャッシュはタグのときは保存しない）。latest.json は publish でまとめて作る
-      - uses: 3pino/works/.github/actions/tauri-build@v0.24.0
+      - uses: 3pino/works/.github/actions/tauri-build@v0.25.0
         with:
           job: desktop-release
           app: disnans
@@ -197,7 +197,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # Node・Java・Rust・NDK・署名の鍵・APK のビルドと名前・署名の確認・リリースへの追加（3pino/works の tauri-build）
-      - uses: 3pino/works/.github/actions/tauri-build@v0.24.0
+      - uses: 3pino/works/.github/actions/tauri-build@v0.25.0
         with:
           job: android-release
           app: disnans
@@ -212,7 +212,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-26.04
     steps:
-      - uses: 3pino/works/.github/actions/release-publish@v0.24.0
+      - uses: 3pino/works/.github/actions/release-publish@v0.25.0
         with:
           app: disnans
           version: ${{ needs.create-release.outputs.version }}
