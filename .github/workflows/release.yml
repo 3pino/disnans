@@ -187,6 +187,22 @@ jobs:
             Assert-Path $before 'ExpandString' '利用者が削除した後の更新'
             Uninstall @()
             Assert-Restored $before 'ExpandString' '更新'
+
+            # 一時: 公開済みのインストーラーからの更新
+            $env:GH_TOKEN = '${{ github.token }}'
+            gh release download v0.2.98-beta.1 --repo 3pino/disnans --pattern '*x64-setup.exe' --dir old
+            $old = @(Get-ChildItem old/*-setup.exe)[0].FullName
+            foreach ($length in @(2732, 100)) {
+              $before = New-LongPath $length
+              Set-UserPath $before 'ExpandString'
+              Start-Process -FilePath $old -ArgumentList '/S' -Wait
+              if ($length -gt 1000) { Assert-Path $before 'ExpandString' 'old installer skips'; if (Test-Path $markKey) { throw 'old mark' } }
+              else { Assert-Added $before 'ExpandString' 'old installer adds' }
+              Install @('/UPDATE')
+              Assert-Added $before 'ExpandString' "update from released version ($length)"
+              Uninstall @()
+              Assert-Restored $before 'ExpandString' "released version ($length)"
+            }
           } finally {
             Set-UserPath $original $originalKind
           }
