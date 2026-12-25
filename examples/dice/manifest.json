@@ -1,7 +1,7 @@
 {
   "id": "dice",
   "name": "ダイス",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "サイコロを振って、結果をみんなに見せる",
   "author": "sanpino",
   "minApiVersion": 2,

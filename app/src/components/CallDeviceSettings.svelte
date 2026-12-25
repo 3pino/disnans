@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import Mic from '@lucide/svelte/icons/mic';
   import Headphones from '@lucide/svelte/icons/headphones';
+  import Select from '@3pino/ui-kit-web/Select.svelte';
   import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
   import { call } from '../lib/call/instance.svelte';
   import { callSettings } from '../lib/call/settings.svelte';
@@ -21,17 +22,21 @@
   });
 
   const selectedOutput = $derived(call.outputs.find((o) => o.selected)?.id ?? '');
+  const outputOptions = $derived(call.outputs.map((o) => ({ value: o.id, label: o.label })));
+  const inputOptions = $derived([{ value: '', label: '既定' }, ...inputs.map((d) => ({ value: d.id, label: d.label }))]);
 </script>
 
 {#if call.outputs.length > 0}
   <SettingRow name="音の出力先" icon={Headphones}>
     {#snippet control()}
-      <select class="input call-select" aria-label="音の出力先" value={selectedOutput} onchange={(e) => void call.chooseOutput(e.currentTarget.value)}>
-        {#if !selectedOutput}<option value="" disabled></option>{/if}
-        {#each call.outputs as o (o.id)}
-          <option value={o.id}>{o.label}</option>
-        {/each}
-      </select>
+      <Select
+        class="call-select"
+        label="音の出力先"
+        value={selectedOutput}
+        options={outputOptions}
+        disabled={call.switchingOutput}
+        onchange={(v) => void call.chooseOutput(v)}
+      />
     {/snippet}
   </SettingRow>
 {/if}
@@ -45,24 +50,20 @@
 {:else if inputs.length > 0}
   <SettingRow name="マイク" icon={Mic}>
     {#snippet control()}
-      <select
-        class="input call-select"
-        aria-label="マイク"
+      <Select
+        class="call-select"
+        label="マイク"
         value={inputs.some((d) => d.id === s.inputId) ? s.inputId : ''}
-        onchange={(e) => callSettings.patch({ inputId: e.currentTarget.value })}
-      >
-        <option value="">既定</option>
-        {#each inputs as d (d.id)}
-          <option value={d.id}>{d.label}</option>
-        {/each}
-      </select>
+        options={inputOptions}
+        onchange={(v) => callSettings.patch({ inputId: v })}
+      />
     {/snippet}
   </SettingRow>
 {/if}
 
 <style>
   /* 機器の選択欄は幅を抑え、長い名前は「…」で省略する */
-  .call-select {
+  :global(.setting-row-control .call-select) {
     max-width: 260px;
     overflow: hidden;
     white-space: nowrap;

@@ -421,4 +421,93 @@ describe('androidDnd', () => {
     expect(res).toEqual({ ok: true });
     expect(freshInvoke).not.toHaveBeenCalled();
   });
+
+  it('re-fetches /api/shared/ on every dnd_open_request even within 60s while reusing /api/files/', async () => {
+    vi.resetModules();
+    let emitOpen!: (p: { token: string; key: string }) => void;
+    const freshInvoke = vi.fn();
+    const freshAddListener = vi.fn(async (_p: string, e: string, cb: (p: { token: string; key: string }) => void) => {
+      if (e === 'dnd_open_request') emitOpen = cb;
+      return { unregister: vi.fn(async () => {}) };
+    });
+    vi.doMock('@tauri-apps/api/core', () => ({
+      invoke: freshInvoke,
+      addPluginListener: freshAddListener,
+    }));
+    const fresh = await import('./androidDnd');
+
+    const sharedUrl = 'http://server.test/api/shared/docs/live.txt';
+    const fileUrl = 'http://server.test/api/files/01STATIC';
+    freshInvoke.mockResolvedValueOnce({ tokens: ['tok-s', 'tok-f'] });
+    const started = await fresh.startAndroidDeferredDrag(
+      [
+        { url: sharedUrl, name: 'live.txt', mime: 'text/plain', size: 10 },
+        { url: fileUrl, name: 'static.txt', mime: 'text/plain', size: 10 },
+      ],
+      { begin: () => true },
+    );
+    expect(started).toEqual({ ok: true });
+    const startArgs = freshInvoke.mock.calls[0][1] as { items: { key: string }[] };
+    const [sharedKey, fileKey] = startArgs.items.map((i) => i.key);
+    freshInvoke.mockClear();
+
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(10_000);
+    try {
+      // First shared open fetches v1.
+      freshInvoke
+        .mockResolvedValueOnce({ path: '/cache/dnd-out/s/live-v1.txt', name: 'live.txt', mime: 'text/plain' })
+        .mockResolvedValueOnce({ ok: true });
+      emitOpen({ token: 'open-s1', key: sharedKey });
+      await vi.waitFor(() =>
+        expect(freshInvoke).toHaveBeenCalledWith('plugin:notifier|provide_dnd_file', {
+          token: 'open-s1',
+          path: '/cache/dnd-out/s/live-v1.txt',
+        }),
+      );
+
+      // Second shared open within 60s must re-fetch and return v2, not stale v1.
+      nowSpy.mockReturnValue(15_000);
+      freshInvoke
+        .mockResolvedValueOnce({ path: '/cache/dnd-out/s/live-v2.txt', name: 'live.txt', mime: 'text/plain' })
+        .mockResolvedValueOnce({ ok: true });
+      emitOpen({ token: 'open-s2', key: sharedKey });
+      await vi.waitFor(() =>
+        expect(freshInvoke).toHaveBeenCalledWith('plugin:notifier|provide_dnd_file', {
+          token: 'open-s2',
+          path: expect.any(String),
+        }),
+      );
+      const sharedPrepareCalls = freshInvoke.mock.calls.filter((c) => c[0] === 'api_prepare_drag');
+      expect(sharedPrepareCalls).toHaveLength(2);
+      expect(freshInvoke).toHaveBeenCalledWith('plugin:notifier|provide_dnd_file', {
+        token: 'open-s2',
+        path: '/cache/dnd-out/s/live-v2.txt',
+      });
+
+      // Immutable attachment (/api/files/) is still fetched once and reused.
+      freshInvoke
+        .mockResolvedValueOnce({ path: '/cache/dnd-out/f/static.txt', name: 'static.txt', mime: 'text/plain' })
+        .mockResolvedValueOnce({ ok: true });
+      emitOpen({ token: 'open-f1', key: fileKey });
+      await vi.waitFor(() =>
+        expect(freshInvoke).toHaveBeenCalledWith('plugin:notifier|provide_dnd_file', {
+          token: 'open-f1',
+          path: '/cache/dnd-out/f/static.txt',
+        }),
+      );
+
+      freshInvoke.mockResolvedValueOnce({ ok: true });
+      emitOpen({ token: 'open-f2', key: fileKey });
+      await vi.waitFor(() =>
+        expect(freshInvoke).toHaveBeenCalledWith('plugin:notifier|provide_dnd_file', {
+          token: 'open-f2',
+          path: '/cache/dnd-out/f/static.txt',
+        }),
+      );
+      const totalPrepareCalls = freshInvoke.mock.calls.filter((c) => c[0] === 'api_prepare_drag');
+      expect(totalPrepareCalls).toHaveLength(3);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
 });

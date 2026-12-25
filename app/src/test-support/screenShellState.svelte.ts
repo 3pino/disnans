@@ -10,7 +10,7 @@ export const commands = {
 };
 export const call = {
   joined: true, pending: false, joining: false, deafened: false, participants: [],
-  barButtons: [], topBarButtons: [], panels: [], outputs: [],
+  barButtons: [], topBarButtons: [], panels: [], outputs: [], switchingOutput: false,
   get screen() { return state.screen; },
   refreshOutputs: vi.fn(async () => {}), chooseOutput: vi.fn(),
   toggleDeafen: vi.fn(), leave: vi.fn(),

@@ -324,4 +324,15 @@ describe('MessageItem Android long-press immediate drag card', () => {
       window.getComputedStyle = origGetComputed;
     }
   });
+
+  it('always starts deferred drag even when readyAndroidDrag has a cached copy', async () => {
+    mocks.readyAndroidDrag.mockReturnValue({ path: '/cache/dnd-out/stale/photo.png', name: 'photo.png', mime: 'image/png' } as any);
+    const att = await mountMsg();
+    att.dispatchEvent(touchEv('touchstart', [{ x: 100, y: 120 }]));
+    await Promise.resolve();
+    vi.advanceTimersByTime(460);
+    flushSync();
+    expect(mocks.startAndroidDrag).not.toHaveBeenCalled();
+    expect(mocks.startAndroidDeferredDrag).toHaveBeenCalledTimes(1);
+  });
 });

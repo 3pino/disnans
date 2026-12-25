@@ -6,7 +6,11 @@ import { flushSync, mount, unmount } from 'svelte';
 const { fakeCall, listInputs, settingsPatch, settingsValue } = vi.hoisted(() => ({
   fakeCall: {
     nativeOwned: false,
-    outputs: [{ id: 'speaker', label: 'スピーカー', kind: 'speaker', selected: true }],
+    switchingOutput: false,
+    outputs: [
+      { id: 'speaker', label: 'スピーカー', kind: 'speaker', selected: true },
+      { id: 'headset', label: 'イヤホン', kind: 'headset', selected: false },
+    ],
     refreshOutputs: vi.fn(async () => {}),
     chooseOutput: vi.fn(async () => {}),
   },
@@ -62,14 +66,17 @@ describe('設定の通話のデバイスの行', () => {
     expect(settingsValue.inputId).toBe('web-dev-saved');
   });
 
-  it('ネイティブ所有の通話でも、出力先の選択は残る（選ぶと、いつもどおり切り替える）', () => {
+  it('ネイティブ所有の通話でも、出力先の選択は残る（選ぶと切り替え、保存前の失敗では前の値に戻る）', () => {
     fakeCall.nativeOwned = true;
     const el = render();
     const out = el.querySelector<HTMLSelectElement>('select[aria-label="音の出力先"]');
     expect(out).not.toBeNull();
-    out!.value = 'speaker';
+    expect(out!.value).toBe('speaker');
+    out!.value = 'headset';
     out!.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(fakeCall.chooseOutput).toHaveBeenCalledWith('speaker');
+    expect(fakeCall.chooseOutput).toHaveBeenCalledWith('headset');
+    // 親が値を更新しなければ、表示は保存済みの値のまま
+    expect(out!.value).toBe('speaker');
   });
 
   it('それ以外（Web・Windows・Linux）は、これまでどおり入力の一覧を読み、選べる', async () => {

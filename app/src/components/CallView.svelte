@@ -19,6 +19,7 @@
   import PanelBar from '@3pino/ui-kit-web/PanelBar.svelte';
   import Button from '@3pino/ui-kit-web/Button.svelte';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
+  import Select from '@3pino/ui-kit-web/Select.svelte';
   import ScreenShareControls from './ScreenShareControls.svelte';
   import CallStreams from './CallStreams.svelte';
   import { orderViews } from '../lib/call/screen/order';
@@ -57,6 +58,7 @@
   }
 
   const selectedOutput = $derived(call.outputs.find((o) => o.selected)?.id ?? '');
+  const outputOptions = $derived(call.outputs.map((o) => ({ value: o.id, label: o.label })));
 
   // 出力先の一覧は、開いたときに取り直す（参加中は store が定期的にも取り直す）
   onMount(() => void call.refreshOutputs());
@@ -170,12 +172,14 @@
         <!-- 音の出力先（設定の「通話」と同じ選択欄） -->
         <label class="call-view-output" title="音の出力先">
           <Speaker size={18} aria-hidden="true" />
-          <select class="input call-view-output-select" aria-label="音の出力先" value={selectedOutput} onchange={(e) => void call.chooseOutput(e.currentTarget.value)}>
-            {#if !selectedOutput}<option value="" disabled></option>{/if}
-            {#each call.outputs as o (o.id)}
-              <option value={o.id}>{o.label}</option>
-            {/each}
-          </select>
+          <Select
+            class="call-view-output-select"
+            label="音の出力先"
+            value={selectedOutput}
+            options={outputOptions}
+            disabled={call.switchingOutput}
+            onchange={(v) => void call.chooseOutput(v)}
+          />
         </label>
       {/if}
       <IconButton label="通話の設定" title="通話の設定" icon={Settings} iconSize={22} onclick={() => ui.openSettingsSub('call')} />
@@ -343,7 +347,7 @@
     color: var(--text-muted);
   }
   /* 長い機器名は「…」で省略する（設定の「通話」の選択欄と同じ） */
-  .call-view-output-select {
+  .call-view-output :global(.call-view-output-select) {
     max-width: 180px;
     overflow: hidden;
     white-space: nowrap;

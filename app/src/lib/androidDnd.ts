@@ -362,7 +362,9 @@ function ensureDeferredOpenListener(): Promise<void> {
         };
         activeDeferredCancels.set(token, cancel);
         item.onDownloadStart?.(item.name, () => cancel('取り消しました'));
-        void prepareAndroidDrag(item.url, item.name, { cancelId, isCancelled: () => cancelled }).then(async (res) => {
+        const info = keyFor(item.url);
+        const force = info !== null && !isImmutableDragPath(info.path);
+        void prepareAndroidDrag(item.url, item.name, { force, cancelId, isCancelled: () => cancelled }).then(async (res) => {
           activeDeferredCancels.delete(token);
           item.onDownloadEnd?.(item.name);
           if (cancelled) return;

@@ -11,9 +11,7 @@
     listenAndroidHover,
     listenAndroidOwnDrop,
     markDraggingElement,
-    readyAndroidDrag,
     startAndroidDeferredDrag,
-    startAndroidDrag,
   } from '../lib/androidDnd';
   import { DragAnimator, measureElementDragMetrics } from '../lib/dragAnim';
   import { ui } from '../lib/stores/ui.svelte';
@@ -181,8 +179,7 @@
     picked: { url: string; name: string; mime: string | null; size: number; el: HTMLElement; x: number; y: number },
     expectedTouchSeq: number,
   ): void {
-    const ready = readyAndroidDrag(picked.url);
-    if (!ready && !canStartAndroidDeferredDrag(picked.url, picked.size, false)) return;
+    if (!canStartAndroidDeferredDrag(picked.url, picked.size, false)) return;
     suppressClick = true;
     vibrate(10);
     ensurePickerDragListeners();
@@ -212,12 +209,6 @@
       markDraggingElement(null);
       ui.toast(`ドラッグを開始できませんでした: ${err}`, 'error');
     };
-    if (ready) {
-      void startAndroidDrag(ready, picked.url, undefined, cardMetrics).then((res) => {
-        if (!res.ok) onStartFail(res.error);
-      });
-      return;
-    }
     let toastId: number | null = null;
     const dismissToast = () => {
       if (toastId !== null) {

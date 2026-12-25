@@ -39,9 +39,7 @@
     listenAndroidHover,
     listenAndroidOwnDrop,
     markDraggingElement,
-    readyAndroidDrag,
     startAndroidDeferredDrag,
-    startAndroidDrag,
   } from '../lib/androidDnd';
   import { DragAnimator, measureElementDragMetrics } from '../lib/dragAnim';
   import { isImage } from '../lib/fileLink';
@@ -203,9 +201,8 @@
     picked: { url: string; name: string; mime: string | null; size: number; el: HTMLElement; x: number; y: number },
     expectedTouchSeq: number,
   ): void {
-    const ready = readyAndroidDrag(picked.url);
     // Do not show a card for undraggable items (e.g. >100 MiB attachments or unsupported URLs).
-    if (!ready && !canStartAndroidDeferredDrag(picked.url, picked.size, false)) {
+    if (!canStartAndroidDeferredDrag(picked.url, picked.size, false)) {
       sheet = true;
       return;
     }
@@ -249,12 +246,6 @@
       markDraggingElement(null);
       ui.toast(`ドラッグを開始できませんでした: ${err}`, 'error');
     };
-    if (ready) {
-      void startAndroidDrag(ready, picked.url, undefined, cardMetrics).then((res) => {
-        if (!res.ok) onStartFail(res.error);
-      });
-      return;
-    }
     // Start immediately with an opaque DndContentProvider URI so the drag card appears
     // on long-press without waiting for download; bytes only transfer if another app drops.
     let toastId: number | null = null;
