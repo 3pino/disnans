@@ -42,7 +42,7 @@ export interface SharedApi {
   size(path: string): Promise<SharedSize>;
   /** 移動・名前の変更。overwrite が真なら同名のファイルを上書きする（既定は同名があれば exists） */
   move(from: string, to: string, overwrite?: boolean): Promise<SharedEntry>;
-  /** コピー。overwrite の決まりは move と同じ */
+  /** コピー。overwrite の仕様は move と同じ */
   copy(from: string, to: string, overwrite?: boolean): Promise<SharedEntry>;
   /** 送る（API 19。files.upload。進みは送った量と全体。signal で中止すると AbortError 相当の HttpError('aborted') で失敗する） */
   upload(path: string, file: Blob, onProgress?: (sent: number, total: number) => void, signal?: AbortSignal): Promise<SharedEntry>;
@@ -94,7 +94,7 @@ function op(body: SharedOp | MoveCopyOp): Promise<SharedEntry> {
   return request<SharedEntry>('POST', '/api/shared', body);
 }
 
-/** 大きさの URL。空は `/api/shared-size`（ルート）。区切りごとに URL の形にする（sharedPath と同じ決まり） */
+/** 大きさの URL。空は `/api/shared-size`（ルート）。区切りごとに URL の形にする（sharedPath と同じ規則） */
 export function sharedSizePath(path: string): string {
   return path === '' ? '/api/shared-size' : `/api/shared-size/${path.split('/').map((s) => encodeURIComponent(s)).join('/')}`;
 }

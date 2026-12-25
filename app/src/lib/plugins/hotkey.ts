@@ -1,5 +1,5 @@
-// ホットキーの決まり（Disnans の書き方）。文字・照合・表示は kit の `@3pino/app-kit-web/core/hotkeys` を使い、
-// ここではこのアプリの決まり（HOTKEY_OPTIONS）だけを持つ。
+// ホットキーの規則（Disnans の書き方）。文字・照合・表示は kit の `@3pino/app-kit-web/core/hotkeys` を使い、
+// ここではこのアプリの設定（HOTKEY_OPTIONS）だけを持つ。
 //   - Ctrl は `Mod` と書く（プラグインの manifest と、保存される設定の書き方）
 //   - Meta（Windows キー）は Ctrl と別のキー
 //   - 英字・数字は押した文字でも、キーの位置でも当てる（配列が違っても、画面の文字で決めたものが効く）
@@ -17,7 +17,7 @@ import {
   type KeyEventLike,
 } from '@3pino/app-kit-web/core/hotkeys';
 
-/** このアプリのホットキーの決まり */
+/** このアプリのホットキーの設定 */
 export const HOTKEY_OPTIONS: HotkeyOptions = { meta: 'separate', ctrl: 'Mod', letters: 'key-then-code', plus: 'Plus' };
 
 /** 記録しないキーの名前（修飾キーと、変換・デッドキーなど文字にならないもの。小文字で比べる） */

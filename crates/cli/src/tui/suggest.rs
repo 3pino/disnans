@@ -41,7 +41,7 @@ pub fn detect(before: &str, users: &[User]) -> Option<Suggest> {
 /// `commands` は名前と説明の組。
 pub fn detect_in(before: &str, users: &[User], commands: &[(&str, &str)]) -> Option<Suggest> {
     let s = core::detect(before, users, commands)?;
-    // TUI だけの決まり: 名前を打ち終えて候補が 1 つだけなら出さない。Enter（改行の設定でも）で `app.rs` がそのまま実行する。
+    // TUI だけの仕様: 名前を打ち終えて候補が 1 つだけなら出さない。Enter（改行の設定でも）で `app.rs` がそのまま実行する。
     // GUI は候補を出し、Enter で選んでから送る（core の規則と fixture は GUI のまま）
     if s.kind == CoreKind::Slash && s.items.len() == 1 && before == s.items[0].insert.trim_end() {
         return None;
@@ -137,7 +137,7 @@ mod tests {
 
     /// core と GUI が通す fixture（`client-core/tests/fixtures/suggest/*.json`）を、TUI の変換層にも通す。
     /// 見るのは種類・置き換える部分・挿入する文字列・利用者 ID・一覧の文字（見せる名前）。
-    /// TUI だけの決まり（名前を打ち終えたコマンドは出さない）は、fixture の期待値より優先する。
+    /// TUI だけの仕様（名前を打ち終えたコマンドは出さない）は、fixture の期待値より優先する。
     #[test]
     fn tui_matches_the_shared_suggest_fixtures() {
         use serde_json::Value;

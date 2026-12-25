@@ -10,7 +10,7 @@ pub fn parse(text: &str) -> Option<Version> {
 }
 
 /// `candidate` が `current` より新しいか。どちらかが読めなければ None（比べられない）。
-/// ビルドの情報（`+build`）は順を決めない（semver の決まり）。
+/// ビルドの情報（`+build`）は順を決めない（semver の仕様）。
 pub fn is_newer(candidate: &str, current: &str) -> Option<bool> {
     Some(parse(candidate)?.cmp_precedence(&parse(current)?).is_gt())
 }

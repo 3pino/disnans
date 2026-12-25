@@ -108,7 +108,7 @@ internal class OkReadMarkerSource(private val client: OkHttpClient) : ReadMarker
 
 /**
  * 接続の持ち主: どの接続（世代）と、どのアカウントの結果を使ってよいかを決める。
- * 接続（つなぎ直し・回線の切り替え）ごとに世代を進め、古い世代の受信・通信の結果は使わない。
+ * 接続（再接続・回線の切り替え）ごとに世代を進め、古い世代の受信・通信の結果は使わない。
  * 停止したら、以後は何も使わない。通信は持ち主が取り消す（捨てるときに止める）。
  * 呼ぶのはメインのスレッドだけ（通信の結果は、呼ぶ前にメインへ移す）。
  */
@@ -120,7 +120,7 @@ internal class SyncOwner {
   private var account: String? = null
   private var inFlight: (() -> Unit)? = null
 
-  /** 接続を始める（つなぎ直し・回線の切り替え）。前の接続の結果と通信は捨てる。新しい世代を返す */
+  /** 接続を始める（再接続・回線の切り替え）。前の接続の結果と通信は捨てる。新しい世代を返す */
   fun beginConnection(): Long {
     generation++
     account = null

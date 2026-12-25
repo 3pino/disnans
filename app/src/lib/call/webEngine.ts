@@ -72,7 +72,7 @@ export class WebCallEngine implements CallEngine {
 
   /**
    * サーバーのエラー（通話の操作が通らなかったとき）。診断のため種別と code を出す。
-   * peer_in_use: つなぎ直しの入り直しで、前の接続（まだサーバーが切断に気づいていない）が同じ接続 ID を持っている。
+   * peer_in_use: 再接続して入り直すときに、前の接続（まだサーバーが切断に気づいていない）が同じ接続 ID を持っている。
    * 新しい接続 ID で一度だけ入り直す（前の接続は、サーバーが切断に気づいた時点で外れる）。
    */
   private onServerError(code: string, message: string): void {
@@ -85,7 +85,7 @@ export class WebCallEngine implements CallEngine {
       this.rejoin();
       return;
     }
-    // 一覧に載る前の not_in_call は、参加の失敗ではない（音声・状態の送信が先に着いた応答）。3 秒の待ちで判定する
+    // 一覧に載る前の not_in_call は、参加の失敗ではない（音声・状態の送信が先に着いた応答）。3 秒待って判定する
     if (!this.h.listed) {
       if (code !== 'not_in_call') this.failJoin(message, CALL_ERROR_CODES.has(code) ? message : `code=${code}`);
       return;

@@ -1,10 +1,10 @@
-// チャットの画像の一覧（拡大表示で前後にたどる順）。拡大表示そのもの（部品・前後の決まり）は @3pino/viewer-kit-web/viewers
+// チャットの画像の一覧（拡大表示で前後にたどる順）。拡大表示そのもの（部品・前後の移動の仕様）は @3pino/viewer-kit-web/viewers
 
 import type { Message } from './protocol/Message';
 import { fileUrl } from './config';
 import { attachmentRefs, bodyAttachmentNames, type AttachmentRef } from './fileLink';
 
-// 拡大表示の型と前後の決まりは @3pino/viewer-kit-web/viewers（types）。ここは disnans のチャットの一覧だけ
+// 拡大表示の型と前後の移動の仕様は @3pino/viewer-kit-web/viewers（types）。ここは disnans のチャットの一覧だけ
 export type { LightboxItem, LightboxGallery } from '@3pino/viewer-kit-web/viewers/types';
 export { adjacentItem } from '@3pino/viewer-kit-web/viewers/types';
 import type { LightboxItem } from '@3pino/viewer-kit-web/viewers/types';

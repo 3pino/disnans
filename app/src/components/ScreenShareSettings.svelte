@@ -32,7 +32,7 @@
   let previewing = $state(false);
   let previewError = $state('');
 
-  // 撮った 1 枚（撮ったあとだけある）。撮り直しと、アンマウントの後の完了は、世代の番号で捨てる
+  // 撮った 1 枚（撮ったあとだけある）。再撮影で古くなった完了と、アンマウントの後の完了は、世代の番号で捨てる
   let shot: { canvas: unknown; width: number; height: number } | null = null;
   let shotSeq = 0;
   let alive = true;

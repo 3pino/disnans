@@ -40,7 +40,7 @@ pub struct Entry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listing {
     pub entries: Vec<Entry>,
-    /// 外したもの（シンボリックリンク・読めなかったもの・通常でない種類・名前の決まりに合わないもの）の名前
+    /// 外したもの（シンボリックリンク・読めなかったもの・通常でない種類・名前の規則に合わないもの）の名前
     pub skipped: Vec<String>,
 }
 
@@ -56,7 +56,7 @@ pub enum WalkError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReadError {
-    /// 名前の決まりに合わない・根の名前にない・根の外へ出る・この環境では読めない
+    /// 名前の規則に合わない・根の名前にない・根の外へ出る・この環境では読めない
     Denied(String),
     NotFound,
     NotAFile,
@@ -64,7 +64,7 @@ pub enum ReadError {
     Io(String),
 }
 
-/// 1 つの名前（区切りの間の部分）が決まりに合うか。
+/// 1 つの名前（区切りの間の部分）が規則に合うか。
 /// 空・`.`・`..`・`/` `\` `:` NUL を含むものは拒む（Windows の区切りやドライブの指定として働かないように）。
 /// Normal な 1 要素だけであることも確認する。
 pub fn valid_segment(s: &str) -> bool {
@@ -81,7 +81,7 @@ pub fn valid_segment(s: &str) -> bool {
     )
 }
 
-/// 根の表示名: 決まりに合わない文字は `_` に置き換える（根の名前は rel の先頭になるため）
+/// 根の表示名: 規則に合わない文字は `_` に置き換える（根の名前は rel の先頭になるため）
 fn sanitize_root_name(base: &str) -> String {
     let s: String = base
         .chars()
@@ -328,7 +328,7 @@ fn root_for<'a>(roots: &'a [Root], rel: &str) -> Result<&'a Root, ReadError> {
 }
 
 /// rel（根の名前から始まる、`/` の区切り）を、根の中の実在する通常のファイルのパスにする。
-/// 区切りごとに決まりを確認する（`..`・空・Windows の区切りやドライブ・途中のシンボリックリンク・根の外は拒む）。
+/// 区切りごとに規則を確認する（`..`・空・Windows の区切りやドライブ・途中のシンボリックリンク・根の外は拒む）。
 /// これは前もっての確認。最後の確認は、開いたハンドルで行う（`read_file_limited`）。
 pub fn resolve(roots: &[Root], rel: &str) -> Result<PathBuf, ReadError> {
     let parts: Vec<&str> = rel.split('/').collect();

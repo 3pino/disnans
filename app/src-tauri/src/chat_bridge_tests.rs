@@ -2,7 +2,7 @@
 //!
 //! 同期関数で書き、非同期の処理は `tauri::async_runtime::block_on` で待つ。背景タスク（pump・
 //! fake サーバー）は Tauri のランタイム上で動くので、テスト側は `wait_until` で待つだけでよい。
-//! 時間切れの待ちは core の `ChatSession` 側に任せ、テストは項目が届くまで（上限 10 秒）待つ。
+//! 時間切れの扱いは core の `ChatSession` 側に任せ、テストは項目が届くまで（上限 10 秒）待つ。
 
 #![allow(clippy::result_large_err, clippy::large_enum_variant)]
 
@@ -30,9 +30,9 @@ use super::{
     take_audio_slot,
 };
 
-// ----- 送り先 ---------------------------------------------------------------------------------
+// ----- 送信先 ---------------------------------------------------------------------------------
 
-/// 項目を溜めるだけの送り先。`accept` を false にすると拒否する（Channel が閉じた状態の再現）。
+/// 項目を溜めるだけの送信先。`accept` を false にすると拒否する（Channel が閉じた状態の再現）。
 #[derive(Clone)]
 struct Collect {
     items: Arc<StdMutex<Vec<ChatItem>>>,
@@ -55,7 +55,7 @@ impl Collect {
         self.items.lock().unwrap().clone()
     }
 
-    /// pump が送り先を持つ数（テストの手元の 1 つを除く）。pump が終わると 0 になる。
+    /// pump が送信先を持つ数（テストの手元の 1 つを除く）。pump が終わると 0 になる。
     fn held_by_pump(&self) -> usize {
         Arc::strong_count(&self.items) - 1
     }
@@ -703,7 +703,7 @@ fn stop_ends_the_background_task_closes_the_connection_and_drops_the_sink() {
     let before = sink.len();
 
     async_runtime::block_on(hub.stop());
-    // stop は pump が終わるまで待つので、この時点で送り先は手放されている
+    // stop は pump が終わるまで待つので、この時点で送信先は手放されている
     assert_eq!(sink.held_by_pump(), 0, "pump ended and dropped the sink");
     wait_until("server saw the close", || fake.ended() >= 1);
 
@@ -757,7 +757,7 @@ fn a_sink_that_refuses_items_ends_the_session() {
     start(&hub, &fake.url, Some("alice"), sink.clone()).unwrap();
     wait_until("connected", || sink.len() >= 1);
 
-    // 送り先が閉じた（Channel が破棄された）後に項目が来ると、pump は止まる
+    // 送信先が閉じた（Channel が破棄された）後に項目が来ると、pump は止まる
     sink.accept.store(false, Ordering::SeqCst);
     let _ = send(&hub, draft("c-trigger", "x"));
     wait_until("pump ended", || sink.held_by_pump() == 0);

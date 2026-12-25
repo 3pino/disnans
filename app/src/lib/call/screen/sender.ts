@@ -1,5 +1,5 @@
 /**
- * 画面（web の取り込み・ネイティブのフレーム）を、通話へ分割して送る（送り手）。
+ * 画面（web の取り込み・ネイティブのフレーム）を、通話へ分割して送る（送信側）。
  * 状態（screen.state）・問い合わせ（screen.query）は送らない（エンジンが送る）。
  * 通話の対象の判定・停止の権限は持たない。ストリームのトラックも止めない（エンジンが持つ）。
  */
@@ -24,7 +24,7 @@ const DIFF_H = 36;
 /** 色数を減らすとき、画像の形式を選び直す間隔（フレーム数） */
 const PROBE_EVERY = 30;
 
-/** call.emit のイベント名（送り手が使う唯一のイベント） */
+/** call.emit のイベント名（送信側が使う唯一のイベント） */
 export const EVENT_FRAME = 'screen.frame';
 
 /** 取り込みの 1 枚（<video> か ImageCapture の結果） */
@@ -58,7 +58,7 @@ export class ScreenSender {
   #canvas: HTMLCanvasElement | null = null;
   #diffCanvas: HTMLCanvasElement | null = null;
   #active = false;
-  /** 送り手の世代（stop のたびに進む）。古い非同期の続きは何もしない */
+  /** 送信側の世代（stop のたびに進む）。古い非同期の続きは何もしない */
   #epoch = 0;
   #mode: 'none' | 'web' | 'native' = 'none';
   #timer: ReturnType<typeof setTimeout> | null = null;
@@ -345,7 +345,7 @@ export class ScreenSender {
   /**
    * 符号化したフレームを分割して送る。分割数を返す。
    * 通話の送信（1 本の WebSocket の順に出る）は音声と共有なので、映像のかけらは、送信待ちが上限を超えたら残りを捨てる。
-   * 音声（別の送り手）は、ここでは止めない。捨てたフレームは受け手で組み立てられず、次のフレームで取り直す。
+   * 音声（別の送信側）は、ここでは止めない。捨てたフレームは受信側で組み立てられず、次のフレームで取り直す。
    */
   #emitFrame(b64: string): number {
     const chunks = splitFrame(nextFrameId(), b64);

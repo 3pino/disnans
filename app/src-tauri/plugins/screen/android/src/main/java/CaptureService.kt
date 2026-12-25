@@ -46,7 +46,7 @@ class CaptureConfig(
   val captureId: Long = 0,
   val relayBinding: RelayBinding? = null,
 ) {
-  // 送り先も一回の取得に固定する。古い取得の完了を、新しい送り先へ流さない。
+  // 送信先も一回の取得に固定する。古い取得の完了を、新しい送信先へ流さない。
   @Volatile var relaySink: ((CapturedFrame) -> Unit)? = null
   var previewSink: ((CapturedFrame) -> Unit)? = null
   var endedSink: ((Long, String) -> Unit)? = null
@@ -99,7 +99,7 @@ class CaptureService : Service() {
     @Volatile var running = false
     /** いま撮っている画面の番号（0 は無し）。古い画面の停止はこの番号で無視する */
     @Volatile var currentCaptureId = 0L
-    /** 画面の見た目（JS の表示）への送り先 */
+    /** 画面の見た目（JS の表示）への送信先 */
     var frameSink: ((CapturedFrame) -> Unit)? = null
     var endSink: ((Long, String) -> Unit)? = null
 
@@ -108,7 +108,7 @@ class CaptureService : Service() {
     @Volatile private var activeConfig: CaptureConfig? = null
     @Volatile private var activeService: CaptureService? = null
 
-    /** 撮りの持ち主（待ち・予約・撮り中）。停止・更新の指示が今のものかを決める */
+    /** 画面取得の持ち主（許可待ち・予約・取得中）。停止・更新の指示が今のものかを決める */
     val owner = CaptureOwner()
 
     /** 開始を頼む。予約は、頼む前に置く（頼んでからサービスが始まるまでの停止を取りこぼさないため） */
@@ -137,7 +137,7 @@ class CaptureService : Service() {
       if (scale != null) c.scale = scale.coerceIn(0.2, 1.0)
     }
 
-    /** 中継が「大きすぎる」と言ったとき、画質を一段下げる（下限は中継の決まり） */
+    /** 中継が「大きすぎる」と言ったとき、画質を一段下げる（下限は中継の仕様） */
     fun lowerQualityForRelay(c: CaptureConfig) {
       val t = RelayPacing.lowerQuality(c.quality, c.scale) ?: return
       c.quality = t.first
@@ -184,7 +184,7 @@ class CaptureService : Service() {
       stopSelf()
       return START_NOT_STICKY
     }
-    // 予約と一致する開始だけを撮る。予約のない・取り消された開始（古い指示）は、この開始だけを終える（今の撮りは止めない）
+    // 予約と一致する開始だけを撮る。予約のない・取り消された開始（古い指示）は、この開始だけを終える（今の画面取得は止めない）
     val requestId = intent?.getLongExtra(REQUEST_ID, Long.MIN_VALUE) ?: Long.MIN_VALUE
     val request = starts.take(requestId)
     if (request == null || !owner.accepts(requestId)) {

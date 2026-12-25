@@ -69,9 +69,9 @@ const THUMB_W: usize = 64;
 const THUMB_H: usize = 36;
 /// 縮小画像の 1 画素（RGB の平均の差）がこれを超えたら、全体の平均が小さくても変わったとみなす（小さな文字の変化を拾う）
 const PEAK_DIFF: u32 = 24;
-/// 停止の確認に使う待ちの単位
+/// 停止の確認に使う待ち時間の単位
 const POLL_MS: u64 = 200;
-/// portal のセッションを閉じる待ちの上限
+/// portal のセッションを閉じる待ち時間の上限
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(3);
 
 // ---- 設定 ----

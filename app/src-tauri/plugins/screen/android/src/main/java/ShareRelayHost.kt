@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * 通話（NativeCallHost）と、中継の本体（ShareRelay）をつなぐアダプタ。Android の実物はここだけ。
  * 受信キューは RelayInbox（上限つき）。すべての送信と状態の変更は、ひとつの実行（disnans-screen-relay）で行う。
- * 撮りのスレッドや、画面の描画のスレッドからは、送らない（受信キューに置くだけ）。
+ * 画面取得のスレッドや、画面の描画のスレッドからは、送らない（受信キューに置くだけ）。
  * 通話の状態は読むだけ。通話を始める・止める・マイクに触ることはしない。
  */
 class ShareRelayHost(
@@ -51,7 +51,7 @@ class ShareRelayHost(
     private const val START_WAIT_MS = 2000L
     private const val LOG_EVERY_SEC = 5L
 
-    /** プロセス全体で 1 つ。撮りをまたいでも f が戻らないように、時計の値から始める */
+    /** プロセス全体で 1 つ。画面取得をまたいでも f が戻らないように、時計の値から始める */
     private val ids: FrameIdSource = FrameIdAllocator(System.currentTimeMillis(), System::currentTimeMillis)
 
     /**
@@ -108,7 +108,7 @@ class ShareRelayHost(
     return true
   }
 
-  /** 撮ったフレームの送り先（受信キューに置くだけ。上限は受信キューが守る） */
+  /** 撮ったフレームの送信先（受信キューに置くだけ。上限は受信キューが守る） */
   fun sink(): (CapturedFrame) -> Unit = { f -> offer(f) }
 
   fun offer(frame: CapturedFrame) {
@@ -122,8 +122,8 @@ class ShareRelayHost(
   }
 
   /**
-   * 止める。受信キューは、ここで閉じる（待ちのフレームは捨てる。実行が忙しくても、以後は送らない）。
-   * 送り手の終わりは、実行の中で行う（off を送ってから）。
+   * 止める。受信キューは、ここで閉じる（未処理のフレームは捨てる。実行が忙しくても、以後は送らない）。
+   * 送信側の終了は、実行の中で行う（off を送ってから）。
    */
   fun stop(code: String) {
     if (ended.get() || !stopping.compareAndSet(false, true)) return
@@ -146,7 +146,7 @@ class ShareRelayHost(
   private fun membersNow(): Set<String> =
     NativeCallHost.snapshot(app)?.members?.map { it.peer }?.toSet() ?: emptySet()
 
-  /** 通話の出来事（ループバックのスレッド）。待ちに置くだけ（1 つずつ。実行を起こすのは起きていないときだけ） */
+  /** 通話の出来事（ループバックのスレッド）。受信キューに置くだけ（1 つずつ。実行を起こすのは起きていないときだけ） */
   private fun onEvent(ev: NativeCallEvent) {
     if (ended.get()) return
     when (ev) {
@@ -168,7 +168,7 @@ class ShareRelayHost(
     }
   }
 
-  /** 実行の中。待ちを取り出して、順に渡す（フレームは最新の 1 枚だけ） */
+  /** 実行の中。受信キューから取り出して、順に渡す（フレームは最新の 1 枚だけ） */
   private fun drain() {
     if (ended.get()) return
     relay.apply(inbox.take(), SystemClock.elapsedRealtime())

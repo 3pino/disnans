@@ -112,7 +112,7 @@ fn detect_from(
             .any(|w| w == "RGB" || w == "Tc")
     };
     // 今つながっているクライアントの機能を優先する（global の設定は他のターミナル名向けのこともある）。
-    // 答えが無い（古い tmux）ときだけ、設定の文字列から推測する。
+    // 応答が無い（古い tmux）ときだけ、設定の文字列から推測する。
     let features = tmux(&["display-message", "-p", "#{client_termfeatures}"]).unwrap_or_default();
     let rgb = truecolor_env
         || if features.trim().is_empty() {

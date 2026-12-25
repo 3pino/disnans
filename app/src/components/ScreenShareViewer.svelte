@@ -248,7 +248,7 @@
     bind:element={root}
   >
     {#snippet title()}
-      <!-- 見る画面の選び直しは、通話画面の映像の列からする。ここには切り替えを置かない -->
+      <!-- 見る画面の切り替えは、通話画面の映像の列からする。ここには置かない -->
       <span class="screen-viewer-title">{heading}</span>
     {/snippet}
     {#snippet actions()}

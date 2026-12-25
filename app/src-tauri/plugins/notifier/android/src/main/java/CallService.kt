@@ -19,7 +19,7 @@ import androidx.core.content.ContextCompat
 /**
  * 通話など、画面を消してもマイクを使い続けるためのフォアグラウンドサービス（microphone 型）。
  * 中身は何もしない。サービスが動いている間、プロセスと WebView（WebRTC）が止められにくくなる。
- * マイクの許可（RECORD_AUDIO）を得たあと、アプリが前面にあるときに始めること（Android 14 以降の決まり）。
+ * マイクの許可（RECORD_AUDIO）を得たあと、アプリが前面にあるときに始めること（Android 14 以降の仕様）。
  *
  * 通知にはアクションボタンを付けられる（ミュート・切断など）。押されたら [actionSink] で JS（プラグイン）に届ける。
  * 届けられないとき（WebView が止まっている・アプリのプロセスが作り直された）は [pendingActions] に溜め、

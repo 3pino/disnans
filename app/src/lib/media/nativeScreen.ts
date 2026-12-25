@@ -78,7 +78,7 @@ let retirement: Retirement | null = null;
 
 // ---- 通話へのネイティブ送信。フロントエンドと Android のネイティブは同じ APK に入るので、Android なら使える ----
 
-/** 名前・状態の決まり（本体へ渡す前に、JS で確認する）。違うものは invalid_argument */
+/** 名前・状態の規則（本体へ渡す前に、JS で確認する）。外れるものは invalid_argument */
 const RELAY_RESERVED_NAMES = new Set(['audio']);
 const RELAY_STATE_MAX_BYTES = 256;
 

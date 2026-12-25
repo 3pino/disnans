@@ -26,7 +26,7 @@ export type ScreenAcquired = {
 export type ScreenFailure = { silent: boolean; message: string };
 
 export interface ScreenSourcePort {
-  /** 取得したフレームを通話へ送るのが、取得側（ネイティブ）か。true なら JS の送り手・状態・問い合わせを持たない */
+  /** 取得したフレームを通話へ送るのが、取得側（ネイティブ）か。true なら JS の送信側・状態・問い合わせを持たない */
   readonly relay: boolean;
   canStart(source: ScreenSource): boolean;
   start(source: ScreenSource, settings: ScreenSettingsValue, hooks: ScreenHooks): Promise<ScreenAcquired>;
@@ -73,7 +73,7 @@ export class PresetStreamSource implements ScreenSourcePort {
   failure = failure;
 }
 
-/** ネイティブの取得（OS の画面を橋から受ける）。送るのは JS の送り手か、ネイティブか（サブクラス） */
+/** ネイティブの取得（OS の画面を橋から受ける）。送るのは JS の送信側か、ネイティブか（サブクラス） */
 abstract class NativeScreenSource implements ScreenSourcePort {
   abstract readonly relay: boolean;
   constructor(protected readonly capture: ScreenCapturePort) {}
@@ -93,7 +93,7 @@ abstract class NativeScreenSource implements ScreenSourcePort {
   failure = failure;
 }
 
-/** Linux: 橋からフレームを受け、JS の送り手が通話へ送る */
+/** Linux: 橋からフレームを受け、JS の送信側が通話へ送る */
 export class NativeFramesScreenSource extends NativeScreenSource {
   readonly relay = false;
 }

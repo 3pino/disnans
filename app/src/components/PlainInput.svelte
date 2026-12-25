@@ -44,7 +44,7 @@
   // svelte-ignore state_referenced_locally
   let text = $state(bodyToDraft(initial, client.users, mentionMap));
   let ta: HTMLTextAreaElement | undefined = $state();
-  /** 高さを測るための、画面に出さない写し（resize で使う） */
+  /** 高さを測るための、画面に出さない複製（resize で使う） */
   let mirror: HTMLDivElement | undefined;
   let suggest = $state<(Suggestion & { index: number }) | null>(null);
   let suggestList: SuggestList<SuggestItem> | undefined = $state();
@@ -116,7 +116,7 @@
     });
   }
 
-  /** 写しに写す、入力欄の字体と余白のスタイル（折り返しを入力欄と同じに数えるため） */
+  /** 複製にも適用する、入力欄の字体と余白のスタイル（折り返しを入力欄と同じに数えるため） */
   const MIRROR_PROPS = [
     'font-family',
     'font-size',
@@ -137,7 +137,7 @@
   /**
    * 入力欄の高さを、中身に合わせる（上限は maxHeight と CSS の max-height のうち小さいほう）。
    * 高さを測るのに入力欄を `height: auto` に縮めると、入力欄と一覧の高さが一瞬変わり、
-   * 一覧の位置や入力欄の内側のスクロールが飛んでしまうので、測るのは隠れた写し（mirror）でする。
+   * 一覧の位置や入力欄の内側のスクロールが飛んでしまうので、測るのは隠れた複製（mirror）でする。
    * 上限を超えたときは、キャレットの行が入力欄の中で見えるように内側のスクロールを合わせる
    */
   function resize() {
@@ -162,7 +162,7 @@
     const padTop = parseFloat(cs.paddingTop) || 0;
     const padBottom = parseFloat(cs.paddingBottom) || 0;
     const measured = mirror.scrollHeight;
-    // 写しを測れなかった（0。レイアウトされていない瞬間）ときは、決めた高さを外して既定（rows=1）に任せる。
+    // 複製を測れなかった（0。レイアウトされていない瞬間）ときは、決めた高さを外して既定（rows=1）に任せる。
     // 0px を入れると、入力欄が潰れてプレースホルダーが下にずれる
     if (measured === 0) {
       ta.style.height = '';
@@ -174,7 +174,7 @@
 
     // 内側でスクロールしているときは、フォーカスがあるあいだだけ、キャレットの行を見える位置に保つ
     if (full > limit && document.activeElement === ta) {
-      // 写しの上端が、入力欄の上端と同じ座標（offsetTop は写しの内側の位置）
+      // 複製の上端が、入力欄の上端と同じ座標（offsetTop は複製の内側の位置）
       const top = caret.offsetTop;
       if (top < ta.scrollTop + padTop) ta.scrollTop = top - padTop;
       else if (top + lineHeight > ta.scrollTop + ta.clientHeight - padBottom) ta.scrollTop = top + lineHeight - ta.clientHeight + padBottom;
@@ -376,7 +376,7 @@
     max-height: 40vh;
     scrollbar-width: thin;
   }
-  /* 高さを測るための写し。高さ 0・はみ出し隠しで、見えず、レイアウトにも影響しない */
+  /* 高さを測るための複製。高さ 0・はみ出し隠しで、見えず、レイアウトにも影響しない */
   .message-input-mirror {
     position: absolute;
     left: 0;

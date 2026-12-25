@@ -1,4 +1,4 @@
-//! 本文のリンクと添付の突き合わせ。本文が真実で、`Message.attachments` は本文の埋め込みから導かれるため、
+//! 本文のリンクと添付の照合。本文が真実で、`Message.attachments` は本文の埋め込みから導かれるため、
 //! 本文のリンクで示された添付を、別の「添付」行として二重に出さないために使う。
 
 use disnans_client_core::view::markdown::{self, Block, Inline};

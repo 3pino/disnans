@@ -62,7 +62,7 @@ sealed class BindingRead {
   class Call(val binding: RelayBinding) : BindingRead()
 }
 
-/** 受け手に見せる f の番号。プロセス全体で増え続けること（撮りをまたいでも戻さない） */
+/** 受け手に見せる f の番号。プロセス全体で増え続けること（画面取得をまたいでも戻さない） */
 interface FrameIdSource {
   fun next(): Long
 }
@@ -248,7 +248,7 @@ class ShareRelay(
 
   /**
    * 始める。通話が送ってよい状態のときだけ（呼び出し側は許可のあとに確認し直す）。
-   * 受け手に見せる f は ids から取る（撮りをまたいでも戻さない）。
+   * 受け手に見せる f は ids から取る（画面取得をまたいでも戻さない）。
    */
   fun start(b: RelayBinding, nowMs: Long, members: Set<String>): Boolean {
     if (running || !RelayPolicy.startable(b)) return false

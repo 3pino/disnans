@@ -165,7 +165,7 @@ pub struct UploadArgs {
     pub file_name: String,
     #[serde(default)]
     pub mime: Option<String>,
-    /// `Channel` の `toJSON()` の値（`__CHANNEL__:N`）。進捗の送り先。
+    /// `Channel` の `toJSON()` の値（`__CHANNEL__:N`）。進捗の送信先。
     pub on_progress: String,
 }
 
@@ -500,7 +500,7 @@ pub async fn api_upload_file(
 ) -> Result<Value, ReadFailure> {
     let args: UploadArgs = decode_header_args(request.headers())?;
     let channel: Channel<UploadItem> = JavaScriptChannelId::from_str(&args.on_progress)
-        .map_err(|_| ReadFailure::invalid_request("進捗の送り先が不正です"))?
+        .map_err(|_| ReadFailure::invalid_request("進捗の送信先が不正です"))?
         .channel_on(webview);
     let data = Arc::new(raw_body(request.body())?.into_owned());
     let progress: Arc<dyn Fn(u64, u64) + Send + Sync> = Arc::new(move |loaded, total| {

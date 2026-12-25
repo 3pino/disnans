@@ -111,7 +111,7 @@ export class NativeGate {
     return true;
   }
 
-  /** 読み直しの結果: 見た中で一番新しい状態より古くなければ受け付ける（同じ状態の読み直しは受け付ける） */
+  /** 状態の再取得の結果: 見た中で一番新しい状態より古くなければ受け付ける（同じ状態の再取得は受け付ける） */
   acceptRead(ev: { generation: number; seq: number }): boolean {
     if (ev.generation < this.generation) return false;
     if (ev.generation === this.generation && ev.seq < this.seq) return false;

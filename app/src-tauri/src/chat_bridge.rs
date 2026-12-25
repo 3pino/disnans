@@ -1,6 +1,6 @@
 //! チャット WebSocket の Rust 経路（段4）。契約は `.pi/step4-ipc-contract.md` の §8。
 //!
-//! 本体の [`ChatHub`] は Tauri に依存しない（項目の送り先は [`ItemSink`] で受ける）。
+//! 本体の [`ChatHub`] は Tauri に依存しない（項目の送信先は [`ItemSink`] で受ける）。
 //! Tauri の `Channel` は `ItemSink` を実装して渡す。接続は1本だけ持ち、`start` で置き換える。
 //!
 //! - 受信: 背景タスク（pump）が `ChatSession::next()` を順に読み、`ItemSink` へ同じ順序で渡す。
@@ -31,7 +31,7 @@ pub const ACK_TIMEOUT: Duration = Duration::from_secs(15);
 
 const NOT_CONNECTED: &str = "チャットに接続していないため送信しませんでした";
 
-/// 項目の送り先。Tauri では `Channel<ChatItem>` を包んで実装する。
+/// 項目の送信先。Tauri では `Channel<ChatItem>` を包んで実装する。
 /// 送れなかった（相手が閉じた）ときは `false` を返す。
 pub trait ItemSink: Send + 'static {
     fn deliver(&self, item: ChatItem) -> bool;
@@ -388,13 +388,13 @@ fn check_dev_user(user: Option<&str>) -> Result<(), ReadFailure> {
 // 中身は wire の型そのもの（Message / ServerEvent）なので、サイズの差は受け入れる（core と同じ）
 /// 背景タスクの停止・再接続の要求（制御チャンネル）。
 enum Step {
-    /// `Some(())` は再接続、`None` は停止（送り手がいなくなった）。
+    /// `Some(())` は再接続、`None` は停止（送信側がいなくなった）。
     Control(Option<()>),
     /// 大きいので箱に入れる（enum の大きさを揃える）
     Item(Box<WatchItem>),
 }
 
-/// 受信を順に `sink` へ流す。停止・送り先の消滅・終端（`Failed`）で `close()` して終わる。
+/// 受信を順に `sink` へ流す。停止・送信先の消滅・終端（`Failed`）で `close()` して終わる。
 /// 終わるときは、自分が起動中のセッションなら `active` を片付ける（古い状態を残さない）。
 async fn pump<S: ItemSink>(
     mut session: ChatSession,
@@ -437,7 +437,7 @@ async fn pump<S: ItemSink>(
 struct Active {
     id: u64,
     sender: SessionSender,
-    /// 送り手を閉じると pump が止まる。再接続の合図もここから送る。
+    /// 送信側を閉じると pump が止まる。再接続の合図もここから送る。
     control: Sender<()>,
     pump: JoinHandle<()>,
 }

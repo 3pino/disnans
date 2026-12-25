@@ -6,7 +6,7 @@ export const SCREEN_STATE = 'screen.state';
 export const SCREEN_QUERY = 'screen.query';
 export const SHARER_TIMEOUT_MS = 10_000;
 
-/** 通話の参加者だけから映像を受ける。組み立て中も送り手ごとに一枚まで。 */
+/** 通話の参加者だけから映像を受ける。組み立て中も送信者ごとに一枚まで。 */
 export class ScreenReceiver {
   sharers = $state.raw<ScreenSharer[]>([]);
   private assemblers = new Map<string, FrameAssembler>();

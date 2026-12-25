@@ -161,7 +161,7 @@ class NativeCallCore(private val newPeer: () -> String, initialGeneration: Long 
   private var autoRejoinUsed = false
   private var peerRegenerated = false
   private var retryIndex = 0
-  /** 保存の待ちの番号（0 は無し）。停止・再接続で 0 に戻す */
+  /** 完了を待っている保存の番号（0 は無し）。停止・再接続で 0 に戻す */
   private var pendingWanted = 0L
   private var attemptSeq = 0L
   private val tokens = HashMap<TimerKey, Long>()

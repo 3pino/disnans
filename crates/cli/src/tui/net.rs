@@ -31,7 +31,7 @@ use super::ui::theme;
 use super::view;
 use crate::{CliError, live};
 
-/// 下書きを保存するまでの待ち（連続入力をまとめる）。
+/// 下書きを保存するまでの待ち時間（連続入力をまとめる）。
 const DRAFT_DEBOUNCE: Duration = Duration::from_millis(500);
 
 pub async fn run(server: ServerUrl, dev_user: Option<String>) -> Result<(), CliError> {

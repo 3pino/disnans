@@ -18,7 +18,7 @@
   import { textLightboxItem } from '../lib/viewers';
 
   // 本文のファイルリンク（`[別名](パス)`）と埋め込み（`![…](パス)`）。どちらも共有フォルダのパスを今の一覧と突き合わせて表す。
-  // 見た目は仮（利用者の確認を取る）。判断の決まりは lib/fileLink.ts
+  // 見た目は仮（利用者の確認を取る）。判断の仕様は lib/fileLink.ts
   let { path: rawPath, alias, embed }: { path: string; alias: string | null; embed: boolean } = $props();
   // `/` を含まない名前は添付（`attachments/名前`）。送信の途中の本文（`![[名前]]`）もここで引ける
   const path = $derived(linkPath(rawPath));
@@ -34,7 +34,7 @@
   const deleted = $derived(deletedAttachmentNames(client.timeline().messages));
   const view = $derived(fileLinkView({ path, alias, embed }, sharedIndex.file(path), deleted));
 
-  // 一覧に無いと出たら、この項目につき 1 回だけ、一覧を読み直させる（取りこぼした files.changed で写しが古いままでも、直る。
+  // 一覧に無いと出たら、この項目につき 1 回だけ、一覧を読み直させる（取りこぼした files.changed でキャッシュが古いままでも、直る。
   // 読み直しても無ければ、本当に無い。読み続けない）
   let rechecked = false;
   $effect(() => {

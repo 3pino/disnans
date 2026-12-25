@@ -3,7 +3,7 @@ import { findRegisteredKey, type LocalKeyEntry } from '@3pino/app-kit-web/core/l
 // localStorage / sessionStorage のキーの一覧（本体のコードが使うものすべて）。
 // 読み書きは lib/storage.ts（getItem / setItem）を通す。ここに無いキーを使うと、test（localKeys.test.ts）が止める。
 // kind:
-// - cache: 再構成できる写し（サーバーの値の写し）。消えても困らない
+// - cache: 再構成できるキャッシュ（サーバーの値のコピー）。消えても困らない
 // - state: 利用者の状態（サーバー・デバイス・下書きなど）。消すと困る
 // - flag: 値が 1 つだけの印（例: 写真の許可を一度尋ねたか）。開発用の隠しスイッチは持たない
 // - legacy-import: 以前の保存先。読むのは一度の取り込みだけ。書かない（消さずに残す）
@@ -22,16 +22,16 @@ export const LOCAL_KEYS: readonly LocalKey[] = [
   { key: 'disnans.forceMobile', scope: 'session', owner: 'lib/stores/ui.svelte.ts', purpose: 'モバイルの表示の強制（disnans dev mobile on）', kind: 'state' },
   { key: 'disnans.updateCheckedAt', scope: 'local', owner: 'App.svelte（土台の startUpdateWatch）', purpose: '最後に更新を確認した時刻', kind: 'state' },
   { key: 'disnans.updateNotifiedVersion', scope: 'local', owner: 'App.svelte（土台の startUpdateWatch）', purpose: '更新を通知した版', kind: 'state' },
-  { key: 'disnans.deviceName', scope: 'local', owner: 'lib/stores/deviceSettings.svelte.ts', purpose: 'このデバイスの名前の写し（正本は local/device.json。以前の版も読み書きする）', kind: 'state' },
+  { key: 'disnans.deviceName', scope: 'local', owner: 'lib/stores/deviceSettings.svelte.ts', purpose: 'このデバイスの名前のコピー（正本は local/device.json。以前の版も読み書きする）', kind: 'state' },
   { key: 'disnans.draft.', prefix: true, scope: 'local', owner: 'lib/drafts.ts・lib/sharedStorage.ts', purpose: '打ちかけの文章（下書き）', kind: 'state' },
   { key: 'disnans.cameraFacing', scope: 'local', owner: 'lib/call/screen/store.svelte.ts', purpose: '最後に使ったカメラの向き（user・environment。無ければ外カメラ）', kind: 'state' },
   { key: 'disnans.recentImages.asked', scope: 'local', owner: 'lib/recentImagesNative.ts', purpose: '写真の許可を一度尋ねたか', kind: 'flag' },
   { key: 'disnans.logSerial', scope: 'session', owner: 'lib/logSafe.ts', purpose: '診断ログの状態の行の連番（読み込み直しても続ける）', kind: 'state' },
 
-  // ---- 再構成できる写し ----
-  { key: 'disnans.prefs', scope: 'local', owner: 'lib/stores/prefs.svelte.ts', purpose: 'ユーザー共通の設定の写し（起動を速くする）', kind: 'cache' },
-  { key: 'disnans.devicePrefs', scope: 'local', owner: 'lib/stores/deviceSettings.svelte.ts', purpose: 'このデバイスの設定の写し（起動を速くする）', kind: 'cache' },
-  { key: 'disnans.customTheme.cache', scope: 'local', owner: 'lib/plugins/themes.svelte.ts', purpose: '独自テーマの CSS の写し（上限あり）', kind: 'cache' },
+  // ---- 再構成できるキャッシュ ----
+  { key: 'disnans.prefs', scope: 'local', owner: 'lib/stores/prefs.svelte.ts', purpose: 'ユーザー共通の設定のキャッシュ（起動を速くする）', kind: 'cache' },
+  { key: 'disnans.devicePrefs', scope: 'local', owner: 'lib/stores/deviceSettings.svelte.ts', purpose: 'このデバイスの設定のキャッシュ（起動を速くする）', kind: 'cache' },
+  { key: 'disnans.customTheme.cache', scope: 'local', owner: 'lib/plugins/themes.svelte.ts', purpose: '独自テーマの CSS のキャッシュ（上限あり）', kind: 'cache' },
   { key: 'disnans.diagLog', scope: 'local', owner: 'lib/diagCapture.ts', purpose: '以前の版が診断ログを残した行（起動のときに削除する。レポートには入れない）', kind: 'cache' },
 
 

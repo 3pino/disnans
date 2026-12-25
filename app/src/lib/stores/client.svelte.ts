@@ -30,7 +30,7 @@ type Listener = (ev: ServerEvent) => void;
 /** チャットの接続の状態（画面の接続バナーと、通話の判断に使う） */
 export type LinkStatus = 'connecting' | 'open' | 'closed';
 
-/** 添付の変更を読み直すまでの待ち（ms） */
+/** 添付の変更を読み直すまでの待ち時間（ms） */
 const ATTACHMENT_REFRESH_MS = 300;
 
 /** 接続できないとき、チャットを再試行する間隔 */
@@ -100,7 +100,7 @@ class Client {
     void this.startChat();
     // Android（rust チャット。既定）: ネットワークが変わったら、接続を作り直す。背景から戻ったときは、
     // 背景が長かったか・接続が切れていたときだけ作り直す（resumeReconnect。S2）。
-    // chat_reconnect は接続中に何もしないので、chat_start（強制の作り直し）を使う。新しい接続の hello で履歴も読み直す
+    // chat_reconnect は接続中に何もしないので、chat_start（強制の再接続）を使う。新しい接続の hello で履歴も読み直す
     if (isTauri() && isAndroid() && typeof window !== 'undefined') {
       window.addEventListener('online', () => this.restartChat());
       document.addEventListener('visibilitychange', () => this.onVisibilityChanged());
@@ -548,7 +548,7 @@ class Client {
    * 名前の変更では message.updated が届かないので、添付やリンクを持つ最新のページを読み直す（短い間にまとめる）。
    */
   /**
-   * 本文に添付のリンクがあれば、添付の一覧（attachments/ の写し）を捨てる。投稿の確定（未投稿だった添付が投稿済みになる）は
+   * 本文に添付のリンクがあれば、添付の一覧（attachments/ のキャッシュ）を捨てる。投稿の確定（未投稿だった添付が投稿済みになる）は
    * files.changed を出さないので、ここで読み直させる（投稿済みの添付だけが一覧に出る）
    */
   private dropAttachmentListing(body: string): void {
@@ -572,14 +572,14 @@ class Client {
 
   /** 取りこぼしのあとで、読み込み済みの履歴・未読を REST で読み直す（applyHello と同じ範囲） */
   private refreshAfterGap(): void {
-    // 取りこぼした files.changed の分も含めて、フォルダの写しを読み直す（古い一覧のまま「見つからない」が続かないように。読めていた分は見せたまま）
+    // 取りこぼした files.changed の分も含めて、フォルダのキャッシュを読み直す（古い一覧のまま「見つからない」が続かないように。読めていた分は見せたまま）
     sharedIndex.refresh();
     if (this.main.loaded || this.main.error) void this.main.load();
     void unread.load();
   }
 
   private applyHello(me: User, list: User[]): void {
-    // つなぎ直しの間の files.changed は届かないので、フォルダの写しを読み直させる（読めていた分は見せたまま）
+    // 再接続までの間の files.changed は届かないので、フォルダのキャッシュを読み直させる（読めていた分は見せたまま）
     sharedIndex.refresh();
     this.me = me;
     const map: Record<string, User> = {};

@@ -10,7 +10,7 @@ import { commandErrorForLog, errorForLog } from '../logSafe';
 
 /** デバイスごとの設定の起動時キャッシュ（サーバーの値を受けるたびに書き直す。起動直後に使える） */
 export const DEVICE_CACHE_KEY = 'disnans.devicePrefs';
-/** このデバイスの名前（このデバイスだけ。登録のときに送る）。正本は local/device.json で、これはその写し（以前の版も読む） */
+/** このデバイスの名前（このデバイスだけ。登録のときに送る）。正本は local/device.json で、これはそのコピー（以前の版も読む） */
 export const DEVICE_NAME_KEY = 'disnans.deviceName';
 
 /** 名前の正本（local/device.json）との合わせ */
@@ -44,7 +44,7 @@ export type DeviceDeps = {
   defaultName: () => string;
   /** 名前の正本。省くと get / set の値だけ */
   names?: DeviceNameStore;
-  /** 時刻（ミリ秒）。読み直しの間引きに使う。省くと Date.now */
+  /** 時刻（ミリ秒）。再読み込みの間引きに使う。省くと Date.now */
   now?: () => number;
 };
 
@@ -68,7 +68,7 @@ export class DeviceSettings {
   /** 送っていない（送信中の）書き込みの数 */
   private pending = 0;
   private listeners = new Set<() => void>();
-  /** 書き込み（ローカルの変更）の回数。読み直しの途中で変わっていたら、読んだ値で上書きしない（同期のあと） */
+  /** 書き込み（ローカルの変更）の回数。再読み込みの途中で変わっていたら、読んだ値で上書きしない（同期のあと） */
   private version = 0;
   /** まだサーバーの値と合わせていない間に変えた項目。読んだサーバーの値の上に、この項目だけを重ねる */
   private unsent = new Set<string>();
@@ -161,7 +161,7 @@ export class DeviceSettings {
     if (!names) return;
     try {
       const saved = this.deps.get(DEVICE_NAME_KEY);
-      // 設定の写しがあるのに名前が無いのは、消した名前。どちらも無ければ、WebView はまだ何も持たない
+      // 設定のキャッシュがあるのに名前が無いのは、消した名前。どちらも無ければ、WebView はまだ何も持たない
       const name = await names.sync(saved ?? (this.deps.get(DEVICE_CACHE_KEY) === null ? null : ''));
       if (name !== saved) this.deps.set(DEVICE_NAME_KEY, name);
     } catch (e) {

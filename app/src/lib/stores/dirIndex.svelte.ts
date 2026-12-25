@@ -1,5 +1,5 @@
-// フォルダの一覧の手元の写し（必要になったフォルダだけ読み、変わったら捨てる）。
-// もとは共有の部品（@3pino/explorer-kit の DirIndex）。本体の共有フォルダの写し（sharedIndex）だけが使う。
+// フォルダの一覧の手元のキャッシュ（必要になったフォルダだけ読み、変わったら捨てる）。
+// もとは共有の部品（@3pino/explorer-kit の DirIndex）。本体の共有フォルダのキャッシュ（sharedIndex）だけが使う。
 import { SvelteMap } from 'svelte/reactivity';
 import { parentOf } from '../sharedPath';
 
@@ -26,13 +26,13 @@ export type DirIndexOptions<E> = {
 };
 
 /**
- * フォルダの一覧の手元の写し。必要になったフォルダだけ読み、変わったら（invalidate）その写しを捨てる。
+ * フォルダの一覧の手元のキャッシュ。必要になったフォルダだけ読み、変わったら（invalidate）そのキャッシュを捨てる。
  * 見ている側は、描画の中で state() を読み、無ければ ensure() で読み始める。
  * 読めなかったものは、次に必要になったとき（ensure）もう一度読む。
  */
 export class DirIndex<E extends { name: string } = { name: string }> {
   protected dirs = new SvelteMap<string, DirState<E>>();
-  /** 読み直しの世代。読んでいる途中で変わったら、その結果は捨てる */
+  /** 再読み込みの世代。読んでいる途中で変わったら、その結果は捨てる */
   private gen = new Map<string, number>();
 
   constructor(private readonly options: DirIndexOptions<E>) {}
@@ -52,7 +52,7 @@ export class DirIndex<E extends { name: string } = { name: string }> {
 
   private load(dir: string): void {
     const g = this.gen.get(dir) ?? 0;
-    // 読み直しの間も、前の中身（ok）は見せたままにする（捨てると、見ている側が一度「読み込み中」になり、描画が縮んで位置がずれる）
+    // 再読み込みの間も、前の中身（ok）は見せたままにする（捨てると、見ている側が一度「読み込み中」になり、描画が縮んで位置がずれる）
     if (this.dirs.get(dir)?.kind !== 'ok') this.dirs.set(dir, { kind: 'loading' });
     this.options.list(dir).then(
       (list) => {
@@ -78,13 +78,13 @@ export class DirIndex<E extends { name: string } = { name: string }> {
   /** 一覧を読み終えたとき（継いだ側が、読めた中身を使う） */
   protected loaded(_dir: string, _entries: Map<string, E>): void {}
 
-  /** 手元の写しをすべて捨てる（接続先が変わったとき）。読んでいる途中の結果も、世代を進めて捨てる */
+  /** 手元のキャッシュをすべて捨てる（接続先が変わったとき）。読んでいる途中の結果も、世代を進めて捨てる */
   clear(): void {
     for (const dir of this.dirs.keys()) this.gen.set(dir, (this.gen.get(dir) ?? 0) + 1);
     this.dirs.clear();
   }
 
-  /** 変わった項目に関わるフォルダの写しを読み直す。読めていた中身は読み終わるまで見せたままにする（捨てない） */
+  /** 変わった項目に関わるフォルダのキャッシュを読み直す。読めていた中身は読み終わるまで見せたままにする（捨てない） */
   invalidate(changed: string): void {
     for (const dir of [...this.dirs.keys()]) {
       if (!affects(dir, changed)) continue;

@@ -26,7 +26,7 @@ pub enum StoreError {
     Json(serde_json::Error),
     InvalidUrl(crate::UrlError),
     UnsupportedSchema(u32),
-    /// 保存されたデバイス ID が、サーバーの決まり（1〜64 文字の英数字とハイフン）に合わない
+    /// 保存されたデバイス ID が、サーバーの規則（1〜64 文字の英数字とハイフン）に合わない
     InvalidDeviceId,
     /// `settings.jsonc` cannot be read or understood. It is never overwritten in that state.
     Settings {

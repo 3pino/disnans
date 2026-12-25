@@ -197,7 +197,7 @@ pub async fn client_device_id() -> Result<String, String> {
     .map_err(|e| format!("storage task failed: {e}"))?
 }
 
-/// このデバイスの名前（`local/device.json`）。`local` は WebView が持つ写し（以前の版が変える）: 空文字列は「そちらで消した」、
+/// このデバイスの名前（`local/device.json`）。`local` は WebView が持つコピー（以前の版が変える）: 空文字列は「そちらで消した」、
 /// `null` は「まだ何も持たない」。使う名前を返す（`null` は OS の名前）
 #[tauri::command]
 pub async fn client_device_name(local: Option<String>) -> Result<Option<String>, String> {

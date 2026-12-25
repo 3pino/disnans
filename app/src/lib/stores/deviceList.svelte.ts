@@ -5,7 +5,7 @@ import { HttpError } from '../transport/httpError';
 import { deviceSettings } from './deviceSettings.svelte';
 
 // 「デバイス設定」の一覧（自分のデバイス・名前の変更・削除）。
-// 安全の決まり:
+// 安全のためのルール:
 // - 一覧の読み込みは設定を書かない（登録も読み直しもしない。一覧だけ）。
 // - このデバイス自身は削除できない（消すと、このデバイスの設定の読み書きが 404 になり、以後の保存が失敗し続けるため）。
 // - 削除は1件ずつ、確認のあと。送信の失敗は自動で再送しない。失敗したら一覧は変えず、エラーを出す。
@@ -114,7 +114,7 @@ export class DeviceList {
       failure = `名前を変えられませんでした: ${errorText(e)}`;
     }
     this.busy = null;
-    // 読み直しのあとに置く（読み直しは成功時にエラーを消すため）
+    // 再読み込みのあとに置く（再読み込みは成功時にエラーを消すため）
     await this.load();
     if (failure !== null) this.error = failure;
     return failure === null;
