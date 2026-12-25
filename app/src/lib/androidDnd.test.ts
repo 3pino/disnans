@@ -389,5 +389,36 @@ describe('androidDnd', () => {
     expect(emitOwn).toBeTypeOf('function');
     emitOwn({ dragId: '', x: 50, y: 80, moved: false });
     expect(ownDropCb).toHaveBeenCalledWith({ dragId: '', position: { x: 50, y: 80 }, moved: false });
+    emitOwn({ dragId: '', x: 180, y: 80, moved: false, rotated: true });
+    expect(ownDropCb).toHaveBeenCalledWith({ dragId: '', position: { x: 180, y: 80 }, moved: false, rotated: true });
+  });
+
+  it('re-checks begin() after awaiting ensureDeferredOpenListener before invoking native start', async () => {
+    vi.resetModules();
+    let resolveListener!: () => void;
+    const listenerReady = new Promise<void>((res) => {
+      resolveListener = res;
+    });
+    const freshInvoke = vi.fn().mockResolvedValue({ tokens: ['tok-late'] });
+    const freshAddListener = vi.fn(async () => {
+      await listenerReady;
+      return { unregister: vi.fn(async () => {}) };
+    });
+    vi.doMock('@tauri-apps/api/core', () => ({
+      invoke: freshInvoke,
+      addPluginListener: freshAddListener,
+    }));
+    const fresh = await import('./androidDnd');
+    let stillDown = true;
+    const p = fresh.startAndroidDeferredDrag(
+      [{ url: 'http://server.test/api/files/01AWAIT', name: 'a.png', mime: 'image/png', size: 100 }],
+      { begin: () => stillDown },
+    );
+    // Finger lifts while ensureDeferredOpenListener() is still awaiting.
+    stillDown = false;
+    resolveListener();
+    const res = await p;
+    expect(res).toEqual({ ok: true });
+    expect(freshInvoke).not.toHaveBeenCalled();
   });
 });

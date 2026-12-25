@@ -4,14 +4,35 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import type { SharedEntry } from '../lib/protocol/SharedEntry';
 
-const mocks = vi.hoisted(() => ({
-  list: vi.fn(),
-  prepareAndroidDrag: vi.fn(async () => ({ ok: true as const, file: { path: '/c/a.txt', name: 'a.txt', mime: 'text/plain' } })),
-  readyAndroidDrag: vi.fn(() => null),
-  startAndroidDrag: vi.fn(async () => ({ ok: true as const })),
-  isAndroid: vi.fn(() => false),
-  isTauri: vi.fn(() => false),
-}));
+const mocks = vi.hoisted(() => {
+  const listeners = new Map<string, (ev: any) => void>();
+  return {
+    listeners,
+    list: vi.fn(),
+    canStartAndroidDeferredDrag: vi.fn((_url: string, size: number) => size <= 100 * 1024 * 1024),
+    readyAndroidDrag: vi.fn(() => null),
+    startAndroidDrag: vi.fn(async () => ({ ok: true as const })),
+    startAndroidDeferredDrag: vi.fn(async (): Promise<{ ok: true } | { ok: false; error: string }> => ({ ok: true })),
+    markDraggingElement: vi.fn((el: HTMLElement | null) => {
+      if (el) el.dataset.dragState = 'dragging';
+      else document.querySelectorAll('[data-drag-state="dragging"]').forEach((n) => n.removeAttribute('data-drag-state'));
+    }),
+    listenAndroidHover: vi.fn(async (cb: (ev: any) => void) => {
+      listeners.set('hover', cb);
+      return () => listeners.delete('hover');
+    }),
+    listenAndroidOwnDrop: vi.fn(async (cb: (ev: any) => void) => {
+      listeners.set('ownDrop', cb);
+      return () => listeners.delete('ownDrop');
+    }),
+    listenAndroidDragEnd: vi.fn(async (cb: (ev: any) => void) => {
+      listeners.set('dragEnd', cb);
+      return () => listeners.delete('dragEnd');
+    }),
+    isAndroid: vi.fn(() => false),
+    isTauri: vi.fn(() => false),
+  };
+});
 vi.mock('../lib/transport/shared', () => ({
   sharedApi: { list: mocks.list },
   sharedUrl: (path: string) => `http://server.test/api/shared/${path}`,
@@ -22,9 +43,14 @@ vi.mock('../lib/platform', async (orig) => ({
   isTauri: mocks.isTauri,
 }));
 vi.mock('../lib/androidDnd', () => ({
-  prepareAndroidDrag: mocks.prepareAndroidDrag,
+  canStartAndroidDeferredDrag: mocks.canStartAndroidDeferredDrag,
   readyAndroidDrag: mocks.readyAndroidDrag,
   startAndroidDrag: mocks.startAndroidDrag,
+  startAndroidDeferredDrag: mocks.startAndroidDeferredDrag,
+  markDraggingElement: mocks.markDraggingElement,
+  listenAndroidHover: mocks.listenAndroidHover,
+  listenAndroidOwnDrop: mocks.listenAndroidOwnDrop,
+  listenAndroidDragEnd: mocks.listenAndroidDragEnd,
 }));
 
 import SharedPicker from './SharedPicker.svelte';
@@ -48,11 +74,16 @@ const tree: Record<string, SharedEntry[]> = {
 
 let app: ReturnType<typeof mount> | undefined;
 beforeEach(() => {
+  mocks.listeners.clear();
   mocks.list.mockReset();
   mocks.list.mockImplementation(async (p: string) => tree[p] ?? []);
-  mocks.prepareAndroidDrag.mockClear();
+  mocks.canStartAndroidDeferredDrag.mockClear();
+  mocks.canStartAndroidDeferredDrag.mockImplementation((_url: string, size: number) => size <= 100 * 1024 * 1024);
   mocks.readyAndroidDrag.mockReturnValue(null);
   mocks.startAndroidDrag.mockClear();
+  mocks.startAndroidDeferredDrag.mockReset();
+  mocks.startAndroidDeferredDrag.mockResolvedValue({ ok: true });
+  mocks.markDraggingElement.mockClear();
   mocks.isAndroid.mockReturnValue(false);
   mocks.isTauri.mockReturnValue(false);
 });
@@ -144,28 +175,67 @@ describe('SharedPicker（共有フォルダから選択）', () => {
     await flush();
     expect(document.querySelector('[role=alert]')?.textContent).toContain('サーバーに届きません');
   });
-  it('D2: starts preparing Android drag only after long-press, not on touchstart', async () => {
+  it('starts immediate deferred drag card with cardMetrics on long-press and handles lift/2-finger/stale cleanup', async () => {
     mocks.isAndroid.mockReturnValue(true);
     mocks.isTauri.mockReturnValue(true);
     vi.useFakeTimers();
     try {
-      app = mount(SharedPicker, { target: document.body, props: { ondone: vi.fn() } });
+      const ondone = vi.fn();
+      app = mount(SharedPicker, { target: document.body, props: { ondone } });
       await flush();
       const row = button('a.txt');
-      const touch = { clientX: 20, clientY: 20 } as Touch;
-      row.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [touch] }));
-      expect(mocks.prepareAndroidDrag).not.toHaveBeenCalled();
+      const makeTouchEv = (type: string, touches: { x: number; y: number; id: number }[], changed = touches) => {
+        const ev = new Event(type, { bubbles: true, cancelable: true });
+        const t = (p: { x: number; y: number; id: number }) => ({ identifier: p.id, clientX: p.x, clientY: p.y });
+        Object.defineProperty(ev, 'touches', { value: touches.map(t) });
+        Object.defineProperty(ev, 'changedTouches', { value: changed.map(t) });
+        return ev;
+      };
 
-      // Scrolling away before 450ms cancels without downloading.
-      row.dispatchEvent(new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: [{ clientX: 20, clientY: 60 } as Touch] }));
+      // touchstart alone never starts drag.
+      row.dispatchEvent(makeTouchEv('touchstart', [{ x: 20, y: 20, id: 1 }]));
+      expect(mocks.startAndroidDeferredDrag).not.toHaveBeenCalled();
+
+      // Scrolling away before 450ms cancels without starting drag.
+      row.dispatchEvent(makeTouchEv('touchmove', [{ x: 20, y: 60, id: 1 }]));
       vi.advanceTimersByTime(500);
-      expect(mocks.prepareAndroidDrag).not.toHaveBeenCalled();
+      expect(mocks.startAndroidDeferredDrag).not.toHaveBeenCalled();
 
-      // Holding for 450ms starts preparation.
-      row.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [touch] }));
-      expect(mocks.prepareAndroidDrag).not.toHaveBeenCalled();
+      // Pressing finger 1 lifts while finger 2 stays down -> cancels timer.
+      row.dispatchEvent(makeTouchEv('touchstart', [{ x: 20, y: 20, id: 1 }]));
+      vi.advanceTimersByTime(100);
+      row.dispatchEvent(makeTouchEv('touchend', [{ x: 100, y: 20, id: 2 }], [{ x: 20, y: 20, id: 1 }]));
+      vi.advanceTimersByTime(500);
+      expect(mocks.startAndroidDeferredDrag).not.toHaveBeenCalled();
+
+      // Holding for 450ms shows card and starts deferred drag with cardMetrics.
+      row.dispatchEvent(makeTouchEv('touchstart', [{ x: 20, y: 20, id: 1 }]));
+      await Promise.resolve();
       vi.advanceTimersByTime(460);
-      expect(mocks.prepareAndroidDrag).toHaveBeenCalledWith('http://server.test/api/shared/a.txt', 'a.txt');
+      flushSync();
+      expect(mocks.startAndroidDeferredDrag).toHaveBeenCalledTimes(1);
+      expect((mocks.startAndroidDeferredDrag.mock.calls[0] as unknown[])[1]).toEqual(
+        expect.objectContaining({ cardMetrics: expect.objectContaining({ textSize: expect.any(Number) }) }),
+      );
+      expect(row.classList.contains('is-dragging')).toBe(true);
+      expect(document.querySelector<HTMLElement>('body > div.ghost')?.hidden).toBe(false);
+
+      // Lifting without moving drops back and suppresses trailing click.
+      mocks.listeners.get('ownDrop')?.({ dragId: '', position: { x: 22, y: 21 }, moved: false });
+      await vi.waitFor(() => expect(row.classList.contains('is-dragging')).toBe(false));
+      row.click();
+      expect(ondone).not.toHaveBeenCalled();
+
+      // No end notification -> fresh 1-finger touchstart clears stale drag state.
+      row.dispatchEvent(makeTouchEv('touchstart', [{ x: 20, y: 20, id: 3 }]));
+      await Promise.resolve();
+      vi.advanceTimersByTime(460);
+      flushSync();
+      expect(row.classList.contains('is-dragging')).toBe(true);
+      row.dispatchEvent(makeTouchEv('touchstart', [{ x: 20, y: 20, id: 4 }]));
+      flushSync();
+      expect(row.classList.contains('is-dragging')).toBe(false);
+      expect(document.querySelector<HTMLElement>('body > div.ghost')?.hidden).toBe(true);
     } finally {
       vi.useRealTimers();
     }

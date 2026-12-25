@@ -74,9 +74,9 @@ const baseMessage = {
   bot: null,
 } as unknown as Message;
 
-function touchEv(type: string, touches: { x: number; y: number }[], changed = touches): Event {
+function touchEv(type: string, touches: { x: number; y: number; id?: number }[], changed = touches): Event {
   const ev = new Event(type, { bubbles: true, cancelable: true });
-  const t = (p: { x: number; y: number }) => ({ identifier: 1, clientX: p.x, clientY: p.y });
+  const t = (p: { x: number; y: number; id?: number }) => ({ identifier: p.id ?? 1, clientX: p.x, clientY: p.y });
   Object.defineProperty(ev, 'touches', { value: touches.map(t) });
   Object.defineProperty(ev, 'changedTouches', { value: changed.map(t) });
   return ev;
@@ -211,5 +211,117 @@ describe('MessageItem Android long-press immediate drag card', () => {
     att.dispatchEvent(touchEv('touchstart', [{ x: 100, y: 120 }, { x: 160, y: 120 }]));
     await vi.waitFor(() => expect(att.classList.contains('is-dragging')).toBe(false));
     expect(document.querySelector<HTMLElement>('body > div.ghost')?.hidden).toBe(true);
+  });
+
+  it('suppresses error toast when native start rejects after finger already lifted', async () => {
+    const toastSpy = vi.spyOn(ui, 'toast');
+    try {
+      let resolveStart!: (res: { ok: false; error: string }) => void;
+      mocks.startAndroidDeferredDrag.mockImplementationOnce(
+        () => new Promise((res) => { resolveStart = res; }),
+      );
+      const att = await mountMsg();
+      att.dispatchEvent(touchEv('touchstart', [{ x: 100, y: 120, id: 1 }]));
+      await Promise.resolve();
+      vi.advanceTimersByTime(460);
+      flushSync();
+      expect(att.classList.contains('is-dragging')).toBe(true);
+
+      // Lift finger before native startDragAndDrop resolves/rejects.
+      att.dispatchEvent(touchEv('touchend', [], [{ x: 100, y: 120, id: 1 }]));
+      flushSync();
+      resolveStart({ ok: false, error: 'startDragAndDrop failed' });
+      await Promise.resolve();
+      await Promise.resolve();
+      flushSync();
+      expect(toastSpy).not.toHaveBeenCalled();
+      expect(att.classList.contains('is-dragging')).toBe(false);
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+
+      // When native start fails while finger is STILL down, toast IS shown.
+      mocks.startAndroidDeferredDrag.mockResolvedValueOnce({ ok: false, error: 'boom' });
+      // Close action sheet first
+      (document.querySelector('[role="dialog"]') as HTMLElement | null)?.remove();
+      att.dispatchEvent(touchEv('touchstart', [{ x: 100, y: 120, id: 2 }]));
+      await Promise.resolve();
+      vi.advanceTimersByTime(460);
+      await vi.waitFor(() => expect(toastSpy).toHaveBeenCalledWith('ドラッグを開始できませんでした: boom', 'error'));
+    } finally {
+      toastSpy.mockRestore();
+    }
+  });
+
+  it('tracks pressing finger identifier across 2-finger release orders and clears stale drags', async () => {
+    const att = await mountMsg();
+    const f1 = { x: 100, y: 120, id: 1 };
+    const f2 = { x: 200, y: 120, id: 2 };
+
+    // Pressing finger 1 lifts while finger 2 remains on screen -> timer MUST cancel.
+    att.dispatchEvent(touchEv('touchstart', [f1], [f1]));
+    vi.advanceTimersByTime(100);
+    att.dispatchEvent(touchEv('touchend', [f2], [f1]));
+    vi.advanceTimersByTime(500);
+    flushSync();
+    expect(mocks.startAndroidDeferredDrag).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+    // Lifting finger 2 first while finger 1 stays down -> press MUST continue and fire.
+    att.dispatchEvent(touchEv('touchstart', [f1], [f1]));
+    vi.advanceTimersByTime(100);
+    att.dispatchEvent(touchEv('touchend', [f1], [f2]));
+    vi.advanceTimersByTime(400);
+    flushSync();
+    expect(mocks.startAndroidDeferredDrag).toHaveBeenCalledTimes(1);
+    expect(att.classList.contains('is-dragging')).toBe(true);
+
+    // No end notification ever arrives -> fresh 1-finger touchstart clears stale drag state.
+    att.dispatchEvent(touchEv('touchstart', [{ x: 100, y: 120, id: 3 }], [{ x: 100, y: 120, id: 3 }]));
+    flushSync();
+    expect(att.classList.contains('is-dragging')).toBe(false);
+    expect(att.dataset.dragState).toBeUndefined();
+    expect(document.querySelector<HTMLElement>('body > div.ghost')?.hidden).toBe(true);
+
+    // Rotation while holding (rotated: true) returns card without opening action sheet.
+    vi.advanceTimersByTime(460);
+    flushSync();
+    expect(att.classList.contains('is-dragging')).toBe(true);
+    mocks.listeners.get('ownDrop')?.({ dragId: '', position: { x: 220, y: 200 }, moved: false, rotated: true });
+    await vi.waitFor(() => expect(att.classList.contains('is-dragging')).toBe(false));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('scales image attachment textSize with TextZoom and avoids double-scaling the in-app card', async () => {
+    const origGetComputed = window.getComputedStyle;
+    document.documentElement.style.setProperty('--fs-base', '14px');
+    window.getComputedStyle = ((el: Element, pseudo?: string | null) => {
+      const base = origGetComputed.call(window, el, pseudo);
+      const rawFs = (el as HTMLElement).style?.fontSize;
+      return new Proxy(base, {
+        get(target, prop) {
+          if (prop === 'fontSize') {
+            if (rawFs === '100px') return '130px';
+            if (rawFs === 'var(--fs-base)') return '18.2px';
+          }
+          const val = Reflect.get(target, prop, target);
+          return typeof val === 'function' ? val.bind(target) : val;
+        },
+      });
+    }) as typeof window.getComputedStyle;
+    try {
+      const att = await mountMsg();
+      att.dispatchEvent(touchEv('touchstart', [{ x: 100, y: 120 }]));
+      await Promise.resolve();
+      vi.advanceTimersByTime(460);
+      flushSync();
+      expect(mocks.startAndroidDeferredDrag).toHaveBeenCalledTimes(1);
+      const callOpts = (mocks.startAndroidDeferredDrag.mock.calls[0] as unknown[])[1] as {
+        cardMetrics?: { textSize: number; textZoom?: number };
+      };
+      expect(callOpts.cardMetrics?.textSize).toBeCloseTo(18.2, 3);
+      const card = document.querySelector<HTMLElement>('body > div.ghost > .ghost-card')!;
+      expect(parseFloat(card.style.fontSize) * 1.3).toBeCloseTo(18.2, 3);
+    } finally {
+      window.getComputedStyle = origGetComputed;
+    }
   });
 });

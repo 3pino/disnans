@@ -803,7 +803,14 @@ declare global {
        * Downloads only run when an external receiver calls openFile(). Dropping inside the same app
        * triggers no download.
        */
-      dragOut?(items: readonly SharedEntry[], opts?: { dragId?: string; begin?: () => boolean }): Promise<void>;
+      dragOut?(
+        items: readonly SharedEntry[],
+        opts?: {
+          dragId?: string;
+          begin?: () => boolean;
+          cardMetrics?: { textSize: number; iconSize: number; fontFamily?: string; fontWeight?: string };
+        },
+      ): Promise<void>;
     }
 
     interface Sessions {

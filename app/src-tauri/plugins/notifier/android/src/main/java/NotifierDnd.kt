@@ -3,6 +3,7 @@ package dev.disnans.notifier
 import android.content.ClipData
 import android.content.ClipDescription
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import android.view.DragEvent
 import android.view.View
@@ -155,6 +156,7 @@ internal class NotifierDnd(
           val cssY = DndRules.toCssPx(event.y, density)
           if (decision == DndRules.DragDecision.OWN_DRAG) {
             val own = activeOwnDrag
+            own?.recordRotation(currentDisplayRotation(view))
             own?.recordPosition(cssX, cssY)
             if (own != null) {
               if (lastHoverX.isNaN() || abs(event.x - lastHoverX) >= HOVER_MIN_DELTA_PX || abs(event.y - lastHoverY) >= HOVER_MIN_DELTA_PX) {
@@ -212,6 +214,7 @@ internal class NotifierDnd(
           if (decision == DndRules.DragDecision.OWN_DRAG) {
             val own = (event.localState as? DndRules.OwnDragToken) ?: activeOwnDrag
             if (own != null) {
+              own.recordRotation(currentDisplayRotation(view))
               own.recordPosition(cssX, cssY)
               if (own.dragId.isNotEmpty()) emitHover("leave", null, null, own)
               if (own.tryClaim() && bridge.hasListener("dnd_own_drop")) {
@@ -221,7 +224,8 @@ internal class NotifierDnd(
                     .put("dragId", own.dragId)
                     .put("x", cssX.toDouble())
                     .put("y", cssY.toDouble())
-                    .put("moved", own.moved),
+                    .put("moved", own.moved)
+                    .put("rotated", own.rotated),
                 )
               }
             }
@@ -437,12 +441,12 @@ internal class NotifierDnd(
       val desc = ClipDescription(label, DndRules.outgoingMimeTypesFor(mimes))
       val clip = ClipData(desc, ClipData.Item(uris[0]))
       for (i in 1 until uris.size) clip.addItem(ClipData.Item(uris[i]))
-      val token = DndRules.OwnDragToken(args.dragId ?: "")
       val styleArg = args.shadowStyle
       activity.runOnUiThread {
         try {
           cancelActiveShadowAnimation()
           val view = bridge.webView ?: activity.window.decorView
+          val token = DndRules.OwnDragToken(args.dragId ?: "", currentDisplayRotation(view))
           val shadowStyle = resolveShadowStyle(view, styleArg)
           val shadow = FileCardDragShadowBuilder(
             host = view,
@@ -508,12 +512,12 @@ internal class NotifierDnd(
       val desc = ClipDescription(label, DndRules.outgoingMimeTypesFor(mimes))
       val clip = ClipData(desc, ClipData.Item(uris[0]))
       for (i in 1 until uris.size) clip.addItem(ClipData.Item(uris[i]))
-      val tokenObj = DndRules.OwnDragToken(args.dragId ?: "")
       val styleArg = args.shadowStyle
       activity.runOnUiThread {
         try {
           cancelActiveShadowAnimation()
           val view = bridge.webView ?: activity.window.decorView
+          val tokenObj = DndRules.OwnDragToken(args.dragId ?: "", currentDisplayRotation(view))
           val shadowStyle = resolveShadowStyle(view, styleArg)
           val shadow = FileCardDragShadowBuilder(
             host = view,
@@ -567,6 +571,13 @@ internal class NotifierDnd(
     cancelActiveShadowAnimation()
     executor.shutdown()
   }
+
+  private fun currentDisplayRotation(view: View): Int? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      activity.display?.rotation ?: view.display?.rotation
+    } else {
+      view.display?.rotation
+    }
 
   private fun cancelActiveShadowAnimation() {
     val cancel = activeShadowCancel

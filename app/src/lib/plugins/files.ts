@@ -54,7 +54,11 @@ export { parentOf };
  */
 export type FilesDragOut = (
   items: readonly { url: string; name: string; mime: string | null; size: number }[],
-  opts?: { dragId?: string; begin?: () => boolean },
+  opts?: {
+    dragId?: string;
+    begin?: () => boolean;
+    cardMetrics?: { textSize: number; iconSize: number; fontFamily?: string; fontWeight?: string };
+  },
 ) => Promise<void>;
 
 export class PluginFiles {
@@ -236,7 +240,14 @@ export class PluginFiles {
    * Optional (API 21, Android): start a deferred cross-app read-only drag for shared files.
    * Requires the `"files"` permission and derives download URLs from SharedEntry (never raw URLs).
    */
-  async dragOut(items: readonly SharedEntry[], opts: { dragId?: string; begin?: () => boolean } = {}): Promise<void> {
+  async dragOut(
+    items: readonly SharedEntry[],
+    opts: {
+      dragId?: string;
+      begin?: () => boolean;
+      cardMetrics?: { textSize: number; iconSize: number; fontFamily?: string; fontWeight?: string };
+    } = {},
+  ): Promise<void> {
     this.need();
     if (!this.nativeDragOut) throw new PluginError('unsupported', 'files.dragOut は、この環境では使えません');
     if (!Array.isArray(items) || items.length === 0) return;

@@ -80,6 +80,29 @@ describe('左へのスワイプで返信（行の外）', () => {
     drag(target!.querySelector('.message-item')!, [300, 280, 240, 200]);
     expect(reply.get()?.id).toBe('m1');
   });
+
+  it('別の指が画面に触れていても、スワイプ中の指を離せば返信が始まり行が戻る', () => {
+    const el = target!.querySelector('.message-item')!;
+    const makeEv = (type: string, touches: (Pt & { id: number })[], changed: (Pt & { id: number })[]) => {
+      const ev = new Event(type, { bubbles: true, cancelable: true });
+      const t = (p: Pt & { id: number }) => ({ identifier: p.id, clientX: p.x, clientY: p.y });
+      Object.defineProperty(ev, 'touches', { value: touches.map(t) });
+      Object.defineProperty(ev, 'changedTouches', { value: changed.map(t) });
+      return ev;
+    };
+    const other = { id: 2, x: 50, y: 300 };
+    el.dispatchEvent(makeEv('touchstart', [{ id: 1, x: 300, y: 100 }], [{ id: 1, x: 300, y: 100 }]));
+    el.dispatchEvent(makeEv('touchmove', [{ id: 1, x: 260, y: 100 }], [{ id: 1, x: 260, y: 100 }]));
+    el.dispatchEvent(makeEv('touchmove', [{ id: 1, x: 200, y: 100 }], [{ id: 1, x: 200, y: 100 }]));
+    // Lifting the other finger first must NOT trigger reply.
+    el.dispatchEvent(makeEv('touchend', [{ id: 1, x: 200, y: 100 }], [other]));
+    flushSync();
+    expect(reply.get()).toBeNull();
+    // Lifting the swiping finger while the other finger remains down MUST trigger reply.
+    el.dispatchEvent(makeEv('touchend', [other], [{ id: 1, x: 200, y: 100 }]));
+    flushSync();
+    expect(reply.get()?.id).toBe('m1');
+  });
 });
 
 describe('画像の横並びの行の上でのスワイプ', () => {

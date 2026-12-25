@@ -40,21 +40,41 @@ object DndRules {
    * Ensures our own drags never leak to WebView as external HTML5 file drops (which would
    * leave the drop overlay stuck) and plugin own drops can never fire twice.
    */
-  class OwnDragToken(val dragId: String) {
+  class OwnDragToken(val dragId: String, initialRotation: Int? = null) {
     private val claimed = AtomicBoolean(false)
     @Volatile private var hasOrigin = false
     @Volatile private var originX = 0f
     @Volatile private var originY = 0f
-    @Volatile var moved = false
+    @Volatile private var startRotation: Int? = initialRotation
+    @Volatile var rotated = false
       private set
+    @Volatile private var rawMoved = false
+    val moved: Boolean get() = rawMoved && !rotated
 
     fun tryClaim(): Boolean = claimed.compareAndSet(false, true)
+
+    /**
+     * Track display rotation changes so rotating while holding a long-press drag
+     * is never misinterpreted as moving to a new drop target.
+     */
+    fun recordRotation(rotation: Int?) {
+      if (rotation == null) return
+      val initial = startRotation
+      if (initial == null) {
+        startRotation = rotation
+        return
+      }
+      if (rotation != initial) {
+        rotated = true
+      }
+    }
 
     /**
      * Track drag positions in CSS px to detect whether the user moved before lifting.
      * Catches drag-away-and-back gestures so lift-without-moving stays distinct from a drop.
      */
     fun recordPosition(x: Float, y: Float, threshold: Float = DRAG_MOVE_THRESHOLD_CSS_PX) {
+      if (rotated) return
       if (!x.isFinite() || !y.isFinite()) return
       if (!hasOrigin) {
         originX = x
@@ -62,8 +82,8 @@ object DndRules {
         hasOrigin = true
         return
       }
-      if (!moved && hypot((x - originX).toDouble(), (y - originY).toDouble()) >= threshold) {
-        moved = true
+      if (!rawMoved && hypot((x - originX).toDouble(), (y - originY).toDouble()) >= threshold) {
+        rawMoved = true
       }
     }
   }

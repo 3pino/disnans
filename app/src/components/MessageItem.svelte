@@ -90,6 +90,7 @@
   let editor: MessageInput | undefined = $state();
   let pressTimer: ReturnType<typeof setTimeout> | null = null;
   let pressFired = false;
+  let pressTouchId: number | null = null;
   let dragCandidate: { url: string; name: string; mime: string | null; size: number; el: HTMLElement; x: number; y: number } | null = null;
   let rowEl: HTMLElement | undefined = $state();
   const ANDROID_DRAG_DISTANCE = 10;
@@ -158,16 +159,19 @@
       if (!chatDragActive || ev.dragId !== '') return;
       const seq = chatDragSeq;
       const pos = ev.position ?? chatLastPos;
+      const rotated = ev.rotated === true;
       const moved =
-        ev.moved === true ||
-        chatDragMoved ||
-        (chatDragStartPos !== null &&
-          Math.hypot(pos.x - chatDragStartPos.x, pos.y - chatDragStartPos.y) >= ANDROID_DRAG_DISTANCE);
+        !rotated &&
+        (ev.moved === true ||
+          chatDragMoved ||
+          (chatDragStartPos !== null &&
+            Math.hypot(pos.x - chatDragStartPos.x, pos.y - chatDragStartPos.y) >= ANDROID_DRAG_DISTANCE));
       chatSelfDropped = true;
       clearChatDragState();
       finishChatDragBack(pos, seq);
       // Lifting without moving opens the action sheet (same as previous long-press).
-      if (!moved) sheet = true;
+      // Rotating while holding returns the card without opening the sheet or moving.
+      if (!moved && !rotated) sheet = true;
     }).then((u) => {
       if (chatDestroyed) u();
       else unlistenChatOwnDrop = u;
@@ -238,7 +242,8 @@
       nativeCard: true,
     });
     const onStartFail = (err: string) => {
-      if (chatDragSeq !== mySeq) return;
+      // Skip toast and keep dropBack intact if the user already lifted or started another gesture.
+      if (chatDragSeq !== mySeq || chatTouchSeq !== expectedTouchSeq || !chatDragActive) return;
       clearChatDragState();
       chatDragAnim.reset();
       markDraggingElement(null);
@@ -428,9 +433,29 @@
     dragDx = 0;
   }
 
+  function findTouch(list: TouchList | undefined, id: number | null): Touch | null {
+    if (!list || id === null) return null;
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i];
+      if (item && item.identifier === id) return item;
+    }
+    return null;
+  }
+
   function onTouchStart(e: TouchEvent) {
+    if ((e.touches?.length ?? 0) === 1 && (chatDragActive || chatDragAnim.isActive)) {
+      // Recover cleanly if a previous OS drag ended without emitting dnd_own_drop / dnd_drag_ended.
+      chatDragSeq++;
+      clearChatDragState();
+      chatSelfDropped = false;
+      chatDragAnim.reset();
+      markDraggingElement(null);
+    }
     startPress(e);
     const t = e.touches[0];
+    if (e.touches.length === 1 && t) {
+      pressTouchId = typeof t.identifier === 'number' ? t.identifier : null;
+    }
     // 画像の行の上では、行が右の端まで動くまでは、横の動きを行の横スクロールに譲る（onTouchMove）
     swipeRow = e.target instanceof Element ? e.target.closest<HTMLElement>('.attachment-images, .embed-row') : null;
     swipeRowLeft = swipeRow?.scrollLeft ?? 0;
@@ -441,7 +466,8 @@
   }
 
   function onTouchMove(e: TouchEvent) {
-    const t = e.touches[0];
+    const t = pressTouchId !== null ? findTouch(e.touches, pressTouchId) : e.touches[0];
+    if (pressTouchId !== null && !t) return;
     if (chatDragActive) {
       if (e.cancelable) e.preventDefault();
       if (t) {
@@ -481,7 +507,12 @@
   }
 
   function onTouchEnd(e: TouchEvent) {
-    if (e.touches.length > 0) return;
+    if (pressTouchId !== null && e.changedTouches?.length) {
+      if (!findTouch(e.changedTouches, pressTouchId)) return;
+    } else if (e.touches.length > 0) {
+      return;
+    }
+    pressTouchId = null;
     endPress(e);
     if (swipeAxisNow === 'x' && swipeTriggered(dragDx)) {
       vibrate(10);
@@ -490,7 +521,11 @@
     resetSwipe();
   }
 
-  function onTouchCancel() {
+  function onTouchCancel(e: TouchEvent) {
+    if (pressTouchId !== null && e.changedTouches?.length) {
+      if (!findTouch(e.changedTouches, pressTouchId)) return;
+    }
+    pressTouchId = null;
     cancelPress();
     dragCandidate = null;
     resetSwipe();
