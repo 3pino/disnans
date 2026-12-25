@@ -47,7 +47,7 @@ export class NativeCallSession {
   /** ネイティブが生きていると確認した（開始の応答、または生きている状態） */
   private accepted = false;
   private captured: string | null = null;
-  /** 止めたあとで、ネイティブの生きている論理セッション（読み直し・採用の前に止めた場合）。採用の時に止める */
+  /** 止めたあとで、ネイティブの生きている論理セッション（状態の取得・採用の前に止めた場合）。採用の時に止める */
   private stopAfterBoot: string | null = null;
   private readonly retired: string[] = [];
   private bootOk = false;
@@ -163,7 +163,7 @@ export class NativeCallSession {
     }
     if (this.token !== t || this.stopToken === t) return;
     if (!this.gate.acceptRead(s)) {
-      // より新しい状態を見たあとの古い読み直し: 確認できない
+      // より新しい状態を見たあとに届いた、古い取得結果: 確認できない
       this.unknown = true;
       this.hooks.onStartUnknown(code);
       return;

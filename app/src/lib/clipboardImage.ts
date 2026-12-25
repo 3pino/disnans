@@ -18,7 +18,7 @@ export async function readNativeClipboardImage(): Promise<File | null> {
 
 /**
  * 「ファイルを追加」パネルの「クリップボードの画像」。画像が無ければ null。
- * 開くたびに 1 回読む。画像が無い（null）ことが答えで、Web の経路には落とさない
+ * 開くたびに 1 回読む。画像が無い（null）のも正しい結果なので、Web の経路には落とさない
  * （WebView の navigator.clipboard.read は許可の表示を出しうるため、開くたびに出ないように）。
  * - Android: notifier の clipboard_image。コマンドが無い・失敗したときだけ Web の経路（WebView の navigator.clipboard）
  * - デスクトップ（Windows・Linux）: Rust のクリップボード（プラグイン）。失敗は null

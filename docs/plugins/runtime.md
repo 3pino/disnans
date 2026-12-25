@@ -74,7 +74,7 @@ const release = await this.holdBackground({ microphone: true, title: 'ボイス�
 release();
 ```
 
-- **Android**: フォアグラウンドサービス（`microphone` 型）を動かし、通知欄に「通話中」を出します。画面を消す・別のアプリに切り替えるときに、WebView を止めない（タイマーが続く）ようにもします。`microphone: true` は、**マイクの許可を得たあと、アプリが前面にあるときに**呼びます（Android 14 以降の決まり）
+- **Android**: フォアグラウンドサービス（`microphone` 型）を動かし、通知欄に「通話中」を出します。画面を消す・別のアプリに切り替えるときに、WebView を止めない（タイマーが続く）ようにもします。`microphone: true` は、**マイクの許可を得たあと、アプリが前面にあるときに**呼びます（Android 14 以降の仕様）
 - **デスクトップ**: ウィンドウが裏に回っても動くので、何もしません
 - 複数のプラグインが頼んでもよく、最後の1つが解除されたら止まります。プラグインを外すと自動で解除されます
 
@@ -235,8 +235,8 @@ await this.files.purge(trash[0].id);                                // 完全に
 - `upload` の `onProgress` は送った量と全体（バイト）。中止すると `AbortError`（`DOMException`）。途中で中止したとき、サーバーには一時ファイルが残らない（サーバーは一時から rename します）
 - `url` は、本体が作る URL です。画像・PDF の表示に使えます（ヘッダーの付けられない場所でも使えます）
 - `this.files.onChange` は、どのデバイスの変更でも届きます。自分の `upload` の結果を画面に出すときは、`onChange` の遅れを考えてください
-- `this.files.url(entry, { thumb? })` は同期です。`entry` は `list` などが返した項目をそのまま渡します。添付は ID の URL（`thumb` で縮小版）、ゴミ箱の中の項目はパスの URL です（本体の explorer と同じ決まり）
-- `session.onServerChange(cb)`（`disnans.session`）: 接続先のサーバーが変わったとき。サーバーの URL は見えません。旧サーバーの写しを捨てるために使います。解除関数を返します
+- `this.files.url(entry, { thumb? })` は同期です。`entry` は `list` などが返した項目をそのまま渡します。添付は ID の URL（`thumb` で縮小版）、ゴミ箱の中の項目はパスの URL です（本体の explorer と同じ規則）
+- `session.onServerChange(cb)`（`disnans.session`）: 接続先のサーバーが変わったとき。サーバーの URL は見えません。旧サーバーのキャッシュを捨てるために使います。解除関数を返します
 - `disnans.app.platform`: このデバイスの環境（読み取りのみ）。`{ tauri: boolean, os: 'windows' | 'linux' | 'android' | …（分からなければ空）, linuxDesktop: boolean }`
 - `disnans.chat.registerLinkOpener((path, alias) => …)`: 本文のファイルリンクの「開く」を、プラグインに任せます。1 つのみ（後から登録したものが勝ちます）。登録が無ければ、本体の既定（保存・拡大表示）のままです。解除関数を返します。プラグインを外すときに `this.register` で登録すると自動で外れます
 - 古い保存先（`this.legacyData`）: 以前の内蔵のエクスプローラーの一覧の表示（`explorerDirs`）を、一度のみ引き継ぐための移行用の値です。プラグインが**最初に `saveData` するまで**入り、そのあとは `null` です。対象のプラグイン以外は常に `null` です

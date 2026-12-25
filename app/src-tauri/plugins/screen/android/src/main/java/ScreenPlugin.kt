@@ -83,7 +83,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   /** いま小窓になっている */
   @Volatile private var inPip = false
 
-  /** 撮りの要求（許可のダイアログの結果を待つあいだ）。すべてのモードで、この 1 件だけ */
+  /** 画面取得の要求（許可のダイアログの結果を待つあいだ）。すべてのモードで、この 1 件だけ */
   private val gate = CaptureGate<Invoke, CaptureRequest>()
   /** いま中継している画面（無ければ null）と、その番号 */
   @Volatile private var relay: ShareRelayHost? = null
@@ -118,7 +118,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     CaptureService.endSink = null
     gate.pendingId()?.let { CaptureService.cancelReservation(it) }
     (activity as? OnPictureInPictureModeChangedProvider)?.removeOnPictureInPictureModeChangedListener(pipListener)
-    // Activity が消えたら、待ち・中継（送り手）を終えてから画面を止める
+    // Activity が消えたら、許可待ちと中継（送信側）を終えてから画面を止める
     gate.clear()
     stopRelay("activity_destroyed")
     heldPreview = null
@@ -207,7 +207,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.reject("別の画面の共有の確認を待っています", "busy")
         return
       }
-      // 持ち主は、待ちの時点で今の番号に替わる（古い撮りへの停止は、もう届かない）
+      // 持ち主は、許可待ちの時点で今の番号に替わる（古い画面取得への停止は、もう届かない）
       CaptureService.owner.claim(args.captureId)
       // 撮っている途中なら、いったん止めてやり直す（中継も止める）
       stopRelay("restart")
@@ -223,7 +223,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
 
   @ActivityCallback
   fun captureResult(invoke: Invoke, result: ActivityResult) {
-    // 同じ呼び出しの結果だけを取り出す（違う呼び出しの結果は、待ちを消さない）
+    // 同じ呼び出しの結果だけを取り出す（違う呼び出しの結果は、許可待ちの要求を消さない）
     val p = gate.take(invoke)
     if (p == null) {
       invoke.reject("画面の共有がキャンセルされました (cancelled)", "cancelled")
@@ -301,7 +301,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun stopCapture(invoke: Invoke) {
     val id = invoke.getArgs().optLong("captureId", 0L)
-    // 古い画面への停止は、今の待ち・予約・撮りを止めない
+    // 古い画面への停止は、今の許可待ち・予約・画面取得を止めない
     if (!CaptureService.owner.accepts(id)) {
       invoke.resolve()
       return
@@ -317,7 +317,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve()
   }
 
-  /** 中継（送り手）だけを止める。画面は止めない（呼び出し側が決める） */
+  /** 中継（送信側）だけを止める。画面は止めない（呼び出し側が決める） */
   private fun stopRelay(reason: String) {
     clearPreview()
     val h = relay ?: return
@@ -329,7 +329,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     heldPreview = null
   }
 
-  /** 送り手が自分で終わった（通話が終わった・権限・Activity など）。同じ画面なら、画面も止める */
+  /** 送信側が自分で終わった（通話が終わった・権限・Activity など）。同じ画面なら、画面も止める */
   private fun relayEnded(captureId: Long, code: String) {
     activity.runOnUiThread {
       if (relay == null || captureId != relayCaptureId) return@runOnUiThread
@@ -340,7 +340,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  /** 画面の撮りが終わった（システムの停止など）。同じ画面の中継なら、送り手も終える */
+  /** 画面の取得が終わった（システムの停止など）。同じ画面の中継なら、送信側も終える */
   private fun onCaptureEnded(captureId: Long, reason: String) {
     if (relay != null && captureId == relayCaptureId) {
       // ログに入る理由は固定の code だけ（例外の文言は JS へ渡すだけで、ネイティブのログには出さない）
@@ -359,7 +359,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     // 見せる前の確認（前面か・番号・中継の状態）は、画面のスレッドの中で行う（後から変わっていても、古い画像を出さない）
     activity.runOnUiThread {
       if (webView == null || !hasListener("capture_frame")) return@runOnUiThread
-      // 今の画面の画像だけを見せる（撮りが替わっていたら、古い画像は捨てる）
+      // 今の画面の画像だけを見せる（画面取得が替わっていたら、古い画像は捨てる）
       if (f.captureId != 0L && f.captureId != CaptureService.owner.current()) return@runOnUiThread
       if (!RelayPolicy.deliverPreview(relay != null, RelayPolicy.previewVisible(resumed, inPip))) {
         // 見えていない間は、閉じたページに溜めない。最新の 1 枚だけを覚えておく

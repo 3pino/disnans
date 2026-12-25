@@ -21,7 +21,7 @@ export function coreManifest(id: string): Manifest | null {
   return LOCK[id]?.manifest ?? null;
 }
 
-/** 同梱の中身の識別子（読み直しの sig に使う） */
+/** 同梱の中身の識別子（再読み込みの sig に使う） */
 export function coreSig(id: string): string {
   return `core:${LOCK[id]?.files['main.js'] ?? ''}`;
 }

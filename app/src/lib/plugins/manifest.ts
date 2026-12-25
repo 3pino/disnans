@@ -9,7 +9,7 @@ export const PLUGIN_ID_RE = /^[a-z0-9-]{2,32}$/;
 export const MANIFEST_ICON_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 /**
- * manifest.json を読む（サーバーの決まりに合わせる。description / author は省略すると空、minApiVersion は 1、icon は省略できる）。
+ * manifest.json を読む（サーバーの仕様に合わせる。description / author は省略すると空、minApiVersion は 1、icon は省略できる）。
  * 読めなければ、利用者に見せる文言の Error を投げる。
  */
 export function parseManifest(text: string): Manifest {

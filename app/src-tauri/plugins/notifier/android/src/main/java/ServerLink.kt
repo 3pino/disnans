@@ -4,7 +4,7 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 /**
- * サーバーへの接続の共通の決まり: URL の変換（http→ws の /api/ws）、OkHttp の既定、開発用の身元の検査。
+ * サーバーへの接続の共通の処理: URL の変換（http→ws の /api/ws）、OkHttp の既定、開発用の身元の検査。
  * 再接続・待ち時間の方針は、各経路（通知・通話・既読）がそれぞれ持つ（ここでは決めない）。
  */
 internal object ServerLink {

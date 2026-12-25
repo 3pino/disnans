@@ -99,7 +99,7 @@ pub enum SharedOp {
         overwrite: Option<bool>,
     },
     /// コピー。共有フォルダのファイル・フォルダ、または添付が元になる。フォルダは共有内への再帰コピーのみ。
-    /// `overwrite` の決まりは `Move` と同じ。
+    /// `overwrite` の仕様は `Move` と同じ。
     Copy {
         from: String,
         to: String,

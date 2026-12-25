@@ -5,7 +5,7 @@ import { errorMessage } from './types';
 /**
  * プラグインに渡す例外（disnans.PluginError）。`code` は機械向けの語で、表示用の文は message。
  *
- * code の決まり:
+ * code の規則:
  * - サーバーのエラー（HTTP の失敗）は、サーバーの code をそのまま使う（例: `not_found`、`version_conflict`）
  * - 本体側の失敗は次の語を使う:
  *   - `disconnected`: サーバーに届かなかった（通信の失敗）

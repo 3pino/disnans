@@ -30,7 +30,7 @@ function denied(): PluginError {
 }
 
 /**
- * パスの決まり（サーバーの検査の手前で、明らかに正しくないものを invalid_argument にする）。
+ * パスの規則（サーバーの検査の手前で、明らかに正しくないものを invalid_argument にする）。
  * 区切りは `/`。空の区切り・`.`・`..` は使えない。空文字（直下）は allowRoot のときだけ。
  */
 export function checkSharedPath(path: unknown, allowRoot = false): string {
@@ -143,7 +143,7 @@ export class PluginFiles {
     return this.call(() => this.api.move(f, t, opts.overwrite === true));
   }
 
-  /** コピー。opts.overwrite の決まりは move と同じ */
+  /** コピー。opts.overwrite の仕様は move と同じ */
   async copy(from: string, to: string, opts: FileCopyOptions = {}): Promise<SharedEntry> {
     this.need();
     const f = checkSharedPath(from);
@@ -161,7 +161,7 @@ export class PluginFiles {
   // ---- API 19 ----
 
   /**
-   * <img>・<a> で使える URL（同期）。項目から、explorer と同じ決まり（lib/explorer/urls.ts の readUrl）で作る。
+   * <img>・<a> で使える URL（同期）。項目から、explorer と同じ規則（lib/explorer/urls.ts の readUrl）で作る。
    * 添付は ID の URL（thumb なら縮小版）、ゴミ箱の中の項目は共有フォルダのパスの URL
    */
   url(entry: SharedEntry, opts: { thumb?: boolean } = {}): string {

@@ -58,7 +58,7 @@
 | GET | `/api/files/{id}/thumb` | サムネイル（WebP。画像と、PDF の 1 ページ目。無ければ `404`） | バイナリ |
 | DELETE | `/api/files/{id}` | 投稿前のアップロードを取り消す。本人の、どの本文にも投稿されていない添付のみ（他の人のもの・投稿済み・`attachments/` のライブラリは `403`、無ければ `404`） | `204` |
 | — | `/api/shared`（一覧・取得・作成・削除・移動・コピー） | 共有フォルダ。[shared-folder.md](shared-folder.md) | — |
-| POST | `/api/notify/sample` | 自分にサンプルの `notify` を送る（通知の動作確認用）。送り先は、リクエストと同じ IP アドレス（デバイス）からの接続のみ | `204` |
+| POST | `/api/notify/sample` | 自分にサンプルの `notify` を送る（通知の動作確認用）。送信先は、リクエストと同じ IP アドレス（デバイス）からの接続のみ | `204` |
 | GET | `/api/plugins` | 自分に見えるプラグイン・テーマの一覧（みんなのものと自分専用のもの。ID 順） | `PluginInfo[]` |
 | POST | `/api/plugins` | プラグイン・テーマの配布・更新（multipart、フィールド名 `file` を複数、`visibility`） | `PluginInfo` |
 | DELETE | `/api/plugins/{id}` | プラグイン・テーマの削除 | `204` |

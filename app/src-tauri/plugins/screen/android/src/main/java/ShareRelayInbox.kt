@@ -3,7 +3,7 @@ package dev.disnans.screen
 /**
  * 中継への受信キュー（純粋）。受け取ったものは、上限のある形で持つ。
  * フレームは最新の 1 枚だけ。通話の出来事（人の一覧・問い合わせ）は、合わせて 1 つずつ。
- * 実行を起こすのは、起きていないときの 1 回だけ（待ちが積み上がらない）。閉じたら、待ちを捨てて以後は受けない。
+ * 実行を起こすのは、起きていないときの 1 回だけ（未処理の実行が積み上がらない）。閉じたら、未処理分を捨てて以後は受けない。
  */
 class RelayInbox {
   /** 1 回の実行で、まとめて取り出したもの */
@@ -46,7 +46,7 @@ class RelayInbox {
     return true
   }
 
-  /** 実行の側が呼ぶ。待ちを取り出し、次の受け付けは改めて起こせるようにする */
+  /** 実行の側が呼ぶ。未処理分を取り出し、次の受け付けは改めて起こせるようにする */
   fun take(): Batch? = synchronized(lock) {
     scheduled = false
     if (closed) {
@@ -62,7 +62,7 @@ class RelayInbox {
     if (b.frame == null && b.members == null && b.query == null) null else b
   }
 
-  /** 受け付けを止める。待ちは捨てる（以後の受け付けは無視する） */
+  /** 受け付けを止める。未処理分は捨てる（以後の受け付けは無視する） */
   fun close() = synchronized(lock) {
     closed = true
     frame = null

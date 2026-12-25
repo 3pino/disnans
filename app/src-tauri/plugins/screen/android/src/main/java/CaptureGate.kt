@@ -1,17 +1,17 @@
 package dev.disnans.screen
 
-/** 許可のダイアログを待っている撮りの要求（すべてのモードで、この 1 件だけ） */
+/** 許可のダイアログを待っている画面取得の要求（すべてのモードで、この 1 件だけ） */
 class PendingCapture<I : Any, P>(val invoke: I, val captureId: Long, val payload: P)
 
 /**
- * 撮りの要求の受け付け（純粋）。同時に 1 件まで。
+ * 画面取得の要求の受け付け（純粋）。同時に 1 件まで。
  * 結果（許可・取り消し）は、要求したのと同じ呼び出し（invoke の同一性）でだけ取り出す。
- * 違う呼び出しの結果は、待ちを消さない。
+ * 違う呼び出しの結果は、許可待ちの要求を消さない。
  */
 class CaptureGate<I : Any, P> {
   private var pending: PendingCapture<I, P>? = null
 
-  /** 要求を待ちにする。false は、他の要求が待っている（busy） */
+  /** 要求を許可待ちにする。false は、他の要求が許可待ち（busy） */
   @Synchronized
   fun begin(invoke: I, captureId: Long, payload: P): Boolean {
     if (pending != null) return false
@@ -28,7 +28,7 @@ class CaptureGate<I : Any, P> {
     return p
   }
 
-  /** 番号が一致する待ちだけを取り消す（番号 0 は、番号のない待ちに一致する） */
+  /** 番号が一致する許可待ちの要求だけを取り消す（番号 0 は、番号のない要求に一致する） */
   @Synchronized
   fun cancelIf(captureId: Long): Boolean {
     val p = pending ?: return false
@@ -37,14 +37,14 @@ class CaptureGate<I : Any, P> {
     return true
   }
 
-  /** 待っている要求の番号（無ければ null）。撮りが始まる前から、この番号は今のものとして扱う */
+  /** 待っている要求の番号（無ければ null）。画面取得が始まる前から、この番号は今のものとして扱う */
   @Synchronized
   fun pendingId(): Long? = pending?.captureId
 
   @Synchronized
   fun isBusy(): Boolean = pending != null
 
-  /** 後始末（Activity が消えるとき）。待ちを捨てる */
+  /** 後始末（Activity が消えるとき）。許可待ちの要求を捨てる */
   @Synchronized
   fun clear() {
     pending = null
@@ -74,14 +74,14 @@ class CaptureStarts<P : Any> {
   }
 }
 
-/** 撮りの持ち主。番号 0 は正の番号の撮りには届かない（ワイルドカードにしない）。 */
+/** 画面取得の持ち主。番号 0 は正の番号の画面取得には届かない（ワイルドカードにしない）。 */
 class CaptureOwner {
   private var id: Long? = null
 
   @Synchronized
   fun current(): Long? = id
 
-  /** 新しい撮りが持ち主になる（待ちの時点で。撮りが始まるのを待たない） */
+  /** 新しい画面取得が持ち主になる（許可待ちの時点で。画面取得が始まるのを待たない） */
   @Synchronized
   fun claim(captureId: Long) {
     id = captureId

@@ -35,7 +35,7 @@ export const RECENT_TILE_MAX = 140;
 /** 並べる件数の上限。実際の件数は、画面の半分の高さに入るだけ（小さい画面では少なくなる） */
 export const RECENT_IMAGE_MAX = 24;
 
-/** 枠の決まり（列数・タイルの幅・行数・入る件数） */
+/** 枠の寸法（列数・タイルの幅・行数・入る件数） */
 export type RecentGridFit = { cols: number; tile: number; rows: number; capacity: number };
 
 /**

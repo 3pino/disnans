@@ -9,7 +9,7 @@ import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
- * 通話の音声の純粋な処理（Android に依存しない）。web 版の `app/src/lib/call/pure.ts` と同じ決まり。
+ * 通話の音声の純粋な処理（Android に依存しない）。web 版の `app/src/lib/call/pure.ts` と同じ仕様。
  * 形式: 16kHz・モノラル・PCM16（リトルエンディアン）。送る 1 フレームは 800 サンプル（50ms）。
  * 照合: `src/test/resources/native-call/golden-v1.json`（pure.ts の出力から作った固定の値）。
  * 同じでない点（ネイティブ固有）: 送信の前処理（エコー消去・雑音抑制・自動音量）はデバイスの標準の効果で、

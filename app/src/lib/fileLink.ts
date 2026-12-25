@@ -1,4 +1,4 @@
-// 本文のファイルリンク（`[別名](attachments/名前)`・`![…](パス)`）と、添付の表示・操作の決まり。見た目は部品（components）が持つ。
+// 本文のファイルリンク（`[別名](attachments/名前)`・`![…](パス)`）と、添付の表示・操作の仕様。見た目は部品（components）が持つ。
 
 import type { Message } from './protocol/Message';
 import type { SharedEntry } from './protocol/SharedEntry';
@@ -11,7 +11,7 @@ const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|avif)$/i;
 
 /**
  * 画像か。mime が画像ならそれで決める。mime が無い・汎用（application/octet-stream）のときは拡張子で見る。
- * 送り手が種類を付けられなかった添付（古い行や、サーバーの既定の値）は拡張子で見る。新しい添付はサーバーが拡張子から種類を決める
+ * 送信側が種類を付けられなかった添付（古い行や、サーバーの既定の値）は拡張子で見る。新しい添付はサーバーが拡張子から種類を決める
  */
 export function isImage(name: string, mime?: string | null): boolean {
   if (mime && mime !== 'application/octet-stream') return mime.startsWith('image/');
@@ -53,13 +53,13 @@ export type FileLinkView =
   /** 埋め込みのファイル（カード） */
   | { kind: 'embedFile'; href: string; name: string; size: number };
 
-/** 本文のリンクの先の、共有フォルダのパス。`/` を含まない名前は添付（`attachments/名前`）。サーバーの `[[名前]]` の決まりと同じ */
+/** 本文のリンクの先の、共有フォルダのパス。`/` を含まない名前は添付（`attachments/名前`）。サーバーの `[[名前]]` の仕様と同じ */
 export function linkPath(path: string): string {
   return path.includes('/') ? path : `attachments/${path}`;
 }
 
 /**
- * ファイルリンク 1 つの表示の決まり。
+ * ファイルリンク 1 つの表示の仕様。
  * - 見つかった項目は、画像か・フォルダか・埋め込みかで分ける。画像は添付の ID があれば、その URL を使う
  * - 見つからず、同じ名前の削除された添付があれば「削除されたファイル」（一覧に今あるものが優先）
  */
@@ -106,7 +106,7 @@ export function attachmentActionText(e: unknown): string {
 /** 本文の中の添付のリンク（`attachments/` のもの。`[[attachments/名前|別名]]`・`![別名](attachments/名前)` など） */
 export type AttachmentRef = { start: number; end: number; name: string; alias: string | null; embed: boolean };
 
-// `[[名前]]`（`/` を含まない）は `attachments/名前` と同じ（サーバーの決まり。送信の途中の本文は、この書き方のまま）
+// `[[名前]]`（`/` を含まない）は `attachments/名前` と同じ（サーバーの仕様。送信の途中の本文は、この書き方のまま）
 const WIKI_LINK = /(!?)\[\[(?:attachments\/)?([^\]|\r\n/]+)(?:\|([^\]\r\n]*))?\]\]/g;
 const MD_LINK_HEAD = /(!?)\[([^\[\]\r\n]+)\]\(attachments\//g;
 

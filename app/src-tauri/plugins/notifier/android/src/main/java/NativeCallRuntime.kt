@@ -204,7 +204,7 @@ object NativeCallRecovery {
  */
 object NativeCallSticky {
   /**
-   * 戻り値の決まり。生きている通話（前景）が残るあいだは、古い意図や遅れた開始でも STICKY を保つ。
+   * 戻り値の規則。生きている通話（前景）が残るあいだは、古い意図や遅れた開始でも STICKY を保つ。
    * 残らないときは、通話の操作（ミュート・スピーカーミュート）と再起動だけが STICKY。
    * 有効な切断は、このあとサービスを止める（その停止が優先する）。
    */
@@ -756,7 +756,7 @@ class NativeCallRuntime(
     val runId = runSeq
     val previous = audioPort
     audioPort = null
-    // 前の録音は、解放を確認するまで保持する（上限の待ちを越えたら、新しい録音は開かない）
+    // 前の録音は、解放を確認するまで保持する（上限の待ち時間を超えたら、新しい録音は開かない）
     previous?.let { retire(it) }
     currentRun = runId
     runSession = s

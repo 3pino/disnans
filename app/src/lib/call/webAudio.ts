@@ -62,7 +62,7 @@ export function errName(e: unknown): string {
 
 /** AudioContext が動いている（running）のに出力の時計が進まないのが、この時間続いたら音の経路を作り直す */
 const STALL_MS = 3000;
-/** 作り直しの間隔（作り直しても止まったままのとき、何度も作り直さないため） */
+/** 再作成の間隔（作り直しても止まったままのとき、何度も作り直さないため） */
 const REBUILD_MIN_MS = 10000;
 const KEEPALIVE_HZ = 20;
 /**
@@ -125,7 +125,7 @@ export class WebAudio {
 
   constructor(private readonly h: CallHost, private readonly send: (ev: ClientEvent) => void) {}
 
-  /** 出力の時計（ctx.currentTime）の見張り。進まないまま止まっているかを見る */
+  /** 出力の時計（ctx.currentTime）の監視。進まないまま止まっているかを見る */
   private stallCtxTime = -1;
   private stallSince: number | null = null;
   private lastRebuildAt = Number.NEGATIVE_INFINITY;
@@ -457,7 +457,7 @@ export class WebAudio {
     // 診断: マイクの塊が取れた時刻（ctx の時計）から、ここ（メインスレッド）に来るまでの遅れ
     if (at !== undefined && this.ctx) {
       const lag = this.ctx.currentTime - at - chunk.length / this.ctx.sampleRate;
-      callLatency.add('取り出し後の待ち', Math.max(0, lag) * 1000);
+      callLatency.add('取り出し後の待ち時間', Math.max(0, lag) * 1000);
     }
     // サーバーの一覧に自分が載るまで送らない（call.emit は制御のチェーンの外。先に着くと not_in_call になる）
     if (!this.h.listed || !this.resampler || this.entries.size === 0) {
@@ -563,7 +563,7 @@ export class WebAudio {
 
   // ---- 開始・終了 ----
 
-  /** 開いたマイクを覚え、AudioContext・マイクの接続・出力の見張りを作る（参加の途中。失敗したら例外） */
+  /** 開いたマイクを覚え、AudioContext とマイクの接続を作って、出力の監視を始める（参加の途中。失敗したら例外） */
   async start(stream: MediaStream): Promise<void> {
     this.localStream = stream;
     this.ctx = makeCallContext();

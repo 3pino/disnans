@@ -45,7 +45,7 @@ export function getServerUrl(): string {
 
 const serverChangeListeners = new Set<() => void>();
 
-/** 接続先のサーバーが変わったとき（旧サーバーの手元の写しを捨てるため）に呼ばれる。解除関数を返す */
+/** 接続先のサーバーが変わったとき（旧サーバーの手元のキャッシュを捨てるため）に呼ばれる。解除関数を返す */
 export function onServerChange(fn: () => void): () => void {
   serverChangeListeners.add(fn);
   return () => serverChangeListeners.delete(fn);

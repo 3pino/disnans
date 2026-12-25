@@ -1,4 +1,4 @@
-/** 本体の送り手・設定・プレビューで共有する、画像の選択肢。 */
+/** 本体の送信側・設定・プレビューで共有する、画像の選択肢。 */
 export type QualityPreset = { readonly label: string; readonly maxEdge: number; readonly quality: number };
 export type ColorMode = 'full' | 'c256' | 'gray';
 export const QUALITY_PRESETS: Readonly<Record<'p480' | 'p720' | 'p1080', QualityPreset>> = Object.freeze({

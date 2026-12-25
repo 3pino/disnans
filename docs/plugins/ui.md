@@ -439,7 +439,7 @@ ui.setImmersive(on: boolean): Promise<boolean>
 ## CSS クラス
 
 `disnans.ui` を使わずに、同じクラスを付けた要素を自分で作っても同じ見た目になります。
-クラス名の決まりは、部品が `.part`、部品の中が `.part-child`、状態が `.part-state` です。
+クラス名の規則は、部品が `.part`、部品の中が `.part-child`、状態が `.part-state` です。
 
 | クラス | 内容 | 作る関数 |
 |---|---|---|

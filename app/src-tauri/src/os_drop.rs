@@ -56,7 +56,7 @@ pub struct OsDropEvent {
     id: Option<u64>,
     error: Option<String>,
     roots: Vec<RootInfo>,
-    /// 根にできなかったもの（シンボリックリンク・読めないもの・名前の決まりに合わないもの）の名前
+    /// 根にできなかったもの（シンボリックリンク・読めないもの・名前の規則に合わないもの）の名前
     skipped: Vec<String>,
     position: Option<PhysicalPoint>,
 }
