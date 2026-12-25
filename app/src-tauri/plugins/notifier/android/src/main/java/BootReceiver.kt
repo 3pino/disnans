@@ -25,7 +25,7 @@ class BootReceiver : BroadcastReceiver() {
     } catch (ex: Exception) {
       // Android 12 以降は、起動時（バックグラウンド）から FGS を始められないことがある（機種や OS の版による）。
       // 黙って通知が来なくなるのを避けるため、アプリを開くよう通知する
-      DiagLog.w("[notify] 起動時に常駐サービスを起動できませんでした", ex, includeErrorMessage = true)
+      DiagLog.w("[notify] could not start the background service at boot", ex, includeErrorMessage = true)
       NotifyService.askToOpen(context)
     }
   }

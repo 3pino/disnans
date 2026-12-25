@@ -58,7 +58,7 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
   override fun load(webView: WebView) {
     this.webView = webView
     DiagLog.init(activity)
-    DiagLog.i("[app] 起動しました（${DeviceState.appVersion(activity)}）")
+    DiagLog.i("[app] started ${DeviceState.appVersion(activity)}")
     notifications.load()
     call.load()
     share.handle(activity.intent)

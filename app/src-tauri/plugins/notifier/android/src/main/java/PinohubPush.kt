@@ -63,7 +63,7 @@ internal fun PushRoute.apply(context: Context) {
     try {
       NotifyService.start(context)
     } catch (ex: Exception) {
-      DiagLog.w("[notify] 常駐サービスを起動できませんでした", ex, includeErrorMessage = true)
+      DiagLog.w("[notify] could not start the background service", ex, includeErrorMessage = true)
     }
   }
 }

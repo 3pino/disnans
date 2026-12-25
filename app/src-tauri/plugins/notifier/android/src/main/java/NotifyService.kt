@@ -36,6 +36,9 @@ class NotifyService : Service() {
     private const val ONGOING_ID = 1
     private const val BACKOFF_BASE_MS = 1_000L
     private const val BACKOFF_MAX_MS = 60_000L
+    /** Every attempt is logged while the delays grow, then only every [LOG_EVERY]th (about 30 minutes) */
+    private const val LOG_ALL_FAILURES = 6
+    private const val LOG_EVERY = 30
 
     /** 通知を開いたときにアプリへ渡す値 */
     const val EXTRA_OPEN = "dev.disnans.notifier.OPEN"
@@ -78,7 +81,7 @@ class NotifyService : Service() {
       try {
         context.getSystemService(NotificationManager::class.java).notify(ASK_OPEN_ID, n)
       } catch (ex: SecurityException) {
-        DiagLog.w("[notify] 「アプリを開いて」の通知を表示できませんでした", ex, includeErrorMessage = true)
+        DiagLog.w("[notify] could not show the notification that asks to open the app", ex, includeErrorMessage = true)
       }
     }
 
@@ -107,6 +110,9 @@ class NotifyService : Service() {
   private val readClient = newReadMarkerClient()
   private var socket: WebSocket? = null
   private var attempt = 0
+  /** Failed attempts since the last connection or network change, and what the last logged one said */
+  private var failures = 0
+  private var lastFailure: String? = null
   private var stopped = false
   private val reconnect = Runnable { connect() }
   private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -142,6 +148,7 @@ class NotifyService : Service() {
     DiagLog.i("[notify] onStartCommand restarted=${intent == null} flags=$flags")
     stopped = false
     attempt = 0
+    resetFailures()
     socket?.cancel()
     socket = null
     connect()
@@ -206,6 +213,7 @@ class NotifyService : Service() {
           currentNetwork = network
           handler.removeCallbacks(reconnect)
           attempt = 0
+          resetFailures()
           connect()
         }
       }
@@ -228,7 +236,7 @@ class NotifyService : Service() {
       getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(cb)
       networkCallback = cb
     } catch (ex: Exception) {
-      DiagLog.w("[notify] ネットワークの監視を開始できませんでした", ex, includeErrorMessage = true)
+      DiagLog.w("[notify] could not watch the network", ex, includeErrorMessage = true)
     }
   }
 
@@ -247,11 +255,11 @@ class NotifyService : Service() {
     val request = try {
       Request.Builder().url(ServerLink.wsUrl(base)).build()
     } catch (ex: IllegalArgumentException) {
-      DiagLog.w("[notify] サーバーの URL が不正です: ${DiagLog.safeUrl(base)}", ex)
+      DiagLog.w("[notify] invalid server URL: ${DiagLog.safeUrl(base)}", ex)
       stopSelf()
       return
     }
-    DiagLog.i("[notify] つなぎます: ${DiagLog.safeUrl(request.url.toString())}")
+    if (logsThisAttempt()) DiagLog.i("[notify] connecting to ${DiagLog.safeUrl(request.url.toString())}")
     socket = client.newWebSocket(request, Listener(gen, base))
   }
 
@@ -259,9 +267,28 @@ class NotifyService : Service() {
     if (stopped) return
     val delay = minOf(BACKOFF_MAX_MS, BACKOFF_BASE_MS shl minOf(attempt, 6))
     attempt++
-    DiagLog.i("[notify] ${delay}ms 後につなぎ直します（${attempt} 回目）")
+    if (logsThisAttempt()) DiagLog.i("[notify] reconnecting in ${delay}ms (attempt $attempt)")
     handler.removeCallbacks(reconnect)
     handler.postDelayed(reconnect, delay)
+  }
+
+  /** Retries would push the other lines out of the log while the server cannot be reached */
+  private fun logsThisAttempt(): Boolean = failures <= LOG_ALL_FAILURES || failures % LOG_EVERY == 0
+
+  /** A failure is logged when it says something new, and every [LOG_EVERY]th time */
+  private fun logFailure(status: Int?, error: Throwable) {
+    failures++
+    // Network errors name only the server's address and the failure; a stack helps only for other errors
+    val network = error is IOException
+    val summary = "HTTP ${status ?: "-"} ${error.javaClass.simpleName}${if (network) ": ${error.message}" else ""}"
+    if (summary == lastFailure && failures % LOG_EVERY != 0) return
+    lastFailure = summary
+    DiagLog.w("[notify] could not connect (failure $failures): $summary", error.takeUnless { network })
+  }
+
+  private fun resetFailures() {
+    failures = 0
+    lastFailure = null
   }
 
   /** この接続（世代）のまま、メインのスレッドで処理する。古い接続・停止後は何もしない */
@@ -276,6 +303,8 @@ class NotifyService : Service() {
     override fun onOpen(webSocket: WebSocket, response: Response) {
       onCurrent(gen, webSocket) {
         attempt = 0
+        if (failures > 0) DiagLog.i("[notify] connected after $failures failed attempts")
+        resetFailures()
         setConnected(true)
       }
     }
@@ -299,14 +328,14 @@ class NotifyService : Service() {
     }
 
     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-      // Network errors name only the server's address and the failure
-      DiagLog.w("[notify] 接続に失敗しました（HTTP ${response?.code ?: "-"}）", t, includeErrorMessage = t is IOException)
-      lost(webSocket)
+      val status = response?.code
+      lost(webSocket) { logFailure(status, t) }
     }
 
-    private fun lost(webSocket: WebSocket) {
+    private fun lost(webSocket: WebSocket, log: () -> Unit = {}) {
       handler.post {
         if (webSocket !== socket) return@post
+        log()
         // この接続の既読の同期と結果は、もう使わない（次の接続で読み直す）
         owner.beginConnection()
         socket = null

@@ -39,7 +39,7 @@ object CallAudio {
       defaultOf(list(context))?.let { set(context, it.id) }
     } catch (e: Exception) {
       // 経路を整えられなくても通話は続ける（デバイスの既定の経路を使う）
-      DiagLog.w("[call] 音の経路を整えられませんでした。デバイスの既定の経路を使います", e, includeErrorMessage = true)
+      DiagLog.w("[call] could not set up the audio route, so the device's default is used", e, includeErrorMessage = true)
     }
   }
 
@@ -65,7 +65,7 @@ object CallAudio {
       }
       previousMode?.let { am.mode = it }
     } catch (e: Exception) {
-      DiagLog.w("[call] 音の経路を元に戻せませんでした", e, includeErrorMessage = true)
+      DiagLog.w("[call] could not restore the audio route", e, includeErrorMessage = true)
     }
     previousMode = null
   }
@@ -81,7 +81,7 @@ object CallAudio {
   fun list(context: Context): List<AudioOutput> = try {
     listOrThrow(context)
   } catch (e: Exception) {
-    DiagLog.w("[call] 出力先の一覧を取得できませんでした（既定の経路を使います）", e, includeErrorMessage = true)
+    DiagLog.w("[call] could not list the outputs, so the default route is used", e, includeErrorMessage = true)
     emptyList()
   }
 
@@ -127,7 +127,7 @@ object CallAudio {
   fun current(context: Context): String? = try {
     currentOrThrow(context)
   } catch (e: Exception) {
-    DiagLog.w("[call] 今の出力先を取得できませんでした", e, includeErrorMessage = true)
+    DiagLog.w("[call] could not get the current output", e, includeErrorMessage = true)
     null
   }
 
@@ -156,7 +156,7 @@ object CallAudio {
   fun set(context: Context, id: String): Boolean = try {
     setOrThrow(context, id)
   } catch (e: Exception) {
-    DiagLog.w("[call] 出力先を切り替えられませんでした（既定の経路のまま）", e, includeErrorMessage = true)
+    DiagLog.w("[call] could not switch the output, so the default route stays", e, includeErrorMessage = true)
     false
   }
 
