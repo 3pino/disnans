@@ -357,6 +357,7 @@ pub fn run() {
                 if let Some(dir) = app.diag().logs_dir() {
                     diag::install_panic_hook(dir.to_path_buf());
                 }
+                diag::remove_old_logs_at_start(app.handle());
                 // 共有の設定と下書きは、アプリのデータの中に置く（Android には HOME が無い）
                 client_storage::use_app_data_root(app.path().app_data_dir()?);
                 Ok(())
@@ -408,6 +409,8 @@ pub fn run() {
             // Linux の WebKitGTK は、WebRTC とメディアストリーム（getUserMedia）が既定でオフ
             #[cfg(target_os = "linux")]
             enable_webrtc(app);
+            #[cfg(any(windows, target_os = "linux"))]
+            diag::remove_old_logs_at_start(app.handle());
             dev_cli::init(app.handle());
             client_storage::watch_settings(app.handle());
             Ok(())

@@ -7,8 +7,8 @@ use std::any::Any;
 use std::panic::Location;
 use std::path::{Path, PathBuf};
 
-use tauri::{Manager, Wry};
-use tauri_plugin_diag::{diag_log, DiagConfig, DiagHookContext};
+use tauri::{AppHandle, Manager, Wry};
+use tauri_plugin_diag::{diag_log, DiagConfig, DiagExt, DiagHookContext};
 
 use crate::chat_bridge::ChatHub;
 
@@ -23,15 +23,16 @@ pub fn config() -> DiagConfig<Wry> {
         )
         .server_url(server_url)
         .clear_extra(|ctx| {
-            if let Some(dir) = ctx.logs_dir {
-                remove_old_logs(dir);
-            }
-            // The copies earlier versions made for the share sheet
-            #[cfg(target_os = "android")]
-            if let Ok(cache) = ctx.app.path().app_cache_dir() {
-                let _ = std::fs::remove_dir_all(cache.join("diag-export"));
-            }
+            remove_old_files(ctx.logs_dir, ctx.app.path().app_cache_dir().ok().as_deref());
         })
+}
+
+/// Removes at start what earlier versions left, which can hold message text. In the background, so
+/// that a slow disk does not hold the app up; what cannot be removed is left for 削除.
+pub fn remove_old_logs_at_start(app: &AppHandle) {
+    let logs_dir = app.diag().logs_dir().map(Path::to_path_buf);
+    let cache_dir = app.path().app_cache_dir().ok();
+    std::thread::spawn(move || remove_old_files(logs_dir.as_deref(), cache_dir.as_deref()));
 }
 
 /// Where reports go: pinohub's server, else the server of the chat connection.
@@ -55,8 +56,13 @@ fn server_root(url: &str) -> String {
 }
 
 /// Earlier versions kept their log in `logs/diag/`, where it can hold message text (plugin output,
-/// server errors). Reports never read it; clearing the log removes it.
-fn remove_old_logs(logs_dir: &Path) {
+/// server errors), and copied it into the cache for the Android share sheet. Reports never read
+/// either.
+fn remove_old_files(logs_dir: Option<&Path>, cache_dir: Option<&Path>) {
+    if let Some(cache_dir) = cache_dir {
+        let _ = std::fs::remove_dir_all(cache_dir.join("diag-export"));
+    }
+    let Some(logs_dir) = logs_dir else { return };
     let _ = std::fs::remove_dir_all(logs_dir.join("diag"));
     let _ = std::fs::remove_dir_all(logs_dir.join("diag.moving"));
     // Android before v0.2.98-beta.7 used `filesDir/diag`; the logs folder is
@@ -122,16 +128,23 @@ mod tests {
     }
 
     #[test]
-    fn clearing_removes_the_logs_of_earlier_versions() {
+    fn only_what_earlier_versions_left_is_removed() {
         let dir = tempfile::tempdir().unwrap();
-        let old = dir.path().join("diag");
+        let logs = dir.path().join("logs");
+        let cache = dir.path().join("cache");
+        let old = logs.join("diag");
+        let copies = cache.join("diag-export");
         std::fs::create_dir_all(&old).unwrap();
+        std::fs::create_dir_all(&copies).unwrap();
         std::fs::write(old.join("diag.log"), "old").unwrap();
-        std::fs::write(dir.path().join("app.log"), "new").unwrap();
+        std::fs::write(logs.join("app.log"), "new").unwrap();
 
-        remove_old_logs(dir.path());
+        remove_old_files(Some(&logs), Some(&cache));
 
-        assert!(!old.exists());
-        assert!(dir.path().join("app.log").exists());
+        assert!(!old.exists() && !copies.exists());
+        assert!(logs.join("app.log").exists());
+        // Nothing left to remove, and unknown folders: no failure
+        remove_old_files(Some(&logs), None);
+        remove_old_files(None, Some(&dir.path().join("missing")));
     }
 }

@@ -23,6 +23,7 @@ import { EV_AUDIO } from '../call/pure';
 import { AUDIO_MAX_IN_FLIGHT, callLatency } from '../call/latency';
 import { sharedIndex } from './sharedIndex.svelte';
 import { viewTexts } from '../viewTexts';
+import { numbered } from '../logSafe';
 
 type Listener = (ev: ServerEvent) => void;
 
@@ -112,10 +113,12 @@ class Client {
     return () => this.linkListeners.delete(fn);
   }
 
-  private setLink(s: LinkStatus): void {
+  /** `why` is only for the log: the reason a connection was lost */
+  private setLink(s: LinkStatus, why?: string): void {
     if (s === 'open') this.linkReason = null;
     if (this.status === s) return;
-    console.info(`[chat] 接続: ${this.status} → ${s}${this.linkReason ? ` (${this.linkReason})` : ''}`);
+    const reason = why ?? this.linkReason;
+    console.info(numbered(`[chat] link: ${this.status} → ${s}${reason ? ` (${reason})` : ''}`));
     this.status = s;
     for (const fn of this.linkListeners) fn(s === 'open');
   }
@@ -456,7 +459,7 @@ class Client {
           this.refreshAfterGap();
         } else {
           // 切れた。つなぎ直したら hello（applyHello）で読み直す
-          this.setLink('closed');
+          this.setLink('closed', item.reason);
         }
         break;
       case 'failed':

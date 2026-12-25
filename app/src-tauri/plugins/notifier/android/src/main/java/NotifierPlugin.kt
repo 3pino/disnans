@@ -58,7 +58,7 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
   override fun load(webView: WebView) {
     this.webView = webView
     DiagLog.init(activity)
-    DiagLog.i("[app] started ${DeviceState.appVersion(activity)}")
+    DiagLog.i(DiagLog.numbered("[app] started ${DeviceState.appVersion(activity)}"))
     notifications.load()
     call.load()
     share.handle(activity.intent)
@@ -66,7 +66,7 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   override fun onDestroy() {
-    DiagLog.i("[app] アクティビティを閉じます（汎用通話=${CallService.running} ネイティブ通話=${NativeCallService.running}）")
+    DiagLog.i(DiagLog.numbered("[app] closing the activity (call=${CallService.running} native call=${NativeCallService.running})"))
     call.close()
     webView = null
     dnd.shutdown()

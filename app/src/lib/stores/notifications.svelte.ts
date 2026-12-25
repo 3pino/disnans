@@ -4,7 +4,7 @@ import { capabilities } from '../platform';
 import { invokeNative } from '@3pino/app-kit-web/core/nativeInvoke';
 import { listenSystemOpen, sendSystemNote } from '../systemNotify';
 import { ui, type ToastAvatar } from './ui.svelte';
-import { commandErrorForLog } from '../logSafe';
+import { commandErrorForLog, numbered } from '../logSafe';
 
 /**
  * 通知の出し方は環境ごとに違う。
@@ -74,14 +74,14 @@ class Notifications {
     await invokeNative('notifier', 'request_permission');
     await invokeNative('notifier', 'start', { serverUrl: getServerUrl() });
     await this.refresh();
-    console.info(`[notify] 常駐の状態: ${JSON.stringify(this.android)}`);
+    console.info(numbered(`[notify] background service: ${JSON.stringify(this.android)}`));
   }
 
   private async initDesktop(): Promise<void> {
     await listenSystemOpen('desktop', () => this.openTarget());
     const { isPermissionGranted, requestPermission } = await import('@tauri-apps/plugin-notification');
     this.permission = (await isPermissionGranted()) ? 'granted' : await requestPermission();
-    console.info(`[notify] 通知の許可: ${this.permission}`);
+    console.info(numbered(`[notify] notification permission: ${this.permission}`));
   }
 
   private openTarget(): void {
@@ -127,7 +127,7 @@ class Notifications {
   show(ev: NotifyEvent): void {
     const visible = document.visibilityState === 'visible';
     // 本文は残さない
-    console.info(`[notify] アプリが受信: sample=${ev.sample} visible=${visible} focus=${document.hasFocus()} tab=${ui.tab}`);
+    console.info(numbered(`[notify] received by the app: sample=${ev.sample} visible=${visible} focus=${document.hasFocus()} tab=${ui.tab}`));
     if (!ev.sample && this.isViewing()) return;
 
     if (this.backend === 'android') {

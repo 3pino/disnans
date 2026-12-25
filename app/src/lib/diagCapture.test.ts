@@ -18,6 +18,7 @@ function pluginCode(body: string): (text: string) => void {
 
 const originalWarn = vi.fn();
 let loaded: string[] = [];
+let pluginLine = '';
 
 /** Lines are written after a short delay: waits for [message], logged after what a test checks */
 async function writtenUpTo(message: string): Promise<void> {
@@ -30,7 +31,8 @@ beforeAll(async () => {
   vi.spyOn(console, 'info').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(originalWarn);
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  const { installDiag } = await import('./diagCapture');
+  const { installDiag, PLUGIN_CONSOLE_LINE } = await import('./diagCapture');
+  pluginLine = PLUGIN_CONSOLE_LINE;
   installDiag();
   console.info('[test] installed');
   await writtenUpTo('[test] installed');
@@ -43,7 +45,7 @@ afterAll(() => {
 
 describe('installDiag', () => {
   it('records console lines and removes the lines earlier versions kept', () => {
-    expect(loaded.some((m) => m.startsWith('[page] loaded: '))).toBe(true);
+    expect(loaded.some((m) => /^\[page\] loaded: .* #\d+$/.test(m))).toBe(true);
     expect(localStorage.getItem('disnans.diagLog')).toBeNull();
     expect(loaded.join('\n')).not.toContain('old line');
   });
@@ -57,6 +59,36 @@ describe('installDiag', () => {
     expect(h.written.join('\n')).not.toContain('disnans-plugin://');
     // The console itself still shows them
     expect(originalWarn).toHaveBeenCalledWith('message text from a plugin');
+  });
+
+  it('keeps out what a plugin module hands its console to', async () => {
+    // A plugin's module starts with the line, so its console is another one, also as a callback
+    pluginCode(`${pluginLine}[text].forEach(console.warn); Promise.reject(text).catch(console.error);`)('callback text of a plugin');
+    console.info('[test] after the callbacks');
+    await writtenUpTo('[test] after the callbacks');
+    expect(h.written.join('\n')).not.toContain('callback text');
+    expect(originalWarn).toHaveBeenCalledWith('callback text of a plugin', 0, ['callback text of a plugin']);
+  });
+
+  it('writes every change of visibility, each with its number', async () => {
+    for (let i = 0; i < 2; i++) document.dispatchEvent(new Event('visibilitychange'));
+    console.info('[test] after the visibility');
+    await writtenUpTo('[test] after the visibility');
+    const lines = h.written.filter((m) => m.startsWith('visibility='));
+    expect(lines).toHaveLength(2);
+    for (const line of lines) expect(line).toMatch(/^visibility=visible #\d+$/);
+    // The count survives a reload of the page
+    expect(Number(sessionStorage.getItem('disnans.logSerial'))).toBeGreaterThanOrEqual(2);
+  });
+
+  it('writes only the kind of a plugin\'s uncaught error', async () => {
+    const inApp = new TypeError('secret of the app');
+    // Named by the file only: the error itself was made outside the plugin
+    window.dispatchEvent(new ErrorEvent('error', { error: inApp, message: inApp.message, filename: 'disnans-plugin://sample/main.js', lineno: 1, colno: 2 }));
+    console.info('[test] after the plugin error');
+    await writtenUpTo('[test] after the plugin error');
+    expect(h.written).toContain('[error] uncaught: TypeError (plugin:1:2)');
+    expect(h.written.join('\n')).not.toContain('secret');
   });
 
   it('records uncaught errors without the text they can quote', async () => {

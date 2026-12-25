@@ -3,6 +3,8 @@
  * デバイスの違い（Android の WebView・WebView2・WebKitGTK）は getUserMedia の許可の表示だけで、ここでは扱わない。
  */
 
+import { AppError } from './errors';
+
 /** 写真のファイル名（写真-年月日-時分秒.jpg。ローカルの時刻） */
 export function photoFileName(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
@@ -13,15 +15,15 @@ export function photoFileName(d: Date): string {
 export async function captureJpeg(video: HTMLVideoElement): Promise<Blob> {
   const w = video.videoWidth;
   const h = video.videoHeight;
-  if (w <= 0 || h <= 0) throw new Error('映像がまだありません');
+  if (w <= 0 || h <= 0) throw new AppError('映像がまだありません');
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('画像を描けませんでした');
+  if (!ctx) throw new AppError('画像を描けませんでした');
   ctx.drawImage(video, 0, 0, w, h);
   return await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('写真を作れませんでした'))), 'image/jpeg', 0.9),
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new AppError('写真を作れませんでした'))), 'image/jpeg', 0.9),
   );
 }
 

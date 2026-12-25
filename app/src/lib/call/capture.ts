@@ -1,5 +1,6 @@
 // リレー用に、マイクの音を取り出す（AudioWorklet が使えなければ ScriptProcessor）。ブラウザの API に依存するので純粋ではない
 
+import { AppError } from '../errors';
 import { errorForLog } from '../logSafe';
 
 export type Capture = { stop(): void };
@@ -36,7 +37,7 @@ export function startCapture(ctx: AudioContext, src: AudioNode, onChunk: (chunk:
     }
   };
   try {
-    if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') throw new Error('AudioWorklet なし');
+    if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') throw new AppError('AudioWorklet なし');
     const code =
       "class C extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage({c:c.slice(0),t:currentTime});return true}}registerProcessor('call-capture',C)";
     const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));

@@ -102,7 +102,7 @@ class CallService : Service() {
   override fun onCreate() {
     super.onCreate()
     DiagLog.init(this)
-    DiagLog.i("[call] 通話のサービスを作りました")
+    DiagLog.i(DiagLog.numbered("[call] call service created"))
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -132,7 +132,7 @@ class CallService : Service() {
       stopSelf()
       return START_NOT_STICKY
     }
-    DiagLog.i("[call] 前景サービス: ${if (running) "更新" else "開始"} microphone=$microphone buttons=${list.size}")
+    DiagLog.i(DiagLog.numbered("[call] foreground service ${if (running) "updated" else "started"}: microphone=$microphone buttons=${list.size}"))
     if (!running && microphone) CallAudio.begin(this)
     holdWakeLock()
     running = true
@@ -141,7 +141,7 @@ class CallService : Service() {
   }
 
   private fun onCallButton(id: String) {
-    DiagLog.i("[call] 通知のボタン: $id（running=$running）")
+    DiagLog.i(DiagLog.numbered("[call] notification button: $id (running=$running)"))
     // 通話が終わったあとのボタン（古い通知）や、サービスが作り直されただけの場合は何もしない
     if (!running || id.isEmpty()) {
       if (!running) stopSelf()
@@ -177,12 +177,12 @@ class CallService : Service() {
 
   /** 最近使ったアプリの一覧から消された（通話はサービスが続く限り続く） */
   override fun onTaskRemoved(rootIntent: Intent?) {
-    DiagLog.i("[call] アプリのタスクが閉じられました（running=$running）")
+    DiagLog.i(DiagLog.numbered("[call] the app's task was removed (running=$running)"))
     super.onTaskRemoved(rootIntent)
   }
 
   override fun onDestroy() {
-    DiagLog.i("[call] 通話のサービスを止めます（running=$running）")
+    DiagLog.i(DiagLog.numbered("[call] stopping the call service (running=$running)"))
     if (running) CallAudio.end(this)
     releaseWakeLock()
     running = false

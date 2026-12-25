@@ -59,7 +59,9 @@ Disnans に残るもの: `app/src/lib/platform.ts`（方針 `capabilities`）、
 
 共通の `tauri-plugin-diag`（tauri-kit）と画面（app-kit-web の `DiagnosticsPage`）を使う。Disnans 側は、送信先・以前の版のログ・panic の記録（`app/src-tauri/src/diag.rs`）、画面側の記録（`app/src/lib/diagCapture.ts`）、レポートの先頭の状態（`app/src/lib/diagContext.ts`）、Android の通知・通話の記録（notifier の `DiagLog.kt`）を持つ。
 
-レポートはサーバーに送れるので、発言の本文・下書き・添付の名前・人の名前はどの記録にも書かない。例外の文はそれらを含みうるので、画面側は `app/src/lib/logSafe.ts` を通し、Android は `NativeLog` が既定で型と場所のみを書く。プラグインの console は記録しない。
+レポートはサーバーに送れるので、発言の本文・下書き・添付の名前・人の名前はどの記録にも書かない。例外の文はそれらを含みうるので、画面側は `app/src/lib/logSafe.ts` を通し（アプリが内容を固定したエラーは `AppError` にすると文が残る）、Android は `NativeLog` が既定で型と場所のみを書く。プラグインのモジュールには記録しない console を渡し、プラグインの例外は種類のみを書く。
+
+共通の部品は同じ文の行を間引く（最長 10 分に 1 回）。接続・前面と背面・通話の状態の変化を書く行には連番を付ける（画面側は `logSafe.ts` の `numbered`、Android は `DiagLog.numbered`）。
 
 ## クライアントと共通表示データ
 

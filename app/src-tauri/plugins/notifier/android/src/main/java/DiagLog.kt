@@ -8,6 +8,7 @@ import dev.threepino.diag.NativeLog
 import java.net.URI
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Notification, call and screen-share lines of the diagnostic log. They go to `native.log` of the
@@ -21,6 +22,7 @@ object DiagLog {
   private const val APP_ID = "disnans"
   private val TAG_PREFIX = Regex("^\\[([a-z-]+)] ")
 
+  private val serial = AtomicLong()
   private val writer = Executors.newSingleThreadExecutor { r -> Thread(r, "disnans-diag").apply { isDaemon = true } }
   @Volatile private var ready = false
 
@@ -54,6 +56,12 @@ object DiagLog {
     NativeLog.w(scope, text, error, includeErrorMessage)
   }
 
+  /**
+   * Numbers a line about a change of state (connection, foreground, call). The log writes a repeated
+   * line only once in a while, so without a number the times of the repeats would be lost.
+   */
+  fun numbered(message: String): String = "$message #${serial.incrementAndGet()}"
+
   /** `[notify] text` is written as scope `notify` and `text` */
   internal fun splitTag(message: String): Pair<String, String> {
     val tag = TAG_PREFIX.find(message) ?: return APP_ID to message
@@ -73,7 +81,7 @@ object DiagLog {
   }
 
   /** Waits for queued lines, so that a report built now holds them */
-  private fun drain() {
+  internal fun drain() {
     runCatching { writer.submit(Runnable {}).get(1, TimeUnit.SECONDS) }
   }
 }

@@ -4,7 +4,7 @@ import type { ClientEvent } from '../protocol/ClientEvent';
 import type { ServerEvent } from '../protocol/ServerEvent';
 import { setKeepWebViewResumed } from './nativeCall';
 import { CALL_ERROR_CODES } from '../errors';
-import { commandErrorForLog, errorForLog } from '../logSafe';
+import { commandErrorForLog, errorForLog, numbered } from '../logSafe';
 import { EV_AUDIO, LEVEL_MS, OUTPUTS_REFRESH_TICKS, joinStateOf, notificationContent, randomId } from './pure';
 import { WebAudio, errName } from './webAudio';
 import type { CallEngine, CallHost } from './types';
@@ -184,7 +184,7 @@ export class WebCallEngine implements CallEngine {
   private onRemoved(): void {
     if (!this.autoRejoinUsed) {
       this.autoRejoinUsed = true;
-      console.warn('[call] サーバーの一覧から外れたので、入り直します');
+      console.warn(numbered('[call] left the server\'s list, so joining again'));
       this.h.listed = false;
       this.rejoin();
       this.h.deps.toast('通話に再接続しました（サーバーの一覧から外れていたため）', 'info');
@@ -363,7 +363,7 @@ export class WebCallEngine implements CallEngine {
     const h = this.h;
     if (!h.joined && !this.audio.localStream) return;
     this.audio.diagNow(`退出: ${reason}`);
-    console.info(`[call] 通話から抜けます: reason=${reason} sendLeave=${sendLeave}`);
+    console.info(numbered(`[call] leaving the call: reason=${reason} sendLeave=${sendLeave}`));
     h.dropEmits();
     if (h.joined && sendLeave) this.sendCall({ type: 'call.leave' });
     h.joined = false;

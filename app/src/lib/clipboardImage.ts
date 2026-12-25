@@ -1,6 +1,7 @@
 import { pasteSource } from '@3pino/app-kit-web/core/pasteSource';
 import { base64ToBytes } from './recentImagesNative';
 import { invokeNative } from '@3pino/app-kit-web/core/nativeInvoke';
+import { AppError } from './errors';
 
 /** Web の Clipboard API で読む画像の形式（この順で探す） */
 const WEB_IMAGE_TYPES = ['image/png', 'image/webp', 'image/jpeg', 'image/gif'];
@@ -90,12 +91,12 @@ async function rgbaToImage(rgba: Uint8Array<ArrayBuffer>, width: number, height:
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('画像を変換できませんでした');
+  if (!ctx) throw new AppError('画像を変換できませんでした');
   ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba), width, height), 0, 0);
   const toBlob = (type: string) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.9));
   const webp = await toBlob('image/webp');
   if (webp?.type === 'image/webp') return { blob: webp, type: 'image/webp' };
   const png = await toBlob('image/png');
-  if (!png) throw new Error('画像に変換できませんでした');
+  if (!png) throw new AppError('画像に変換できませんでした');
   return { blob: png, type: 'image/png' };
 }

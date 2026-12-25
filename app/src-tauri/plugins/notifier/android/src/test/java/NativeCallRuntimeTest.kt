@@ -649,15 +649,29 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 19. 診断: 状態と数だけの 1 行（音・ID は入らない）
+    // 19. diagnostic line: state and counts only (no sound or IDs), when the state changes and every 30 s
     run {
       val r = Rig()
       try {
         join(r, "s1")
+        fun lines() = synchronized(r.logs) { r.logs.filter { it.startsWith("[native-call] state=") } }
+        waitUntil("diagnostic line") { lines().any { it.startsWith("[native-call] state=joined listed=true members=1 muted=false") } }
+        val line = lines().last()
+        Check.that(line.contains("counts:") && !line.contains("peer") && !line.contains("ua")) { "diagnostic has counts and no identities: $line" }
+
+        // snapshot() runs after the work the timers posted
+        val before = lines().size
         r.timers.runOnce()
-        waitUntil("diagnostic line") { synchronized(r.logs) { r.logs.any { it.startsWith("[native-call] 状態=") } } }
-        val line = synchronized(r.logs) { r.logs.first { it.startsWith("[native-call] 状態=") } }
-        Check.that(line.contains("数:") && !line.contains("peer") && !line.contains("ua")) { "diagnostic has counts and no identities: $line" }
+        r.runtime.snapshot()
+        Check.eq(before, lines().size, "no line while the state is the same")
+        r.clock.addAndGet(NativeCallRuntime.DIAG_EVERY_MS)
+        r.timers.runOnce()
+        r.runtime.snapshot()
+        Check.eq(before + 1, lines().size, "one line after the interval")
+
+        r.runtime.control("s1", NativeCallControlPatch(muted = true))
+        r.runtime.snapshot()
+        Check.that(lines().last().contains("muted=true")) { "a change of state is written at once" }
       } finally {
         r.close()
       }

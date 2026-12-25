@@ -2,6 +2,7 @@
  * 設定の「プレビュー」: 撮った 1 枚を、今の設定で符号化した見本と、1 フレームの大きさ・帯域の見積もり。
  * 純粋な部分（encodePreview）は canvas を引数で受けるのでテストできる。画面を撮るのは呼び出し側（snapshot をクリックしたときだけ）。
  */
+import { AppError } from '../../errors';
 import { encodeFrame, estimateBandwidth, fitSize, QUALITY_PRESETS, type EncodeCanvas } from './codec';
 import type { ScreenSettingsValue } from './types';
 
@@ -43,7 +44,7 @@ export function loadSnapshotCanvas(dataUrl: string): Promise<{ canvas: HTMLCanva
       const width = img.naturalWidth;
       const height = img.naturalHeight;
       if (width <= 0 || height <= 0) {
-        reject(new Error('画像の大きさが分かりません'));
+        reject(new AppError('画像の大きさが分かりません'));
         return;
       }
       const canvas = document.createElement('canvas');
@@ -51,13 +52,13 @@ export function loadSnapshotCanvas(dataUrl: string): Promise<{ canvas: HTMLCanva
       canvas.height = height;
       const ctx = canvas.getContext('2d');
       if (!ctx) {
-        reject(new Error('canvas を使えません'));
+        reject(new AppError('canvas を使えません'));
         return;
       }
       ctx.drawImage(img, 0, 0, width, height);
       resolve({ canvas, width, height });
     };
-    img.onerror = () => reject(new Error('画像を読めませんでした'));
+    img.onerror = () => reject(new AppError('画像を読めませんでした'));
     img.src = dataUrl;
   });
 }

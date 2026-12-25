@@ -1,3 +1,11 @@
+/** A failure the app describes in fixed text, without user data: the diagnostic log keeps the message */
+export class AppError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AppError';
+  }
+}
+
 // サーバーのエラーコード → 表示用の文言
 const MESSAGES: Record<string, string> = {
   unauthorized: '認証できませんでした。Tailscale に接続しているか確認してください',

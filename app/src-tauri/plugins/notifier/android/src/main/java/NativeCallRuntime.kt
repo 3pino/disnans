@@ -244,8 +244,10 @@ class NativeCallRuntime(
     /** 自分の声の大きさを見直す間隔と、これより古い音量は無音として扱う長さ */
     const val LEVEL_TICK_MS = 100L
     const val LEVEL_FRESH_MS = 200L
-    /** 診断（状態と数だけ）を出す間隔 */
+    /** How often the diagnostic line (state and counts only) is checked */
     const val DIAG_MS = 5_000L
+    /** How often it is written while the state stays the same */
+    const val DIAG_EVERY_MS = 30_000L
   }
 
   private val core = NativeCallCore(peerFactory, store.read().generation)
@@ -280,6 +282,9 @@ class NativeCallRuntime(
   private var selfRmsAt = Long.MIN_VALUE
   private var levelTickArmed = false
   private var diagArmed = false
+  /** The state in the diagnostic line written last, and when it was written */
+  private var diagWritten = ""
+  private var diagWrittenAt = 0L
   /** 保存された通話を消せたか確認できていない（書けなかった）。true のあいだは再開しない */
   private var savedUnconfirmed = false
   /** 止めたが、まだ解放を確認していない録音（解放まで、新しい録音は開かない） */
@@ -537,19 +542,32 @@ class NativeCallRuntime(
     return s.outcome
   }
 
-  /** 診断: 状態と数だけを 5 秒ごとに。通話が無くなったら止まる */
+  /**
+   * The diagnostic line while a call lasts: written when the state changes (publishState) and every
+   * [DIAG_EVERY_MS], so that it does not push the other lines out of the log. The counts are totals
+   */
   private fun diagTick() {
     val s = core.snapshot()
     if (s.session == null) {
       diagArmed = false
       return
     }
+    if (diagState(s) != diagWritten || nowMs() - diagWrittenAt >= DIAG_EVERY_MS) writeDiag(s)
+    timers.schedule(DIAG_MS, Runnable { post { diagTick() } })
+  }
+
+  private fun diagState(s: NativeCallSnapshot): String =
+    "state=${s.phase.wire} listed=${s.listed} members=${s.members.size} muted=${s.muted} deafened=${s.deafened}"
+
+  /** State and counts only: no sound, IDs or names */
+  private fun writeDiag(s: NativeCallSnapshot) {
+    diagWritten = diagState(s)
+    diagWrittenAt = nowMs()
     val nums = HashMap<String, Long>(counters)
     for ((k, v) in core.counters) nums.merge(k, v, Long::plus)
     audioPort?.let { p -> for ((k, v) in p.audioCounters()) nums.merge("pump.$k", v, Long::plus) }
     val text = nums.toSortedMap().entries.joinToString(" ") { "${it.key}=${it.value}" }
-    log.info("[native-call] 状態=${s.phase.wire} 一覧=${s.listed} 人数=${s.members.size} ミュート=${s.muted} スピーカーミュート=${s.deafened} 数: $text")
-    timers.schedule(DIAG_MS, Runnable { post { diagTick() } })
+    log.info("[native-call] $diagWritten counts: $text")
   }
 
   /** 自分の声の大きさを見直す。音が新しいうちはその大きさ、古ければ無音（上限の判定が止まるように） */
@@ -948,5 +966,7 @@ class NativeCallRuntime(
     val out = s.copy(bufferedBytes = socket?.queuedBytes() ?: 0L)
     publish(NativeCallEvent.State(out))
     onIo { service.refresh(out) }
+    // Also the change that ends the call: the next tick stops the line
+    if (diagArmed && diagState(s) != diagWritten) writeDiag(s)
   }
 }

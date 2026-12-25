@@ -4,6 +4,7 @@
  * 送り手（sender）と、設定の見本（settings の preview）が使う。
  */
 
+import { AppError } from '../../errors';
 import { SERVER_BUDGET_KBPS, type ColorMode } from './constants';
 import { sniffImageMime } from './protocol';
 import { quantizeRgba } from './quantize';
@@ -91,7 +92,7 @@ export function encodeFrame(
   cv.width = w;
   cv.height = h;
   const ctx = cv.getContext('2d', o.color === 'full' ? undefined : { willReadFrequently: true });
-  if (!ctx) throw new Error('canvas を使えません');
+  if (!ctx) throw new AppError('canvas を使えません');
   ctx.drawImage(source, 0, 0, w, h);
   if (o.color !== 'full') {
     const img = ctx.getImageData(0, 0, w, h);

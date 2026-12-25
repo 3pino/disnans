@@ -257,6 +257,6 @@ private class AndroidTimers(private val exec: ScheduledExecutorService) : TimerP
 }
 
 private object AndroidLog : RuntimeLog {
-  override fun info(message: String) = DiagLog.i(message)
+  override fun info(message: String) = DiagLog.i(DiagLog.numbered(message))
   override fun warn(message: String) = DiagLog.w(message)
 }

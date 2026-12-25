@@ -181,7 +181,7 @@ class NativeCallService : Service() {
     super.onCreate()
     DiagLog.init(this)
     running = true
-    DiagLog.i("[native-call] サービスを作りました")
+    DiagLog.i(DiagLog.numbered("[native-call] service created"))
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

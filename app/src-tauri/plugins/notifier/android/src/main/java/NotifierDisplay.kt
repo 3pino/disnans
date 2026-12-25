@@ -60,24 +60,24 @@ internal class NotifierDisplay(private val bridge: NotifierBridge) {
    */
   fun onPause() {
     if (!CallService.running) {
-      DiagLog.i("[app] 裏に回りました")
+      DiagLog.i(DiagLog.numbered("[app] went to the background"))
       return
     }
     if (!keepWebView) {
-      DiagLog.i("[call] onPause: 無効のため WebView を止めたままにします")
+      DiagLog.i(DiagLog.numbered("[call] onPause: disabled, so the WebView stays paused"))
       return
     }
     bridge.webView?.onResume()
     bridge.webView?.resumeTimers()
-    DiagLog.i("[call] onPause: WebView を動かし続けます")
+    DiagLog.i(DiagLog.numbered("[call] onPause: keeping the WebView running"))
   }
 
   /** 裏から戻ったときの記録（WebView の状態は onPause のときに決めている） */
   fun onResume() {
     if (!CallService.running) {
-      DiagLog.i("[app] 前面に戻りました")
+      DiagLog.i(DiagLog.numbered("[app] back to the foreground"))
       return
     }
-    DiagLog.i("[call] onResume: WebView は${if (keepWebView) "動き続けていました" else "止めたままでした"}")
+    DiagLog.i(DiagLog.numbered("[call] onResume: the WebView ${if (keepWebView) "kept running" else "stayed paused"}"))
   }
 }

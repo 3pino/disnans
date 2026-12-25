@@ -57,7 +57,7 @@ internal fun PushRoute.apply(context: Context) {
   val prefs = Prefs(context)
   if (!prefs.enabled || prefs.serverUrl.isNullOrEmpty()) return
   if (viaPinohub(context)) {
-    DiagLog.i("[notify] pinohub が通知を渡します（常駐サービスは止めます）")
+    DiagLog.i(DiagLog.numbered("[notify] pinohub delivers notifications (the background service stops)"))
     NotifyService.stop(context)
   } else {
     try {

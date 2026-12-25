@@ -2,6 +2,7 @@ import type { CallMember } from '../protocol/CallMember';
 import type { CallStatus } from '../protocol/CallStatus';
 import type { ClientEvent } from '../protocol/ClientEvent';
 import { startCapture, type Capture } from './capture';
+import { AppError } from '../errors';
 import { LATENCY_REPORT_MS, callLatency, clockText, type ClockPoint } from './latency';
 import { AudioDiag, describeTrack, type DiagState } from './audioDiag';
 import { isAndroid } from '../platform';
@@ -321,7 +322,7 @@ export class WebAudio {
     this.captureSrc = null;
     try {
       await ctx.resume();
-      if (ctx.state !== 'running' || !ctx.createGain) throw new Error('AudioContext が動作していません');
+      if (ctx.state !== 'running' || !ctx.createGain) throw new AppError('AudioContext が動作していません');
       const gain = ctx.createGain();
       ctx.createMediaStreamSource(stream).connect(gain);
       gain.connect(meter.analyser);

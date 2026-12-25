@@ -17,7 +17,6 @@ import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import java.io.IOException
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -36,9 +35,6 @@ class NotifyService : Service() {
     private const val ONGOING_ID = 1
     private const val BACKOFF_BASE_MS = 1_000L
     private const val BACKOFF_MAX_MS = 60_000L
-    /** Every attempt is logged while the delays grow, then only every [LOG_EVERY]th (about 30 minutes) */
-    private const val LOG_ALL_FAILURES = 6
-    private const val LOG_EVERY = 30
 
     /** 通知を開いたときにアプリへ渡す値 */
     const val EXTRA_OPEN = "dev.disnans.notifier.OPEN"
@@ -110,9 +106,7 @@ class NotifyService : Service() {
   private val readClient = newReadMarkerClient()
   private var socket: WebSocket? = null
   private var attempt = 0
-  /** Failed attempts since the last connection or network change, and what the last logged one said */
-  private var failures = 0
-  private var lastFailure: String? = null
+  private val failures = ConnectFailures()
   private var stopped = false
   private val reconnect = Runnable { connect() }
   private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -127,7 +121,7 @@ class NotifyService : Service() {
   override fun onCreate() {
     super.onCreate()
     DiagLog.init(this)
-    DiagLog.i("[notify] サービスを作りました")
+    DiagLog.i(DiagLog.numbered("[notify] service created"))
     createChannels(this)
     startInForeground()
     running = true
@@ -145,10 +139,10 @@ class NotifyService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     // サーバーの URL が変わったときにも呼ばれるので、つなぎ直す。intent が null なら、システムが作り直した（START_STICKY）
-    DiagLog.i("[notify] onStartCommand restarted=${intent == null} flags=$flags")
+    DiagLog.i(DiagLog.numbered("[notify] onStartCommand restarted=${intent == null} flags=$flags"))
     stopped = false
     attempt = 0
-    resetFailures()
+    failures.reset()
     socket?.cancel()
     socket = null
     connect()
@@ -156,7 +150,7 @@ class NotifyService : Service() {
   }
 
   override fun onDestroy() {
-    DiagLog.i("[notify] サービスを止めます（connected=$connected）")
+    DiagLog.i(DiagLog.numbered("[notify] stopping the service (connected=$connected)"))
     stopped = true
     owner.stop()
     running = false
@@ -173,7 +167,7 @@ class NotifyService : Service() {
 
   /** 最近使ったアプリの一覧から消された。サービスはそのまま続く（機種によってはここで止められる） */
   override fun onTaskRemoved(rootIntent: Intent?) {
-    DiagLog.i("[notify] アプリのタスクが閉じられました")
+    DiagLog.i(DiagLog.numbered("[notify] the app's task was removed"))
     super.onTaskRemoved(rootIntent)
   }
 
@@ -195,7 +189,7 @@ class NotifyService : Service() {
   private fun setConnected(value: Boolean) {
     if (connected == value) return
     connected = value
-    DiagLog.i("[notify] ${if (value) "接続しました" else "切れました"}")
+    DiagLog.i(DiagLog.numbered("[notify] ${if (value) "connected" else "disconnected"}"))
     if (running) getSystemService(NotificationManager::class.java).notify(ONGOING_ID, ongoingNotification())
   }
 
@@ -206,20 +200,20 @@ class NotifyService : Service() {
   private fun watchNetwork() {
     val cb = object : ConnectivityManager.NetworkCallback() {
       override fun onAvailable(network: Network) {
-        DiagLog.i("[notify] 回線が使えます: $network（いま: $currentNetwork connected=$connected）")
+        DiagLog.i(DiagLog.numbered("[notify] network available: $network (current: $currentNetwork connected=$connected)"))
         handler.post {
           if (stopped) return@post
           if (connected && network == currentNetwork) return@post
           currentNetwork = network
           handler.removeCallbacks(reconnect)
           attempt = 0
-          resetFailures()
+          failures.reset()
           connect()
         }
       }
 
       override fun onLost(network: Network) {
-        DiagLog.i("[notify] 回線を失いました: $network（いま: $currentNetwork）")
+        DiagLog.i(DiagLog.numbered("[notify] network lost: $network (current: $currentNetwork)"))
         handler.post {
           if (stopped || network != currentNetwork) return@post
           // この回線はもう使えない。つながっていないことを示し、次の回線が来たら（または backoff で）つなぎ直す
@@ -245,7 +239,7 @@ class NotifyService : Service() {
     if (stopped) return
     val base = Prefs(this).serverUrl
     if (base.isNullOrEmpty()) {
-      DiagLog.w("[notify] サーバーの URL が無いので止めます")
+      DiagLog.w(DiagLog.numbered("[notify] no server URL, so the service stops"))
       stopSelf()
       return
     }
@@ -259,7 +253,7 @@ class NotifyService : Service() {
       stopSelf()
       return
     }
-    if (logsThisAttempt()) DiagLog.i("[notify] connecting to ${DiagLog.safeUrl(request.url.toString())}")
+    if (failures.logsAttempt()) DiagLog.i(DiagLog.numbered("[notify] connecting to ${DiagLog.safeUrl(request.url.toString())}"))
     socket = client.newWebSocket(request, Listener(gen, base))
   }
 
@@ -267,28 +261,9 @@ class NotifyService : Service() {
     if (stopped) return
     val delay = minOf(BACKOFF_MAX_MS, BACKOFF_BASE_MS shl minOf(attempt, 6))
     attempt++
-    if (logsThisAttempt()) DiagLog.i("[notify] reconnecting in ${delay}ms (attempt $attempt)")
+    if (failures.logsAttempt()) DiagLog.i(DiagLog.numbered("[notify] reconnecting in ${delay}ms (attempt $attempt)"))
     handler.removeCallbacks(reconnect)
     handler.postDelayed(reconnect, delay)
-  }
-
-  /** Retries would push the other lines out of the log while the server cannot be reached */
-  private fun logsThisAttempt(): Boolean = failures <= LOG_ALL_FAILURES || failures % LOG_EVERY == 0
-
-  /** A failure is logged when it says something new, and every [LOG_EVERY]th time */
-  private fun logFailure(status: Int?, error: Throwable) {
-    failures++
-    // Network errors name only the server's address and the failure; a stack helps only for other errors
-    val network = error is IOException
-    val summary = "HTTP ${status ?: "-"} ${error.javaClass.simpleName}${if (network) ": ${error.message}" else ""}"
-    if (summary == lastFailure && failures % LOG_EVERY != 0) return
-    lastFailure = summary
-    DiagLog.w("[notify] could not connect (failure $failures): $summary", error.takeUnless { network })
-  }
-
-  private fun resetFailures() {
-    failures = 0
-    lastFailure = null
   }
 
   /** この接続（世代）のまま、メインのスレッドで処理する。古い接続・停止後は何もしない */
@@ -303,8 +278,8 @@ class NotifyService : Service() {
     override fun onOpen(webSocket: WebSocket, response: Response) {
       onCurrent(gen, webSocket) {
         attempt = 0
-        if (failures > 0) DiagLog.i("[notify] connected after $failures failed attempts")
-        resetFailures()
+        if (failures.count > 0) DiagLog.i(DiagLog.numbered("[notify] connected after ${failures.count} failed attempts"))
+        failures.reset()
         setConnected(true)
       }
     }
@@ -323,13 +298,13 @@ class NotifyService : Service() {
     }
 
     override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-      DiagLog.i("[notify] サーバーが閉じました: code=$code reason=$reason")
+      DiagLog.i(DiagLog.numbered("[notify] the server closed the connection: code=$code reason=$reason"))
       lost(webSocket)
     }
 
     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
       val status = response?.code
-      lost(webSocket) { logFailure(status, t) }
+      lost(webSocket) { failures.record(status, t)?.let { DiagLog.w(DiagLog.numbered(it.text), it.error) } }
     }
 
     private fun lost(webSocket: WebSocket, log: () -> Unit = {}) {
@@ -366,7 +341,7 @@ class NotifyService : Service() {
     override fun run() {
       if (stopped) return
       if (PushRoute.viaPinohub(this@NotifyService)) {
-        DiagLog.i("[notify] pinohub が通知を渡すので、常駐サービスを止めます")
+        DiagLog.i(DiagLog.numbered("[notify] pinohub delivers notifications, so the background service stops"))
         stopSelf()
         return
       }

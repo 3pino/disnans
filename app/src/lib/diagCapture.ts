@@ -6,14 +6,20 @@
 
 import { installDiagCapture } from '@3pino/app-kit-web/diag';
 import { setItem } from '@3pino/app-kit-web/core/storage';
-import { errorForLog } from './logSafe';
+import { errorForLog, errorKind, fromPlugin, numbered, PLUGIN_URL } from './logSafe';
 import { userAgentForLog } from './platform';
-
-/** Plugins run in this WebView as modules imported from a Blob URL (`plugins/host.svelte.ts`) */
-const PLUGIN_URL = /disnans-plugin:\/\/|blob:/;
 
 /** Lines that earlier versions kept here: they can hold message text, so they never reach a report */
 const OLD_LINES_KEY = 'disnans.diagLog';
+
+/** The console that plugin modules get (`PLUGIN_CONSOLE_LINE`) */
+const PLUGIN_CONSOLE = 'disnans:plugin-console';
+
+/**
+ * The first line of a plugin's module: its `console` shows in the developer tools and is not
+ * recorded, however the plugin calls it. Plugins print message text too.
+ */
+export const PLUGIN_CONSOLE_LINE = `const console = globalThis[Symbol.for('${PLUGIN_CONSOLE}')] ?? globalThis.console;`;
 
 let installed = false;
 
@@ -25,12 +31,20 @@ export function installDiag(): void {
 
   const levels = ['info', 'warn', 'error'] as const;
   const originals = levels.map((level) => [level, console[level]] as const);
+  (globalThis as unknown as Record<symbol, Console>)[Symbol.for(PLUGIN_CONSOLE)] = Object.assign(
+    Object.create(console) as Console,
+    Object.fromEntries(originals.map(([level, original]) => [level, original.bind(console)])),
+  );
   installDiagCapture({
     captureErrors: false,
-    // A logged error that came from a plugin carries its source in the stack lines
-    filter: (entry) => (entry.message.includes('disnans-plugin://') ? null : entry),
+    filter: (entry) => {
+      // A logged error that came from a plugin carries its source in the stack lines
+      if (entry.message.includes('disnans-plugin://')) return null;
+      // Visibility, online and the like are the same text each time
+      return entry.scope === 'lifecycle' ? { ...entry, message: numbered(entry.message) } : entry;
+    },
   });
-  // Plugin code prints what it likes, message text too: its console output stays out of the log
+  // Plugin code can reach the page's console too (`window.console`): what it calls is left out
   for (const [level, original] of originals) {
     const captured = console[level];
     console[level] = (...args: unknown[]) => {
@@ -45,22 +59,12 @@ export function installDiag(): void {
     const plugin = PLUGIN_URL.test(e.filename) || fromPlugin(e.error);
     // e.message repeats a thrown string, so only the error object is described
     const where = plugin ? 'plugin' : e.filename;
-    console.error(`[error] uncaught: ${plugin ? errorName(e.error) : errorForLog(e.error)} (${where}:${e.lineno}:${e.colno})`);
+    console.error(`[error] uncaught: ${plugin ? errorKind(e.error) : errorForLog(e.error)} (${where}:${e.lineno}:${e.colno})`);
   });
   window.addEventListener('unhandledrejection', (e) => {
     const plugin = fromPlugin(e.reason);
-    console.error(`[error] unhandled rejection: ${plugin ? `${errorName(e.reason)} (plugin)` : errorForLog(e.reason)}`);
+    console.error(`[error] unhandled rejection: ${plugin ? `${errorKind(e.reason)} (plugin)` : errorForLog(e.reason)}`);
   });
 
-  console.info(`[page] loaded: ${userAgentForLog()}`);
-}
-
-function fromPlugin(e: unknown): boolean {
-  const stack = (e as { stack?: unknown } | null | undefined)?.stack;
-  return typeof stack === 'string' && PLUGIN_URL.test(stack);
-}
-
-/** A plugin's error: its kind only */
-function errorName(e: unknown): string {
-  return errorForLog(e).split(/[ :]/, 1)[0];
+  console.info(numbered(`[page] loaded: ${userAgentForLog()}`));
 }

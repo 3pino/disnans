@@ -104,6 +104,7 @@ internal class NotifierCall(private val bridge: NotifierBridge) {
       ret.put("current", CallAudio.current(activity))
       invoke.resolve(ret)
     } catch (ex: Exception) {
+      DiagLog.w("[call] could not list the outputs", ex, includeErrorMessage = true)
       invoke.reject(ex.message)
     }
   }
@@ -117,6 +118,7 @@ internal class NotifierCall(private val bridge: NotifierBridge) {
       ret.put("ok", ok)
       invoke.resolve(ret)
     } catch (ex: Exception) {
+      DiagLog.w("[call] could not switch the output", ex, includeErrorMessage = true)
       invoke.reject(ex.message)
     }
   }

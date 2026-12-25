@@ -6,6 +6,7 @@
 
 import { flushSync, mount, unmount, untrack, type Component } from 'svelte';
 import { bridgeDetachedEvents } from './detachedEvents';
+import { AppError } from '../../errors';
 import { errorForLog } from '../../logSafe';
 
 // ---- 中身の要素の入れ替え ----
@@ -76,7 +77,7 @@ export function mountElement<E extends Element = HTMLElement>(Comp: Component<an
   const el = host.firstElementChild as E | null;
   if (!el) {
     void unmount(app);
-    throw new Error('部品が何も描きませんでした');
+    throw new AppError('部品が何も描きませんでした');
   }
   el.remove();
   bridgeDetachedEvents(el);

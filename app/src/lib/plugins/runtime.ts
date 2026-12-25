@@ -2,6 +2,7 @@ import { readableHotkey } from './hotkey';
 import { SLASH_NAME_RE } from '../slashCommands.svelte';
 import { SessionsImpl, type SessionImpl } from './sessions';
 import { PluginError } from './errors';
+import { AppError } from '../errors';
 import { PluginFiles, hasPermission, PERMISSION_FILES } from './files';
 import { errorMessage, type Cleanup, type HostTimelineEntry, type HostTimelineHandle, type HostServices, type Manifest, type PluginClass } from './types';
 import { viewTexts } from '../viewTexts';
@@ -194,7 +195,7 @@ export class PluginRuntime {
 
   /** new して onload を呼ぶ。例外はそのまま投げる（呼び出し側で stop() する） */
   async start(Cls: PluginClass): Promise<void> {
-    if (typeof Cls !== 'function') throw new Error('main.js が Plugin を継承したクラスを export default していません');
+    if (typeof Cls !== 'function') throw new AppError('main.js が Plugin を継承したクラスを export default していません');
     let inst: Disnans.Plugin;
     constructing = this;
     try {
@@ -202,7 +203,7 @@ export class PluginRuntime {
     } finally {
       constructing = null;
     }
-    if (!(inst instanceof PluginBase)) throw new Error('main.js の export default が disnans.Plugin を継承していません');
+    if (!(inst instanceof PluginBase)) throw new AppError('main.js の export default が disnans.Plugin を継承していません');
     this.instance = inst;
     await inst.onload();
   }

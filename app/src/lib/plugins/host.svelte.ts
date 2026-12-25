@@ -49,6 +49,8 @@ import { legacyExplorerDirs } from '../legacyExplorer';
 import type { UiDeps } from './ui';
 import { CORE_PLUGIN_IDS, coreManifest, coreSig, fetchCoreText, isCorePlugin } from './core';
 import { registerNavItemCommand } from './navItemCommand';
+import { AppError } from '../errors';
+import { PLUGIN_CONSOLE_LINE } from '../diagCapture';
 
 const DEV_POLL_MS = 1000;
 const DARK_QUERY = '(prefers-color-scheme: dark)';
@@ -157,8 +159,20 @@ type Wanted = { sig: string; manifest: Manifest; load: () => Promise<{ main: str
 
 /** main.js（ES モジュール）を Blob URL から import する */
 async function importModule(id: string, code: string): Promise<{ default?: unknown }> {
+  try {
+    // Written on the first line, so that the plugin's line numbers stay
+    return await importParts(id, [PLUGIN_CONSOLE_LINE, code]);
+  } catch (e) {
+    // The line above cannot stand beside a `console` the plugin declares itself
+    const { name, message } = e as Error;
+    if (name !== 'SyntaxError' || !message.includes('console')) throw e;
+    return await importParts(id, [code]);
+  }
+}
+
+async function importParts(id: string, code: string[]): Promise<{ default?: unknown }> {
   // DevTools で見分けやすいように名前を付ける
-  const blob = new Blob([code, `\n//# sourceURL=disnans-plugin://${id}/main.js\n`], { type: 'text/javascript' });
+  const blob = new Blob([...code, `\n//# sourceURL=disnans-plugin://${id}/main.js\n`], { type: 'text/javascript' });
   const url = URL.createObjectURL(blob);
   try {
     return (await import(/* @vite-ignore */ url)) as { default?: unknown };
@@ -1001,14 +1015,14 @@ export class PluginHost {
       d.theme = f.theme;
       d.icon = f.icon;
       d.manifestText = f.manifest;
-      if (f.manifest === null) throw new Error('manifest.json がありません');
+      if (f.manifest === null) throw new AppError('manifest.json がありません');
       const parsed = parsePackageManifest(f.manifest);
       d.manifest = parsed.manifest;
       d.kind = parsed.kind;
       if (d.kind === 'theme') {
-        if (f.theme === null) throw new Error('theme.css がありません');
+        if (f.theme === null) throw new AppError('theme.css がありません');
       } else if (f.main === null) {
-        throw new Error('main.js がありません');
+        throw new AppError('main.js がありません');
       }
     } catch (e) {
       d.error = errorMessage(e);
