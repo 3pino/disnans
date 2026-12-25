@@ -180,9 +180,12 @@
     flex-direction: column;
     height: 100%;
   }
-  /* 上の枠に中身があるときは、その下の各画面のヘッダーはステータスバー分の余白を取らない（枠が取っている） */
+  /* 上の枠に中身があるときは、その下の各画面のヘッダーと左のナビバーはステータスバー分の余白を取らない（枠が取っている） */
   .shell-root:has(:global(.call-bar, .plugin-status-item > :not(:empty))) :global(.top-bar) {
     padding-top: var(--space-2);
+  }
+  .shell-root:has(:global(.call-bar, .plugin-status-item > :not(:empty))) .shell {
+    --nav-safe-top: 0px;
   }
   /* 画面の枠（.shell・.shell-mobile・広い画面でナビを左の列へ）は design-system の共通の形。ここでは上の枠の下に置く分だけ */
   .shell {

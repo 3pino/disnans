@@ -20,7 +20,7 @@
 
 /* モバイルの全画面では、画面の下の端（ホームバー）をよける */
 .dice-view .nav-bar {
-  padding-bottom: max(env(safe-area-inset-bottom), var(--space-2));
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--space-2));
 }
 
 /* ---- 「結果」タブ ---- */

@@ -35,13 +35,19 @@ export class CallOutputs {
   }
 
   async choose(id: string): Promise<void> {
+    if (this.h.switchingOutput) return;
     const o = this.h.outputs.find((x) => x.id === id);
     if (!o) return;
-    if (!(await this.apply(o))) {
-      this.h.deps.toast('出力先を切り替えられませんでした', 'error');
-      return;
+    this.h.switchingOutput = true;
+    try {
+      if (!(await this.apply(o))) {
+        this.h.deps.toast('出力先を切り替えられませんでした', 'error');
+        return;
+      }
+      this.h.deps.settings.patch({ output: { id: o.id, kind: o.kind, label: o.label } });
+    } finally {
+      this.h.switchingOutput = false;
     }
-    this.h.deps.settings.patch({ output: { id: o.id, kind: o.kind, label: o.label } });
   }
 
   /** 次の出力先へ（コマンド用） */

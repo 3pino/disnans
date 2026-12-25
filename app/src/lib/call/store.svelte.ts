@@ -47,6 +47,8 @@ export class CallStore implements CallHost {
   muteByDeafen = false;
   /** 選べる出力先 */
   outputs = $state.raw<Disnans.AudioOutput[]>([]);
+  /** 出力先を切り替えているあいだ true */
+  switchingOutput = $state(false);
   /** 自分の接続の ID（参加していなければ空） */
   peerId = '';
   peerView = $state.raw<Record<string, PeerView>>({});

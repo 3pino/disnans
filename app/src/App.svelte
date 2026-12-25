@@ -149,6 +149,7 @@
   // チャットのトップで何も開いていなければ、履歴が尽きてアプリが裏に回る。履歴に沿うのはモバイルの表示か Android のときだけ
   startAppShell({
     nav: { depth: () => ui.backDepth(), back: () => ui.back() },
+    backLayer: (close) => ui.addPluginBack(close),
     depthKey: 'disnansDepth',
     backNav: 'mobile',
     isMobile: () => ui.isMobile,

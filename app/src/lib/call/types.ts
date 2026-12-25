@@ -88,6 +88,8 @@ export interface CallHost {
   peerView: Record<string, PeerView>;
   selfSpeaking: boolean;
   outputs: Disnans.AudioOutput[];
+  /** 出力先を切り替えているあいだ true（選択欄を disabled にする） */
+  switchingOutput: boolean;
   /** 自分以外の参加者 */
   readonly others: CallMember[];
   readonly settings: CallSettings['value'];
