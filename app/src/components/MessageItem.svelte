@@ -130,7 +130,7 @@
     chatDragStartPos = null;
   }
   function finishChatDragBack(pos: { x: number; y: number }): void {
-    // 戻る動きは要素そのものを動かすので、薄い表示は先にやめる（動きの後に戦すと、最後に濃さが変わる）
+    // 戻る動きは要素そのものを動かすので、薄い表示は先にやめる（動きの後に外すと、最後に濃さが変わる）
     markDraggingElement(null);
     void chatDragAnim.dropBack(pos);
   }
@@ -229,6 +229,7 @@
       iconHtml,
       label: picked.name,
       many: false,
+      x: picked.x,
     });
     chatDragAnim.grab({
       x: picked.x,

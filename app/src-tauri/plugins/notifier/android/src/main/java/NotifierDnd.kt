@@ -63,6 +63,7 @@ internal class DragShadowStyleArg {
   var viewportWidthCss: Float? = null
   var cardHotXCss: Float? = null
   var cardHotYCss: Float? = null
+  var cardGrabXDp: Float? = null
   var cardWidthCss: Float? = null
   var cardHeightCss: Float? = null
   var rowTextSizeCss: Float? = null
@@ -650,6 +651,7 @@ internal class NotifierDnd(
       animTotalRatio = arg?.animTotalRatio,
       animStartStop = arg?.animStartStop,
       animPopStop = arg?.animPopStop,
+      grabXDp = arg?.cardGrabXDp,
     )
 
   companion object {

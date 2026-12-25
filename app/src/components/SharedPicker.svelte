@@ -123,7 +123,7 @@
   }
 
   function finishPickerDragBack(pos: { x: number; y: number }): void {
-    // 戻る動きは行そのものを動かすので、薄い表示は先にやめる（動きの後に戦すと、最後に濃さが変わる）
+    // 戻る動きは行そのものを動かすので、薄い表示は先にやめる（動きの後に外すと、最後に濃さが変わる）
     markDraggingElement(null);
     void pickerDragAnim.dropBack(pos);
   }
@@ -192,6 +192,7 @@
       iconHtml: PICKER_FILE_ICON,
       label: picked.name,
       many: false,
+      x: picked.x,
     });
     pickerDragAnim.grab({
       x: picked.x,

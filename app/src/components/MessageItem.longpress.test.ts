@@ -130,6 +130,10 @@ describe('MessageItem Android long-press immediate drag card', () => {
     expect(att.classList.contains('is-dragging')).toBe(true);
     expect(att.dataset.dragState).toBe('dragging');
     expect(document.querySelector<HTMLElement>('body > div.ghost')?.hidden).toBe(false);
+    // 指からカードの左端までは、長押しした x で決める（OS の影にも同じ値を渡す）
+    const sent = (mocks.startAndroidDeferredDrag.mock.calls[0] as unknown[])[1] as { cardMetrics?: { card?: { grabX: number } } };
+    expect(sent.cardMetrics?.card?.grabX).toBe(92);
+    expect(document.querySelector<HTMLElement>('body > div.ghost > .ghost-card')?.style.left).toBe('-92px');
 
     // Lifting without moving (moved: false) drops back and opens the action sheet.
     mocks.listeners.get('ownDrop')?.({ dragId: '', position: { x: 102, y: 121 }, moved: false });
