@@ -139,6 +139,27 @@ describe('MessageItem Android long-press immediate drag card', () => {
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   });
 
+  it('returns the attachment itself, undimmed before the motion starts, so nothing changes at the end', async () => {
+    const att = await mountMsg();
+    // 見えている要素だけが動く（jsdom は大きさが 0 なので、与える）
+    att.getBoundingClientRect = () => ({ left: 40, top: 100, width: 200, height: 150, right: 240, bottom: 250, x: 40, y: 100 }) as DOMRect;
+    const moved: { dimmed: string | undefined; flyers: number; frames: number }[] = [];
+    const orig = Element.prototype.animate;
+    Element.prototype.animate = function (this: Element, frames: Keyframe[]) {
+      if (this === att) moved.push({ dimmed: att.dataset.dragState, flyers: document.querySelectorAll('.flyer').length, frames: frames.length });
+      return { finished: new Promise<void>(() => {}), cancel: vi.fn() } as unknown as Animation;
+    } as unknown as typeof Element.prototype.animate;
+    try {
+      att.dispatchEvent(touchEv('touchstart', [{ x: 100, y: 120 }]));
+      vi.advanceTimersByTime(460);
+      flushSync();
+      mocks.listeners.get('ownDrop')?.({ dragId: '', position: { x: 100, y: 120 }, moved: false });
+      expect(moved).toEqual([{ dimmed: undefined, flyers: 0, frames: 1 }]);
+    } finally {
+      Element.prototype.animate = orig;
+    }
+  });
+
   it('does not open action sheet when dropped back after moving or when interrupted', async () => {
     const att = await mountMsg();
     att.dispatchEvent(touchEv('touchstart', [{ x: 100, y: 120 }]));

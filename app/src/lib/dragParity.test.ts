@@ -11,6 +11,7 @@ const FIXPLOR_SOURCES: Record<string, string> = {
   'drag.css': 'packages/explorer-kit/src/drag.css',
   'dragAnim.ts': 'packages/explorer-kit/src/dragAnim.ts',
   'dragShadowStyle.ts': 'src/lib/dragShadowStyle.ts',
+  'dragCardImage.ts': 'packages/explorer-kit/src/dragCardImage.ts',
 };
 
 function sha256(path: string): string {
@@ -23,7 +24,7 @@ describe('drag mirror parity', () => {
       .trim()
       .split(/\r?\n/)
       .filter(Boolean);
-    expect(lines.length).toBeGreaterThanOrEqual(3);
+    expect(lines.length).toBeGreaterThanOrEqual(4);
     for (const line of lines) {
       const m = line.match(/^([0-9a-f]{64})\s+(.+)$/);
       expect(m, `invalid manifest line: ${line}`).not.toBeNull();

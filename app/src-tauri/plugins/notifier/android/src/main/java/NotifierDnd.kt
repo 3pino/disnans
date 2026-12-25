@@ -58,6 +58,18 @@ internal class DragShadowStyleArg {
   var animTotalRatio: Float? = null
   var animStartStop: Float? = null
   var animPopStop: Float? = null
+  var cardPng: String? = null
+  var cardScale: Float? = null
+  var viewportWidthCss: Float? = null
+  var cardHotXCss: Float? = null
+  var cardHotYCss: Float? = null
+  var cardWidthCss: Float? = null
+  var cardHeightCss: Float? = null
+  var rowTextSizeCss: Float? = null
+  var rowTextRatio: Float? = null
+  var rowIconSizeCss: Float? = null
+  var textZoom: Float? = null
+  var devicePixelRatio: Float? = null
 }
 
 @InvokeArg
@@ -448,6 +460,7 @@ internal class NotifierDnd(
           val view = bridge.webView ?: activity.window.decorView
           val token = DndRules.OwnDragToken(args.dragId ?: "", currentDisplayRotation(view))
           val shadowStyle = resolveShadowStyle(view, styleArg)
+          val image = decodeCardImage(view, styleArg)
           val shadow = FileCardDragShadowBuilder(
             host = view,
             rawLabel = label,
@@ -455,11 +468,13 @@ internal class NotifierDnd(
             count = uris.size,
             cardStyle = shadowStyle,
             animationsEnabled = FileCardDragShadowBuilder.areAnimationsEnabled(view),
+            image = image,
           )
           val flags = View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ or View.DRAG_FLAG_OPAQUE
           val started = view.startDragAndDrop(clip, shadow, token, flags)
           if (started) {
             activeShadowCancel = shadow.startEntranceAnimation(view)
+            logShadowMetrics(view, styleArg, shadow, image != null)
             invoke.resolve()
           } else {
             invoke.reject("ドラッグを開始できませんでした")
@@ -519,6 +534,7 @@ internal class NotifierDnd(
           val view = bridge.webView ?: activity.window.decorView
           val tokenObj = DndRules.OwnDragToken(args.dragId ?: "", currentDisplayRotation(view))
           val shadowStyle = resolveShadowStyle(view, styleArg)
+          val image = decodeCardImage(view, styleArg)
           val shadow = FileCardDragShadowBuilder(
             host = view,
             rawLabel = label,
@@ -526,11 +542,13 @@ internal class NotifierDnd(
             count = uris.size,
             cardStyle = shadowStyle,
             animationsEnabled = FileCardDragShadowBuilder.areAnimationsEnabled(view),
+            image = image,
           )
           val flags = View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ or View.DRAG_FLAG_OPAQUE
           val started = view.startDragAndDrop(clip, shadow, tokenObj, flags)
           if (started) {
             activeShadowCancel = shadow.startEntranceAnimation(view)
+            logShadowMetrics(view, styleArg, shadow, image != null)
             val arr = JSArray()
             for (t in tokens) arr.put(t)
             invoke.resolve(JSObject().put("tokens", arr))
@@ -584,6 +602,19 @@ internal class NotifierDnd(
     activeShadowCancel = null
     if (cancel != null) {
       activity.runOnUiThread { runCatching { cancel() } }
+    }
+  }
+
+  private var lastShadowMetrics = ""
+
+  /** Numbers about the card size for the diagnostic log (only when they change). A failure here must not fail the drag. */
+  private fun logShadowMetrics(view: View, arg: DragShadowStyleArg?, shadow: View.DragShadowBuilder, usedImage: Boolean) {
+    runCatching {
+      val line = shadowDiagnostics(view, arg, shadow, usedImage).entries.joinToString(" ") { "${it.key}=${it.value}" }
+      if (line != lastShadowMetrics) {
+        lastShadowMetrics = line
+        DiagLog.i("[dnd] card $line")
+      }
     }
   }
 
