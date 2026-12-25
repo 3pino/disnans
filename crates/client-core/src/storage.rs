@@ -3,6 +3,7 @@ use std::{
     fs::{self, File, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
 };
 
 use serde::{Deserialize, Serialize};
@@ -11,9 +12,13 @@ use tempfile::NamedTempFile;
 
 use crate::{ServerUrl, platform::Surface};
 
+mod unified;
+use unified::Unified;
+
 const STORAGE_SCHEMA: u32 = 1;
 /// デバイス ID の保存先（設定ディレクトリの中。surface ごとに 1 つ）
 const DEVICES_FILE: &str = "devices.json";
+const CONFIG_FILE: &str = "config.json";
 
 #[derive(Debug)]
 pub enum StoreError {
@@ -23,6 +28,11 @@ pub enum StoreError {
     UnsupportedSchema(u32),
     /// 保存されたデバイス ID が、サーバーの決まり（1〜64 文字の英数字とハイフン）に合わない
     InvalidDeviceId,
+    /// `settings.jsonc` cannot be read or understood. It is never overwritten in that state.
+    Settings {
+        path: PathBuf,
+        message: String,
+    },
 }
 impl std::fmt::Display for StoreError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -32,6 +42,9 @@ impl std::fmt::Display for StoreError {
             Self::InvalidUrl(e) => write!(f, "invalid stored server URL: {e}"),
             Self::UnsupportedSchema(v) => write!(f, "unsupported storage schema version: {v}"),
             Self::InvalidDeviceId => write!(f, "stored device ID is invalid"),
+            Self::Settings { path, message } => {
+                write!(f, "cannot use {}: {message}", path.display())
+            }
         }
     }
 }
@@ -96,16 +109,32 @@ struct DraftFile {
 }
 
 /// Shared local configuration and draft storage. All methods do synchronous filesystem I/O.
+///
+/// The data is in the unified folder (`~/.3pino-works/disnans/`), with a copy in the old folders (see
+/// `storage/unified.rs`). Without the unified folder (the environment overrides, or a move that did not succeed)
+/// the old folders are used as before.
 pub struct LocalStore {
+    /// The old folders (before the unified one)
     config_dir: PathBuf,
     data_dir: PathBuf,
+    unified: Option<Unified>,
+    notice: Option<String>,
 }
 
 impl LocalStore {
-    /// Open platform-default locations, honoring absolute test/embedding overrides.
+    /// Open platform-default locations, honoring absolute test/embedding overrides. With an override the
+    /// unified folder is not used. A move to it that does not succeed is not tried again by this process.
     pub fn open_default() -> Result<Self, StoreError> {
         let config_override = absolute_override("DISNANS_CLIENT_CONFIG_DIR")?;
         let data_override = absolute_override("DISNANS_CLIENT_DATA_DIR")?;
+        let mut notice = None;
+        if config_override.is_none() && data_override.is_none() {
+            let (config_dir, data_dir) = platform_defaults()?;
+            match app_paths::WorksHome::resolve().and_then(|home| home.app(unified::APP_ID)) {
+                Ok(app) => return Self::open_once_a_run(config_dir, data_dir, app.root()),
+                Err(e) => notice = Some(format!("the old folders stay in use: {e}")),
+            }
+        }
         let defaults = if config_override.is_none() || data_override.is_none() {
             Some(platform_defaults()?)
         } else {
@@ -114,7 +143,107 @@ impl LocalStore {
         let (default_config, default_data) = defaults.unwrap_or_default();
         let config_dir = config_override.unwrap_or(default_config);
         let data_dir = data_override.unwrap_or(default_data);
-        Self::open_at_paths(config_dir, data_dir)
+        let mut store = Self::open_at_paths(config_dir, data_dir)?;
+        store.notice = notice;
+        Ok(store)
+    }
+
+    /// Open the unified folder `unified_dir` (absolute), moving what is in the old `config_dir` / `data_dir` there
+    /// the first time. When that does not succeed, the old folders are used (see [`Self::notice`]). Each call is on
+    /// its own: the app, the CLI and the TUI use [`Self::open_default`] or [`Self::open_android`].
+    pub fn open_in(
+        config_dir: impl Into<PathBuf>,
+        data_dir: impl Into<PathBuf>,
+        unified_dir: impl Into<PathBuf>,
+    ) -> Result<Self, StoreError> {
+        let (config_dir, data_dir) = (config_dir.into(), data_dir.into());
+        Self::open_remembering(
+            config_dir,
+            data_dir,
+            unified_dir.into(),
+            &mut BTreeMap::new(),
+        )
+    }
+
+    /// [`Self::open_in`] for a running process: after a move that did not succeed, every later read and write goes
+    /// to the old folders too. Without this, each call (each key typed into a draft) would try the move again.
+    fn open_once_a_run(
+        config_dir: PathBuf,
+        data_dir: PathBuf,
+        unified_dir: &Path,
+    ) -> Result<Self, StoreError> {
+        static FAILED: Mutex<BTreeMap<PathBuf, String>> = Mutex::new(BTreeMap::new());
+        // Held while trying, so that calls made at the same time do not each try
+        let mut failed = FAILED.lock().unwrap_or_else(PoisonError::into_inner);
+        Self::open_remembering(config_dir, data_dir, unified_dir.to_path_buf(), &mut failed)
+    }
+
+    /// `failed` holds why a unified folder could not be used: it is not tried again, and a new failure is added.
+    fn open_remembering(
+        config_dir: PathBuf,
+        data_dir: PathBuf,
+        unified_dir: PathBuf,
+        failed: &mut BTreeMap<PathBuf, String>,
+    ) -> Result<Self, StoreError> {
+        let notice = match failed.get(&unified_dir) {
+            Some(notice) => notice.clone(),
+            None => match Unified::open(unified_dir.clone(), &config_dir, &data_dir) {
+                Ok((unified, notice)) => {
+                    return Ok(Self {
+                        config_dir,
+                        data_dir,
+                        unified: Some(unified),
+                        notice,
+                    });
+                }
+                Err(e) => {
+                    let notice = format!("the old folders stay in use: {e}");
+                    failed.insert(unified_dir, notice.clone());
+                    notice
+                }
+            },
+        };
+        let mut store = Self::open_at_paths(config_dir, data_dir)?;
+        store.notice = Some(notice);
+        Ok(store)
+    }
+
+    /// Android: `data_dir` is the app's data directory (`dataDir`, not `filesDir`). The old folders were in it; the
+    /// unified folder is `filesDir/3pino-works/disnans/`.
+    pub fn open_android(data_dir: &Path) -> Result<Self, StoreError> {
+        let app = app_paths::WorksHome::from_android_files_dir(data_dir.join("files"))
+            .and_then(|home| home.app(unified::APP_ID))
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e.to_string()))?;
+        Self::open_once_a_run(data_dir.join("config"), data_dir.join("data"), app.root())
+    }
+
+    /// Something worth telling in a log about how the store was opened (in English).
+    pub fn notice(&self) -> Option<&str> {
+        self.notice.as_deref()
+    }
+
+    /// `settings.jsonc` of the unified folder; `None` when the old folders are in use.
+    pub fn settings_path(&self) -> Option<PathBuf> {
+        self.unified.as_ref().map(Unified::settings_path)
+    }
+
+    /// `logs/` of the unified folder; `None` when the old folders are in use.
+    pub fn logs_dir(&self) -> Option<PathBuf> {
+        self.unified.as_ref().map(Unified::logs_dir)
+    }
+
+    /// Why `settings.jsonc` cannot be used, when it is broken.
+    pub fn settings_error(&self) -> Option<String> {
+        self.unified.as_ref().and_then(Unified::settings_error)
+    }
+
+    /// The window state file of the unified folder, after taking over `old` when an older version wrote it.
+    /// `None` when the old folders are in use.
+    pub fn window_state_path(&self, old: &Path) -> Result<Option<PathBuf>, StoreError> {
+        self.unified
+            .as_ref()
+            .map(|unified| unified.window_state_path(old))
+            .transpose()
     }
 
     /// Open isolated paths (primarily for tests and embedding applications).
@@ -129,6 +258,8 @@ impl LocalStore {
         Ok(Self {
             config_dir,
             data_dir,
+            unified: None,
+            notice: None,
         })
     }
 
@@ -142,6 +273,9 @@ impl LocalStore {
 
     /// Read the stored state without collapsing missing and explicitly cleared.
     pub fn server_setting(&self) -> Result<StoredValue<String>, StoreError> {
+        if let Some(unified) = &self.unified {
+            return unified.server_setting();
+        }
         let _lock = FileLock::acquire(&self.config_dir.join("config.lock"))?;
         let Some(config) = self.read_config()? else {
             return Ok(StoredValue::Missing);
@@ -152,12 +286,21 @@ impl LocalStore {
         })
     }
 
+    /// The server URL the two folders last agreed on. For a GUI that has to keep running while
+    /// `settings.jsonc` is broken.
+    pub fn last_known_server(&self) -> Option<String> {
+        self.unified.as_ref().and_then(Unified::last_known_server)
+    }
+
     /// Explicitly set or clear the server URL. Clear is persisted as a tombstone.
     pub fn set_server_url(&self, url: Option<&str>) -> Result<(), StoreError> {
         let value = url
             .map(ServerUrl::parse)
             .transpose()?
             .map(|u| u.as_str().to_owned());
+        if let Some(unified) = &self.unified {
+            return unified.set_server_url(value);
+        }
         let _lock = FileLock::acquire(&self.config_dir.join("config.lock"))?;
         // Fail closed on corrupt/unknown data; never replace it with a fresh config.
         let _ = self.read_config()?;
@@ -177,6 +320,9 @@ impl LocalStore {
             .map(ServerUrl::parse)
             .transpose()?
             .map(|url| url.as_str().to_owned());
+        if let Some(unified) = &self.unified {
+            return unified.import_server(value);
+        }
         let _lock = FileLock::acquire(&self.config_dir.join("config.lock"))?;
         if self.read_config()?.is_some() {
             return Ok(false);
@@ -187,6 +333,9 @@ impl LocalStore {
 
     /// Load a draft while preserving the distinction between no record and an explicit clear.
     pub fn load_draft_state(&self, key: &DraftKey) -> Result<StoredValue<String>, StoreError> {
+        if let Some(unified) = &self.unified {
+            return unified.load_draft_state(&draft_file_name(key));
+        }
         let path = self.draft_path(key);
         let _lock = FileLock::acquire(&path.with_extension("lock"))?;
         let Some(record) = read_draft_file(&path)? else {
@@ -208,6 +357,9 @@ impl LocalStore {
 
     /// Save content or an explicit clear (tombstone). Whitespace-only content is a clear.
     pub fn save_draft(&self, key: &DraftKey, body: Option<&str>) -> Result<(), StoreError> {
+        if let Some(unified) = &self.unified {
+            return unified.save_draft(&draft_file_name(key), body);
+        }
         let path = self.draft_path(key);
         let _lock = FileLock::acquire(&path.with_extension("lock"))?;
         // Do not silently replace corrupt or future-version data.
@@ -221,6 +373,9 @@ impl LocalStore {
     /// Import legacy draft content only when no shared record exists. Empty/whitespace legacy
     /// content is stored as a tombstone so it cannot later be resurrected from localStorage.
     pub fn import_draft_if_missing(&self, key: &DraftKey, body: &str) -> Result<bool, StoreError> {
+        if let Some(unified) = &self.unified {
+            return unified.import_draft(&draft_file_name(key), body);
+        }
         let path = self.draft_path(key);
         let _lock = FileLock::acquire(&path.with_extension("lock"))?;
         if read_draft_file(&path)?.is_some() {
@@ -233,6 +388,9 @@ impl LocalStore {
     /// このデバイスの、surface ごとのデバイス ID。無ければ ULID を作って保存し、それを返す。
     /// 壊れたファイルや不正な ID は直さずエラーにする（黙って別の ID に替えない）。
     pub fn device_id(&self, surface: Surface) -> Result<String, StoreError> {
+        if let Some(unified) = &self.unified {
+            return unified.device_id(surface_name(surface));
+        }
         let path = self.config_dir.join(DEVICES_FILE);
         let _lock = FileLock::acquire(&self.config_dir.join("devices.lock"))?;
         let mut file = read_devices_file(&path)?.unwrap_or_else(|| DevicesFile {
@@ -243,7 +401,7 @@ impl LocalStore {
         if let Some(id) = file.ids.get(name) {
             return Ok(id.clone());
         }
-        let id = ulid::Ulid::new().to_string();
+        let id = new_device_id();
         file.ids.insert(name.to_owned(), id.clone());
         atomic_replace(&path, &serde_json::to_vec(&file)?)?;
         Ok(id)
@@ -251,49 +409,91 @@ impl LocalStore {
 
     /// このデバイスの surface のデバイス ID。まだ作られていなければ `None`（作らない）。
     pub fn existing_device_id(&self, surface: Surface) -> Result<Option<String>, StoreError> {
+        if let Some(unified) = &self.unified {
+            return unified.existing_device_id(surface_name(surface));
+        }
         let path = self.config_dir.join(DEVICES_FILE);
         Ok(read_devices_file(&path)?.and_then(|f| f.ids.get(surface_name(surface)).cloned()))
     }
 
-    fn read_config(&self) -> Result<Option<ConfigFile>, StoreError> {
-        let path = self.config_dir.join("config.json");
-        let bytes = match fs::read(path) {
-            Ok(bytes) => bytes,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(e.into()),
-        };
-        let config: ConfigFile = serde_json::from_slice(&bytes)?;
-        check_schema(config.schema_version)?;
-        if let Some(url) = &config.server_url {
-            // Also reject stale/malformed values rather than passing them to reqwest.
-            ServerUrl::parse(url)?;
+    /// The GUI's device name (`None` is the OS name). `webview` is the copy the WebView keeps, which older
+    /// versions change: `Some("")` is a name that was cleared there, `None` that the WebView holds nothing yet.
+    /// Returns the name to use and to put back into the WebView.
+    pub fn device_name(&self, webview: Option<&str>) -> Result<Option<String>, StoreError> {
+        match &self.unified {
+            Some(unified) => unified.device_name(webview),
+            None => Ok(webview.and_then(device_name_value)),
         }
-        Ok(Some(config))
+    }
+
+    /// Keep the name the user gave this device (empty or `None` is the OS name).
+    pub fn set_device_name(&self, name: Option<&str>) -> Result<(), StoreError> {
+        match &self.unified {
+            Some(unified) => unified.set_device_name(name.and_then(device_name_value)),
+            None => Ok(()),
+        }
+    }
+
+    fn read_config(&self) -> Result<Option<ConfigFile>, StoreError> {
+        read_config_file(&self.config_dir.join(CONFIG_FILE))
     }
 
     fn write_config(&self, server_url: Option<String>) -> Result<(), StoreError> {
-        let bytes = serde_json::to_vec(&ConfigFile {
-            schema_version: STORAGE_SCHEMA,
-            server_url,
-        })?;
-        atomic_replace(&self.config_dir.join("config.json"), &bytes)?;
-        Ok(())
+        write_config_file(&self.config_dir.join(CONFIG_FILE), server_url)
     }
 
     fn draft_path(&self, key: &DraftKey) -> PathBuf {
-        let mut hasher = Sha256::new();
-        hash_part(&mut hasher, key.server.as_str().as_bytes());
-        hash_part(&mut hasher, key.user_id.as_bytes());
-        match &key.place {
-            DraftPlace::Main => hash_part(&mut hasher, b"main"),
-        }
-        let name = hasher
-            .finalize()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>();
-        self.data_dir.join("drafts").join(format!("{name}.json"))
+        self.data_dir.join("drafts").join(draft_file_name(key))
     }
+}
+
+/// `<sha256 of server, user and place>.json`
+fn draft_file_name(key: &DraftKey) -> String {
+    let mut hasher = Sha256::new();
+    hash_part(&mut hasher, key.server.as_str().as_bytes());
+    hash_part(&mut hasher, key.user_id.as_bytes());
+    match &key.place {
+        DraftPlace::Main => hash_part(&mut hasher, b"main"),
+    }
+    let name = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    format!("{name}.json")
+}
+
+fn device_name_value(name: &str) -> Option<String> {
+    let name = name.trim();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+fn new_device_id() -> String {
+    ulid::Ulid::new().to_string()
+}
+
+fn read_config_file(path: &Path) -> Result<Option<ConfigFile>, StoreError> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    let config: ConfigFile = serde_json::from_slice(&bytes)?;
+    check_schema(config.schema_version)?;
+    if let Some(url) = &config.server_url {
+        // Also reject stale/malformed values rather than passing them to reqwest.
+        ServerUrl::parse(url)?;
+    }
+    Ok(Some(config))
+}
+
+fn write_config_file(path: &Path, server_url: Option<String>) -> Result<(), StoreError> {
+    let bytes = serde_json::to_vec(&ConfigFile {
+        schema_version: STORAGE_SCHEMA,
+        server_url,
+    })?;
+    atomic_replace(path, &bytes)?;
+    Ok(())
 }
 
 fn check_schema(version: u32) -> Result<(), StoreError> {

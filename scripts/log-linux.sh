@@ -6,7 +6,7 @@ if [[ ${1:-} == --help || ${1:-} == -h ]]; then
   printf '使い方: %s [実行ファイル [引数...]]\n' "$0"
   printf '既定: disnans-app（deb）。\n'
   printf '先にトレイの「終了」で完全に終了してください。\n'
-  printf '保存先: ${XDG_STATE_HOME:-$HOME/.local/state}/disnans/logs\n'
+  printf '保存先: ~/.3pino-works/disnans/logs\n'
   printf 'DISNANS_LOG_DIR / GST_DEBUG / G_MESSAGES_DEBUG / RUST_BACKTRACE で変更できます。\n'
   exit 0
 fi
@@ -26,7 +26,7 @@ if ! command -v "$1" >/dev/null; then
 fi
 
 umask 077
-log_dir="${DISNANS_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/disnans/logs}"
+log_dir="${DISNANS_LOG_DIR:-${THREEPINO_WORKS_HOME:-$HOME/.3pino-works}/disnans/logs}"
 mkdir -p "$log_dir"
 log="$(mktemp "$log_dir/linux-$(date +%Y%m%d-%H%M%S)-XXXXXX.log")"
 {

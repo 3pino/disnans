@@ -9,8 +9,15 @@ import { createRefreshGate } from '@3pino/app-kit-web/core/refreshGate';
 
 /** デバイスごとの設定の起動時キャッシュ（サーバーの値を受けるたびに書き直す。起動直後に使える） */
 export const DEVICE_CACHE_KEY = 'disnans.devicePrefs';
-/** このデバイスの名前（このデバイスだけ。登録のときに送る） */
+/** このデバイスの名前（このデバイスだけ。登録のときに送る）。正本は local/device.json で、これはその写し（以前の版も読む） */
 export const DEVICE_NAME_KEY = 'disnans.deviceName';
+
+/** 名前の正本（local/device.json）との合わせ */
+export type DeviceNameStore = {
+  /** WebView の値を渡し、使う名前を受け取る。'' は WebView 側で消した名前、null は WebView にまだ何も無い */
+  sync: (local: string | null) => Promise<string | null>;
+  save: (name: string) => Promise<void>;
+};
 
 /** デバイスの名前の既定（OS の名前。ホスト名は取れないので付けない。後で変えられる） */
 export function defaultDeviceName(os: string): string {
@@ -34,6 +41,8 @@ export type DeviceDeps = {
   get: (key: string) => string | null;
   set: (key: string, value: string | null) => void;
   defaultName: () => string;
+  /** 名前の正本。省くと get / set の値だけ */
+  names?: DeviceNameStore;
   /** 時刻（ミリ秒）。読み直しの間引きに使う。省くと Date.now */
   now?: () => number;
 };
@@ -141,6 +150,22 @@ export class DeviceSettings {
       await this.deps.api.register(this.id, trimmed || this.deps.defaultName());
     }
     this.deps.set(DEVICE_NAME_KEY, trimmed === '' ? null : trimmed);
+    // 正本への保存に失敗しても、次の起動で WebView の値を取り込む
+    await this.deps.names?.save(trimmed).catch((e: unknown) => console.warn('デバイスの名前を保存できませんでした', e));
+  }
+
+  /** 名前を正本と合わせる。失敗したら WebView の名前のまま */
+  private async syncName(): Promise<void> {
+    const names = this.deps.names;
+    if (!names) return;
+    try {
+      const saved = this.deps.get(DEVICE_NAME_KEY);
+      // 設定の写しがあるのに名前が無いのは、消した名前。どちらも無ければ、WebView はまだ何も持たない
+      const name = await names.sync(saved ?? (this.deps.get(DEVICE_CACHE_KEY) === null ? null : ''));
+      if (name !== saved) this.deps.set(DEVICE_NAME_KEY, name);
+    } catch (e) {
+      console.warn('デバイスの名前を読めませんでした', e);
+    }
   }
 
   // ---- 読み込み ----
@@ -153,6 +178,7 @@ export class DeviceSettings {
     try {
       const id = await api.id();
       this.id = id;
+      await this.syncName();
       await api.register(id, this.deviceName());
       const view = await api.read(id);
       this.settle(view);
@@ -268,6 +294,10 @@ function realDeps(): DeviceDeps {
     get: (key) => getItem(key),
     set: (key, value) => setItem(key, value),
     defaultName: () => defaultDeviceName(osName()),
+    names: {
+      sync: (local) => tauriInvoke<string | null>('client_device_name', { local }),
+      save: (name) => tauriInvoke<void>('client_set_device_name', { name }),
+    },
   };
 }
 

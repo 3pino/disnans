@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { DEVICE_CACHE_KEY, DEVICE_NAME_KEY, DeviceSettings, defaultDeviceName, type DeviceDeps } from './deviceSettings.svelte';
+import { DEVICE_CACHE_KEY, DEVICE_NAME_KEY, DeviceSettings, defaultDeviceName, type DeviceDeps, type DeviceNameStore } from './deviceSettings.svelte';
 import { setSettingsErrorHandler } from '../settingsModel';
 import type { DeviceApi, DeviceView } from '../transport/device';
 
@@ -102,6 +102,52 @@ describe('DeviceSettings（手元の値: キャッシュと取り込み。起動
     expect(local.m.get(DEVICE_NAME_KEY)).toBe('自宅のPC');
     await s.renameDevice('  ');
     expect(s.deviceName()).toBe('Linux');
+  });
+});
+
+describe('デバイスの名前の正本（local/device.json）', () => {
+  /** 正本の代わり。渡された WebView の値を記録して、answer を返す */
+  function names(answer: string | null) {
+    const store = { sync: vi.fn(async (_local: string | null) => answer), save: vi.fn(async (_name: string) => {}) };
+    return store satisfies DeviceNameStore;
+  }
+
+  it('登録の前に合わせ、正本の名前で登録して WebView にも写す', async () => {
+    const { api } = fakeApi();
+    const local = memory();
+    const store = names('自宅のPC');
+    const s = new DeviceSettings({ ...deps({ api, local }).d, names: store });
+    await s.start();
+    expect(store.sync).toHaveBeenCalledWith(null);
+    expect(api.register).toHaveBeenCalledWith('dev-1', '自宅のPC');
+    expect(local.m.get(DEVICE_NAME_KEY)).toBe('自宅のPC');
+  });
+
+  it('設定の写しがあるのに名前が無ければ、消した名前として渡す', async () => {
+    const store = names(null);
+    const local = memory({ [DEVICE_CACHE_KEY]: '{}' });
+    const s = new DeviceSettings({ ...deps({ local }).d, names: store });
+    await s.start();
+    expect(store.sync).toHaveBeenCalledWith('');
+    expect(s.deviceName()).toBe('Linux');
+  });
+
+  it('合わせるのに失敗したら、WebView の名前のまま登録する', async () => {
+    const { api } = fakeApi();
+    const local = memory({ [DEVICE_NAME_KEY]: '旧名' });
+    const store = names(null);
+    store.sync.mockRejectedValueOnce(new Error('storage'));
+    const s = new DeviceSettings({ ...deps({ api, local }).d, names: store });
+    await s.start();
+    expect(api.register).toHaveBeenCalledWith('dev-1', '旧名');
+    expect(local.m.get(DEVICE_NAME_KEY)).toBe('旧名');
+  });
+
+  it('名前を変えると正本へ保存する', async () => {
+    const store = names(null);
+    const s = new DeviceSettings({ ...deps().d, names: store });
+    await s.renameDevice('  書斎  ');
+    expect(store.save).toHaveBeenCalledWith('書斎');
   });
 });
 

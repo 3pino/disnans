@@ -1,6 +1,6 @@
 # 設定の保存先
 
-最終更新: v0.2.96
+最終更新: v0.2.98-beta.6
 
 方針は「設定は原則サーバーに保存」。接続先 URL やデバイス ID のように接続前に必要な情報はローカルに置く。以下は現行の保存先。
 
@@ -9,6 +9,23 @@
 | ユーザー共通 `/api/me/prefs` | テーマ、ホットキー、Enter キー、コマンドの別名、＋メニュー、メッセージの表示、ナビの項目、機器に依存しない通話の設定 |
 | デバイスごと `/api/me/devices/{id}/prefs` | 通話の入力・出力機器、画面共有の FPS・画質・色数（`screenShare`）、デバイスの種類、ナビバーを隠す、画面の向き、操作時の振動（`hapticsEnabled`）、プラグインの無効化・開発フォルダ、エクスプローラーのフォルダごとの表示・並び順（`explorerDirs`: パス → `{view, sortKey, sortOrder}`。200 件・24 KiB まで。超えたぶんはキーの昇順の後ろから捨てる） |
 | ローカル | 接続先 URL、開発ユーザー、デバイス ID、下書き、開発・実験フラグ、更新確認時刻（`updateCheckedAt`）、プラグインの保存データ、キャッシュなど |
+
+## ローカルのファイル
+
+場所は `~/.3pino-works/disnans/`（Windows は `%USERPROFILE%\.3pino-works\disnans\`、Android は `filesDir/3pino-works/disnans/`）。
+
+| ファイル | 内容 |
+|---|---|
+| `settings.jsonc` | 接続先（`server_url`）。手編集できる |
+| `drafts/<sha256>.json` | 下書き |
+| `local/device.json` | surface ごとのデバイス ID、GUI のデバイス名 |
+| `local/window-state.json` | ウィンドウの大きさと位置 |
+| `logs/diag/` | 診断ログ（`diag.log` と 1 世代前） |
+
+- 正本は新しい場所。初回に以前の場所（XDG・APPDATA の `disnans/`、Android は `dataDir` の `config/`・`data/`）から写す。写せなければ、その起動の間は以前の場所で動き、次の起動でやり直す。
+- 以前の場所にも同じ内容を書く（以前の版の GUI・TUI・CLI と Fixplor が読む）。以前の版が変えたものは、項目ごとに取り込む。規則は `crates/client-core/src/storage/unified.rs`。
+- `localStorage` の `disnans.deviceName` は `local/device.json` の写し。PC の `disnans.diagLog` はファイルへ移して空にする。
+- `DISNANS_CLIENT_CONFIG_DIR` か `DISNANS_CLIENT_DATA_DIR` を指定したときは、新しい場所を使わない。
 
 - 各項目の保存先・型・既定値・正規化の正本は `client-core/src/view/settings.rs` の `DEFINITIONS`。サーバーは prefs を JSON オブジェクトとして保存し、クライアントの core が表示用に正規化する。未知のキーは残す。
 - ユーザーとデバイスの値はサーバーで合成しない。クライアントが両方を読み、デバイスの指定を優先する。

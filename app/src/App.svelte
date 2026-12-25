@@ -24,6 +24,7 @@
   import { updater } from './lib/stores/updater.svelte';
   import { startHapticsPreferences } from './lib/haptics';
   import { startDevCliBridge } from './lib/devCliBridge';
+  import { watchSettingsFile } from './lib/settingsFile';
 
   const desktopStorageEnabled = isDesktopStorageSupported();
   // 前の形の接続先（:8080）なら、移転先への書き換えを待ってから始める（serverMove.ts）
@@ -105,6 +106,12 @@
         promptedServer = undefined;
         return;
       }
+      // 接続の画面では失うものが無いので、そのまま接続する
+      if (setup && next) {
+        applyServerUrl(next);
+        setup = false;
+        return;
+      }
       const promptKey = next ?? '';
       if (promptKey === promptedServer) return;
       promptedServer = promptKey;
@@ -137,7 +144,21 @@
     };
     window.addEventListener('focus', onVisible);
     document.addEventListener('visibilitychange', onVisible);
+    // PC: settings.jsonc の手編集は、前面に戻るのを待たずに反映する
+    let stopSettingsWatch: (() => void) | undefined;
+    let disposed = false;
+    void watchSettingsFile({
+      changed: () => void refreshSharedServer(),
+      broken: (reason) => ui.toast(`settings.jsonc を読めません: ${reason}`, 'error', undefined, 12_000),
+    })
+      .then((stop) => {
+        if (disposed) stop();
+        else stopSettingsWatch = stop;
+      })
+      .catch((error) => console.warn('settings.jsonc を監視できません', error));
     return () => {
+      disposed = true;
+      stopSettingsWatch?.();
       window.removeEventListener('focus', onVisible);
       document.removeEventListener('visibilitychange', onVisible);
     };

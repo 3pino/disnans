@@ -1,6 +1,6 @@
 # disnans-client-core
 
-最終更新: v0.2.96
+最終更新: v0.2.98-beta.6
 
 GUI（Tauri）・CLI・TUI が共有するクライアント側の部品。URL の解釈、REST、WebSocket、共通ファイル（設定・下書き）、デバイスの方針、表示データ（`view`）を持つ。
 
@@ -24,9 +24,21 @@ GUI（Tauri）・CLI・TUI が共有するクライアント側の部品。URL �
 
 ## Storage contract
 
-`LocalStore` methods do synchronous filesystem I/O; async callers must use a blocking context. Config and drafts live separately under platform user directories. Draft keys include normalized server URL and user ID (the main chat is the only place; threads are gone, and old thread drafts are not read). Writes are serialized across processes with OS file locks and committed through a same-directory temporary file plus atomic replacement. Missing values and explicit clears are distinct (`StoredValue::Missing` vs `StoredValue::Cleared`); clears are persisted as tombstones so legacy values cannot reappear. `import_*_if_missing` methods import legacy data only when no shared value (including a tombstone) exists. Corrupt or unknown-schema data returns an error and is not overwritten.
+`LocalStore` methods do synchronous filesystem I/O; async callers must use a blocking context. The data is in the unified folder `~/.3pino-works/disnans/` (`%USERPROFILE%\.3pino-works\disnans\`; Android `filesDir/3pino-works/disnans/`; `THREEPINO_WORKS_HOME` replaces the root):
 
-Linux uses XDG config/data roots (falling back to `~/.config` and `~/.local/share` if unset or non-absolute); Windows uses APPDATA/LOCALAPPDATA. Absolute `DISNANS_CLIENT_CONFIG_DIR` and `DISNANS_CLIENT_DATA_DIR` overrides support isolated tests; a present relative/empty override is an error. Newly created Unix directories/files are restricted to user-only permissions without changing permissions on existing directories. Windows relies on the user-profile directory ACL. Storage operations can fail and callers must preserve old values until a new write has succeeded.
+| File | Content |
+| --- | --- |
+| `settings.jsonc` | `server_url`. Users may edit it: comments are kept, and a broken file is never overwritten |
+| `drafts/<sha256>.json` | one draft each |
+| `local/device.json` | device ID per surface, and the GUI's device name |
+| `local/state.json`, `local/migration-state.json` | what the new and old folders last agreed on; the record of the move |
+| `local/window-state.json`, `logs/diag/` | written by the desktop GUI |
+
+The first use moves the data there from the old folders (Linux XDG config/data, Windows APPDATA/LOCALAPPDATA, Android `dataDir/config` and `dataDir/data`); if that fails, the process keeps using the old folders, and the next start tries again. The old files are then kept as a copy, because older versions of the GUI, TUI and CLI may still run and Fixplor reads the old `config.json`: writes go to both, and what an older version changed is taken over per item (see `src/storage/unified.rs`).
+
+Draft keys include normalized server URL and user ID (the main chat is the only place; threads are gone, and old thread drafts are not read). Writes are serialized across processes with OS file locks and committed through a same-directory temporary file plus atomic replacement. Missing values and explicit clears are distinct (`StoredValue::Missing` vs `StoredValue::Cleared`); clears are persisted as tombstones so legacy values cannot reappear. `import_*_if_missing` methods import legacy data only when no shared value (including a tombstone) exists. Corrupt or unknown-schema data returns an error and is not overwritten.
+
+The old Linux roots fall back to `~/.config` and `~/.local/share` if the XDG variables are unset or non-absolute. Absolute `DISNANS_CLIENT_CONFIG_DIR` and `DISNANS_CLIENT_DATA_DIR` overrides support isolated tests; with either of them the unified folder is not used, and a present relative/empty override is an error. `THREEPINO_WORKS_HOME` alone does not isolate a run: the old folders stay the real ones, so their data is copied to the new root and changes are written back to them. Also set `XDG_CONFIG_HOME` and `XDG_DATA_HOME` (Windows: `APPDATA` and `LOCALAPPDATA`). Newly created Unix directories/files are restricted to user-only permissions without changing permissions on existing directories. Windows relies on the user-profile directory ACL. Storage operations can fail and callers must preserve old values until a new write has succeeded.
 
 ## WebSocket client
 

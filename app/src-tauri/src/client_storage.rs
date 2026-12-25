@@ -20,15 +20,64 @@ pub fn use_app_data_root(root: std::path::PathBuf) {
     let _ = APP_DATA_ROOT.set(root);
 }
 
-/// 共有の設定と下書きを開く。Android は app_data_dir、それ以外は既定の場所（従来どおり）
+/// 共有の設定と下書きを開く（`~/.3pino-works/disnans/`。Android は `filesDir/3pino-works/disnans/`）。
+/// 初回は以前の場所から写す。写せないときは、以前の場所を使う
 fn open_store() -> Result<LocalStore, StoreError> {
     #[cfg(target_os = "android")]
-    {
-        if let Some(root) = APP_DATA_ROOT.get() {
-            return LocalStore::open_at(root);
-        }
+    let store = match APP_DATA_ROOT.get() {
+        Some(root) => LocalStore::open_android(root),
+        None => LocalStore::open_default(),
+    }?;
+    #[cfg(not(target_os = "android"))]
+    let store = LocalStore::open_default()?;
+    if let Some(notice) = store.notice() {
+        eprintln!("disnans: {notice}");
     }
-    LocalStore::open_default()
+    Ok(store)
+}
+
+/// デスクトップ: ウィンドウの状態の保存先（`local/window-state.json`。旧ファイルが新しく書かれていれば写す）。
+/// `None` はプラグインの既定の場所のまま。プラグインを組み込む前（起動の最初）に呼ぶ
+#[cfg(desktop)]
+pub fn window_state_path(identifier: &str) -> Option<std::path::PathBuf> {
+    // tauri-plugin-window-state の既定のファイル
+    let old = dirs::config_dir()?
+        .join(identifier)
+        .join(".window-state.json");
+    let path = open_store()
+        .and_then(|store| store.window_state_path(&old))
+        .map_err(|e| eprintln!("disnans: the window state stays in the old folder: {e}"))
+        .ok()
+        .flatten()?;
+    // プラグインには文字列で渡す
+    path.to_str().is_some().then_some(path)
+}
+
+/// デスクトップ: `settings.jsonc` の手編集を画面へ伝える（`works-config-changed` / `works-config-error`）
+#[cfg(desktop)]
+pub fn watch_settings(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    use tauri_kit::config_watch;
+
+    let Some(path) = open_store().ok().and_then(|store| store.settings_path()) else {
+        return;
+    };
+    match config_watch::watch_jsonc_file::<_, JsonValue>(
+        app.clone(),
+        path,
+        config_watch::DEFAULT_DEBOUNCE,
+    ) {
+        Ok(watcher) => {
+            app.manage(watcher);
+        }
+        Err(e) => eprintln!("disnans: cannot watch settings.jsonc: {e}"),
+    }
+}
+
+/// デスクトップのログのフォルダ（`~/.3pino-works/disnans/logs`）。以前の場所を使っている間は `None`
+#[cfg(desktop)]
+pub fn logs_dir() -> Option<std::path::PathBuf> {
+    open_store().ok().and_then(|store| store.logs_dir())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -154,6 +203,53 @@ pub async fn client_device_id() -> Result<String, String> {
     .map_err(|e| format!("storage task failed: {e}"))?
 }
 
+/// このデバイスの名前（`local/device.json`）。`local` は WebView が持つ写し（以前の版が変える）: 空文字列は「そちらで消した」、
+/// `null` は「まだ何も持たない」。使う名前を返す（`null` は OS の名前）
+#[tauri::command]
+pub async fn client_device_name(local: Option<String>) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = open_store().map_err(store_error)?;
+        store.device_name(local.as_deref()).map_err(store_error)
+    })
+    .await
+    .map_err(|e| format!("storage task failed: {e}"))?
+}
+
+/// 利用者が付けた名前を保存する（空は OS の名前）
+#[tauri::command]
+pub async fn client_set_device_name(name: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = open_store().map_err(store_error)?;
+        store.set_device_name(Some(&name)).map_err(store_error)
+    })
+    .await
+    .map_err(|e| format!("storage task failed: {e}"))?
+}
+
+#[derive(Debug, Serialize)]
+pub struct SettingsStatus {
+    /// `settings.jsonc`（以前の場所を使っている間は null）
+    path: Option<String>,
+    /// `settings.jsonc` が読めない理由
+    error: Option<String>,
+    /// 保存先を開いたときの記録（診断ログに残す）
+    notice: Option<String>,
+}
+
+#[tauri::command]
+pub async fn client_settings_status() -> Result<SettingsStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = open_store().map_err(store_error)?;
+        Ok(SettingsStatus {
+            path: store.settings_path().map(|p| p.display().to_string()),
+            error: store.settings_error(),
+            notice: store.notice().map(str::to_owned),
+        })
+    })
+    .await
+    .map_err(|e| format!("storage task failed: {e}"))?
+}
+
 #[tauri::command]
 pub async fn client_storage_read(key: StorageKey) -> Result<StorageState, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -236,7 +332,14 @@ pub async fn client_storage_write(args: WriteArgs) -> Result<StorageState, Strin
 
 fn read_state(store: &LocalStore, key: ValidatedKey) -> Result<StorageState, String> {
     let value = match key {
-        ValidatedKey::Server => store.server_setting(),
+        // settings.jsonc が壊れている間、画面は前の接続先で動く（理由は client_settings_status で出す）
+        ValidatedKey::Server => store.server_setting().or_else(|error| match error {
+            StoreError::Settings { .. } => store
+                .last_known_server()
+                .map(StoredValue::Value)
+                .ok_or(error),
+            other => Err(other),
+        }),
         ValidatedKey::Draft(key) => store.load_draft_state(&key),
     }
     .map_err(store_error)?;
@@ -313,6 +416,26 @@ mod tests {
                 .validate()
                 .is_err()
         );
+    }
+
+    #[test]
+    fn the_screen_keeps_the_last_server_while_settings_are_broken() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let store = LocalStore::open_in(
+            root.join("config"),
+            root.join("data"),
+            root.join("unified"),
+        )
+        .unwrap();
+        store.set_server_url(Some("http://host:1")).unwrap();
+        std::fs::write(root.join("unified/settings.jsonc"), "{").unwrap();
+
+        assert_eq!(
+            read_state(&store, ValidatedKey::Server).unwrap(),
+            StorageState::Value("http://host:1".into())
+        );
+        assert!(store.server_url().is_err(), "the CLI reports it");
     }
 
     #[test]

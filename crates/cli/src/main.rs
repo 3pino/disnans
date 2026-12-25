@@ -190,8 +190,17 @@ fn resolve_server(
     Ok(ServerUrl::parse(input)?)
 }
 
+/// The shared store. A move to `~/.3pino-works/` that did not succeed is reported.
+fn open_store() -> Result<LocalStore, CliError> {
+    let store = LocalStore::open_default()?;
+    if let Some(notice) = store.notice() {
+        eprintln!("disnans: {}", output::escape_human(notice));
+    }
+    Ok(store)
+}
+
 fn saved_server() -> Result<Option<String>, CliError> {
-    Ok(LocalStore::open_default()?.server_url()?)
+    Ok(open_store()?.server_url()?)
 }
 
 async fn run(cli: Cli) -> Result<String, CliError> {
@@ -200,7 +209,7 @@ async fn run(cli: Cli) -> Result<String, CliError> {
             action: ConfigAction::SetServer { url },
         } => {
             let url = ServerUrl::parse(&url)?;
-            LocalStore::open_default()?.set_server_url(Some(url.as_str()))?;
+            open_store()?.set_server_url(Some(url.as_str()))?;
             Ok(format!("接続先: {}", output::escape_human(url.as_str())))
         }
         Command::Config {
