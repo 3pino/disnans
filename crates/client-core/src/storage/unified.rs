@@ -196,12 +196,21 @@ impl Unified {
         if app_paths::migrate::active_side(&self.app, SETTINGS_ID)? == ActiveSide::New {
             return Ok(None);
         }
-        let _config = lock_if_there(&self.old_config, "config.lock")?;
-        let _devices = lock_if_there(&self.old_config, "devices.lock")?;
+        // Opened as older versions open them: what is behind a link that leads nowhere (a disk that is not there)
+        // is not taken as missing, so nothing is recorded and no second device is made
+        create_private_dir(&self.old_config)?;
+        create_private_dir(&self.old_data)?;
+        // The old drafts folder is not made: it is only used when it is there
+        let old_drafts = self.old_data.join("drafts");
+        if fs::symlink_metadata(&old_drafts).is_ok() {
+            create_private_dir(&old_drafts)?;
+        }
+        let _config = FileLock::acquire(&self.old_config.join("config.lock"))?;
+        let _devices = FileLock::acquire(&self.old_config.join("devices.lock"))?;
         let config = read_config_file(&self.old_config.join(CONFIG_FILE))?;
         let devices = read_devices_file(&self.old_config.join(DEVICES_FILE))?;
         // Drafts first: copies left by a run that fails later are harmless (the next one takes the newer file)
-        for name in draft_names(&self.old_data.join("drafts"))? {
+        for name in draft_names(&old_drafts)? {
             self.sync_draft(&name)?;
         }
         remove_staging(&local);
@@ -661,13 +670,6 @@ impl Unified {
         }
         Ok(new)
     }
-}
-
-/// The lock older versions take in `dir`; `None` when that folder is not there.
-fn lock_if_there(dir: &Path, name: &str) -> Result<Option<FileLock>, StoreError> {
-    dir.is_dir()
-        .then(|| FileLock::acquire(&dir.join(name)))
-        .transpose()
 }
 
 /// The lock older versions take in `dir`, making the folder; `None` when it cannot be used (nothing is copied then).
