@@ -1,12 +1,12 @@
 {
   "fixplor": {
     "repo": "3pino/fixplor",
-    "tag": "plugin-fixplor-v0.1.17",
+    "tag": "plugin-fixplor-v0.1.18",
     "minApiVersion": 20,
     "manifest": {
       "id": "fixplor",
       "name": "Fixplor",
-      "version": "0.1.17",
+      "version": "0.1.18",
       "description": "ファイルエクスプローラー",
       "author": "3pino",
       "minApiVersion": 20,
@@ -16,9 +16,9 @@
       ]
     },
     "files": {
-      "manifest.json": "c639f78ae597958f9f54ddc185ae60768dae4c16e75ed7cc6d643f14bb418a3a",
-      "main.js": "003fdf1372e1cf1324b85093f4f656a3e2eaffc35607f66d7245f163e534eca2",
-      "styles.css": "326af3c5e8bd2a7ca410c7bd6ccda0b03f176bde00af725ed78a1c3fb9315da0",
+      "manifest.json": "971a7efc572665e4c69d7daef9f91419fbfc3012750422cbe8b0cc959778b404",
+      "main.js": "ce36cb9a5c1411e2cb259f32760ce3267c070e2b99c66e278adfb3b00c76a28e",
+      "styles.css": "dfc13a286c7896d6e2f75e07de22c4fca7b118a596e56120a4c463ee40fca124",
       "icon.svg": "1df50304b6b5b89f279b32a7a58eaeace111940f8ad10122f91cd5fef6054acf"
     }
   }
