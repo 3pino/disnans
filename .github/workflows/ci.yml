@@ -97,8 +97,11 @@ jobs:
           (cd "$dir" && sha256sum -c pino-works-server_linux-x64.sha256)
           chmod +x "$dir/pino-works-server_linux-x64"
           echo "DISNANS_NATIVE_TEST_SERVER_BIN=$dir/pino-works-server_linux-x64" >> "$GITHUB_ENV"
+      # Gradle の依存やプラグインの取得が一時的に失敗したときは、間隔を空けてやり直す（3pino/works の retry-transient.sh）
+      - name: Fetch retry-transient.sh
+        run: curl -fsSL --retry 5 https://raw.githubusercontent.com/3pino/works/v0.25.0/scripts/retry-transient.sh -o "$RUNNER_TEMP/retry-transient.sh"
       - name: 通話プロトコル・音声処理・復帰制御・現サーバーとの相互接続の JVM テスト
-        run: gradle --no-daemon -p app/src-tauri/plugins/notifier/native-tests nativeCallTest
+        run: bash "$RUNNER_TEMP/retry-transient.sh" gradle --no-daemon -p app/src-tauri/plugins/notifier/native-tests nativeCallTest
       - uses: dtolnay/rust-toolchain@stable
       - uses: android-actions/setup-android@v4
         with:
@@ -116,7 +119,7 @@ jobs:
           test -n "$pinohub" && test -f "$pinohub"
           echo "TAURI_PINOHUB_DIR=$(dirname "$pinohub")/android" >> "$GITHUB_ENV"
       - name: 通知・画面共有プラグインの Kotlin・マニフェストをコンパイルし、ローカル通信を試験
-        run: gradle --no-daemon -p app/src-tauri/plugins/notifier/android-check :notifier:assembleDebug :notifier:testDebugUnitTest :screen:assembleDebug :screen:testDebugUnitTest
+        run: bash "$RUNNER_TEMP/retry-transient.sh" gradle --no-daemon -p app/src-tauri/plugins/notifier/android-check :notifier:assembleDebug :notifier:testDebugUnitTest :screen:assembleDebug :screen:testDebugUnitTest
 
   # Desktop IPC と共通ファイル移行の Rust 側を Windows のネイティブ環境でも検証する。
   app-windows:
