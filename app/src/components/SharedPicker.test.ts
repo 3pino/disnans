@@ -226,6 +226,20 @@ describe('SharedPicker（共有フォルダから選択）', () => {
       row.click();
       expect(ondone).not.toHaveBeenCalled();
 
+      // Even if a stale cached file exists in readyAndroidDrag, always start deferred drag instead of reusing it.
+      mocks.readyAndroidDrag.mockReturnValue({ path: '/cache/dnd-out/stale/a.txt', name: 'a.txt', mime: 'text/plain' } as any);
+      mocks.startAndroidDrag.mockClear();
+      mocks.startAndroidDeferredDrag.mockClear();
+      row.dispatchEvent(makeTouchEv('touchstart', [{ x: 20, y: 20, id: 5 }]));
+      await Promise.resolve();
+      vi.advanceTimersByTime(460);
+      flushSync();
+      expect(mocks.startAndroidDrag).not.toHaveBeenCalled();
+      expect(mocks.startAndroidDeferredDrag).toHaveBeenCalledTimes(1);
+      mocks.listeners.get('ownDrop')?.({ dragId: '', position: { x: 20, y: 20 }, moved: false });
+      await vi.waitFor(() => expect(row.classList.contains('is-dragging')).toBe(false));
+      mocks.readyAndroidDrag.mockReturnValue(null);
+
       // No end notification -> fresh 1-finger touchstart clears stale drag state.
       row.dispatchEvent(makeTouchEv('touchstart', [{ x: 20, y: 20, id: 3 }]));
       await Promise.resolve();
