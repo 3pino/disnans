@@ -52,6 +52,7 @@ export class CallOutputs {
 
   /** 次の出力先へ（コマンド用） */
   async cycle(): Promise<void> {
+    if (this.h.switchingOutput) return;
     if (!this.h.joined) {
       this.h.deps.toast('通話に参加していません', 'error');
       return;
