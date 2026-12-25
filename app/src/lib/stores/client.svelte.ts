@@ -11,7 +11,7 @@ import { Timeline, type PendingMessage } from './timeline.svelte';
 import { ui, type ToastAvatar } from './ui.svelte';
 import { notifications } from './notifications.svelte';
 import { page, unread } from './unread.svelte';
-import { errorText } from '../errors';
+import { CALL_ERROR_CODES, errorText } from '../errors';
 import { SEND_TEXT, describeEmitError, emitFailureText, isRejectedSendCode, unknownReasonText } from '../sendOutcome';
 import { bootChatTransport } from '../transport/boot';
 import { failureReason } from '../connection';
@@ -23,6 +23,7 @@ import { EV_AUDIO } from '../call/pure';
 import { AUDIO_MAX_IN_FLIGHT, callLatency } from '../call/latency';
 import { sharedIndex } from './sharedIndex.svelte';
 import { viewTexts } from '../viewTexts';
+import { numbered } from '../logSafe';
 
 type Listener = (ev: ServerEvent) => void;
 
@@ -46,8 +47,6 @@ function errorCodeOf(e: unknown): string {
   return typeof c === 'string' ? c : 'unknown';
 }
 
-/** 通話の操作のエラー。画面の toast は通話の状態が出す（ここでは出さない） */
-const CALL_ERROR_CODES: ReadonlySet<string> = new Set(['not_in_call', 'peer_in_use', 'invalid_peer', 'invalid_status', 'ws_only']);
 
 /** chat_emit が失敗しても toast しない種類（通話の音声・状態、プレゼンス） */
 const SILENT_EMIT_FAILURES: ReadonlySet<string> = new Set(['call.emit', 'call.alive', 'call.update', 'session.open', 'session.close']);
@@ -114,10 +113,12 @@ class Client {
     return () => this.linkListeners.delete(fn);
   }
 
-  private setLink(s: LinkStatus): void {
+  /** `why` is only for the log: the reason a connection was lost */
+  private setLink(s: LinkStatus, why?: string): void {
     if (s === 'open') this.linkReason = null;
     if (this.status === s) return;
-    console.info(`[chat] 接続: ${this.status} → ${s}${this.linkReason ? ` (${this.linkReason})` : ''}`);
+    const reason = why ?? this.linkReason;
+    console.info(numbered(`[chat] link: ${this.status} → ${s}${reason ? ` (${reason})` : ''}`));
     this.status = s;
     for (const fn of this.linkListeners) fn(s === 'open');
   }
@@ -458,7 +459,7 @@ class Client {
           this.refreshAfterGap();
         } else {
           // 切れた。つなぎ直したら hello（applyHello）で読み直す
-          this.setLink('closed');
+          this.setLink('closed', item.reason);
         }
         break;
       case 'failed':

@@ -666,7 +666,37 @@ describe('参加と音声', () => {
     }
   });
 
-  it('not_in_call の警告に、直近に送った call.* を添える（種別と経過ms。音声は連続をまとめる）', async () => {
+  it('writes the server\'s message of a refused operation only for the fixed codes', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const a = makeClient('u1');
+    await a.store.join();
+    await flush();
+    a.store.onServerEvent({ type: 'error', client_id: null, code: 'invalid_event', message: 'could not read "secret draft"' } as never);
+    a.store.onServerEvent({ type: 'error', client_id: null, code: 'invalid_status', message: 'fixed text of the server' } as never);
+    const lines = warn.mock.calls.map((c) => String(c[0]));
+    expect(lines.find((l) => l.includes('code=invalid_event'))).not.toContain('secret');
+    expect(lines.find((l) => l.includes('code=invalid_status'))).toContain('message=fixed text of the server');
+    a.store.leave();
+  });
+
+  it.each([
+    ['invalid_upload', 'code=invalid_upload'],
+    ['invalid_peer', 'fixed text of the server'],
+  ])('a refused join with %s writes %s', async (code, logged) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const a = makeClient('u1');
+    const realHandle = server.handle.bind(server);
+    server.handle = (c, ev) => (ev.type === 'call.join' ? undefined : realHandle(c, ev));
+    await a.store.join();
+    const message = code === 'invalid_peer' ? 'fixed text of the server' : 'secret.pdf is missing';
+    a.store.onServerEvent({ type: 'error', client_id: null, code, message } as never);
+    const line = warn.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith('[call] could not join'))!;
+    expect(line).toContain(logged);
+    expect(line).not.toContain('secret');
+    server.handle = realHandle;
+  });
+
+  it('adds the recently sent call.* (type and elapsed ms, audio runs grouped) to the not_in_call warning', async () => {
     vi.useFakeTimers();
     try {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -677,7 +707,7 @@ describe('参加と音声', () => {
       a.store.emit('frame', { n: 1 });
       a.store.onServerEvent({ type: 'error', client_id: null, code: 'not_in_call', message: '通話に参加していません' } as never);
       const line = warn.mock.calls.map((c) => String(c[0])).find((m) => m.includes('code=not_in_call'))!;
-      expect(line).toContain('直近の送信=call.join@0ms');
+      expect(line).toContain('recent=call.join@0ms');
       server.handle = realHandle;
     } finally {
       vi.useRealTimers();
@@ -1309,7 +1339,7 @@ describe('音声の診断（要約・即時・マイクの状態・送受信の�
     a.store.leave(true, 'user');
     const lines = info.mock.calls.map((c) => String(c[0]));
     const exit = lines.findIndex((l) => l.startsWith('[call] 診断 退出: user'));
-    const left = lines.findIndex((l) => l.startsWith('[call] 通話から抜けます'));
+    const left = lines.findIndex((l) => l.startsWith('[call] leaving the call: reason=user'));
     expect(exit).toBeGreaterThan(-1);
     expect(exit).toBeLessThan(left);
     info.mockRestore();

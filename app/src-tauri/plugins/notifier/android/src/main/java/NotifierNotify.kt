@@ -52,7 +52,7 @@ internal class NotifierNotify(private val bridge: NotifierBridge) {
       if (PushRoute.viaPinohub(activity)) NotifyService.stop(activity) else NotifyService.start(activity)
       invoke.resolve()
     } catch (ex: Exception) {
-      DiagLog.w("[notify] 常駐サービスを起動できませんでした", ex)
+      DiagLog.w("[notify] could not start the background service", ex, includeErrorMessage = true)
       invoke.reject(ex.message)
     }
   }

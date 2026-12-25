@@ -17,6 +17,7 @@ import {
 } from '../settingsModel';
 import { client } from './client.svelte';
 import { createRefreshGate } from '@3pino/app-kit-web/core/refreshGate';
+import { errorForLog } from '../logSafe';
 
 /** 起動したときにすぐ使えるように、最後に読んだもの（raw と view）をデバイスにも置いておく */
 const CACHE_KEY = 'disnans.prefs';
@@ -130,7 +131,7 @@ export class Prefs {
       const v = await api.prefs();
       if (this.saving === 0) this.apply(v);
     } catch (e) {
-      console.warn('設定を読めませんでした', e);
+      console.warn('could not read the settings', errorForLog(e));
     }
   }
 
@@ -145,7 +146,7 @@ export class Prefs {
       for (const k of USER_KEYS) if (!(k in this.raw) && k in legacy) missing[k] = legacy[k];
       if (Object.keys(missing).length > 0) void this.merge(missing);
     } catch (e) {
-      console.warn('設定を読めませんでした', e);
+      console.warn('could not read the settings', errorForLog(e));
     }
   }
 
@@ -170,7 +171,7 @@ export class Prefs {
       try {
         fn();
       } catch (e) {
-        console.error('設定の購読で例外', e);
+        console.error('a settings subscriber failed', errorForLog(e));
       }
     }
   }

@@ -177,6 +177,19 @@ describe('chat over Rust: receiving', () => {
     expect(client.status).toBe('connecting');
   });
 
+  it('logs each change of the link with a number, and why it was lost', () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    for (let i = 0; i < 2; i++) {
+      chat.push({ kind: 'connected', generation: 1, me: ME, users: [ME] });
+      chat.push({ kind: 'gap', generation: 1, reason: 'idle timeout' });
+    }
+    const lost = info.mock.calls.map((c) => String(c[0])).filter((l) => l.startsWith('[chat] link: open → closed'));
+    expect(lost).toHaveLength(2);
+    for (const line of lost) expect(line).toMatch(/^\[chat\] link: open → closed \(idle timeout\) #\d+$/);
+    expect(lost[0]).not.toBe(lost[1]);
+    info.mockRestore();
+  });
+
   it('does not mark a sent message unknown when the chat connection drops (its outcome decides)', () => {
     chat.respond = () => new Promise<SendOutcome>(() => {});
     sendText('hi');

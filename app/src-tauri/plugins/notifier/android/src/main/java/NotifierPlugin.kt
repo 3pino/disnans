@@ -12,6 +12,7 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import dev.threepino.diag.DeviceState
 
 /**
  * notifier プラグインの本体。命令の名前と権限（build.rs・default.toml）はここに対応する。
@@ -53,12 +54,11 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
   private val display = NotifierDisplay(bridge)
   private val call = NotifierCall(bridge)
   private val notifications = NotifierNotify(bridge)
-  private val diag = NotifierDiag(bridge)
 
   override fun load(webView: WebView) {
     this.webView = webView
     DiagLog.init(activity)
-    DiagLog.i("[app] 起動しました（${DiagReport.appVersion(activity)}）")
+    DiagLog.i(DiagLog.numbered("[app] started ${DeviceState.appVersion(activity)}"))
     notifications.load()
     call.load()
     share.handle(activity.intent)
@@ -66,7 +66,7 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   override fun onDestroy() {
-    DiagLog.i("[app] アクティビティを閉じます（汎用通話=${CallService.running} ネイティブ通話=${NativeCallService.running}）")
+    DiagLog.i(DiagLog.numbered("[app] closing the activity (call=${CallService.running} native call=${NativeCallService.running})"))
     call.close()
     webView = null
     dnd.shutdown()
@@ -179,20 +179,6 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
   /** 通話の参加時に JS から呼ぶ（裏に回ったとき WebView を動かし続けるか） */
   @Command
   fun setKeepWebView(invoke: Invoke) = display.setKeepWebView(invoke)
-
-  // ---- 診断 ----
-
-  @Command
-  fun diagLog(invoke: Invoke) = diag.log(invoke)
-
-  @Command
-  fun diagRead(invoke: Invoke) = diag.read(invoke)
-
-  @Command
-  fun diagClear(invoke: Invoke) = diag.clear(invoke)
-
-  @Command
-  fun diagShare(invoke: Invoke) = diag.share(invoke)
 
   // ---- 通知（常駐・許可・開いた先・電池） ----
 

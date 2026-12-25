@@ -11,6 +11,7 @@
   import { FPS_OPTIONS, COLOR_MODES, formatBytes } from '../lib/call/screen/codec';
   import { encodePreview, loadSnapshotCanvas, newCanvas, type PreviewResult } from '../lib/call/screen/preview';
   import type { ScreenSettingsPort, ScreenSettingsValue, ScreenSnapshot } from '../lib/call/screen/types';
+  import { commandErrorForLog } from '../lib/logSafe';
 
   // 設定の「通話」の画面共有の行（FPS・画質・色数）。保存は設定の値（port）に渡す。
   // 変えた設定は、次に共有を始めたときから使う（共有中の画面は変わらない。許可のダイアログも出し直さない）。
@@ -48,7 +49,7 @@
       preview = encodePreview(shot.canvas, shot, v, newCanvas);
       previewError = '';
     } catch (e) {
-      console.error('プレビューを作れませんでした', e);
+      console.error('could not build the screen preview', commandErrorForLog(e));
       preview = null;
       previewError = 'プレビューを作れませんでした';
     }
@@ -68,7 +69,7 @@
       encode(untrack(() => settings.value));
     } catch (e) {
       if (!alive || my !== shotSeq) return;
-      console.error('画面のプレビューを撮れませんでした', e);
+      console.error('could not take the screen snapshot', commandErrorForLog(e));
       shot = null;
       preview = null;
       previewError = 'この環境では画面のプレビューを撮れません';

@@ -1,5 +1,8 @@
 // リレー用に、マイクの音を取り出す（AudioWorklet が使えなければ ScriptProcessor）。ブラウザの API に依存するので純粋ではない
 
+import { AppError } from '../errors';
+import { errorForLog } from '../logSafe';
+
 export type Capture = { stop(): void };
 
 /**
@@ -30,11 +33,11 @@ export function startCapture(ctx: AudioContext, src: AudioNode, onChunk: (chunk:
         sink.disconnect();
       };
     } catch (err) {
-      console.error('[call] マイクの音を取り出せません。リレーで送れません', err);
+      console.error('[call] cannot capture the microphone, so nothing can be relayed', errorForLog(err));
     }
   };
   try {
-    if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') throw new Error('AudioWorklet なし');
+    if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') throw new AppError('AudioWorklet なし');
     const code =
       "class C extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage({c:c.slice(0),t:currentTime});return true}}registerProcessor('call-capture',C)";
     const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
@@ -66,7 +69,7 @@ export function startCapture(ctx: AudioContext, src: AudioNode, onChunk: (chunk:
         clearTimeout(timer);
         if (fellBack) return;
         fellBack = true;
-        console.warn('[call] AudioWorklet を使えません。ScriptProcessor で代わりにします', err);
+        console.warn('[call] AudioWorklet is not usable, so ScriptProcessor is used', errorForLog(err));
         useScriptProcessor();
       })
       .finally(() => URL.revokeObjectURL(url));

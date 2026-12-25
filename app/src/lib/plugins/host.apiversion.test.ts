@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../call/instance.svelte', () => ({ callApi: {} }));
 
+import { PLUGIN_CONSOLE_LINE } from '../diagCapture';
 import { PluginHost } from './host.svelte';
 import { API_VERSION } from './types';
 
@@ -31,12 +32,12 @@ beforeEach(() => {
   URL.revokeObjectURL = vi.fn();
 });
 
-async function loadWith(id: string, minApiVersion: number): Promise<PluginHost> {
+async function loadWith(id: string, minApiVersion: number, main = `export default class {} /* main ${id} */`): Promise<PluginHost> {
   const host = new PluginHost();
   const wanted = {
     sig: `server:h-${id}`,
     manifest: { id, name: id, version: '1.0.0', description: '', author: '', minApiVersion },
-    load: async () => ({ main: `export default class {} /* main ${id} */`, styles: null, permissions: [] }),
+    load: async () => ({ main, styles: null, permissions: [] }),
   };
   await (host as unknown as { load(id: string, w: unknown): Promise<void> }).load(id, wanted);
   await Promise.all(reading);
@@ -61,5 +62,21 @@ describe('ホスト API の版', () => {
     expect(host.errors['p22']).toContain('v21');
     expect(host.errors['p22']).toContain('v22');
     expect(host.errors['p22']).toContain('アプリを更新');
+  });
+});
+
+describe('the console of a plugin', () => {
+  it('is replaced on the first line of its module', async () => {
+    await loadWith('p21', 21);
+    expect(scripts[0].startsWith(`${PLUGIN_CONSOLE_LINE}export default class {}`)).toBe(true);
+  });
+
+  it('stays the plugin\'s own when it declares one', async () => {
+    const main = 'const console = globalThis.console; export default class {}';
+    const data = (code: string) => `data:text/javascript,${encodeURIComponent(code)}`;
+    URL.createObjectURL = vi.fn().mockReturnValueOnce(data(PLUGIN_CONSOLE_LINE + main)).mockReturnValueOnce(data(main));
+    const host = await loadWith('own', 21, main);
+    // Imported without the line: what fails is the check of the class
+    expect(host.errors.own).toContain('disnans.Plugin');
   });
 });

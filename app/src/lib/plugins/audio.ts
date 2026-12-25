@@ -1,4 +1,5 @@
 import { capabilities } from '../platform';
+import { commandErrorForLog, errorForLog } from '../logSafe';
 
 /**
  * 音の入出力の選択（API v5 の disnans.audio）。
@@ -48,7 +49,7 @@ async function applySink(el: SinkElement): Promise<void> {
   try {
     await el.setSinkId(webSink);
   } catch (e) {
-    console.warn('出力先を切り替えられません', e);
+    console.warn('could not switch the output', errorForLog(e));
   }
 }
 
@@ -63,7 +64,7 @@ export async function listOutputs(): Promise<Output[]> {
       const res = await invokeNotifier<{ outputs?: { id: string; label: string; kind: string }[]; current?: string | null }>('list_audio_outputs');
       return (res.outputs ?? []).map((o) => ({ id: o.id, label: o.label, kind: o.kind, selected: o.id === res.current }));
     } catch (e) {
-      console.warn('出力先の一覧を取得できません', e);
+      console.warn('could not list the outputs', commandErrorForLog(e));
       return [];
     }
   }
@@ -79,7 +80,7 @@ export async function setOutput(id: string): Promise<boolean> {
       const res = await invokeNotifier<{ ok?: boolean }>('set_audio_output', { id });
       return res.ok === true;
     } catch (e) {
-      console.warn('出力先を切り替えられません', e);
+      console.warn('could not switch the output', commandErrorForLog(e));
       return false;
     }
   }

@@ -1,6 +1,7 @@
 // PC の `settings.jsonc` の手編集。監視のイベント（works-config-*。監視は src-tauri の client_storage）を受けて、
 // 接続先を読み直すか、読めないことを伝える。
 import { subscribeConfigFile, type ConfigEventSource } from '@3pino/app-kit-web/core/configFile';
+import { commandErrorForLog } from './logSafe';
 import { tauriInvoke } from './transport/tauri';
 
 export type SettingsStatus = {
@@ -40,6 +41,6 @@ export async function watchSettingsFile(handlers: SettingsFileHandlers, port: Se
     if (error) handlers.broken(error);
     else handlers.changed();
   };
-  const onEvent = () => void check().catch((e: unknown) => console.warn('settings.jsonc を確認できませんでした', e));
+  const onEvent = () => void check().catch((e: unknown) => console.warn('could not check settings.jsonc', commandErrorForLog(e)));
   return subscribeConfigFile({ path: first.path, onChange: onEvent, onError: onEvent, events: port.events });
 }

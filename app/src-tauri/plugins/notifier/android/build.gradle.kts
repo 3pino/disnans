@@ -37,6 +37,8 @@ dependencies {
     implementation(project(":tauri-android"))
     // pinohub が渡すメッセージの受け口（tauri-kit。プラグインの組み込みは tauri.settings.gradle、ここだけで試すときは android-check）
     implementation(project(":tauri-plugin-pinohub"))
+    // The diagnostic log: NativeLog, CrashHandler and DiagSections (tauri-plugin-diag of tauri-kit)
+    implementation(project(":tauri-plugin-diag"))
     testImplementation("junit:junit:${versions.getProperty("junit")}")
     testImplementation("com.squareup.okhttp3:mockwebserver:${versions.getProperty("okhttp")}")
 }

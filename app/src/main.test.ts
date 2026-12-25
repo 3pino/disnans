@@ -4,12 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   tauri: false,
   mount: vi.fn(() => ({ mounted: true })),
-  installDiagLog: vi.fn(),
+  installDiag: vi.fn(),
 }));
 vi.mock('svelte', () => ({ mount: h.mount }));
 vi.mock('./App.svelte', () => ({ default: {} }));
 vi.mock('./lib/platform', () => ({ isTauri: () => h.tauri }));
-vi.mock('./lib/diagLog', () => ({ installDiagLog: h.installDiagLog }));
+vi.mock('./lib/diagCapture', () => ({ installDiag: h.installDiag }));
 
 beforeEach(() => {
   vi.resetModules();
@@ -32,6 +32,6 @@ describe('アプリの起動環境', () => {
     const { default: app } = await import('./main');
     expect(app).toEqual({ mounted: true });
     expect(h.mount).toHaveBeenCalledWith(expect.anything(), { target: document.getElementById('app') });
-    expect(h.installDiagLog.mock.invocationCallOrder[0]).toBeLessThan(h.mount.mock.invocationCallOrder[0]);
+    expect(h.installDiag.mock.invocationCallOrder[0]).toBeLessThan(h.mount.mock.invocationCallOrder[0]);
   });
 });

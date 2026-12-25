@@ -1,4 +1,5 @@
 import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
+import { AppError } from './errors';
 import type { SaveResult, SharedStorage } from './sharedStorage';
 
 // 打ちかけの文章（下書き）。メインチャットのぶんを、ユーザーごとに localStorage へ残す。
@@ -70,7 +71,7 @@ export async function loadDraftAt(location: DraftLocation, shared?: SharedStorag
   const latest = latestSharedDrafts.get(id);
   if (latest && latest.version !== readVersion) return latest.value ?? '';
   if (result.status === 'legacy-fallback' && result.value === null) {
-    throw new Error('共有下書きを読み込めず、復元できるデバイス内の下書きもありません');
+    throw new AppError('共有下書きを読み込めず、復元できるデバイス内の下書きもありません');
   }
   return result.value ?? '';
 }
@@ -127,6 +128,6 @@ export async function flushDraftSaves(): Promise<void> {
   }
   // Judge each key's latest autosave outcome; an earlier failed attempt may have been retried.
   if (flushResults.some((result) => result.status === 'rejected') || unresolvedSharedDrafts.size > 0) {
-    throw new Error('A draft was not saved to shared storage');
+    throw new AppError('A draft was not saved to shared storage');
   }
 }

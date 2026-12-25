@@ -7,6 +7,8 @@
  * 向きは createImageBitmap の imageOrientation: 'from-image' で直してから描く（EXIF の回転を反映する）。
  */
 
+import { AppError } from './errors';
+
 /** 切り抜く範囲（元の画像の画素。整数） */
 export type CropRect = { x: number; y: number; w: number; h: number };
 
@@ -285,7 +287,7 @@ export async function prepareUpload(file: File, crop: CropRect | null): Promise<
     // WebP を作れなければ（blob の形式が違えば）、PNG か JPEG にする
     const webp = await encodeAs(s, 'image/webp');
     const blob = webp ?? (await s.encode(outputMime(false, alpha), QUALITY));
-    if (!blob) throw new Error('画像を切り抜けませんでした');
+    if (!blob) throw new AppError('画像を切り抜けませんでした');
     const mime = blob.type || outputMime(false, alpha);
     return new File([blob], outputName(file.name, mime), {
       type: mime,

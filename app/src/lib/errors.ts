@@ -1,3 +1,11 @@
+/** A failure the app describes in fixed text, without user data: the diagnostic log keeps the message */
+export class AppError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AppError';
+  }
+}
+
 // サーバーのエラーコード → 表示用の文言
 const MESSAGES: Record<string, string> = {
   unauthorized: '認証できませんでした。Tailscale に接続しているか確認してください',
@@ -21,5 +29,8 @@ const MESSAGES: Record<string, string> = {
 export function errorText(code: string, fallback: string): string {
   return MESSAGES[code] ?? fallback;
 }
+
+/** Errors of call operations: the server's text for these is fixed */
+export const CALL_ERROR_CODES: ReadonlySet<string> = new Set(['not_in_call', 'peer_in_use', 'invalid_peer', 'invalid_status', 'ws_only']);
 
 export const MAX_BODY = 10_000;

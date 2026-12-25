@@ -1,6 +1,7 @@
 import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
 import { isTauri } from './platform';
 import { sharedPath } from './sharedPath';
+import { AppError } from './errors';
 
 const SERVER_KEY = 'disnans.server';
 const DEV_USER_KEY = 'disnans.devUser';
@@ -20,7 +21,7 @@ export function canonicalServerUrl(input: string): string {
   const unfolded = input.normalize('NFKC').trim();
   const explicitScheme = unfolded.split('://', 2);
   if (explicitScheme.length === 2 && !/^https?$/i.test(explicitScheme[0])) {
-    throw new Error('サーバー URL は http/https のみ利用できます');
+    throw new AppError('サーバー URL は http/https のみ利用できます');
   }
   const normalized = normalizeServerUrl(input);
   if (!normalized) return '';
@@ -30,7 +31,7 @@ export function canonicalServerUrl(input: string): string {
     !/^https?:$/.test(parsed.protocol) || !parsed.hostname || authority.includes('@') ||
     parsed.username || parsed.password || normalized.includes('?') || normalized.includes('#')
   ) {
-    throw new Error('サーバー URL が不正です');
+    throw new AppError('サーバー URL が不正です');
   }
   return parsed.href.replace(/\/+$/, '');
 }

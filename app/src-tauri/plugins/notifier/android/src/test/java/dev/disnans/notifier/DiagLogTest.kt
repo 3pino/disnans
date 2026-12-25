@@ -1,54 +1,47 @@
 package dev.disnans.notifier
 
+import dev.threepino.diag.NativeLog
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Rule
+import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
-import java.io.File
 
 class DiagLogTest {
-  @get:Rule val temp = TemporaryFolder()
-
-  @Test
-  fun copiesTheOldLogOnceAndKeepsIt() {
-    val files = temp.newFolder("files")
-    val old = File(files, "diag").apply { mkdirs() }
-    File(old, "diag.1.log").writeText("older\n")
-    File(old, "diag.log").writeText("old\n")
-
-    val dir = DiagLog.prepare(files)
-
-    assertEquals(File(files, "3pino-works/disnans/logs/diag"), dir)
-    assertEquals("older\n", File(dir, "diag.1.log").readText())
-    assertEquals("old\n", File(dir, "diag.log").readText())
-    assertEquals("old\n", File(old, "diag.log").readText())
-
-    // A cleared log does not come back on the next start
-    File(dir, "diag.log").delete()
-    assertEquals(dir, DiagLog.prepare(files))
-    assertFalse(File(dir, "diag.log").exists())
+  @Test fun aLeadingTagBecomesTheScope() {
+    assertEquals("notify" to "接続しました", DiagLog.splitTag("[notify] 接続しました"))
+    assertEquals("native-call" to "状態=idle [1]", DiagLog.splitTag("[native-call] 状態=idle [1]"))
+    assertEquals("disnans" to "タグなし [x]", DiagLog.splitTag("タグなし [x]"))
   }
 
-  @Test
-  fun aFreshInstallStartsEmpty() {
-    val files = temp.newFolder("files")
-    val dir = DiagLog.prepare(files)
-    assertEquals(0, dir.list()!!.size)
-    assertFalse(File(files, "diag").exists())
+  @Test fun linesAboutAChangeOfStateAreNumbered() {
+    val first = DiagLog.numbered("[notify] connected")
+    val second = DiagLog.numbered("[notify] connected")
+    assertEquals("[notify] connected", first.substringBeforeLast(" #"))
+    assertEquals(first.substringAfterLast('#').toLong() + 1, second.substringAfterLast('#').toLong())
   }
 
-  @Test
-  fun retriesACopyThatStoppedHalfway() {
-    val files = temp.newFolder("files")
-    val old = File(files, "diag").apply { mkdirs() }
-    File(old, "diag.log").writeText("old\n")
-    val left = File(files, "3pino-works/disnans/logs/diag.moving").apply { mkdirs() }
-    File(left, "diag.log").writeText("half")
+  @Test fun exceptionMessagesAreWrittenOnlyWhereTheCallerAllowsThem() {
+    val dir = Files.createTempDirectory("diag").toFile()
+    NativeLog.initDir(dir)
+    DiagLog.w("[test] could not read", IllegalStateException("quoted draft"))
+    DiagLog.w("[test] could not reach", IOException("host unreachable"), includeErrorMessage = true)
+    DiagLog.drain()
+    val log = File(dir, "native.log").readText()
+    assertTrue(log, log.contains("could not read: IllegalStateException"))
+    assertFalse(log, log.contains("quoted draft"))
+    assertTrue(log, log.contains("host unreachable"))
+  }
 
-    val dir = DiagLog.prepare(files)
-
-    assertEquals("old\n", File(dir, "diag.log").readText())
-    assertFalse(left.exists())
+  @Test fun serverAddressesAreLoggedWithoutUserAndQuery() {
+    assertEquals(
+      "http://host.example:8100/disnans",
+      DiagLog.safeUrl("http://user:secret@host.example:8100/disnans?token=abc#x"),
+    )
+    assertEquals("ws://100.64.0.1:8100/disnans/ws", DiagLog.safeUrl("ws://100.64.0.1:8100/disnans/ws"))
+    assertEquals("(url)", DiagLog.safeUrl("not a url"))
+    assertEquals("(url)", DiagLog.safeUrl("mailto:someone@example.com"))
   }
 }

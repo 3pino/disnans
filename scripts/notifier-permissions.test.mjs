@@ -29,9 +29,9 @@ test('許可の対象は、すべて COMMANDS にある（build.rs より先に�
   for (const c of allowed) assert.ok(buildCommands.includes(c) || c === 'default', `COMMANDS に ${c} が無い`);
 });
 
-test('COMMANDS に重複が無く、取り除いた命令（stop・log_call）は残っていない', () => {
+test('COMMANDS has no duplicate, and no removed command (stop, log_call, diag_*) is left', () => {
   assert.equal(new Set(buildCommands).size, buildCommands.length);
-  for (const gone of ['stop', 'log_call']) assert.ok(!buildCommands.includes(gone), gone);
+  for (const gone of ['stop', 'log_call', 'diag_log', 'diag_read', 'diag_clear', 'diag_share']) assert.ok(!buildCommands.includes(gone), gone);
 });
 
 test('通知の開く先は thread_id を運ばない（スレッドは廃止）', () => {

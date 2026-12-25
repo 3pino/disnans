@@ -1,4 +1,5 @@
 import { capabilities } from '../platform';
+import { commandErrorForLog, errorForLog } from '../logSafe';
 
 /**
  * 画面を切っても動き続けるための常駐（API v3 の holdBackground）。
@@ -33,7 +34,7 @@ function dispatchAction(id: string): void {
   try {
     target.onAction(id);
   } catch (e) {
-    console.error('通知のボタンの処理で例外', e);
+    console.error('a notification button handler failed', errorForLog(e));
   }
 }
 
@@ -51,7 +52,7 @@ function ensureListener(): Promise<void> {
       for (const id of res?.ids ?? []) dispatchAction(id);
     })().catch((e) => {
       listening = null;
-      console.warn('通話の通知のボタンを受け取れません', e);
+      console.warn('could not listen for the call notification buttons', commandErrorForLog(e));
     });
   }
   return listening;
@@ -74,13 +75,13 @@ export function onBackgroundServiceFailed(cb: () => void): () => void {
           try {
             f();
           } catch (e) {
-            console.error('前景サービスの失敗の通知で例外', e);
+            console.error('a foreground service failure callback failed', errorForLog(e));
           }
         }),
       );
     })().catch((e) => {
       failedListening = null;
-      console.warn('前景サービスの失敗を受け取れません', e);
+      console.warn('could not listen for foreground service failures', commandErrorForLog(e));
     });
   }
   return () => {
@@ -119,7 +120,7 @@ export async function holdBackground(opts: Disnans.BackgroundOptions): Promise<D
   }
   const release = () => {
     if (!held.delete(entry)) return;
-    void sync().catch((e) => console.warn('常駐を止められませんでした', e));
+    void sync().catch((e) => console.warn('could not stop the background hold', commandErrorForLog(e)));
   };
   const update = (patch: Disnans.BackgroundUpdate) => {
     if (!held.has(entry)) return;
@@ -128,7 +129,7 @@ export async function holdBackground(opts: Disnans.BackgroundOptions): Promise<D
     if (patch.actions !== undefined) entry.actions = patch.actions;
     void (entry.actions?.length ? ensureListener() : Promise.resolve())
       .then(() => sync())
-      .catch((e) => console.warn('通知を更新できませんでした', e));
+      .catch((e) => console.warn('could not update the notification', commandErrorForLog(e)));
   };
   return Object.assign(release, { update });
 }

@@ -1,5 +1,6 @@
 import type { SlashCommandDef } from '../slashCommands.svelte';
 import { rankByName } from './index';
+import { errorForLog } from '../logSafe';
 import type { SuggestItem, SuggestProvider } from './types';
 
 /** 先頭の `/コマンド名 ` の部分。引数はそのあとから */
@@ -17,7 +18,7 @@ function argItems(c: SlashCommandDef, input: string): SuggestItem[] {
     list = c.suggestArgs(input);
   } catch (e) {
     // プラグインの不具合で入力欄を壊さない
-    console.error(`/${c.name} の引数の候補を表示できませんでした`, e);
+    console.error(`could not list argument candidates of /${c.name}`, errorForLog(e));
     return [];
   }
   return list

@@ -12,9 +12,10 @@
 #   public *;
 #}
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Keeps class and method names readable in the stack traces of diagnostic reports. R8 still rewrites
+# line numbers: the source lines need `retrace` and the build's mapping.txt.
+-keepattributes SourceFile,LineNumberTable
+-dontobfuscate
 
 # If you keep the line number information, uncomment this to
 # hide the original source file name.

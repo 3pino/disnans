@@ -32,9 +32,9 @@ mod chat_bridge;
 #[cfg(desktop)]
 mod snapshot;
 
-// デスクトップの診断ログのファイル（Android はネイティブが書く）
-#[cfg(desktop)]
-mod diag_file;
+// The shared diagnostic log: where reports go, old logs and panics
+#[cfg(any(all(desktop, any(windows, target_os = "linux")), target_os = "android"))]
+mod diag;
 
 // デスクトップの通知（Windows・Linux は押したらウィンドウを前面に出す）
 #[cfg(desktop)]
@@ -262,9 +262,6 @@ macro_rules! desktop_handler {
             snapshot::screen_snapshot,
             dev_cli::dev_cli_claim_request,
             dev_cli::dev_cli_submit_result,
-            diag_file::diag_log_append,
-            diag_file::diag_log_read,
-            diag_file::diag_log_clear,
             $($extra)*
         )
     };
@@ -276,6 +273,11 @@ pub fn run() {
     use_android_system_certs();
     #[cfg(target_os = "linux")]
     set_linux_audio_latency();
+    // Before the storage moves below, so that a panic there is recorded too
+    #[cfg(all(desktop, any(windows, target_os = "linux")))]
+    if let Ok(dir) = tauri_plugin_diag::diag_log::desktop_logs_dir("disnans") {
+        diag::install_panic_hook(dir);
+    }
 
     let context: tauri::Context<tauri::Wry> = tauri::generate_context!();
 
@@ -296,6 +298,10 @@ pub fn run() {
 
     builder = builder.with_platform(platform::GLOBAL_NAME, &platform::info());
     builder = builder.plugin(tauri_plugin_opener::init());
+    #[cfg(any(all(desktop, any(windows, target_os = "linux")), target_os = "android"))]
+    {
+        builder = builder.plugin(tauri_plugin_diag::init(diag::config()));
+    }
     // 添付・共有フォルダのファイルの直接保存（downloads.rs）。この実行で保存したものだけを開く
     builder = builder.manage(downloads::DownloadRegistry::default());
 
@@ -346,6 +352,12 @@ pub fn run() {
             ))
             .setup(|app| {
                 use tauri::Manager;
+                use tauri_plugin_diag::DiagExt;
+                // The files folder is known only after the diag plugin asked Android
+                if let Some(dir) = app.diag().logs_dir() {
+                    diag::install_panic_hook(dir.to_path_buf());
+                }
+                diag::remove_old_logs_at_start(app.handle());
                 // 共有の設定と下書きは、アプリのデータの中に置く（Android には HOME が無い）
                 client_storage::use_app_data_root(app.path().app_data_dir()?);
                 Ok(())
@@ -397,6 +409,8 @@ pub fn run() {
             // Linux の WebKitGTK は、WebRTC とメディアストリーム（getUserMedia）が既定でオフ
             #[cfg(target_os = "linux")]
             enable_webrtc(app);
+            #[cfg(any(windows, target_os = "linux"))]
+            diag::remove_old_logs_at_start(app.handle());
             dev_cli::init(app.handle());
             client_storage::watch_settings(app.handle());
             Ok(())

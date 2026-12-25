@@ -1,5 +1,5 @@
 rootProject.name = "disnans-notifier-compile"
-include(":notifier", ":screen", ":tauri-android", ":tauri-plugin-pinohub")
+include(":notifier", ":screen", ":tauri-android", ":tauri-plugin-pinohub", ":tauri-plugin-diag")
 project(":notifier").projectDir = file("../android")
 project(":screen").projectDir = file("../../screen/android")
 
@@ -17,3 +17,11 @@ val pinohubDir = file(
 )
 require(pinohubDir.resolve("build.gradle.kts").isFile) { "TAURI_PINOHUB_DIR has no build.gradle.kts: $pinohubDir" }
 project(":tauri-plugin-pinohub").projectDir = pinohubDir
+
+// The diagnostic log (tauri-plugin-diag of tauri-kit; the notifier plugin uses it)
+val diagDir = file(
+    System.getenv("TAURI_DIAG_DIR")
+        ?: error("Set TAURI_DIAG_DIR to the android directory of the locked tauri-plugin-diag crate (tauri-kit)"),
+)
+require(diagDir.resolve("build.gradle.kts").isFile) { "TAURI_DIAG_DIR has no build.gradle.kts: $diagDir" }
+project(":tauri-plugin-diag").projectDir = diagDir

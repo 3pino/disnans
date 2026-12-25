@@ -3,6 +3,7 @@
  * 状態（screen.state）・問い合わせ（screen.query）は送らない（エンジンが送る）。
  * 通話の対象の判定・停止の権限は持たない。ストリームのトラックも止めない（エンジンが持つ）。
  */
+import { AppError } from '../../errors';
 import type { ScreenCallPort, ScreenFrame, ScreenSettingsPort } from './types';
 import { encodeFrame, fitSize } from './codec';
 import { splitFrame } from './protocol';
@@ -302,7 +303,7 @@ export class ScreenSender {
     dc.width = DIFF_W;
     dc.height = DIFF_H;
     const dctx = dc.getContext('2d', { willReadFrequently: true });
-    if (!dctx) throw new Error('canvas を使えません');
+    if (!dctx) throw new AppError('canvas を使えません');
     dctx.drawImage(g.source, 0, 0, DIFF_W, DIFF_H);
     const data = dctx.getImageData(0, 0, DIFF_W, DIFF_H).data;
     if (isBlankFrame(data)) {
@@ -333,7 +334,7 @@ export class ScreenSender {
     if (probe) this.#framesSinceProbe = 0;
     this.#framesSinceProbe++;
     this.#format = out.mime;
-    if (!out.b64) throw new Error('画像にできません');
+    if (!out.b64) throw new AppError('画像にできません');
 
     const chunks = this.#emitFrame(out.b64);
     this.#lastSentAt = now;

@@ -1,4 +1,5 @@
 import { setServerUrl } from './config';
+import { AppError } from './errors';
 import { capabilities, supportsDesktopStoragePlatform } from './platform';
 
 // 判定の本体は platform.ts（Rust の値を優先し、無ければ UA）。ここからも従来どおり読めるように再エクスポートする
@@ -19,25 +20,25 @@ export function isDesktopStorageSupported(): boolean {
 }
 
 function fromState(result: StorageState): SharedValue {
-  if (!result || typeof result !== 'object') throw new Error('Invalid client storage response');
+  if (!result || typeof result !== 'object') throw new AppError('Invalid client storage response');
   switch (result.state) {
     case 'missing': return undefined;
     case 'cleared': return null;
     case 'value':
-      if (typeof result.value !== 'string') throw new Error('Invalid client storage value');
+      if (typeof result.value !== 'string') throw new AppError('Invalid client storage value');
       return result.value;
-    default: throw new Error('Unknown client storage state');
+    default: throw new AppError('Unknown client storage state');
   }
 }
 
 /** Strict localStorage adapter used only for migration/fallback; write errors propagate. */
 export const strictLegacyStorage: LegacyStoragePort = {
   get(key) {
-    if (typeof window === 'undefined') throw new Error('localStorage unavailable');
+    if (typeof window === 'undefined') throw new AppError('localStorage unavailable');
     return window.localStorage.getItem(key);
   },
   set(key, value) {
-    if (typeof window === 'undefined') throw new Error('localStorage unavailable');
+    if (typeof window === 'undefined') throw new AppError('localStorage unavailable');
     if (value === null) window.localStorage.removeItem(key);
     else window.localStorage.setItem(key, value);
   },
@@ -92,6 +93,6 @@ export async function saveServerUrl(url: string | null): Promise<SaveResult | { 
     return { status: 'local' };
   }
   const shared = getDesktopSharedStorage();
-  if (!shared) throw new Error('Desktop shared storage unavailable');
+  if (!shared) throw new AppError('Desktop shared storage unavailable');
   return shared.setServer(url);
 }

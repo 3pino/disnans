@@ -1,6 +1,6 @@
 # disnans-client-core
 
-最終更新: v0.2.98-beta.6
+最終更新: v0.2.98-beta.7
 
 GUI（Tauri）・CLI・TUI が共有するクライアント側の部品。URL の解釈、REST、WebSocket、共通ファイル（設定・下書き）、デバイスの方針、表示データ（`view`）を持つ。
 
@@ -32,7 +32,8 @@ GUI（Tauri）・CLI・TUI が共有するクライアント側の部品。URL �
 | `drafts/<sha256>.json` | one draft each |
 | `local/device.json` | device ID per surface, and the GUI's device name |
 | `local/state.json`, `local/migration-state.json` | what the new and old folders last agreed on; the record of the move |
-| `local/window-state.json`, `logs/diag/` | written by the desktop GUI |
+| `local/window-state.json` | written by the desktop GUI |
+| `logs/` | the diagnostic log (the shared `tauri-plugin-diag`, and the Android services) |
 
 The first use moves the data there from the old folders (Linux XDG config/data, Windows APPDATA/LOCALAPPDATA, Android `dataDir/config` and `dataDir/data`); if that fails, the process keeps using the old folders, and the next start tries again. The old files are then kept as a copy, because older versions of the GUI, TUI and CLI may still run and Fixplor reads the old `config.json`: writes go to both, and what an older version changed is taken over per item (see `src/storage/unified.rs`).
 

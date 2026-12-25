@@ -4,6 +4,7 @@ import { setNavigationBarHidden, syncSystemBars } from '../systemBars';
 import { prefs } from './prefs.svelte';
 import { deviceSettings } from './deviceSettings.svelte';
 import { setSettingsErrorHandler } from '../settingsModel';
+import { commandErrorForLog, errorForLog } from '../logSafe';
 import type { User } from '../protocol/User';
 import type { LightboxItem } from '@3pino/viewer-kit-web/viewers/types';
 import { Shell, type ShellConfirm, type ShellToast } from '@3pino/app-kit-web/shell';
@@ -122,7 +123,7 @@ class Ui {
       });
       $effect(() => {
         const hidden = this.hideNavigationBar;
-        void setNavigationBarHidden(hidden).catch((e) => console.error('ナビゲーションバーを切り替えられませんでした', e));
+        void setNavigationBarHidden(hidden).catch((e) => console.error('could not change the navigation bar', commandErrorForLog(e)));
       });
     });
   }
@@ -309,7 +310,14 @@ class Ui {
    * プラグインが登録した「戻る」で閉じるもの（`disnans.ui.onBack`。API v9）。戻る操作では、遷移の履歴よりも上に閉じる。返り値の関数で外す
    */
   addPluginBack(run: () => void): () => void {
-    return this.shell.addPluginBack(run);
+    // The shared shell logs whatever run throws, and a plugin's error can quote anything
+    return this.shell.addPluginBack(() => {
+      try {
+        run();
+      } catch (e) {
+        console.error('a back handler failed', errorForLog(e));
+      }
+    });
   }
 
   /** 通知を出して、その id を返す。ms が null なら自分では消えない（dismiss するまで。進行中の通知など） */

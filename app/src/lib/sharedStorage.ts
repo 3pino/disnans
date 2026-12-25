@@ -1,5 +1,6 @@
 import { canonicalServerUrl, normalizeServerUrl } from './config';
 import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
+import { AppError } from './errors';
 
 /** Core file key: implementations must encode IDs safely rather than use them as raw paths. */
 export type SharedKey =
@@ -214,7 +215,7 @@ export function createSharedStorage(options: SharedStorageOptions): SharedStorag
     // value back to either store; report the authoritative value to the caller.
     const verifiedRaw = await options.files.read(key);
     const verified = canonicalValue(key, verifiedRaw);
-    if (verified === undefined) throw new Error('Shared storage write could not be verified');
+    if (verified === undefined) throw new AppError('Shared storage write could not be verified');
     if (verified !== value) return { status: 'superseded', value: verified };
     clearLegacy(key);
     return { status: 'shared' };

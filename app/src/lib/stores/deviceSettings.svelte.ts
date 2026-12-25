@@ -6,6 +6,7 @@ import { tauriInvoke } from '../transport/tauri';
 import type { OrientationMode } from '../orientation';
 import { DEVICE_DEFAULTS, fillDeviceDefaults, legacyDeviceValues, reportSettingsError, type Raw } from '../settingsModel';
 import { createRefreshGate } from '@3pino/app-kit-web/core/refreshGate';
+import { commandErrorForLog, errorForLog } from '../logSafe';
 
 /** デバイスごとの設定の起動時キャッシュ（サーバーの値を受けるたびに書き直す。起動直後に使える） */
 export const DEVICE_CACHE_KEY = 'disnans.devicePrefs';
@@ -151,7 +152,7 @@ export class DeviceSettings {
     }
     this.deps.set(DEVICE_NAME_KEY, trimmed === '' ? null : trimmed);
     // 正本への保存に失敗しても、次の起動で WebView の値を取り込む
-    await this.deps.names?.save(trimmed).catch((e: unknown) => console.warn('デバイスの名前を保存できませんでした', e));
+    await this.deps.names?.save(trimmed).catch((e: unknown) => console.warn('could not save the device name', commandErrorForLog(e)));
   }
 
   /** 名前を正本と合わせる。失敗したら WebView の名前のまま */
@@ -164,7 +165,7 @@ export class DeviceSettings {
       const name = await names.sync(saved ?? (this.deps.get(DEVICE_CACHE_KEY) === null ? null : ''));
       if (name !== saved) this.deps.set(DEVICE_NAME_KEY, name);
     } catch (e) {
-      console.warn('デバイスの名前を読めませんでした', e);
+      console.warn('could not read the device name', commandErrorForLog(e));
     }
   }
 
@@ -208,7 +209,7 @@ export class DeviceSettings {
       this.synced = true;
       this.notify();
     } catch (e) {
-      if (opts.quiet) console.warn('デバイスの設定を読めませんでした', e);
+      if (opts.quiet) console.warn('could not read the device settings', commandErrorForLog(e));
       else reportSettingsError(`デバイスの設定を読めませんでした: ${errorText(e)}`);
     }
   }
@@ -278,7 +279,7 @@ export class DeviceSettings {
       try {
         fn();
       } catch (e) {
-        console.error('デバイスの設定の購読で例外', e);
+        console.error('a device settings subscriber failed', errorForLog(e));
       }
     }
   }

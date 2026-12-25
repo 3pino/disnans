@@ -3,6 +3,8 @@
  * Android は本体の PiP（pipApi）を使うので、ここは使わない。
  */
 
+import { AppError } from '../../errors';
+
 export type WebPip = {
   /** 新しい画像を描く（大きさが変われば canvas を作り直す） */
   draw(img: HTMLImageElement): void;
@@ -19,7 +21,7 @@ export function webPipAvailable(): boolean {
 export async function startWebPip(first: HTMLImageElement, onLeave: () => void): Promise<WebPip> {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('canvas');
+  if (!ctx) throw new AppError('canvas');
   const fit = (img: HTMLImageElement) => {
     const w = Math.max(1, img.naturalWidth);
     const h = Math.max(1, img.naturalHeight);

@@ -1,6 +1,7 @@
 import type { IconRef } from './icons.svelte';
 import type { Message } from './protocol/Message';
 import { SvelteMap } from 'svelte/reactivity';
+import { errorForLog } from './logSafe';
 
 /**
  * メッセージの操作の項目。メッセージを長押ししたときのメニュー（モバイルの ActionSheet）と、
@@ -94,7 +95,7 @@ export function resolveMessageActions(ctx: MessageActionContext, where: 'menu' |
         run: (anchor, openPicker) => a.run({ ...ctx, anchor, openPicker }),
       });
     } catch (e) {
-      console.error(`[message-action:${a.id}]`, e);
+      console.error(`[message-action:${a.id}] failed`, errorForLog(e));
     }
   }
   return out;

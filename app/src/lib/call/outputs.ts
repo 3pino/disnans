@@ -1,5 +1,6 @@
 import { pickOutput } from './pure';
 import type { CallHost } from './types';
+import { errorForLog } from '../logSafe';
 
 /** 音の出力先の一覧・選択（Web でもネイティブでも同じ。実際の切り替えは deps.audio が行う） */
 export class CallOutputs {
@@ -15,7 +16,7 @@ export class CallOutputs {
       const list = await this.h.deps.audio.listOutputs();
       if (JSON.stringify(list) !== JSON.stringify(this.h.outputs)) this.h.outputs = list;
     } catch (e) {
-      console.warn('[call] 出力先の一覧を取得できません', e);
+      console.warn('[call] could not list the outputs', errorForLog(e));
     } finally {
       this.busy = false;
     }

@@ -1,6 +1,6 @@
 # アーキテクチャ（クライアントの分担と共通表示データ）
 
-最終更新: v0.2.96
+最終更新: v0.2.98-beta.7
 
 通信の契約は [api/rest.md](../../docs/api/rest.md)、設定の保存先は [settings-storage.md](settings-storage.md)、TUI は [tui.md](tui.md)、設定画面とナビバーの共通の木は [ui-tree.md](ui-tree.md)。クレートの境界は [crates/client-core/README.md](../../crates/client-core/README.md)。
 
@@ -49,11 +49,19 @@
 
 拡大表示の部品（写真・PDF・ライブ映像の全画面）は、共有パッケージ [@3pino/viewer-kit-web](https://github.com/3pino/viewer-kit-web#readme)から取り込む。`LightboxView`・ビューアー（画像・PDF・テキスト）・`PdfThumb`・前後の決まりと型を持つ。URL・保存・エラーの文・種類の見分け・チャットの一覧は Disnans が渡す（`components/Lightbox.svelte` が `ondownload`（Tauri の直接保存）と `errorText` を渡し、`lib/viewers.ts` が種類を決める）。PDF のサムネイル（`components/PdfThumb.svelte`）は、サーバーが作った 1 ページ目の画像（`serverPdfThumbUrl`）を先に使い、無い・読めないときのみ viewer-kit-web の `PdfThumb`（pdf.js）で描く。拡大中の画像はホイール（トラックパッドの 2 本指のスクロール）で動かせ、見切れた上下を見られる（Fixplor のプレビューと同じ部品）。128px 以下の画像は、整数倍に拡大し、ぼかさない。テキスト（種類か拡張子が文字と分かる添付・ファイルリンク）は、押すと拡大表示で色付きで開く（保存は拡大表示のボタン。`textLightboxItem`）。知らない拡張子は、これまでどおり保存になる（Fixplor は中身を読んで決めるが、チャットは開く前に分かるものに限る）。共有の全画面（`ScreenShareViewer`）は同じ `LightboxView` を props で使う。
 
-`@3pino/app-kit-web` は更新状態の管理（`lib/updateBackend.ts` が Tauri へつなぐ）、設定の項目の部品、OS のドロップの部品を提供する。設定の木の描画と読み書きは Disnans に残る。Rust 側は [3pino/tauri-kit](https://github.com/3pino/tauri-kit#readme) の APK 更新・振動・Pinohub 連携などを使う。MediaStore の保存と開く操作は `plugins/media-store` が持つ。
+`@3pino/app-kit-web` は更新状態の管理（`lib/updateBackend.ts` が Tauri へつなぐ）、設定の項目の部品、OS のドロップの部品、診断ログの画面を提供する。設定の木の描画と読み書きは Disnans に残る。Rust 側は [3pino/tauri-kit](https://github.com/3pino/tauri-kit#readme) の APK 更新・振動・Pinohub 連携・診断ログなどを使う。MediaStore の保存と開く操作は `plugins/media-store` が持つ。
 
-Disnans に残るもの: `app/src/lib/platform.ts`（方針 `capabilities`）、`app/src/lib/stores/ui.svelte.ts`（タブ・パネル・通話・設定・検索・遷移の履歴。土台の `Shell` を `shell` として持ち、メンバーを委ねる）、`app/src/components/Toasts.svelte`・`ConfirmDialog.svelte`（土台の部品に ui の値と送り主のアイコンを渡すのみ）、診断ログ・システムバー・通知など、アプリごとの Tauri プラグインと結び付くもの。
+Disnans に残るもの: `app/src/lib/platform.ts`（方針 `capabilities`）、`app/src/lib/stores/ui.svelte.ts`（タブ・パネル・通話・設定・検索・遷移の履歴。土台の `Shell` を `shell` として持ち、メンバーを委ねる）、`app/src/components/Toasts.svelte`・`ConfirmDialog.svelte`（土台の部品に ui の値と送り主のアイコンを渡すのみ）、システムバー・通知など、アプリごとの Tauri プラグインと結び付くもの。
 
 呼び出し側は `ui` を使い、`toast`・`confirm`・`lightbox`・`back` なども `ui` 経由で呼ぶ。
+
+## 診断ログ
+
+共通の `tauri-plugin-diag`（tauri-kit）と画面（app-kit-web の `DiagnosticsPage`）を使う。Disnans 側は、送信先・以前の版のログ・panic の記録（`app/src-tauri/src/diag.rs`）、画面側の記録（`app/src/lib/diagCapture.ts`）、レポートの先頭の状態（`app/src/lib/diagContext.ts`）、Android の通知・通話の記録（notifier の `DiagLog.kt`）を持つ。
+
+レポートはサーバーに送れるので、発言の本文・下書き・添付の名前・人の名前はどの記録にも書かない。例外の文はそれらを含みうるので、画面側は `app/src/lib/logSafe.ts` を通し（アプリが内容を固定したエラーは `AppError` にすると文が残る）、Android は `NativeLog` が既定で型と場所のみを書く。プラグインのモジュールには記録しない console を渡し、プラグインの例外は種類のみを書く。
+
+共通の部品は同じ文の行を間引く（最長 10 分に 1 回）。接続・前面と背面・通話の状態の変化を書く行には連番を付ける（画面側は `logSafe.ts` の `numbered`、Android は `DiagLog.numbered`）。
 
 ## クライアントと共通表示データ
 

@@ -453,6 +453,8 @@ struct HubState {
     active: Option<Active>,
     /// `Active` に振る番号（pump が自分のセッションかを確認する）。
     next_id: u64,
+    /// Server of the current or last connection attempt, where diagnostic reports can go
+    server: Option<String>,
 }
 
 /// 接続の途中で止められた（停止・終了）。接続は確立していない。
@@ -488,6 +490,7 @@ impl ChatHub {
         let url = ServerUrl::parse(server)
             .map_err(|_| ReadFailure::invalid_request("サーバー URL が不正です"))?;
         check_dev_user(dev_user.as_deref())?;
+        self.state.lock().unwrap().server = Some(url.as_str().to_owned());
         self.stop_locked().await;
         if self.state.lock().unwrap().closing {
             return Err(cancelled());
@@ -597,6 +600,11 @@ impl ChatHub {
         }
         let _guard = self.lifecycle.lock().await;
         self.stop_locked().await;
+    }
+
+    /// The server of the current or last connection attempt.
+    pub fn server_url(&self) -> Option<String> {
+        self.state.lock().unwrap().server.clone()
     }
 
     /// 終了時に使う。待たずに、準備中の接続とセッションを中止する。
