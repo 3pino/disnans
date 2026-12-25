@@ -42,6 +42,7 @@
     startAndroidDeferredDrag,
   } from '../lib/androidDnd';
   import { DragAnimator, measureElementDragMetrics } from '../lib/dragAnim';
+  import { attachTouchDragCard } from '../lib/dragCardImage';
   import { isImage } from '../lib/fileLink';
 
   let {
@@ -128,10 +129,10 @@
     chatDragMoved = false;
     chatDragStartPos = null;
   }
-  function finishChatDragBack(pos: { x: number; y: number }, seq: number): void {
-    void chatDragAnim.dropBack(pos).finally(() => {
-      if (chatDragSeq === seq) markDraggingElement(null);
-    });
+  function finishChatDragBack(pos: { x: number; y: number }): void {
+    // 戻る動きは要素そのものを動かすので、薄い表示は先にやめる（動きの後に外すと、最後に濃さが変わる）
+    markDraggingElement(null);
+    void chatDragAnim.dropBack(pos);
   }
   function ensureChatDragListeners(): void {
     if (chatListenersReady || !isAndroid() || !isTauri()) return;
@@ -155,7 +156,6 @@
     }).catch(() => {});
     void listenAndroidOwnDrop((ev) => {
       if (!chatDragActive || ev.dragId !== '') return;
-      const seq = chatDragSeq;
       const pos = ev.position ?? chatLastPos;
       const rotated = ev.rotated === true;
       const moved =
@@ -166,7 +166,7 @@
             Math.hypot(pos.x - chatDragStartPos.x, pos.y - chatDragStartPos.y) >= ANDROID_DRAG_DISTANCE));
       chatSelfDropped = true;
       clearChatDragState();
-      finishChatDragBack(pos, seq);
+      finishChatDragBack(pos);
       // Lifting without moving opens the action sheet (same as previous long-press).
       // Rotating while holding returns the card without opening the sheet or moving.
       if (!moved && !rotated) sheet = true;
@@ -182,11 +182,10 @@
         return;
       }
       if (!chatDragActive) return;
-      const seq = chatDragSeq;
       const pos = chatLastPos;
       clearChatDragState();
       if (!ev.accepted && document.visibilityState === 'visible' && document.hasFocus()) {
-        finishChatDragBack(pos, seq);
+        finishChatDragBack(pos);
       } else {
         chatDragAnim.reset();
         markDraggingElement(null);
@@ -225,14 +224,20 @@
       picked.el.querySelector('svg') ??
       rowEl?.querySelector('.attachment-file svg, .file-link-card svg') ??
       null;
-    const cardMetrics = measureElementDragMetrics(metricTextEl, metricIconEl);
+    const iconHtml = chatCardIcon(picked.name, picked.mime);
+    const cardMetrics = attachTouchDragCard(measureElementDragMetrics(metricTextEl, metricIconEl), {
+      iconHtml,
+      label: picked.name,
+      many: false,
+      x: picked.x,
+    });
     chatDragAnim.grab({
       x: picked.x,
       y: picked.y,
       mode: 'touch',
       sources: [picked.el],
       draggingClass: 'is-dragging',
-      iconHtml: chatCardIcon(picked.name, picked.mime),
+      iconHtml,
       labelHtml: chatCardLabel(picked.name),
       many: false,
       metrics: cardMetrics,
@@ -353,10 +358,9 @@
       dragCandidate = null;
       chatTouchSeq++;
       if (chatDragActive && !chatDragOsStarted) {
-        const seq = chatDragSeq;
         const pos = chatLastPos;
         clearChatDragState();
-        finishChatDragBack(pos, seq);
+        finishChatDragBack(pos);
       }
       return;
     }
@@ -400,11 +404,10 @@
     if (chatDragActive && !chatDragOsStarted) {
       // Finger lifted before OS drag took over (Android sends touchcancel on takeover).
       chatTouchSeq++;
-      const seq = chatDragSeq;
       const pos = chatLastPos;
       const openSheet = !chatDragMoved;
       clearChatDragState();
-      finishChatDragBack(pos, seq);
+      finishChatDragBack(pos);
       pressFired = false;
       if (e.cancelable) e.preventDefault();
       if (openSheet) sheet = true;

@@ -14,6 +14,7 @@
     startAndroidDeferredDrag,
   } from '../lib/androidDnd';
   import { DragAnimator, measureElementDragMetrics } from '../lib/dragAnim';
+  import { attachTouchDragCard } from '../lib/dragCardImage';
   import { ui } from '../lib/stores/ui.svelte';
 
   // プラグインの ui.pickSharedFiles の画面（共有フォルダの一覧から選ぶ）。選んだら ondone に項目を、取り消しは null を渡す。
@@ -121,10 +122,10 @@
     pickerDragOsStarted = false;
   }
 
-  function finishPickerDragBack(pos: { x: number; y: number }, seq: number): void {
-    void pickerDragAnim.dropBack(pos).finally(() => {
-      if (pickerDragSeq === seq) markDraggingElement(null);
-    });
+  function finishPickerDragBack(pos: { x: number; y: number }): void {
+    // 戻る動きは行そのものを動かすので、薄い表示は先にやめる（動きの後に外すと、最後に濃さが変わる）
+    markDraggingElement(null);
+    void pickerDragAnim.dropBack(pos);
   }
 
   function ensurePickerDragListeners(): void {
@@ -143,11 +144,10 @@
     }).catch(() => {});
     void listenAndroidOwnDrop((ev) => {
       if (!pickerDragActive || ev.dragId !== '') return;
-      const seq = pickerDragSeq;
       const pos = ev.position ?? pickerLastPos;
       pickerSelfDropped = true;
       clearPickerDragState();
-      finishPickerDragBack(pos, seq);
+      finishPickerDragBack(pos);
     }).then((u) => {
       if (pickerDestroyed) u();
       else unlistenPickerOwnDrop = u;
@@ -160,11 +160,10 @@
         return;
       }
       if (!pickerDragActive) return;
-      const seq = pickerDragSeq;
       const pos = pickerLastPos;
       clearPickerDragState();
       if (!ev.accepted && document.visibilityState === 'visible' && document.hasFocus()) {
-        finishPickerDragBack(pos, seq);
+        finishPickerDragBack(pos);
       } else {
         pickerDragAnim.reset();
         markDraggingElement(null);
@@ -189,7 +188,12 @@
     pickerSelfDropped = false;
     pickerLastPos = { x: picked.x, y: picked.y };
     markDraggingElement(picked.el);
-    const cardMetrics = measureElementDragMetrics(picked.el, null);
+    const cardMetrics = attachTouchDragCard(measureElementDragMetrics(picked.el, null), {
+      iconHtml: PICKER_FILE_ICON,
+      label: picked.name,
+      many: false,
+      x: picked.x,
+    });
     pickerDragAnim.grab({
       x: picked.x,
       y: picked.y,
@@ -268,10 +272,9 @@
       dragCandidate = null;
       pickerTouchSeq++;
       if (pickerDragActive && !pickerDragOsStarted) {
-        const seq = pickerDragSeq;
         const pos = pickerLastPos;
         clearPickerDragState();
-        finishPickerDragBack(pos, seq);
+        finishPickerDragBack(pos);
       }
       return;
     }
@@ -325,10 +328,9 @@
     dragCandidate = null;
     if (pickerDragActive && !pickerDragOsStarted) {
       pickerTouchSeq++;
-      const seq = pickerDragSeq;
       const pos = pickerLastPos;
       clearPickerDragState();
-      finishPickerDragBack(pos, seq);
+      finishPickerDragBack(pos);
       if (ev.cancelable) ev.preventDefault();
     }
   }

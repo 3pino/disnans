@@ -130,6 +130,10 @@ describe('MessageItem Android long-press immediate drag card', () => {
     expect(att.classList.contains('is-dragging')).toBe(true);
     expect(att.dataset.dragState).toBe('dragging');
     expect(document.querySelector<HTMLElement>('body > div.ghost')?.hidden).toBe(false);
+    // 指からカードの左端までは、長押しした x で決める（OS の影にも同じ値を渡す）
+    const sent = (mocks.startAndroidDeferredDrag.mock.calls[0] as unknown[])[1] as { cardMetrics?: { card?: { grabX: number } } };
+    expect(sent.cardMetrics?.card?.grabX).toBe(92);
+    expect(document.querySelector<HTMLElement>('body > div.ghost > .ghost-card')?.style.left).toBe('-92px');
 
     // Lifting without moving (moved: false) drops back and opens the action sheet.
     mocks.listeners.get('ownDrop')?.({ dragId: '', position: { x: 102, y: 121 }, moved: false });
@@ -137,6 +141,27 @@ describe('MessageItem Android long-press immediate drag card', () => {
     expect(att.dataset.dragState).toBeUndefined();
     expect(document.querySelector<HTMLElement>('body > div.ghost')?.hidden).toBe(true);
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+
+  it('returns the attachment itself, undimmed before the motion starts, so nothing changes at the end', async () => {
+    const att = await mountMsg();
+    // 見えている要素だけが動く（jsdom は大きさが 0 なので、与える）
+    att.getBoundingClientRect = () => ({ left: 40, top: 100, width: 200, height: 150, right: 240, bottom: 250, x: 40, y: 100 }) as DOMRect;
+    const moved: { dimmed: string | undefined; flyers: number; frames: number }[] = [];
+    const orig = Element.prototype.animate;
+    Element.prototype.animate = function (this: Element, frames: Keyframe[]) {
+      if (this === att) moved.push({ dimmed: att.dataset.dragState, flyers: document.querySelectorAll('.flyer').length, frames: frames.length });
+      return { finished: new Promise<void>(() => {}), cancel: vi.fn() } as unknown as Animation;
+    } as unknown as typeof Element.prototype.animate;
+    try {
+      att.dispatchEvent(touchEv('touchstart', [{ x: 100, y: 120 }]));
+      vi.advanceTimersByTime(460);
+      flushSync();
+      mocks.listeners.get('ownDrop')?.({ dragId: '', position: { x: 100, y: 120 }, moved: false });
+      expect(moved).toEqual([{ dimmed: undefined, flyers: 0, frames: 1 }]);
+    } finally {
+      Element.prototype.animate = orig;
+    }
   });
 
   it('does not open action sheet when dropped back after moving or when interrupted', async () => {
