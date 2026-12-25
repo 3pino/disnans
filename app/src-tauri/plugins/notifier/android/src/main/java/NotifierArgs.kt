@@ -49,15 +49,3 @@ class SetOrientationArgs {
 class SetKeepWebViewArgs {
   var enabled: Boolean = true
 }
-
-@InvokeArg
-class DiagLogArgs {
-  var level: String = "info"
-  lateinit var message: String
-}
-
-@InvokeArg
-class DiagShareArgs {
-  lateinit var text: String
-  var name: String = "disnans-log.txt"
-}

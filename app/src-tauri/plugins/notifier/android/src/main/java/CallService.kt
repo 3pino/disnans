@@ -122,7 +122,7 @@ class CallService : Service() {
       ForegroundSupport.startForeground(this, ONGOING_ID, n, Build.VERSION_CODES.Q, type)
     } catch (e: Exception) {
       // 前景にできなかった（マイクの許可の失効・開始できない条件など）。ここで落とすとアプリごと止まるので、記録して常駐なしで続ける
-      DiagLog.w("[call] 前景サービスを起動できませんでした", e)
+      DiagLog.w("[call] 前景サービスを起動できませんでした", e, includeErrorMessage = true)
       running = false
       try {
         failedSink?.invoke()

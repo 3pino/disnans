@@ -17,6 +17,7 @@ import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import java.io.IOException
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -77,7 +78,7 @@ class NotifyService : Service() {
       try {
         context.getSystemService(NotificationManager::class.java).notify(ASK_OPEN_ID, n)
       } catch (ex: SecurityException) {
-        DiagLog.w("[notify] 「アプリを開いて」の通知を表示できませんでした", ex)
+        DiagLog.w("[notify] 「アプリを開いて」の通知を表示できませんでした", ex, includeErrorMessage = true)
       }
     }
 
@@ -227,7 +228,7 @@ class NotifyService : Service() {
       getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(cb)
       networkCallback = cb
     } catch (ex: Exception) {
-      DiagLog.w("[notify] ネットワークの監視を開始できませんでした", ex)
+      DiagLog.w("[notify] ネットワークの監視を開始できませんでした", ex, includeErrorMessage = true)
     }
   }
 
@@ -246,11 +247,11 @@ class NotifyService : Service() {
     val request = try {
       Request.Builder().url(ServerLink.wsUrl(base)).build()
     } catch (ex: IllegalArgumentException) {
-      DiagLog.w("[notify] サーバーの URL が不正です: $base", ex)
+      DiagLog.w("[notify] サーバーの URL が不正です: ${DiagLog.safeUrl(base)}", ex)
       stopSelf()
       return
     }
-    DiagLog.i("[notify] つなぎます: ${request.url}")
+    DiagLog.i("[notify] つなぎます: ${DiagLog.safeUrl(request.url.toString())}")
     socket = client.newWebSocket(request, Listener(gen, base))
   }
 
@@ -298,7 +299,8 @@ class NotifyService : Service() {
     }
 
     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-      DiagLog.w("[notify] 接続に失敗しました（HTTP ${response?.code ?: "-"}）", t)
+      // Network errors name only the server's address and the failure
+      DiagLog.w("[notify] 接続に失敗しました（HTTP ${response?.code ?: "-"}）", t, includeErrorMessage = t is IOException)
       lost(webSocket)
     }
 

@@ -32,7 +32,9 @@
   import PanelBar from '@3pino/ui-kit-web/PanelBar.svelte';
   import DeviceKindSettings from './DeviceKindSettings.svelte';
   import DeviceListSettings from './DeviceListSettings.svelte';
-  import DiagnosticsSettings from './DiagnosticsSettings.svelte';
+  import DiagnosticsPage from '@3pino/app-kit-web/diag/DiagnosticsPage.svelte';
+  import DiagnosticsRow from '@3pino/app-kit-web/diag/DiagnosticsRow.svelte';
+  import { diagContext } from '../lib/diagContext';
   import { client } from '../lib/stores/client.svelte';
   import { ui } from '../lib/stores/ui.svelte';
   import { SETTINGS_TOP, settingsPage, type UiSlot } from '../lib/uiTree';
@@ -299,20 +301,24 @@
   {:else if item.id === 'deviceList'}
     <DeviceListSettings />
   {:else if item.id === 'diagnostics'}
-    <DiagnosticsSettings />
+    <DiagnosticsRow onclick={() => ui.openSettingsSub('diag')} />
   {/if}
 {/snippet}
 
 <div id="settings" class="settings-view">
-  <!-- 「操作」のサブページ。一覧の上に重ねる（一覧はそのままにして、戻ったときに元の位置へ戻す） -->
+  <!-- サブページ。一覧の上に重ねる（一覧はそのままにして、戻ったときに元の位置へ戻す） -->
   {#if ui.settingsSub}
     <div id="settings-sub-page" class="settings-sub-page" data-sub={ui.settingsSub}>
-      <PanelBar class="settings-blank-bar" />
-      <div class="scroll settings-sub-page-body">
-        <div class="settings-sub-page-content">
-          {#if subPage}<SettingsTree page={subPage} {slot} />{/if}
+      {#if ui.settingsSub === 'diag'}
+        <DiagnosticsPage context={diagContext} notify={(text, kind, action) => ui.toast(text, kind, action)} />
+      {:else}
+        <PanelBar class="settings-blank-bar" />
+        <div class="scroll settings-sub-page-body">
+          <div class="settings-sub-page-content">
+            {#if subPage}<SettingsTree page={subPage} {slot} />{/if}
+          </div>
         </div>
-      </div>
+      {/if}
     </div>
   {/if}
 

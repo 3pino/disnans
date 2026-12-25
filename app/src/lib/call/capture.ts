@@ -1,5 +1,7 @@
 // リレー用に、マイクの音を取り出す（AudioWorklet が使えなければ ScriptProcessor）。ブラウザの API に依存するので純粋ではない
 
+import { errorForLog } from '../logSafe';
+
 export type Capture = { stop(): void };
 
 /**
@@ -30,7 +32,7 @@ export function startCapture(ctx: AudioContext, src: AudioNode, onChunk: (chunk:
         sink.disconnect();
       };
     } catch (err) {
-      console.error('[call] マイクの音を取り出せません。リレーで送れません', err);
+      console.error('[call] cannot capture the microphone, so nothing can be relayed', errorForLog(err));
     }
   };
   try {
@@ -66,7 +68,7 @@ export function startCapture(ctx: AudioContext, src: AudioNode, onChunk: (chunk:
         clearTimeout(timer);
         if (fellBack) return;
         fellBack = true;
-        console.warn('[call] AudioWorklet を使えません。ScriptProcessor で代わりにします', err);
+        console.warn('[call] AudioWorklet is not usable, so ScriptProcessor is used', errorForLog(err));
         useScriptProcessor();
       })
       .finally(() => URL.revokeObjectURL(url));

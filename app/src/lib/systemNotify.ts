@@ -6,6 +6,8 @@
  * - desktop（Tauri の Windows・Linux）: Rust の desktop_notify が出す。押すと Rust がウィンドウを前面に出し、
  *   desktop-notification-clicked を送る（src-tauri/src/desktop_notify.rs）。プラグインの通知は押しても何もしないので使わない
  */
+import { commandErrorForLog } from './logSafe';
+
 export type SystemBackend = 'android' | 'desktop';
 
 export type SystemNote = { title: string; body: string };
@@ -37,7 +39,7 @@ export async function listenSystemOpen(backend: SystemBackend, onOpen: OnOpen): 
  */
 export function sendSystemNote(backend: SystemBackend, note: SystemNote): boolean {
   if (backend === 'android') return false;
-  void invokeDesktopNotify(note).catch((e) => console.warn('デスクトップの通知に失敗', e));
+  void invokeDesktopNotify(note).catch((e) => console.warn('the desktop notification failed', commandErrorForLog(e)));
   return true;
 }
 

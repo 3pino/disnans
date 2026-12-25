@@ -75,7 +75,7 @@ internal object NotifyShow {
       true
     } catch (ex: SecurityException) {
       // 通知が許可されていない
-      DiagLog.w("[notify] 受信($via) $logId: 通知を表示できませんでした", ex)
+      DiagLog.w("[notify] 受信($via) $logId: 通知を表示できませんでした", ex, includeErrorMessage = true)
       false
     }
   }

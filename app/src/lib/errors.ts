@@ -22,4 +22,7 @@ export function errorText(code: string, fallback: string): string {
   return MESSAGES[code] ?? fallback;
 }
 
+/** Errors of call operations: the server's text for these is fixed */
+export const CALL_ERROR_CODES: ReadonlySet<string> = new Set(['not_in_call', 'peer_in_use', 'invalid_peer', 'invalid_status', 'ws_only']);
+
 export const MAX_BODY = 10_000;

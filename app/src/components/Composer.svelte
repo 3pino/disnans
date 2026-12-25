@@ -20,6 +20,7 @@
   import { draftLocation, loadDraft, loadDraftAt, registerDraftFlusher, saveDraftAt, type DraftLocation } from '../lib/drafts';
   import { getServerUrl } from '../lib/config';
   import { getDesktopSharedStorage, isDesktopStorageSupported } from '../lib/desktopStorage';
+  import { errorForLog } from '../lib/logSafe';
   import ImageCropDialog from './ImageCropDialog.svelte';
   import CameraCapture from './CameraCapture.svelte';
   import AttachPanel from './AttachPanel.svelte';
@@ -54,7 +55,7 @@
     // 投稿前の添付を取り消す（本人の、本文に無いものだけ。消せなくても、24 時間後には掃除で消える）
     discard: (att) =>
       discardUpload(att.id).catch((e: unknown) => {
-        console.warn('投稿前の添付を取り消せませんでした', e);
+        console.warn('could not discard an unsent attachment', errorForLog(e));
       }),
     insert: (embed) => {
       if (!input) return false;

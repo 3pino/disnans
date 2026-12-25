@@ -4,6 +4,7 @@ import { capabilities } from '../platform';
 import { invokeNative } from '@3pino/app-kit-web/core/nativeInvoke';
 import { listenSystemOpen, sendSystemNote } from '../systemNotify';
 import { ui, type ToastAvatar } from './ui.svelte';
+import { commandErrorForLog } from '../logSafe';
 
 /**
  * 通知の出し方は環境ごとに違う。
@@ -59,7 +60,7 @@ class Notifications {
       if (this.backend === 'android') await this.initAndroid();
       else await this.initDesktop();
     } catch (e) {
-      console.warn('通知の準備に失敗しました', e);
+      console.warn('could not prepare notifications', commandErrorForLog(e));
     }
   }
 
@@ -93,7 +94,7 @@ class Notifications {
     try {
       this.android = await invokeNative<AndroidStatus>('notifier', 'status');
     } catch (e) {
-      console.warn('通知の状態を取得できませんでした', e);
+      console.warn('could not get the notification status', commandErrorForLog(e));
     }
   }
 

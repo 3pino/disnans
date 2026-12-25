@@ -276,7 +276,7 @@ export const SETTINGS_PAGES: readonly UiPage[] = [
       },
       {
         "id": "app",
-        "title": "アプリ",
+        "title": "アプリについて",
         "items": [
           {
             "type": "slot",

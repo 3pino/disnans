@@ -19,6 +19,7 @@
   } from '../lib/recentImages';
   import { hasAskedRecentImages, markAskedRecentImages } from '../lib/recentImagesNative';
   import { readClipboardImage } from '../lib/clipboardImage';
+  import { commandErrorForLog } from '../lib/logSafe';
   import { escapeClosesPanel, OVERLAY_SELECTOR } from '@3pino/app-kit-web/core/escape';
 
   // 入力欄の上に出す「ファイルを追加」パネル。ボタンは入力欄（Composer）の隠しの入力を開く。見た目は仮
@@ -91,7 +92,7 @@
       // 初回のパネルを開いたときだけ、写真の許可を求める（ダイアログが出うる）。失敗しても一覧は読む
       if (!hasAskedRecentImages()) {
         markAskedRecentImages();
-        await requestRecentImagesPermission().catch((e: unknown) => console.warn('写真の許可を求められませんでした', e));
+        await requestRecentImagesPermission().catch((e: unknown) => console.warn('could not request photo access', commandErrorForLog(e)));
       }
       try {
         const res = await listRecentImages(RECENT_IMAGE_MAX);
@@ -99,7 +100,7 @@
         recent = res.images;
         permission = res.permission;
       } catch (e) {
-        console.warn('最近の画像を読めませんでした', e);
+        console.warn('could not read the recent images', commandErrorForLog(e));
         if (alive) {
           recent = [];
           failed = true;

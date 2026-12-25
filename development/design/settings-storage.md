@@ -1,6 +1,6 @@
 # 設定の保存先
 
-最終更新: v0.2.98-beta.6
+最終更新: v0.2.98-beta.7
 
 方針は「設定は原則サーバーに保存」。接続先 URL やデバイス ID のように接続前に必要な情報はローカルに置く。以下は現行の保存先。
 
@@ -20,11 +20,11 @@
 | `drafts/<sha256>.json` | 下書き |
 | `local/device.json` | surface ごとのデバイス ID、GUI のデバイス名 |
 | `local/window-state.json` | ウィンドウの大きさと位置 |
-| `logs/diag/` | 診断ログ（`diag.log` と 1 世代前） |
+| `logs/` | 診断ログ（共通の `tauri-plugin-diag`。`app.log` は画面側、`native.log` は Android のサービス、`crash.log` は強制終了。それぞれ 1 世代前まで）。以前の版の `logs/diag/` はレポートに入れず、診断ログの削除で消す |
 
 - 正本は新しい場所。初回に以前の場所（XDG・APPDATA の `disnans/`、Android は `dataDir` の `config/`・`data/`）から写す。写せなければ、その起動の間は以前の場所で動き、次の起動でやり直す。
 - 以前の場所にも同じ内容を書く（以前の版の GUI・TUI・CLI と Fixplor が読む）。以前の版が変えたものは、項目ごとに取り込む。規則は `crates/client-core/src/storage/unified.rs`。
-- `localStorage` の `disnans.deviceName` は `local/device.json` の写し。PC の `disnans.diagLog` はファイルへ移して空にする。
+- `localStorage` の `disnans.deviceName` は `local/device.json` の写し。以前の版の `disnans.diagLog` は起動のときに消す。
 - `DISNANS_CLIENT_CONFIG_DIR` か `DISNANS_CLIENT_DATA_DIR` を指定したときは、新しい場所を使わない。
 
 - 各項目の保存先・型・既定値・正規化の正本は `client-core/src/view/settings.rs` の `DEFINITIONS`。サーバーは prefs を JSON オブジェクトとして保存し、クライアントの core が表示用に正規化する。未知のキーは残す。

@@ -2,11 +2,11 @@ import './lib/platformGlobal';
 import { mount } from 'svelte';
 import './app.css';
 import App from './App.svelte';
-import { installDiagLog } from './lib/diagLog';
+import { installDiag } from './lib/diagCapture';
 import { isTauri } from './lib/platform';
 
 // 起動の途中のエラーも残せるよう、画面を作る前に入れる
-installDiagLog();
+installDiag();
 
 const target = document.getElementById('app')!;
 

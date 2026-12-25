@@ -7,6 +7,7 @@ import { prefs } from '../stores/prefs.svelte';
 import type { PluginInfo } from '../protocol/PluginInfo';
 import type { DevPlugin } from './host.svelte';
 import { errorMessage } from './types';
+import { errorForLog } from '../logSafe';
 
 /** 選んだテーマの CSS のキャッシュ（起動直後のちらつきを防ぐ） */
 const CACHE_KEY = 'disnans.customTheme.cache';
@@ -86,7 +87,7 @@ class ThemeHost {
       (e: unknown) => {
         if (seq !== this.seq) return;
         this.error = `テーマを読み込めません: ${errorMessage(e)}`;
-        console.error(`[theme:${id}]`, e);
+        console.error(`[theme:${id}] could not load`, errorForLog(e));
       },
     );
   }

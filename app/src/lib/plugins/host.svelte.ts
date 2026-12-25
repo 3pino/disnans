@@ -31,6 +31,7 @@ import { orientation } from '../stores/orientation.svelte';
 import { callApi } from '../call/instance.svelte';
 import { loadLucide, registerIcon } from '../icons.svelte';
 import { API_VERSION, errorMessage, type HostServices, type Manifest, type PluginClass } from './types';
+import { errorForLog } from '../logSafe';
 import { viewTexts } from '../viewTexts';
 import { onServerChange } from '../config';
 import { isAndroid, isLinuxDesktop, isTauri, osName } from '../platform';
@@ -659,8 +660,8 @@ export class PluginHost {
           slot.off = registerIcon(pluginIconName(id), svg);
           this.rev++;
         },
-        (e: unknown) => console.warn(`[plugin:${id}] icon.svg を読めません`, e),
-      ).catch((e: unknown) => console.warn(`[plugin:${id}] icon.svg を読めません`, e));
+        (e: unknown) => console.warn(`[plugin:${id}] could not read icon.svg`, errorForLog(e)),
+      ).catch((e: unknown) => console.warn(`[plugin:${id}] could not read icon.svg`, errorForLog(e)));
     }
   }
 
@@ -693,7 +694,7 @@ export class PluginHost {
     if (!this.helloSeen) return this.queue;
     this.syncIcons();
     themeHost.sync(this.server, this.dev, this.devReady);
-    this.queue = this.queue.then(() => this.reconcileNow()).catch((e) => console.error('[plugins]', e));
+    this.queue = this.queue.then(() => this.reconcileNow()).catch((e) => console.error('[plugins] reconcile failed', errorForLog(e)));
     return this.queue;
   }
 
@@ -767,10 +768,11 @@ export class PluginHost {
     this.errors = next;
   }
 
-  private fail(id: string, sig: string, text: string): void {
-    console.error(`[plugin:${id}] ${text}`);
+  /** The list shows [text] with the reason of [cause]; the log gets only the kind of [cause] (plugin code can quote anything) */
+  private fail(id: string, sig: string, text: string, cause?: unknown): void {
+    console.error(`[plugin:${id}] ${text}`, ...(cause === undefined ? [] : [errorForLog(cause)]));
     this.failedSig.set(id, sig);
-    this.errors = { ...this.errors, [id]: text };
+    this.errors = { ...this.errors, [id]: cause === undefined ? text : `${text}: ${errorMessage(cause)}` };
   }
 
   /** 読み込む（すでにあれば外してから）。失敗はエラーとして持ち、本体は動き続ける */
@@ -795,7 +797,7 @@ export class PluginHost {
       if (isRetiredPlugin(id)) return;
       mod = await importModule(id, files.main);
     } catch (e) {
-      this.fail(id, w.sig, `main.js を読み込めません: ${errorMessage(e)}`);
+      this.fail(id, w.sig, 'main.js を読み込めません', e);
       return;
     }
     // 待っている間に別の読み込みが済んでいたら、そちらを使う。古いプラグインになっていたら、登録しない
@@ -815,7 +817,7 @@ export class PluginHost {
       await runtime.start(mod.default as PluginClass);
     } catch (e) {
       this.unload(id);
-      this.fail(id, w.sig, `読み込みでエラー: ${errorMessage(e)}`);
+      this.fail(id, w.sig, '読み込みでエラー', e);
       return;
     }
     this.rev++;

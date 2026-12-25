@@ -3,6 +3,7 @@ import { invokeNative } from '@3pino/app-kit-web/core/nativeInvoke';
 import { routeAndroidDrop } from './androidDnd';
 import { shareInbox } from './stores/shareInbox.svelte';
 import { ui } from './stores/ui.svelte';
+import { commandErrorForLog } from './logSafe';
 
 /**
  * 他のアプリの「共有」から disnans に渡されたファイル・テキストを受け取る（Android）。
@@ -67,6 +68,6 @@ export async function startShareReceiver(): Promise<void> {
     for (const s of shares ?? []) await receive(s);
   } catch (e) {
     started = false;
-    console.warn('共有の受け取りを開始できませんでした', e);
+    console.warn('could not start receiving shared content', commandErrorForLog(e));
   }
 }

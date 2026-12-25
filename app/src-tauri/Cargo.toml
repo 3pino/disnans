@@ -22,6 +22,10 @@ tauri = { version = "2", features = ["devtools", "tray-icon", "image-png"] }
 # 共通の定型（単一インスタンス・更新の登録・デバイスの事実・開発者ツール）。https://github.com/3pino/tauri-kit
 tauri-kit = { git = "https://github.com/3pino/tauri-kit", tag = "v0.12.2" }
 tauri-plugin-opener = "2"
+# The shared diagnostic log: commands of the screen, log files and upload
+tauri-plugin-diag = { git = "https://github.com/3pino/tauri-kit", tag = "v0.12.2" }
+# The server's address as pinohub knows it (where diagnostic reports go), and on Android the messages pinohub hands over
+tauri-plugin-pinohub = { git = "https://github.com/3pino/tauri-kit", tag = "v0.12.2" }
 # 共有の上限の値（crates/shared/src/limits.rs）
 disnans-shared = { path = "../../crates/shared" }
 serde = { version = "1", features = ["derive"] }
@@ -90,11 +94,13 @@ disnans-client-core = { path = "../../crates/client-core" }
 tauri-plugin-apk-updater = { git = "https://github.com/3pino/tauri-kit", tag = "v0.12.2" }
 # 操作の合図の振動（共通。設定・サイレント・集中モードで止める）
 tauri-plugin-haptics = { git = "https://github.com/3pino/tauri-kit", tag = "v0.12.2" }
-# pinohub からのメッセージの受け口（通知。サーバーのアドレスの読み取りもここ）
-tauri-plugin-pinohub = { git = "https://github.com/3pino/tauri-kit", tag = "v0.12.2" }
 # Android の設定（通知の許可・電池の最適化）の確認と、Shizuku を通した「直す」
 tauri-plugin-shizuku = { git = "https://github.com/3pino/tauri-kit", tag = "v0.12.2" }
 tauri-plugin-media-store = { path = "plugins/media-store" }
 tauri-plugin-notifier = { path = "plugins/notifier" }
 tauri-plugin-system-bars = { path = "plugins/system-bars" }
 tauri-plugin-screen = { path = "plugins/screen" }
+
+[profile.release]
+# Release files carry no symbol table: smaller downloads
+strip = true

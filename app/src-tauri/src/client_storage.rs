@@ -74,12 +74,6 @@ pub fn watch_settings(app: &tauri::AppHandle) {
     }
 }
 
-/// デスクトップのログのフォルダ（`~/.3pino-works/disnans/logs`）。以前の場所を使っている間は `None`
-#[cfg(desktop)]
-pub fn logs_dir() -> Option<std::path::PathBuf> {
-    open_store().ok().and_then(|store| store.logs_dir())
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(
     tag = "kind",

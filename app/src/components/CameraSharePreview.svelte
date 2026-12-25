@@ -7,6 +7,7 @@
   import { cameraErrorText } from '../lib/camera';
   import { facingOf, pickVideo, stopTracks, switchableCamera } from '../lib/call/screen/webCapture';
   import type { ScreenShareView } from '../lib/call/screen/view';
+  import { errorForLog } from '../lib/logSafe';
 
   // カメラの共有を始める前のプレビュー。映像を見て、向きを選んでから「共有を開始」で始める（開いた映像をそのまま共有に渡す）。
   // 向きは前回の向き（無ければ外カメラ）。切り替えは、カメラが 2 つ以上あるときだけ出す。閉じたら、渡していない映像は止める
@@ -52,7 +53,7 @@
       if (my === generation) canSwitch = ok;
     } catch (e) {
       if (my !== generation) return;
-      console.error('[camera-share] カメラを起動できませんでした', e);
+      console.error('[camera-share] could not start the camera', errorForLog(e));
       error = cameraErrorText(e);
     }
   }

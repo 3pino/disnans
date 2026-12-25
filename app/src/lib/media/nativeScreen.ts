@@ -1,5 +1,6 @@
 import { capabilities, isAndroid } from '../platform';
 import { MediaError } from './errors';
+import { commandErrorForLog, errorForLog } from '../logSafe';
 import type { ScreenCapturePort, ScreenPipPort, ScreenRelay, ScreenSnapshot } from '../call/screen/types';
 
 /**
@@ -38,7 +39,7 @@ function listen<T>(event: string, cb: (payload: T) => void): () => void {
       .then(() => {})
       .catch((e) => {
         attached.delete(event);
-        console.warn(`screen プラグインのイベント ${event} を受け取れません`, e);
+        console.warn(`could not listen for the screen plugin event ${event}`, commandErrorForLog(e));
       });
     attached.set(event, p);
   }
@@ -183,7 +184,7 @@ function capturePort(): ScreenCapturePort {
       try {
         onFrame({ data: f.data, mime: f.mime, width: f.width, height: f.height });
       } catch (e) {
-        console.error('画面キャプチャのフレームの処理で例外', e);
+        console.error('[screen] a frame callback failed', errorForLog(e));
       }
     };
     const end = (e: CaptureEndPayload) => {
@@ -355,7 +356,7 @@ function ensurePipListener(): void {
       try {
         cb(pipActive);
       } catch (err) {
-        console.error('PiP の変化の処理で例外', err);
+        console.error('a picture-in-picture callback failed', errorForLog(err));
       }
     }
   });

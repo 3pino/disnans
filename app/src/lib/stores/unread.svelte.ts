@@ -2,6 +2,7 @@ import { api } from '../api';
 import type { MarkRead } from '../protocol/MarkRead';
 import type { Message } from '../protocol/Message';
 import type { ReadMarker } from '../protocol/ReadMarker';
+import { errorForLog } from '../logSafe';
 
 /**
  * 未読の管理。
@@ -53,7 +54,7 @@ export class Unread {
       this.applyAll(await this.deps.fetch());
     } catch (e) {
       // 再接続時にまた取る
-      console.warn('未読を読み込めませんでした', e);
+      console.warn('could not load unread counts', errorForLog(e));
     }
   }
 
@@ -125,7 +126,7 @@ export class Unread {
     if (id === null) return;
     this.deps.send({ message_id: id }).catch((e) => {
       // 次に読んだときにまた送る
-      console.warn('既読を送れませんでした', e);
+      console.warn('could not send the read marker', errorForLog(e));
     });
   }
 

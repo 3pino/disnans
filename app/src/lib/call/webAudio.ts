@@ -28,6 +28,7 @@ import {
   updateSpeaking,
 } from './pure';
 import type { CallHost } from './types';
+import { errorForLog } from '../logSafe';
 
 // WebView 所有の通話の音声（WebAudio）。マイク・AudioContext・相手ごとの再生・上限・メーター・診断。
 // シグナリング（call.* の送受信・参加・退出）は webEngine.ts。ここは「音の経路」だけを持つ。
@@ -81,7 +82,7 @@ export function makeCallContext(): AudioContext {
   try {
     return new AudioContext({ sampleRate: rate, latencyHint: 'interactive' });
   } catch (e) {
-    console.warn(`[call] AudioContext(${rate}Hz) を作れません。既定で作ります`, e);
+    console.warn(`[call] could not create AudioContext(${rate}Hz), so the default is used`, errorForLog(e));
     return new AudioContext();
   }
 }
@@ -180,7 +181,7 @@ export class WebAudio {
     const meter = makeMeter(ctx.createAnalyser());
     this.localMeter = meter;
     this.logAudioSetup(stream, ctx);
-    void this.setupSend(stream, ctx, meter).catch((e) => console.warn('[call] 作り直しの後のマイクの接続に失敗しました', e));
+    void this.setupSend(stream, ctx, meter).catch((e) => console.warn('[call] could not reconnect the microphone after rebuilding', errorForLog(e)));
     this.h.refresh();
   }
 
@@ -328,7 +329,7 @@ export class WebAudio {
       this.captureSrc = gain;
       this.applyMicVolume();
     } catch (e) {
-      console.warn('[call] マイクの音量を調整できません。そのまま送ります', e);
+      console.warn(`[call] cannot adjust the microphone volume (ctx=${ctx.state}), so it is sent as is`, errorForLog(e));
       const src = ctx.createMediaStreamSource(stream);
       src.connect(meter.analyser);
       this.captureSrc = src;
@@ -551,7 +552,7 @@ export class WebAudio {
       this.diag.add('play');
     } catch (err) {
       this.dropRecv('error');
-      console.warn('[call] リレーの音を鳴らせません', err);
+      console.warn('[call] could not play relayed audio', errorForLog(err));
     }
   }
 

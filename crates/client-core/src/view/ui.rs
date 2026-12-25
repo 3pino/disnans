@@ -368,7 +368,7 @@ pub const SETTINGS_PAGES: &[Page] = &[
             },
             Section {
                 id: "app",
-                title: "アプリ",
+                title: "アプリについて",
                 show: BOTH,
                 items: &[slot("version", BOTH), slot("diagnostics", GUI_ONLY)],
             },

@@ -18,6 +18,7 @@
   import type { ScreenPipPort } from '../lib/call/screen/types';
   import { orderViews, viewLabel } from '../lib/call/screen/order';
   import { videoStream } from '../lib/call/screen/videoStream';
+  import { commandErrorForLog } from '../lib/logSafe';
 
   // 共有の全画面の表示（重ねて開く）。写真の拡大表示（Lightbox）と同じ部品（LightboxView）に、ライブの映像を載せる。
   // 拡大・移動（ピンチ・ダブルタップ・ホイール・ドラッグ）と、上のバー・デバイスの安全域（ノッチ）は、写真の拡大表示と同じもの。
@@ -151,7 +152,7 @@
         await setImmersive(want);
       } catch (e) {
         if (mine === session) immersive = !want;
-        console.error('没入モードにできませんでした', e);
+        console.error('could not enter immersive mode', commandErrorForLog(e));
         if (mine === session) ui.toast('全画面にできませんでした', 'error');
         return;
       }
@@ -167,7 +168,7 @@
       if (document.fullscreenElement) await document.exitFullscreen();
       else await root?.requestFullscreen();
     } catch (e) {
-      console.error('全画面にできませんでした', e);
+      console.error('could not enter full screen', commandErrorForLog(e));
       ui.toast('全画面にできませんでした', 'error');
     }
   }
@@ -212,7 +213,7 @@
       web = made;
       webPipOn = true;
     } catch (e) {
-      console.error('小窓にできませんでした', e);
+      console.error('could not open picture-in-picture', commandErrorForLog(e));
       if (mine === session) {
         stopWeb();
         ui.toast('小窓にできませんでした', 'error');

@@ -666,7 +666,7 @@ describe('参加と音声', () => {
     }
   });
 
-  it('not_in_call の警告に、直近に送った call.* を添える（種別と経過ms。音声は連続をまとめる）', async () => {
+  it('adds the recently sent call.* (type and elapsed ms, audio runs grouped) to the not_in_call warning', async () => {
     vi.useFakeTimers();
     try {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -677,7 +677,7 @@ describe('参加と音声', () => {
       a.store.emit('frame', { n: 1 });
       a.store.onServerEvent({ type: 'error', client_id: null, code: 'not_in_call', message: '通話に参加していません' } as never);
       const line = warn.mock.calls.map((c) => String(c[0])).find((m) => m.includes('code=not_in_call'))!;
-      expect(line).toContain('直近の送信=call.join@0ms');
+      expect(line).toContain('recent=call.join@0ms');
       server.handle = realHandle;
     } finally {
       vi.useRealTimers();

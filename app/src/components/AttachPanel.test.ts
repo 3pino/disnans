@@ -80,7 +80,8 @@ describe('添付パネルの最近の画像', () => {
     await vi.waitFor(() => expect(el.querySelector('[role="alert"]')).not.toBeNull());
     expect(el.textContent).toContain('最近の画像を読み込めませんでした');
     expect(el.textContent).not.toContain('最近の画像はありません');
-    expect(warn).toHaveBeenCalledWith('最近の画像を読めませんでした', expect.any(Error));
+    // The log gets the kind of the error only: a native message can name the file it failed on
+    expect(warn).toHaveBeenCalledWith('could not read the recent images', 'Error');
 
     const retry = [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('再試行'))!;
     retry.click();

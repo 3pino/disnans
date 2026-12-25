@@ -63,7 +63,7 @@ internal fun PushRoute.apply(context: Context) {
     try {
       NotifyService.start(context)
     } catch (ex: Exception) {
-      DiagLog.w("[notify] 常駐サービスを起動できませんでした", ex)
+      DiagLog.w("[notify] 常駐サービスを起動できませんでした", ex, includeErrorMessage = true)
     }
   }
 }

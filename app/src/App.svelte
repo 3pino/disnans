@@ -25,6 +25,7 @@
   import { startHapticsPreferences } from './lib/haptics';
   import { startDevCliBridge } from './lib/devCliBridge';
   import { watchSettingsFile } from './lib/settingsFile';
+  import { commandErrorForLog } from './lib/logSafe';
 
   const desktopStorageEnabled = isDesktopStorageSupported();
   // 前の形の接続先（:8080）なら、移転先への書き換えを待ってから始める（serverMove.ts）
@@ -56,7 +57,7 @@
         if (disposed) cleanup();
         else stop = cleanup;
       })
-      .catch((error) => console.warn('failed to start the developer CLI bridge', error));
+      .catch((error) => console.warn('failed to start the developer CLI bridge', commandErrorForLog(error)));
     return () => {
       disposed = true;
       stop?.();
@@ -76,7 +77,7 @@
         ui.toast('共有ストレージを読み込めません。デバイス内の設定で起動しました。接続先や下書きの変更は他のクライアントへ共有されません。', 'error', undefined, 12_000);
       }
     }).catch((error) => {
-      console.error('共有ストレージを初期化できませんでした', error);
+      console.error('could not initialize the shared storage', commandErrorForLog(error));
       ui.toast('共有ストレージを初期化できません。デバイス内の設定で起動しました。接続先や下書きの変更は他のクライアントへ共有されません。', 'error', undefined, 12_000);
       // IPC未統合/障害時は既存localStorage設定で起動する（保存結果は各hostで通知）。
       applyServerUrl(getServerUrl());
@@ -155,7 +156,7 @@
         if (disposed) stop();
         else stopSettingsWatch = stop;
       })
-      .catch((error) => console.warn('settings.jsonc を監視できません', error));
+      .catch((error) => console.warn('could not watch settings.jsonc', commandErrorForLog(error)));
     return () => {
       disposed = true;
       stopSettingsWatch?.();
@@ -184,7 +185,7 @@
           label: '設定を開く',
           run: () => {
             ui.openSettings();
-            // 設定の「アプリ」の項目へ（スクロールは描画のあとで）
+            // To the アプリについて section of the settings (scrolls after the render)
             setTimeout(() => document.querySelector('.settings-app')?.scrollIntoView({ block: 'start' }), 0);
           },
         }),

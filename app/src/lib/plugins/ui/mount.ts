@@ -6,6 +6,7 @@
 
 import { flushSync, mount, unmount, untrack, type Component } from 'svelte';
 import { bridgeDetachedEvents } from './detachedEvents';
+import { errorForLog } from '../../logSafe';
 
 // ---- 中身の要素の入れ替え ----
 
@@ -125,7 +126,7 @@ function release(entry: Entry): void {
   try {
     void unmount(entry.app);
   } catch (e) {
-    console.error('[plugin ui] unmount で例外', e);
+    console.error('[plugin ui] unmount failed', errorForLog(e));
   }
   // 部品によっては、unmount が要素ごと外す。プラグインの木の中に残す
   if (parent && el.parentNode !== parent) parent.insertBefore(el, next && next.parentNode === parent ? next : null);

@@ -5,6 +5,7 @@ import { PluginError } from './errors';
 import { PluginFiles, hasPermission, PERMISSION_FILES } from './files';
 import { errorMessage, type Cleanup, type HostTimelineEntry, type HostTimelineHandle, type HostServices, type Manifest, type PluginClass } from './types';
 import { viewTexts } from '../viewTexts';
+import { errorForLog } from '../logSafe';
 
 /** view の作り手。セッションのない view（openView に session を渡さない）では session が null */
 export type ViewFactory = (session: SessionImpl | null) => Disnans.View;
@@ -186,8 +187,9 @@ export class PluginRuntime {
     return this.manifest.id;
   }
 
-  private log(...args: unknown[]): void {
-    console.error(`[plugin:${this.id}]`, ...args);
+  /** Plugin errors can quote anything, so only their kind is written */
+  private log(text: string, cause?: unknown): void {
+    console.error(`[plugin:${this.id}] ${text}`, ...(cause === undefined ? [] : [errorForLog(cause)]));
   }
 
   /** new して onload を呼ぶ。例外はそのまま投げる（呼び出し側で stop() する） */
@@ -213,14 +215,14 @@ export class PluginRuntime {
       try {
         this.instance.onunload();
       } catch (e) {
-        this.log('onunload で例外', e);
+        this.log('onunload failed', e);
       }
     }
     for (const fn of this.cleanups.reverse()) {
       try {
         fn();
       } catch (e) {
-        this.log('後始末で例外', e);
+        this.log('cleanup failed', e);
       }
     }
     this.cleanups = [];
@@ -243,16 +245,17 @@ export class PluginRuntime {
       try {
         cleanup();
       } catch (e) {
-        this.log('後始末で例外', e);
+        this.log('cleanup failed', e);
       }
       return;
     }
     this.cleanups.push(cleanup);
   }
 
-  private addError(text: string): void {
-    this.log(text);
-    this.errors.push(text);
+  /** [text] is shown in the plugin list, with the reason of [cause] */
+  private addError(text: string, cause?: unknown): void {
+    this.log(text, cause);
+    this.errors.push(cause === undefined ? text : `${text}: ${errorMessage(cause)}`);
     this.services.changed();
   }
 
@@ -271,7 +274,7 @@ export class PluginRuntime {
               try {
                 return cmd.suggestArgs?.(input) ?? [];
               } catch (e) {
-                this.log(`/${cmd.name} の候補で例外`, e);
+                this.log(`argument candidates of /${cmd.name} failed`, e);
                 return [];
               }
             }
@@ -286,7 +289,7 @@ export class PluginRuntime {
       });
     } catch (e) {
       // 名前が正しくないなど。プラグインは動かし続け、一覧にエラーとして出す
-      this.addError(`/${cmd.name} を登録できません: ${errorMessage(e)}`);
+      this.addError(`/${cmd.name} を登録できません`, e);
       return;
     }
     this.register(off);
@@ -341,7 +344,7 @@ export class PluginRuntime {
             try {
               return !!action.when?.(c.message as unknown as Disnans.Message);
             } catch (e) {
-              this.log(`メッセージの操作「${action.label}」の when で例外`, e);
+              this.log(`message action "${action.label}" when failed`, e);
               return false;
             }
           }
@@ -410,7 +413,7 @@ export class PluginRuntime {
         try {
           opts.onClose?.();
         } catch (e) {
-          this.log('タイムラインの onClose で例外', e);
+          this.log('timeline onClose failed', e);
         }
       },
     });
@@ -457,7 +460,7 @@ export class PluginRuntime {
               try {
                 return cmd.suggestArgs?.(input) ?? [];
               } catch (e) {
-                this.log(`コマンド「${cmd.name}」の候補で例外`, e);
+                this.log(`argument candidates of command "${cmd.name}" failed`, e);
                 return [];
               }
             }
@@ -467,7 +470,7 @@ export class PluginRuntime {
         run: ({ args, via }) => cmd.run({ args: args.trim(), via }),
       });
     } catch (e) {
-      this.addError(`コマンド「${cmd.name}」を登録できません: ${errorMessage(e)}`);
+      this.addError(`コマンド「${cmd.name}」を登録できません`, e);
       return;
     }
     this.register(off);
@@ -490,7 +493,7 @@ export class PluginRuntime {
       off = this.services.registerIcon(String(name), String(svg));
     } catch (e) {
       // SVG が読めないなど。プラグインは動かし続け、一覧にエラーとして出す
-      this.addError(`アイコン「${name}」を登録できません: ${errorMessage(e)}`);
+      this.addError(`アイコン「${name}」を登録できません`, e);
       return;
     }
     this.register(off);
@@ -566,7 +569,7 @@ export class PluginRuntime {
       try {
         cb(payload, from);
       } catch (e) {
-        this.log(`onBroadcast('${name}') で例外`, e);
+        this.log(`onBroadcast('${name}') failed`, e);
       }
     }
   }
@@ -590,7 +593,7 @@ export class PluginRuntime {
         try {
           opts.onAction?.(id);
         } catch (e) {
-          this.log(`holdBackground の onAction('${id}') で例外`, e);
+          this.log(`holdBackground onAction('${id}') failed`, e);
         }
       };
     }
@@ -668,7 +671,7 @@ export class PluginRuntime {
         try {
           view.onClose?.();
         } catch (e) {
-          this.log('view の onClose で例外', e);
+          this.log('view onClose failed', e);
         }
       },
     };
@@ -685,7 +688,7 @@ export class PluginRuntime {
       try {
         onHeader?.(header());
       } catch (e) {
-        this.log('パネルの上部の更新で例外', e);
+        this.log('panel header update failed', e);
       }
     };
     const panel: Disnans.ViewPanel = {
@@ -756,7 +759,7 @@ export class PluginRuntime {
       render(el, card);
       return true;
     } catch (e) {
-      this.log('カードの描画で例外', e);
+      this.log('card rendering failed', e);
       return false;
     }
   }

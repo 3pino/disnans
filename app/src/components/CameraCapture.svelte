@@ -5,6 +5,7 @@
   import Modal from '@3pino/ui-kit-web/Modal.svelte';
   import Button from '@3pino/ui-kit-web/Button.svelte';
   import { captureJpeg, cameraErrorText, photoFileName } from '../lib/camera';
+  import { errorForLog } from '../lib/logSafe';
 
   // 写真を撮るモーダル。映像を見ながらシャッターを押すと、JPEG のファイルを onphoto に渡す（添付の流れに乗る）。
   // 閉じる・撮ったあとはカメラを止める。前後のカメラは、2 つ以上あるときだけ切り替えを出す
@@ -46,7 +47,7 @@
       if (my === generation) cameras = devices.filter((d) => d.kind === 'videoinput').length;
     } catch (e) {
       if (my !== generation) return;
-      console.error('[camera] カメラを起動できませんでした', e);
+      console.error('[camera] could not start the camera', errorForLog(e));
       error = cameraErrorText(e);
     }
   }
@@ -63,7 +64,7 @@
       const blob = await captureJpeg(video);
       onphoto(new File([blob], photoFileName(new Date()), { type: 'image/jpeg' }));
     } catch (e) {
-      console.error('[camera] 写真を作れませんでした', e);
+      console.error('[camera] could not make the photo', errorForLog(e));
       error = e instanceof Error ? e.message : '写真を作れませんでした';
     } finally {
       busy = false;

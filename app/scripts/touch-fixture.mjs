@@ -76,7 +76,7 @@ export function fixtureScript({ server, ignored = Object.keys(IGNORED_IPC), plat
     // Android の起動時に呼ばれるもの（戻り値は、何も起きていない状態）
     'plugin:system-bars|set_navigation_bar_hidden': () => null,
     'plugin:system-bars|set_style': () => null,
-    'plugin:notifier|diag_log': () => null,
+    'plugin:diag|diag_write_batch': () => null,
     'plugin:notifier|list_audio_outputs': () => ({ outputs: [], current: null }),
     // 画面の取得（src/lib/media/nativeScreen.ts の addPluginListener）。イベントの購読だけを受ける（取得の開始・停止は呼ばれない）
     'plugin:screen|register_listener': () => null,

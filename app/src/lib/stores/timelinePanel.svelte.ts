@@ -4,6 +4,7 @@ import type { Message } from '../protocol/Message';
 import { replyTree, type TreeEntry } from '../replyTree';
 import { client } from './client.svelte';
 import { ui } from './ui.svelte';
+import { errorForLog } from '../logSafe';
 
 /**
  * 「メッセージの集合」を、本体のメッセージ表示のまま、パネル（デスクトップは右、モバイルは全画面）に出す。
@@ -70,7 +71,7 @@ class TimelinePanels {
     try {
       spec.onClose?.();
     } catch (e) {
-      console.error('タイムラインの onClose で例外', e);
+      console.error('a timeline onClose callback failed', errorForLog(e));
     }
   }
 

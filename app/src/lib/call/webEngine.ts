@@ -3,6 +3,8 @@ import type { CallStatus } from '../protocol/CallStatus';
 import type { ClientEvent } from '../protocol/ClientEvent';
 import type { ServerEvent } from '../protocol/ServerEvent';
 import { setKeepWebViewResumed } from './nativeCall';
+import { CALL_ERROR_CODES } from '../errors';
+import { commandErrorForLog, errorForLog } from '../logSafe';
 import { EV_AUDIO, LEVEL_MS, OUTPUTS_REFRESH_TICKS, joinStateOf, notificationContent, randomId } from './pure';
 import { WebAudio, errName } from './webAudio';
 import type { CallEngine, CallHost } from './types';
@@ -74,7 +76,9 @@ export class WebCallEngine implements CallEngine {
    * 新しい接続 ID で一度だけ入り直す（前の接続は、サーバーが切断に気づいた時点で外れる）。
    */
   private onServerError(code: string, message: string): void {
-    console.warn(`[call] サーバーが通話の操作を受け付けませんでした: code=${code} message=${message} 直近の送信=${this.trailText()}`);
+    // Messages of other codes can quote what was sent (parser errors, attachment names)
+    const logged = CALL_ERROR_CODES.has(code) ? ` message=${message}` : '';
+    console.warn(`[call] the server refused an operation: code=${code}${logged} recent=${this.trailText()}`);
     if (!this.h.joined) return;
     if (code === 'peer_in_use' && !this.rejoinRetried) {
       this.rejoinRetried = true;
@@ -83,7 +87,7 @@ export class WebCallEngine implements CallEngine {
     }
     // 一覧に載る前の not_in_call は、参加の失敗ではない（音声・状態の送信が先に着いた応答）。3 秒の待ちで判定する
     if (!this.h.listed) {
-      if (code !== 'not_in_call') this.failJoin(message);
+      if (code !== 'not_in_call') this.failJoin(message, CALL_ERROR_CODES.has(code) ? message : `code=${code}`);
       return;
     }
     // 載ってからの not_in_call: サーバーは自分を参加者と見ていない（見回りで外された）
@@ -91,8 +95,8 @@ export class WebCallEngine implements CallEngine {
   }
 
   /** 参加が通らなかった（一覧に載らない・拒否された）。通話の表示を閉じて、理由を表示する */
-  private failJoin(reason: string): void {
-    console.warn(`[call] 参加できませんでした: ${reason} 直近の送信=${this.trailText()}`);
+  private failJoin(reason: string, logged = reason): void {
+    console.warn(`[call] could not join: ${logged} recent=${this.trailText()}`);
     this.leave(true, 'join-failed');
     this.h.deps.toast(`通話に入れませんでした（${reason}）`, 'error');
   }
@@ -246,7 +250,7 @@ export class WebCallEngine implements CallEngine {
       this.worker = w;
     } catch (e) {
       // Worker が使えなければ、ふつうのタイマーで代わりにする
-      console.warn('[call] Worker を使えません', e);
+      console.warn('[call] Worker is not usable', errorForLog(e));
       const id = window.setInterval(() => this.tick(), LEVEL_MS);
       this.worker = { terminate: () => window.clearInterval(id) };
     }
@@ -283,7 +287,7 @@ export class WebCallEngine implements CallEngine {
         stream = await this.audio.open();
       } catch (e) {
         const name = errName(e);
-        console.error('[call] マイクを開けませんでした', e);
+        console.error('[call] could not open the microphone', errorForLog(e));
         if (name === 'NotAllowedError' || name === 'SecurityError') {
           h.deps.toast(`マイクの使用が許可されていません（${name}）。デバイスの設定で許可してください`, 'error');
         } else if (name === 'NotFoundError') {
@@ -313,7 +317,7 @@ export class WebCallEngine implements CallEngine {
         });
         this.notifyKey = JSON.stringify(this.notification());
       } catch (e) {
-        console.error('[call] 常駐を開始できませんでした', e);
+        console.error('[call] could not start the background hold', commandErrorForLog(e));
         this.noticeBackground();
       }
 
@@ -343,7 +347,7 @@ export class WebCallEngine implements CallEngine {
         this.audio.diagNow('参加');
       } catch (e) {
         // マイクを開いたあとの失敗（AudioContext など）。握りつぶさず原因を出し、開いたマイクも閉じる
-        console.error('[call] 通話に参加できませんでした', e);
+        console.error('[call] could not join the call', errorForLog(e));
         h.deps.toast(`通話に参加できませんでした: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`, 'error');
         this.leave(h.joined, 'join-error');
         stream.getTracks().forEach((t) => t.stop());
@@ -472,6 +476,6 @@ export class WebCallEngine implements CallEngine {
   }
 
   reportCallbackError(e: unknown): void {
-    console.error('[call] プラグインのコールバックで例外', e);
+    console.error('[call] a plugin callback failed', errorForLog(e));
   }
 }

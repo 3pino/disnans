@@ -6,6 +6,7 @@
   import { ui } from '../lib/stores/ui.svelte';
   import { pluginHost } from '../lib/plugins/host.svelte';
   import type { ViewHandle, ViewHeader } from '../lib/plugins/runtime';
+  import { errorForLog } from '../lib/logSafe';
 
   // プラグインの view を出すパネル（枠は返信のツリーと同じ）。view は containerEl に自分で描く。
   // 上部の題名・アイコンは view が決める（View.title / View.icon、setTitle / setIcon）。省くとプラグイン名・プラグインのアイコン、空文字列なら出さない
@@ -51,7 +52,7 @@
       },
       (e: unknown) => {
         if (cancelled) return;
-        console.error(`[plugin:${r.id}] view を開けませんでした`, e);
+        console.error(`[plugin:${r.id}] could not open the view`, errorForLog(e));
         error = `開けませんでした: ${e instanceof Error ? e.message : String(e)}`;
         opening = false;
       },

@@ -11,7 +11,7 @@ import { Timeline, type PendingMessage } from './timeline.svelte';
 import { ui, type ToastAvatar } from './ui.svelte';
 import { notifications } from './notifications.svelte';
 import { page, unread } from './unread.svelte';
-import { errorText } from '../errors';
+import { CALL_ERROR_CODES, errorText } from '../errors';
 import { SEND_TEXT, describeEmitError, emitFailureText, isRejectedSendCode, unknownReasonText } from '../sendOutcome';
 import { bootChatTransport } from '../transport/boot';
 import { failureReason } from '../connection';
@@ -46,8 +46,6 @@ function errorCodeOf(e: unknown): string {
   return typeof c === 'string' ? c : 'unknown';
 }
 
-/** 通話の操作のエラー。画面の toast は通話の状態が出す（ここでは出さない） */
-const CALL_ERROR_CODES: ReadonlySet<string> = new Set(['not_in_call', 'peer_in_use', 'invalid_peer', 'invalid_status', 'ws_only']);
 
 /** chat_emit が失敗しても toast しない種類（通話の音声・状態、プレゼンス） */
 const SILENT_EMIT_FAILURES: ReadonlySet<string> = new Set(['call.emit', 'call.alive', 'call.update', 'session.open', 'session.close']);

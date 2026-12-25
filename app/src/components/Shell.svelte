@@ -52,6 +52,7 @@
     return (
       root.querySelector<HTMLElement>('.plugin-settings-page-content') ??
       root.querySelector<HTMLElement>('#settings-sub-page .settings-sub-page-content') ??
+      root.querySelector<HTMLElement>('#settings-sub-page .page-body') ??
       root.querySelector<HTMLElement>('.settings-content')
     );
   }

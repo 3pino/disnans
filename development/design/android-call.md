@@ -1,6 +1,6 @@
 # Android の通話とプロセス終了からの復帰
 
-最終更新: v0.2.96
+最終更新: v0.2.98-beta.7
 
 ## 所有者
 
@@ -54,7 +54,7 @@ gradle -p app/src-tauri/plugins/notifier/native-tests nativeCallTest
 gradle -p app/src-tauri/plugins/notifier/android-check :notifier:assembleDebug :notifier:testDebugUnitTest
 ```
 
-後者は `TAURI_ANDROID_DIR` にロック済み Tauri の `mobile/android` を指定できる。省略時は既存の `.tauri/tauri-api` を使う。
+後者は `TAURI_ANDROID_DIR` にロック済み Tauri の `mobile/android` を指定できる。省略時は既存の `.tauri/tauri-api` を使う。`TAURI_PINOHUB_DIR` と `TAURI_DIAG_DIR` には、ロック済みの tauri-kit の `tauri-plugin-pinohub` と `tauri-plugin-diag` の `android` を指定する（求め方は [CI の設定](../../.github/workflows/ci.yml)）。
 
 JVM の試験は純粋な PCM・ミキサー・状態機械・実行器・フェイク録音再生・実際のローカル WebSocket を対象とする。CI は同じコミットから Rust サーバーをビルドし、一時フォルダのみを使って相互接続も試す。ローカルでは `DISNANS_NATIVE_TEST_SERVER_BIN` に今回ビルドしたサーバーの絶対パスを指定すると、この試験も動く。`app/src/lib/call/nativeGolden.test.ts` は現在の WebAudio の純粋計算から照合値を再生成して検査する。権限ファイルは通常の `build.rs` で生成し直すか、`node app/scripts/generate-notifier-permissions.mjs` を使う。
 

@@ -7,6 +7,7 @@ import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
 import { applyServerUrl, getServerUrl } from './config';
 import { saveServerUrl } from './desktopStorage';
 import { request } from './transport/http';
+import { commandErrorForLog, urlForLog } from './logSafe';
 
 const LEGACY_PORT = '8080';
 const NEW_PORT = '8100';
@@ -50,12 +51,12 @@ export async function moveLegacyServer(deps: MoveDeps = defaultDeps()): Promise<
     await deps.probe(target);
     if (!(await deps.save(target))) throw new Error('接続先を保存できませんでした');
   } catch (e) {
-    console.warn('[server-move] 新しいサーバーの URL へ移せませんでした。前の URL のまま使います', e);
+    console.warn('[server-move] could not move to the new server address; keeping the old one', commandErrorForLog(e));
     deps.setFailedAt(deps.now());
     return null;
   }
   deps.setFailedAt(null);
-  console.info(`[server-move] 接続先を ${target} に移しました`);
+  console.info(`[server-move] moved the server to ${urlForLog(target)}`);
   return target;
 }
 

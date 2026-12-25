@@ -1,7 +1,8 @@
 import type { Session as SessionData } from '../protocol/Session';
 import type { User } from '../protocol/User';
 import { avatarSrc } from '../config';
-import { errorMessage, isVersionConflict, type Cleanup, type HostServices } from './types';
+import { isVersionConflict, type Cleanup, type HostServices } from './types';
+import { errorForLog } from '../logSafe';
 import { PluginError, VersionConflictError } from './errors';
 import { sameViewers, uniqueViewers } from '../presence';
 import { viewTexts } from '../viewTexts';
@@ -67,7 +68,7 @@ export class SessionImpl implements Disnans.Session<unknown> {
       try {
         cb(this);
       } catch (e) {
-        console.error(`[plugin:${this.plugin}] onChange で例外`, e);
+        console.error(`[plugin:${this.plugin}] onChange failed`, errorForLog(e));
       }
     }
     return true;
@@ -88,7 +89,7 @@ export class SessionImpl implements Disnans.Session<unknown> {
       try {
         cb([...next]);
       } catch (e) {
-        console.error(`[plugin:${this.plugin}] onViewers で例外`, e);
+        console.error(`[plugin:${this.plugin}] onViewers failed`, errorForLog(e));
       }
     }
   }
@@ -109,7 +110,7 @@ export class SessionImpl implements Disnans.Session<unknown> {
       try {
         cb(payload, from);
       } catch (e) {
-        console.error(`[plugin:${this.plugin}] on('${name}') で例外`, e);
+        console.error(`[plugin:${this.plugin}] on('${name}') failed`, errorForLog(e));
       }
     }
   }
@@ -129,7 +130,7 @@ export class SessionImpl implements Disnans.Session<unknown> {
       try {
         this.apply(await this.services.api.getSession(this.id));
       } catch (e2) {
-        console.error(`[plugin:${this.plugin}] セッションを再読み込みできませんでした: ${errorMessage(e2)}`);
+        console.error(`[plugin:${this.plugin}] could not reload the session: ${errorForLog(e2)}`);
       }
       throw new VersionConflictError();
     }
