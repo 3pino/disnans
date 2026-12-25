@@ -3,6 +3,7 @@ use std::{
     fs::{self, File, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
 };
 
 use serde::{Deserialize, Serialize};
@@ -122,7 +123,7 @@ pub struct LocalStore {
 
 impl LocalStore {
     /// Open platform-default locations, honoring absolute test/embedding overrides. With an override the
-    /// unified folder is not used.
+    /// unified folder is not used. A move to it that does not succeed is not tried again by this process.
     pub fn open_default() -> Result<Self, StoreError> {
         let config_override = absolute_override("DISNANS_CLIENT_CONFIG_DIR")?;
         let data_override = absolute_override("DISNANS_CLIENT_DATA_DIR")?;
@@ -130,7 +131,7 @@ impl LocalStore {
         if config_override.is_none() && data_override.is_none() {
             let (config_dir, data_dir) = platform_defaults()?;
             match app_paths::WorksHome::resolve().and_then(|home| home.app(unified::APP_ID)) {
-                Ok(app) => return Self::open_in(config_dir, data_dir, app.root()),
+                Ok(app) => return Self::open_once_a_run(config_dir, data_dir, app.root()),
                 Err(e) => notice = Some(format!("the old folders stay in use: {e}")),
             }
         }
@@ -148,26 +149,63 @@ impl LocalStore {
     }
 
     /// Open the unified folder `unified_dir` (absolute), moving what is in the old `config_dir` / `data_dir` there
-    /// the first time. When that does not succeed, the old folders are used (see [`Self::notice`]).
+    /// the first time. When that does not succeed, the old folders are used (see [`Self::notice`]). Each call is on
+    /// its own: the app, the CLI and the TUI use [`Self::open_default`] or [`Self::open_android`].
     pub fn open_in(
         config_dir: impl Into<PathBuf>,
         data_dir: impl Into<PathBuf>,
         unified_dir: impl Into<PathBuf>,
     ) -> Result<Self, StoreError> {
         let (config_dir, data_dir) = (config_dir.into(), data_dir.into());
-        match Unified::open(unified_dir.into(), &config_dir, &data_dir) {
-            Ok((unified, notice)) => Ok(Self {
-                config_dir,
-                data_dir,
-                unified: Some(unified),
-                notice,
-            }),
-            Err(e) => {
-                let mut store = Self::open_at_paths(config_dir, data_dir)?;
-                store.notice = Some(format!("the old folders stay in use: {e}"));
-                Ok(store)
-            }
-        }
+        Self::open_remembering(
+            config_dir,
+            data_dir,
+            unified_dir.into(),
+            &mut BTreeMap::new(),
+        )
+    }
+
+    /// [`Self::open_in`] for a running process: after a move that did not succeed, every later read and write goes
+    /// to the old folders too. Without this, each call (each key typed into a draft) would try the move again.
+    fn open_once_a_run(
+        config_dir: PathBuf,
+        data_dir: PathBuf,
+        unified_dir: &Path,
+    ) -> Result<Self, StoreError> {
+        static FAILED: Mutex<BTreeMap<PathBuf, String>> = Mutex::new(BTreeMap::new());
+        // Held while trying, so that calls made at the same time do not each try
+        let mut failed = FAILED.lock().unwrap_or_else(PoisonError::into_inner);
+        Self::open_remembering(config_dir, data_dir, unified_dir.to_path_buf(), &mut failed)
+    }
+
+    /// `failed` holds why a unified folder could not be used: it is not tried again, and a new failure is added.
+    fn open_remembering(
+        config_dir: PathBuf,
+        data_dir: PathBuf,
+        unified_dir: PathBuf,
+        failed: &mut BTreeMap<PathBuf, String>,
+    ) -> Result<Self, StoreError> {
+        let notice = match failed.get(&unified_dir) {
+            Some(notice) => notice.clone(),
+            None => match Unified::open(unified_dir.clone(), &config_dir, &data_dir) {
+                Ok((unified, notice)) => {
+                    return Ok(Self {
+                        config_dir,
+                        data_dir,
+                        unified: Some(unified),
+                        notice,
+                    });
+                }
+                Err(e) => {
+                    let notice = format!("the old folders stay in use: {e}");
+                    failed.insert(unified_dir, notice.clone());
+                    notice
+                }
+            },
+        };
+        let mut store = Self::open_at_paths(config_dir, data_dir)?;
+        store.notice = Some(notice);
+        Ok(store)
     }
 
     /// Android: `data_dir` is the app's data directory (`dataDir`, not `filesDir`). The old folders were in it; the
@@ -176,7 +214,7 @@ impl LocalStore {
         let app = app_paths::WorksHome::from_android_files_dir(data_dir.join("files"))
             .and_then(|home| home.app(unified::APP_ID))
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e.to_string()))?;
-        Self::open_in(data_dir.join("config"), data_dir.join("data"), app.root())
+        Self::open_once_a_run(data_dir.join("config"), data_dir.join("data"), app.root())
     }
 
     /// Something worth telling in a log about how the store was opened (in English).

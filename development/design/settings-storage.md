@@ -22,7 +22,7 @@
 | `local/window-state.json` | ウィンドウの大きさと位置 |
 | `logs/diag/` | 診断ログ（`diag.log` と 1 世代前） |
 
-- 正本は新しい場所。初回に以前の場所（XDG・APPDATA の `disnans/`、Android は `dataDir` の `config/`・`data/`）から写し、写せなければ以前の場所で動く。
+- 正本は新しい場所。初回に以前の場所（XDG・APPDATA の `disnans/`、Android は `dataDir` の `config/`・`data/`）から写す。写せなければ、その起動の間は以前の場所で動き、次の起動でやり直す。
 - 以前の場所にも同じ内容を書く（以前の版の GUI・TUI・CLI と Fixplor が読む）。以前の版が変えたものは、項目ごとに取り込む。規則は `crates/client-core/src/storage/unified.rs`。
 - `localStorage` の `disnans.deviceName` は `local/device.json` の写し。PC の `disnans.diagLog` はファイルへ移して空にする。
 - `DISNANS_CLIENT_CONFIG_DIR` か `DISNANS_CLIENT_DATA_DIR` を指定したときは、新しい場所を使わない。

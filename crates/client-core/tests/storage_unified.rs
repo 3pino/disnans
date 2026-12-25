@@ -452,7 +452,10 @@ fn an_old_folder_behind_a_broken_link(folder: &str) {
     link_dir(&env.path("disk/folder"), &env.path(folder));
     fs::rename(env.path("disk"), env.path("unplugged")).unwrap();
 
-    assert!(env.try_open().is_err(), "an error, as older versions report");
+    assert!(
+        env.try_open().is_err(),
+        "an error, as older versions report"
+    );
     assert!(!env.unified("local/migration-state.json").exists());
 
     // Connected again: the data moves and the device stays the same
@@ -544,7 +547,10 @@ fn default_locations_subprocess() {
     let root = PathBuf::from(root);
     let store = LocalStore::open_default().unwrap();
     assert_eq!(store.settings_path(), None);
-    match std::env::var("DISNANS_DEFAULTS_TEST_CASE").unwrap().as_str() {
+    match std::env::var("DISNANS_DEFAULTS_TEST_CASE")
+        .unwrap()
+        .as_str()
+    {
         "once" => {
             assert!(store.notice().is_some());
             // What stopped the move is gone, but this run stays with the old folders
@@ -803,10 +809,7 @@ fn a_copy_that_cannot_be_written_keeps_the_new_value_and_is_made_later() {
         store.load_draft(&key("u1")).unwrap().as_deref(),
         Some("new text")
     );
-    assert_eq!(
-        env.json("config/config.json")["server_url"],
-        "http://new:1"
-    );
+    assert_eq!(env.json("config/config.json")["server_url"], "http://new:1");
     assert_eq!(
         env.json(&format!("data/drafts/{DRAFT_U1}"))["body"],
         "new text"
