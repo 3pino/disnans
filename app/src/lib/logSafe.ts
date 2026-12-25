@@ -18,6 +18,18 @@ const BROWSER_DOM_ERRORS = new Set([
 
 const WORD = /^[\w.-]{1,40}$/;
 
+/**
+ * Removes the values a message can quote: strings in double quotes or backticks (also cut ones, as in
+ * ProseMirror's preview of a node), and the string a V8 TypeError ends with.
+ */
+function maskQuoted(text: string): string {
+  return text
+    .replace(/"(?:[^"\\]|\\[\s\S])*(?:"|$)/g, '"…"')
+    .replace(/`[^`]*(?:`|$)/g, '`…`')
+    .replace(/\b(on (?:string|number|bigint|symbol) )'[\s\S]*$/, "$1'…'")
+    .replace(/\b(to search for '[^']*' in )[\s\S]*$/, '$1…');
+}
+
 /** `name status=… code=…`, and the message where it cannot quote data */
 export function errorForLog(e: unknown): string {
   if (typeof e !== 'object' || e === null) return typeof e;
@@ -25,7 +37,7 @@ export function errorForLog(e: unknown): string {
   const name = typeof o.name === 'string' && WORD.test(o.name) ? o.name : 'object';
   const status = typeof o.status === 'number' ? ` status=${o.status}` : '';
   const code = typeof o.code === 'string' && WORD.test(o.code) ? ` code=${o.code}` : '';
-  const message = typeof o.message === 'string' && writesItsMessage(e, name) ? `: ${o.message}` : '';
+  const message = typeof o.message === 'string' && writesItsMessage(e, name) ? `: ${maskQuoted(o.message)}` : '';
   return `${name}${status}${code}${message}`;
 }
 
@@ -42,7 +54,7 @@ function writesItsMessage(e: object, name: string): boolean {
  */
 export function commandErrorForLog(e: unknown): string {
   if (typeof e !== 'string') return errorForLog(e);
-  return e.replace(/"(?:[^"\\]|\\.)*"/g, '"…"').replace(/`[^`]*`/g, '`…`');
+  return maskQuoted(e);
 }
 
 /** A server address without user, password, query and fragment */

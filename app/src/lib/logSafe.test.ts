@@ -10,6 +10,20 @@ describe('errorForLog', () => {
     expect(errorForLog(new DOMException("'#secret' is not a valid selector", 'SyntaxError'))).toBe('SyntaxError');
   });
 
+  it('removes what a kept message quotes', () => {
+    // ProseMirror quotes the start of a node's content, cut in the middle of the text
+    const invalid = new RangeError('Invalid content for node paragraph: <"secret dr');
+    expect(errorForLog(invalid)).toBe('RangeError: Invalid content for node paragraph: <"…"');
+    expect(errorForLog(new TypeError("Cannot create property 'a' on string 'secret draft'"))).toBe(
+      "TypeError: Cannot create property 'a' on string '…'",
+    );
+    expect(errorForLog(new TypeError("Cannot use 'in' operator to search for 'length' in secret draft"))).toBe(
+      "TypeError: Cannot use 'in' operator to search for 'length' in …",
+    );
+    // WebKit quotes the text `new URL` could not parse
+    expect(errorForLog(new TypeError('"secret draft" cannot be parsed as a URL.'))).toBe('TypeError: "…" cannot be parsed as a URL.');
+  });
+
   it('writes the kind of server, command and thrown errors, without their text', () => {
     expect(errorForLog(new HttpError(404, 'link_missing', 'attachments/secret.pdf'))).toBe('Error status=404 code=link_missing');
     expect(errorForLog({ code: 'stale', message: 'secret' })).toBe('object code=stale');
