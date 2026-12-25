@@ -83,6 +83,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "app-paths"
+version = "0.1.0"
+source = "git+https://github.com/3pino/tauri-kit?tag=v0.12.1#ff5e9d7cd0d14dfd6e8c65dbe10afb25f4a3c8b3"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "approx"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -708,6 +718,7 @@ dependencies = [
 name = "disnans-client-core"
 version = "0.2.98-beta.6"
 dependencies = [
+ "app-paths",
  "disnans-shared",
  "fastrand",
  "futures-util",

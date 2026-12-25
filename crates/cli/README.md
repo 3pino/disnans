@@ -1,6 +1,6 @@
 # Disnans CLI
 
-最終更新: v0.2.96
+最終更新: v0.2.98-beta.6
 
 `disnans` は Linux / Windows 向けの CLI/TUI クライアント。コマンドは下の「現在使えるコマンド」にあります。Windows インストーラと Linux `.deb` に同梱しています。共通部品の境界は [`crates/client-core/README.md`](../client-core/README.md)を参照してください。
 
@@ -28,7 +28,7 @@ disnans update
 - `--dev-user <ログイン名>` は **PINO_DEV=1 の開発サーバー用**。保存しません。本番サーバーの認証は Tailscale の接続元 IP による whois です。
 - `messages` はメインチャットを古い順に返し、既定50件、最大200件。`--before` はそのメッセージ ID より古い履歴を読みます。人間向け表示の日時はローカルのタイムゾーンの `2026-10-13 12:34:56` 形式です（タイムゾーンを取得できないときは UTC とし、末尾に `Z` を付けます）。メンバー一覧の表示名を使います。ユーザー一覧にない投稿者は ID を表示します。JSON には `disnans-shared` の `Message[]` をそのまま出します。
 - `--json` は1呼び出しで1つの JSON 値を標準出力に出します。診断は標準エラーに分離します。人間向け出力は本文等の制御文字を安全に表示します。JSON でも制御文字はエスケープしますが、読み直したデータは元の値です。
-- Windows/Linux のデスクトップ GUI は同じ接続先・下書きファイルを使用します。CLI の `config set-server` は GUI の次回起動で反映され、起動中はフォーカス復帰時に変更を通知します。入力を保存できない間は再読み込みせず、確認なしに接続先を切り替えません。ブラウザー開発版・Android の保存は従来の localStorage のままです。
+- Windows/Linux のデスクトップ GUI は同じ接続先・下書きファイルを使用します（`~/.3pino-works/disnans/`。Windows は `%USERPROFILE%\.3pino-works\disnans\`）。CLI の `config set-server` は GUI の次回起動で反映され、起動中は変更を通知します。入力を保存できない間は再読み込みせず、確認なしに接続先を切り替えません。
 - `send [TEXT | --stdin] [--attach FILE]... [--silent] [--reply-to MESSAGE_ID] [--json]`: メインチャットにのみ投稿する。本文を TEXT 引数で渡すと、プロセス一覧やシェル履歴に残ります。**機密や長文・複数行は `--stdin` を使ってください。** `--stdin` を明示したときのみ EOF まで読み（TEXT との併用・ターミナル入力・不正な UTF-8・空本文・10000文字超は 2）、末尾の改行1個のみ除いて内部改行は保持する。`--attach` は先にファイルをアップロードし（失敗は投稿前なので安全に再実行でき、REST の失敗として 1/3）、投稿に添付します（TEXT 省略可。サーバーが本文の末尾に `![[…]]` を足します）。成功時は確認済みの `message.id` を標準出力へ（`--json` は `{"client_id","message_id"}`）、標準エラーは空。サーバーが保存前に拒否したと分かる場合は 1。接続・TLS・DNS・接続待ちの失敗は 3。**送信後に結果が分からない場合（確認前の切断・タイムアウト・保存前後を判別できないサーバーエラー・Ctrl-C）は 4**で、`client_id` を表示し（Ctrl-C で中断した場合も同様）、**自動再送しません**。`disnans messages` で確認してから再実行してください。
 - `files ls [PATH] [--json]` / `files get <PATH> [DEST|-] [--force]` / `files put <LOCAL> [PATH] [--force] [--json]` / `files rm <PATH> [-r] [--json]` / `files mv|cp <FROM> <TO> [--force] [--json]` / `files mkdir <PATH> [--json]`: 共有フォルダ（`/api/shared`、全員で共有）の操作。パスは共有フォルダからの相対（`docs/a.txt`、区切りは `/`。`..` は 2）。
   - `get` / `put` は少しずつ流すので、大きなファイルでもメモリに全部は載せません。`get` は `DEST` 省略でカレントに同名、フォルダならその中、`-` なら標準出力（本文のみを書き、メッセージは stderr）。取得中は `.disnans-part` に書き、終わってから差し替えます。既存のローカルファイルは `--force` なしだと 2。

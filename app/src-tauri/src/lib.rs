@@ -32,6 +32,10 @@ mod chat_bridge;
 #[cfg(desktop)]
 mod snapshot;
 
+// デスクトップの診断ログのファイル（Android はネイティブが書く）
+#[cfg(desktop)]
+mod diag_file;
+
 // デスクトップの通知（Windows・Linux は押したらウィンドウを前面に出す）
 #[cfg(desktop)]
 mod desktop_notify;
@@ -234,6 +238,9 @@ macro_rules! shared_handler {
             client_storage::client_device_id,
             client_storage::client_storage_write,
             client_storage::client_storage_import,
+            client_storage::client_device_name,
+            client_storage::client_set_device_name,
+            client_storage::client_settings_status,
         ]
     };
 }
@@ -255,6 +262,9 @@ macro_rules! desktop_handler {
             snapshot::screen_snapshot,
             dev_cli::dev_cli_claim_request,
             dev_cli::dev_cli_submit_result,
+            diag_file::diag_log_append,
+            diag_file::diag_log_read,
+            diag_file::diag_log_clear,
             $($extra)*
         )
     };
@@ -266,6 +276,8 @@ pub fn run() {
     use_android_system_certs();
     #[cfg(target_os = "linux")]
     set_linux_audio_latency();
+
+    let context: tauri::Context<tauri::Wry> = tauri::generate_context!();
 
     #[allow(unused_mut)]
     let mut builder = tauri::Builder::default();
@@ -293,11 +305,15 @@ pub fn run() {
     // fs / clipboard-manager: Linux でのファイルのドロップ（capabilities/linux.json）、クリップボードの画像とピクチャのフォルダの読み込み（capabilities/desktop.json）
     #[cfg(desktop)]
     {
-        // main ウィンドウは、前に終わったときの大きさ・位置・最大化で開く
         builder = builder.manage(dev_cli::DevCliState::default());
+        builder = builder.with_updater();
+        // main ウィンドウは、前に終わったときの大きさ・位置・最大化で開く。プラグインは組み込みのときに読むので、
+        // 保存先の引っ越しはこの前に済ませる
+        builder = match client_storage::window_state_path(&context.config().identifier) {
+            Some(path) => builder.with_window_state_at(path),
+            None => builder.with_window_state(),
+        };
         builder = builder
-            .with_updater()
-            .with_window_state()
             .plugin(tauri_plugin_notification::init())
             .plugin(tauri_plugin_dialog::init())
             .plugin(tauri_plugin_fs::init())
@@ -382,12 +398,13 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             enable_webrtc(app);
             dev_cli::init(app.handle());
+            client_storage::watch_settings(app.handle());
             Ok(())
         });
     }
 
     let app = builder
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application");
     app.run(|_app, _event| {
         #[cfg(desktop)]

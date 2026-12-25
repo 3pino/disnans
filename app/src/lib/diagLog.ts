@@ -1,12 +1,14 @@
 // 診断ログ。「通知が来ない」「通話が切れる」など、開発者の環境で再現しない不具合を調べるための記録。
 // console の info / warn / error と、画面の表示・回線・捕まえていないエラーを残す。設定の「診断ログ」から書き出して送ってもらう。
 // - Android: 行を notifier プラグインに送り、ネイティブ（常駐サービス・通話のサービス）の記録と同じファイルに時刻順に残す
+// - Windows・Linux: ファイル（~/.3pino-works/disnans/logs/diag/）に足す。ファイルを使えない間は localStorage
 // - それ以外: localStorage に残す（再読み込みしても消えない。上限を超えたら古い行から捨てる）
 // メッセージの本文は書かないこと（送ってもらう前提なので、ログには ID や状態だけを書く）
 
 import { isAndroid, isTauri, userAgentForLog } from './platform';
 import { invokeNative } from '@3pino/app-kit-web/core/nativeInvoke';
 import { getItem, setItemOrThrow } from '@3pino/app-kit-web/core/storage';
+import { tauriInvoke } from './transport/tauri';
 
 const STORAGE_KEY = 'disnans.diagLog';
 const MAX_LINES = 3000;
@@ -15,9 +17,12 @@ const SAVE_DELAY_MS = 2000;
 
 type Level = 'info' | 'warn' | 'error';
 
+/** localStorage に残す間は全部の行。ファイルに残す間は、まだ渡していない行 */
 let lines: string[] = [];
 let installed = false;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let toFile = false;
+let fileQueue: Promise<void> = Promise.resolve();
 
 function native(): boolean {
   return isTauri() && isAndroid();
@@ -56,11 +61,50 @@ function scheduleSave(): void {
   saveTimer = setTimeout(flushDiagLog, SAVE_DELAY_MS);
 }
 
-/** 溜まった行を localStorage に書く（Android はネイティブが持つので何もしない） */
+/** ファイルの操作は順番に行う */
+function inFileOrder(work: () => Promise<void>): void {
+  fileQueue = fileQueue.then(work).catch(() => {});
+}
+
+/** ファイルを使えないので localStorage に残す（前の行の後ろに、渡せなかった行） */
+function keepInStorage(batch: string[]): void {
+  lines = toFile ? [...load(), ...batch, ...lines] : [...lines, ...batch];
+  toFile = false;
+  if (lines.length > MAX_LINES) lines.splice(0, lines.length - MAX_LINES);
+  flushDiagLog();
+}
+
+async function appendToFile(batch: string[]): Promise<boolean> {
+  try {
+    return await tauriInvoke<boolean>('diag_log_append', { lines: batch });
+  } catch {
+    return false;
+  }
+}
+
+/** 以前の版が localStorage に残した行をファイルへ移す（移せたら空にする。以前の版に戻して書かれた行も、次に移す） */
+function moveStoredLines(): void {
+  const old = load();
+  if (old.length === 0) return;
+  inFileOrder(async () => {
+    if (await appendToFile(old)) setItemOrThrow(STORAGE_KEY, '');
+    else keepInStorage([]);
+  });
+}
+
+/** 溜まった行を書く（Android はネイティブが持つので何もしない） */
 export function flushDiagLog(): void {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
   if (native()) return;
+  if (toFile) {
+    const batch = lines.splice(0);
+    if (batch.length === 0) return;
+    inFileOrder(async () => {
+      if (!toFile || !(await appendToFile(batch))) keepInStorage(batch);
+    });
+    return;
+  }
   try {
     setItemOrThrow(STORAGE_KEY, lines.join('\n'));
   } catch {
@@ -93,7 +137,12 @@ export function diagLog(level: Level, message: string): void {
 export function installDiagLog(): void {
   if (installed || typeof window === 'undefined') return;
   installed = true;
-  if (!native()) lines = load();
+  if (isTauri() && !isAndroid()) {
+    toFile = true;
+    moveStoredLines();
+  } else if (!native()) {
+    lines = load();
+  }
 
   for (const level of ['info', 'warn', 'error'] as const) {
     const original = console[level].bind(console);
@@ -138,7 +187,23 @@ export async function clearDiagLog(): Promise<void> {
     await invokeNative('notifier', 'diag_clear');
     return;
   }
+  if (toFile) {
+    await fileQueue;
+    await tauriInvoke('diag_log_clear');
+    setItemOrThrow(STORAGE_KEY, '');
+    return;
+  }
   flushDiagLog();
+}
+
+/** localStorage かファイルに残した行（古い順） */
+async function keptLines(): Promise<string[]> {
+  flushDiagLog();
+  await fileQueue;
+  if (!toFile) return lines;
+  const text = await tauriInvoke<string | null>('diag_log_read').catch(() => null);
+  if (text === null) return [...load(), ...lines];
+  return [...text.split('\n').filter((l) => l !== ''), ...lines];
 }
 
 /** 書き出す全文。context は先頭に載せる項目（版・サーバー・通知の状態など） */
@@ -151,8 +216,8 @@ export async function buildDiagReport(context: [string, string][]): Promise<stri
     const r = await invokeNative<{ device: string; log: string }>('notifier', 'diag_read');
     out.push('', '---- デバイス ----', r.device, '', '---- ログ（古い順） ----', r.log.trimEnd());
   } else {
-    flushDiagLog();
-    out.push('', '---- ログ（古い順） ----', ...lines);
+    const kept = await keptLines();
+    out.push('', '---- ログ（古い順） ----', ...kept);
   }
   return out.join('\n') + '\n';
 }
@@ -186,6 +251,8 @@ export async function exportDiagReport(text: string): Promise<boolean> {
 /** テスト用: 状態を最初に戻す */
 export function resetDiagLogForTest(): void {
   lines = [];
+  toFile = false;
+  fileQueue = Promise.resolve();
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
 }

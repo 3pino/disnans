@@ -17,7 +17,10 @@ import java.util.Locale
  */
 object DiagLog {
   private const val TAG = "disnans"
-  private const val DIR = "diag"
+  /** filesDir の中の場所（Rust の保存先と同じ `3pino-works/disnans/` の `logs/diag/`） */
+  private const val DIR = "3pino-works/disnans/logs/diag"
+  /** 以前の版の場所（写したあとも残す） */
+  private const val OLD_DIR = "diag"
   private const val CURRENT = "diag.log"
   private const val PREVIOUS = "diag.1.log"
   private const val MAX_BYTES = 512L * 1024
@@ -32,7 +35,34 @@ object DiagLog {
   /** 書き込み先を決める。アプリ・サービス・受信のどれが先に動いても良いよう、それぞれの開始地点で呼ぶ */
   fun init(context: Context) {
     if (dir != null) return
-    dir = File(context.applicationContext.filesDir, DIR).apply { mkdirs() }
+    synchronized(lock) {
+      if (dir == null) dir = prepare(context.applicationContext.filesDir)
+    }
+  }
+
+  /**
+   * ログのフォルダを用意する。初めて作るときだけ、以前の場所のログを写す（消去した行が戻らないように、
+   * フォルダがあれば写さない）。写し終えてから名前を変えるので、途中で止まった分は次の起動でやり直す。
+   * 用意できないときは、以前の場所に書く。
+   */
+  internal fun prepare(filesDir: File): File {
+    val new = File(filesDir, DIR)
+    if (new.isDirectory) return new
+    val old = File(filesDir, OLD_DIR)
+    try {
+      val moving = File(new.parentFile, "diag.moving")
+      moving.deleteRecursively()
+      check(moving.mkdirs())
+      for (name in listOf(PREVIOUS, CURRENT)) {
+        val source = File(old, name)
+        if (source.isFile) source.copyTo(File(moving, name))
+      }
+      check(moving.renameTo(new))
+      return new
+    } catch (ex: Exception) {
+      // 別のスレッドが先に作っていれば、それを使う
+      return if (new.isDirectory) new else old.apply { mkdirs() }
+    }
   }
 
   fun i(message: String) = write('I', message, null)
