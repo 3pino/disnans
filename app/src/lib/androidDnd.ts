@@ -1,13 +1,13 @@
 import { devUser, getServerUrl } from './config';
 import { downloadPath } from './download';
-import { readDragShadowStyle } from './dragShadowStyle';
+import { readDragShadowStyle, type DragCardMetricsInput } from './dragShadowStyle';
 import { isAndroid, isTauri } from './platform';
 
 export type PreparedDrag = { path: string; name: string; mime: string };
 export type PrepareDragResult = { ok: true; file: PreparedDrag } | { ok: false; error: string };
 export type StartDragResult = { ok: true } | { ok: false; error: string };
 export type AndroidHoverEvent = { type: 'enter' | 'over' | 'leave'; position: { x: number; y: number } | null; own?: boolean; dragId?: string };
-export type AndroidOwnDropEvent = { dragId: string; position: { x: number; y: number } | null };
+export type AndroidOwnDropEvent = { dragId: string; position: { x: number; y: number } | null; moved?: boolean; rotated?: boolean };
 export type AndroidDragEndEvent = { dragId: string; accepted: boolean };
 export type AndroidDropShareFile = { path: string; name: string; mime: string; size: number };
 export type AndroidDropShare = {
@@ -24,6 +24,7 @@ export type DeferredDragItem = { url: string; name: string; mime: string | null;
 export type DeferredDragOpts = {
   dragId?: string;
   begin?: () => boolean;
+  cardMetrics?: DragCardMetricsInput;
   onDownloadStart?: (name: string, cancel: () => void) => void;
   onDownloadEnd?: (name: string) => void;
   onDownloadError?: (name: string, error: string) => void;
@@ -147,12 +148,12 @@ export async function cancelAndroidDrag(cancelId: string): Promise<void> {
  * Trigger View.startDragAndDrop with DRAG_FLAG_GLOBAL | DRAG_FLAG_GLOBAL_URI_READ.
  * Clears cached entry on failure (e.g. OS evicted cache) or when the source URL is mutable.
  */
-export async function startAndroidDrag(file: PreparedDrag, url?: string, dragId?: string): Promise<StartDragResult> {
+export async function startAndroidDrag(file: PreparedDrag, url?: string, dragId?: string, cardMetrics?: DragCardMetricsInput): Promise<StartDragResult> {
   if (!isTauri() || !isAndroid()) return { ok: false, error: 'この環境ではドラッグできません' };
   const info = url ? keyFor(url) : null;
   try {
     const { invoke } = await import('@tauri-apps/api/core');
-    const shadowStyle = readDragShadowStyle();
+    const shadowStyle = readDragShadowStyle(cardMetrics);
     await invoke('plugin:notifier|start_drag', {
       path: file.path,
       name: file.name,
@@ -174,12 +175,13 @@ export async function startAndroidDrag(file: PreparedDrag, url?: string, dragId?
 export async function startAndroidDragMany(
   items: readonly { file: PreparedDrag; url: string }[],
   dragId?: string,
+  cardMetrics?: DragCardMetricsInput,
 ): Promise<StartDragResult> {
   if (!isTauri() || !isAndroid()) return { ok: false, error: 'この環境ではドラッグできません' };
   if (items.length === 0) return { ok: false, error: 'ドラッグするファイルがありません' };
   try {
     const { invoke } = await import('@tauri-apps/api/core');
-    const shadowStyle = readDragShadowStyle();
+    const shadowStyle = readDragShadowStyle(cardMetrics);
     await invoke('plugin:notifier|start_drag', {
       items: items.map(({ file }) => ({ path: file.path, name: file.name, mime: file.mime })),
       ...(dragId ? { dragId } : {}),
@@ -229,13 +231,16 @@ export async function listenAndroidHover(handler: (ev: AndroidHoverEvent) => voi
 export async function listenAndroidOwnDrop(handler: (ev: AndroidOwnDropEvent) => void): Promise<() => void> {
   if (!isTauri() || !isAndroid()) return () => {};
   const { addPluginListener } = await import('@tauri-apps/api/core');
-  const listener = await addPluginListener<{ dragId?: string; x?: number; y?: number }>('notifier', 'dnd_own_drop', (p) => {
+  const listener = await addPluginListener<{ dragId?: string; x?: number; y?: number; moved?: boolean; rotated?: boolean }>('notifier', 'dnd_own_drop', (p) => {
     if (typeof p?.dragId !== 'string') return;
     const position =
       typeof p.x === 'number' && typeof p.y === 'number' && Number.isFinite(p.x) && Number.isFinite(p.y)
         ? { x: p.x, y: p.y }
         : null;
-    handler({ dragId: p.dragId, position });
+    const ev: AndroidOwnDropEvent = { dragId: p.dragId, position };
+    if (typeof p.moved === 'boolean') ev.moved = p.moved;
+    if (typeof p.rotated === 'boolean') ev.rotated = p.rotated;
+    handler(ev);
   });
   return () => {
     void listener.unregister().catch(() => {});
@@ -389,6 +394,17 @@ function ensureDeferredOpenListener(): Promise<void> {
 }
 
 /**
+ * Return whether an item can start a deferred Android drag right away.
+ * Used before long-press shows a drag card so undraggable items (e.g. >100 MiB attachments)
+ * never flash a card that immediately fails.
+ */
+export function canStartAndroidDeferredDrag(url: string, size: number, hasDragId = false): boolean {
+  if (!keyFor(url)) return false;
+  if (!hasDragId && size > MAX_ANDROID_DRAG_BYTES) return false;
+  return true;
+}
+
+/**
  * Start a deferred Android cross-app drag immediately with opaque DndContentProvider URIs.
  * Actual downloads run only when another app calls openFile() on a binder thread.
  * Dropping inside the same app triggers zero downloads.
@@ -428,8 +444,12 @@ export async function startAndroidDeferredDrag(
   });
   try {
     await ensureDeferredOpenListener();
+    if (opts.begin && !opts.begin()) {
+      for (const k of keys) deferredItems.delete(k);
+      return { ok: true };
+    }
     const { invoke } = await import('@tauri-apps/api/core');
-    const shadowStyle = readDragShadowStyle();
+    const shadowStyle = readDragShadowStyle(opts.cardMetrics);
     await invoke('plugin:notifier|start_deferred_drag', {
       items: payloadItems,
       ...(opts.dragId ? { dragId: opts.dragId } : {}),

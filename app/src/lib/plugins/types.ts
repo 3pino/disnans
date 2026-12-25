@@ -44,7 +44,14 @@ export interface HostServices {
     api: SharedApi;
     onChanged: (cb: (path: string) => void) => () => void;
     /** Optional (API 21, Android): deferred cross-app drag-out for shared files. */
-    dragOut?: (items: readonly { url: string; name: string; mime: string | null; size: number }[], opts?: { dragId?: string; begin?: () => boolean }) => Promise<void>;
+    dragOut?: (
+      items: readonly { url: string; name: string; mime: string | null; size: number }[],
+      opts?: {
+        dragId?: string;
+        begin?: () => boolean;
+        cardMetrics?: { textSize: number; iconSize: number; fontFamily?: string; fontWeight?: string };
+      },
+    ) => Promise<void>;
   };
   api: {
     createSession(body: CreateSession): Promise<SessionData>;

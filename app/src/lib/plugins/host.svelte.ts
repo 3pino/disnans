@@ -273,7 +273,7 @@ export class PluginHost {
         ? {
             dragOut: async (
               items: readonly { url: string; name: string; mime: string | null; size: number }[],
-              opts?: { dragId?: string; begin?: () => boolean },
+              opts?: { dragId?: string; begin?: () => boolean; cardMetrics?: { textSize: number; iconSize: number; fontFamily?: string; fontWeight?: string } },
             ) => {
               const activeToasts = new Map<string, number[]>();
               const dismissToast = (name: string) => {
