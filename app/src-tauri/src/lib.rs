@@ -218,6 +218,18 @@ fn set_linux_audio_latency() {
     unsafe { std::env::set_var("PIPEWIRE_LATENCY", "256/48000") };
 }
 
+/// Linux: a video's thumbnail is its first frame drawn on a canvas (lib/videoThumb.ts). With WebKitGTK's GL video
+/// sink, a frame decoded by the GPU comes out blank or broken there, so that sink is not used. A value set by the
+/// user is kept.
+#[cfg(target_os = "linux")]
+fn disable_webkit_gl_video_sink() {
+    if std::env::var_os("WEBKIT_GST_DISABLE_GL_SINK").is_some() {
+        return;
+    }
+    // SAFETY: called at the start of run(), before this process has made a thread of its own
+    unsafe { std::env::set_var("WEBKIT_GST_DISABLE_GL_SINK", "1") };
+}
+
 /// 全 OS で同じ command の一覧（api_*・chat_*・client_storage_*・downloads）。
 /// OS ごとの追加は先頭に渡す（各項目の後ろにカンマを付ける）。
 macro_rules! shared_handler {
@@ -300,6 +312,8 @@ pub fn run() {
     use_android_system_certs();
     #[cfg(target_os = "linux")]
     set_linux_audio_latency();
+    #[cfg(target_os = "linux")]
+    disable_webkit_gl_video_sink();
     // Before the storage moves below, so that a panic there is recorded too
     #[cfg(all(desktop, any(windows, target_os = "linux")))]
     if let Ok(dir) = tauri_plugin_diag::diag_log::desktop_logs_dir("disnans") {

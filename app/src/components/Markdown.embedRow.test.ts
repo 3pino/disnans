@@ -28,7 +28,11 @@ const entry = (path: string, mime: string | null): SharedEntry => ({
 });
 function entriesOf(dir: string): SharedEntry[] {
   // `[[名前]]`（/ なし）は添付（attachments/名前）。本文のリンクは名前だけで書き、一覧は attachments から引く
-  if (dir === 'attachments') return ['image1.png', 'image2.png', 'image3.png', 'image4.png', 'doc.pdf'].map((n) => entry(`attachments/${n}`, n.endsWith('.png') ? 'image/png' : 'application/pdf'));
+  if (dir === 'attachments')
+    return [
+      ...['image1.png', 'image2.png', 'image3.png', 'image4.png', 'doc.pdf'].map((n) => entry(`attachments/${n}`, n.endsWith('.png') ? 'image/png' : 'application/pdf')),
+      entry('attachments/clip.mp4', 'video/mp4'),
+    ];
   if (dir === 'later') return [entry('later/late.png', 'image/png')];
   return [];
 }
@@ -108,7 +112,13 @@ describe('本文の画像の埋め込みの横一列', () => {
     expect(target!.querySelector('p')!.textContent).toContain('と');
   });
 
-  it('画像でない埋め込み（PDF などのカード）は横一列に入らず、そこで切れる', async () => {
+  it('動画の埋め込みは、画像と同じ横一列に入る', async () => {
+    await renderTree([{ type: 'paragraph', lines: [[img('image1.png'), text(' '), img('clip.mp4')]] }]);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].querySelectorAll('.file-link-embed-image, .video-card')).toHaveLength(2);
+  });
+
+  it('画像でも動画でもない埋め込み（PDF などのカード）は横一列に入らず、そこで切れる', async () => {
     await renderTree([{ type: 'paragraph', lines: [[img('image1.png'), text(' '), pdf(), text(' '), img('image2.png')]] }]);
     expect(rows()).toHaveLength(0);
     expect(images()).toHaveLength(2);

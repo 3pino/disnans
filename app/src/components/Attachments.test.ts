@@ -81,12 +81,14 @@ describe('添付の別枠', () => {
     expect(ui.lightbox).toBeNull();
   });
 
-  it('動画は、動画と分かる行（サムネイル・保存の印なし）。押すと拡大表示で再生する。再生できない形式はこれまでどおり', () => {
-    const el = render([att('1', 'clip.mp4', 'video/mp4'), att('2', 'old.avi', 'video/x-msvideo')], '');
-    const [clip, avi] = [...el.querySelectorAll<HTMLAnchorElement>('.attachment-file')];
+  it('動画は、画像と同じ列の動画の枠。押すと拡大表示で再生する。再生できない形式はこれまでどおり', () => {
+    const el = render([att('1', 'clip.mp4', 'video/mp4'), att('2', 'old.avi', 'video/x-msvideo'), att('3', 'a.png', 'image/png')], '');
+    const clip = el.querySelector<HTMLAnchorElement>('.attachment-images-row .video-card')!;
+    const avi = el.querySelector<HTMLAnchorElement>('.attachment-file')!;
     expect(el.querySelector('video')).toBeNull();
-    expect(clip.querySelector('.lucide-file-play')).not.toBeNull();
-    expect(clip.querySelector('.lucide-download')).toBeNull();
+    expect(el.querySelectorAll('.attachment-file')).toHaveLength(1);
+    // 画像と並ぶときは、1 枚の大きさにしない
+    expect(el.querySelector('.attachment-image-single')).toBeNull();
     expect(avi.querySelector('.lucide-download')).not.toBeNull();
     const ev = new MouseEvent('click', { bubbles: true, cancelable: true });
     clip.dispatchEvent(ev);
