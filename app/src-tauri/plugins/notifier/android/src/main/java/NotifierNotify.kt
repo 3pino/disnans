@@ -11,9 +11,8 @@ import java.util.concurrent.Executors
 /** 通知の許可・通知が届くかの状態・通知から開いたときの行き先。通知は pinohub が渡す（[DisnansPushHandler]） */
 internal class NotifierNotify(private val bridge: NotifierBridge) {
   private val activity get() = bridge.activity
-  private val prefs get() = bridge.prefs
 
-  /** 状態の確認は通信することがあるので、画面のスレッドではやらない */
+  /** 状態の確認は Pinohub に尋ねるので、画面のスレッドではやらない */
   private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "disnans-notify-status").apply { isDaemon = true } }
 
   /** 通知から起動したときの行き先。JS の準備ができたら take_launch_target で受け取る */
@@ -46,18 +45,18 @@ internal class NotifierNotify(private val bridge: NotifierBridge) {
     invoke.resolve(ret)
   }
 
-  /** 接続先を保存する（通知のアカウントと、pinohub のサーバーが別かどうかの確認に使う） */
-  fun setServer(invoke: Invoke) {
-    prefs.serverUrl = invoke.parseArgs(ServerArgs::class.java).serverUrl
-    invoke.resolve()
-  }
-
   fun status(invoke: Invoke) {
     worker.execute {
-      val ret = JSObject()
-      ret.put("permission", NotificationManagerCompat.from(activity).areNotificationsEnabled())
-      ret.put("delivery", PushRoute.delivery(activity).code)
-      invoke.resolve(ret)
+      // このスレッドの例外は、アプリを終了させる
+      try {
+        val ret = JSObject()
+        ret.put("permission", NotificationManagerCompat.from(activity).areNotificationsEnabled())
+        ret.put("delivery", PushRoute.delivery(activity).code)
+        invoke.resolve(ret)
+      } catch (t: Throwable) {
+        DiagLog.w("[notify] status failed: ${t.javaClass.simpleName}")
+        invoke.reject("status failed")
+      }
     }
   }
 

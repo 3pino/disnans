@@ -266,7 +266,6 @@ macro_rules! shared_handler {
             client_storage::client_storage_import,
             client_storage::client_device_name,
             client_storage::client_set_device_name,
-            client_storage::client_settings_status,
         ]
     };
 }
@@ -332,6 +331,8 @@ pub fn run() {
     #[cfg(any(all(desktop, any(windows, target_os = "linux")), target_os = "android"))]
     {
         builder = builder.plugin(tauri_plugin_diag::init(diag::config()));
+        // The server's address, from pinohub (the app has no server setting of its own)
+        builder = builder.plugin(tauri_plugin_pinohub::init());
     }
     // 添付・共有フォルダのファイルの直接保存（downloads.rs）。この実行で保存したものだけを開く
     builder = builder.manage(downloads::DownloadRegistry::default());
@@ -395,7 +396,6 @@ pub fn run() {
             })
             .plugin(tauri_plugin_apk_updater::init())
             .plugin(tauri_plugin_haptics::init())
-            .plugin(tauri_plugin_pinohub::init())
             .plugin(tauri_plugin_shizuku::init())
             .plugin(tauri_plugin_media_store::init())
             .plugin(tauri_plugin_system_bars::init())
@@ -456,7 +456,6 @@ pub fn run() {
             #[cfg(any(windows, target_os = "linux"))]
             diag::remove_old_logs_at_start(app.handle());
             dev_cli::init(app.handle());
-            client_storage::watch_settings(app.handle());
             use tauri_plugin_update_restart::UpdateRestartExt;
             let restored = app.update_restart().restored();
             if shows_window_at_start(std::env::args_os(), restored.as_deref()) {

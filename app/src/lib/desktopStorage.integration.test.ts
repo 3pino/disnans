@@ -5,9 +5,9 @@ const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: invokeMock }));
 
 import { applyServerUrl, getServerUrl } from './config';
-import { createDesktopSharedStorage, saveServerUrl } from './desktopStorage';
+import { createDesktopSharedStorage } from './desktopStorage';
 import { draftLocation, flushDraftSaves, loadDraftAt, saveDraftAt } from './drafts';
-import { createSharedStorage, type LegacyStoragePort, type SharedFilePort, type SharedKey } from './sharedStorage';
+import type { LegacyStoragePort, SharedKey } from './sharedStorage';
 
 type FileState = { state: 'missing' } | { state: 'value'; value: string } | { state: 'cleared' };
 
@@ -79,90 +79,6 @@ beforeEach(() => {
 });
 
 describe('desktop shared storage integration', () => {
-  it('does not apply the shared server before its asynchronous file read completes', async () => {
-    let releaseGate!: (value: string | null | undefined) => void;
-    const gate = new Promise<string | null | undefined>((resolve) => { releaseGate = resolve; });
-    const readKeys: SharedKey[] = [];
-    const fileReads: Array<string | null | undefined> = [];
-    const files: SharedFilePort = {
-      read: async (key) => {
-        readKeys.push(key);
-        const value = await gate;
-        fileReads.push(value);
-        return value;
-      },
-      write: async () => undefined,
-      importIfMissing: async (_key, value) => value,
-    };
-    applyServerUrl('http://legacy.example');
-    const storage = createSharedStorage({ enabled: true, files, legacy: memoryLegacy({ 'disnans.server': 'http://legacy.example' }) });
-
-    let initialized = false;
-    let resolvedServer: string | null = null;
-    let readStatus = '';
-    const initialization = storage.getServerWithStatus().then((result) => {
-      readStatus = result.status;
-      resolvedServer = result.value;
-      applyServerUrl(result.value);
-      initialized = true;
-    });
-    await Promise.resolve();
-    expect(initialized).toBe(false);
-    expect(getServerUrl()).toBe('http://legacy.example');
-
-    releaseGate(server);
-    await initialization;
-    expect(initialized).toBe(true);
-    expect(readKeys).toEqual([{ kind: 'server' }]);
-    expect(fileReads).toEqual([server]);
-    expect(readStatus).toBe('shared');
-    expect(resolvedServer).toBe(server);
-    expect(getServerUrl()).toBe(server);
-  });
-
-  it('gates actual desktop initialization on the IPC read before applying server configuration', async () => {
-    let releaseInitRead!: (value: FileState) => void;
-    const gate = new Promise<FileState>((resolve) => { releaseInitRead = resolve; });
-    invokeMock.mockImplementation((command: string) => {
-      expect(command).toBe('client_storage_read');
-      return gate;
-    });
-    const { config, desktopStorage } = await freshDesktopModules();
-    config.applyServerUrl('http://legacy.example');
-
-    let completed = false;
-    const boot = desktopStorage.initializeDesktopStorage().then((url) => {
-      config.applyServerUrl(url);
-      completed = true;
-    });
-    await Promise.resolve();
-    expect(completed).toBe(false);
-    expect(config.getServerUrl()).toBe('http://legacy.example');
-
-    releaseInitRead({ state: 'value', value: server });
-    await boot;
-    expect(completed).toBe(true);
-    expect(config.getServerUrl()).toBe(server);
-    expect(invokeMock).toHaveBeenCalledWith('client_storage_read', { key: { kind: 'server' } });
-  });
-
-  it('treats missing storage with no legacy server as an unset server, not a legacy fallback', async () => {
-    invokeMock.mockImplementation(async (command: string) => {
-      if (command === 'client_storage_read' || command === 'client_storage_import') return { state: 'missing' } satisfies FileState;
-      throw new Error(`unexpected IPC command: ${command}`);
-    });
-    const { desktopStorage } = await freshDesktopModules();
-
-    expect(await desktopStorage.initializeDesktopStorage()).toBeNull();
-    expect(desktopStorage.didInitializeWithLegacyFallback()).toBe(false);
-    expect(invokeMock.mock.calls.map(([command]) => command)).toEqual([
-      'client_storage_read',
-      'client_storage_import',
-      'client_storage_read',
-    ]);
-    expect(invokeMock).toHaveBeenCalledWith('client_storage_import', { args: { key: { kind: 'server' } } });
-  });
-
   it('does not turn an unreadable draft without backup into an empty editor, but restores an available backup', async () => {
     const failReads = async <T>(): Promise<T> => { throw new Error('IPC unavailable'); };
     const noBackup = createDesktopSharedStorage(failReads, memoryLegacy());
@@ -222,6 +138,7 @@ describe('desktop shared storage integration', () => {
     const anotherUser = draftLocation(server, 'user-b');
 
     applyServerUrl(otherServer);
+    expect(getServerUrl()).toBe(otherServer);
     expect(await saveDraftAt(original, 'before switching server', shared)).toEqual({ status: 'shared' });
     expect(await saveDraftAt(otherLocation, 'other server', shared)).toEqual({ status: 'shared' });
     expect(await saveDraftAt(anotherUser, 'other user', shared)).toEqual({ status: 'shared' });
@@ -244,7 +161,7 @@ describe('desktop shared storage integration', () => {
     installStorageInvoke();
     const location = draftLocation(server, 'user-a');
 
-    await expect(saveDraftAt(location, 'keep this body', shared)).rejects.toThrow('IPC unavailable');
+    expect(await saveDraftAt(location, 'keep this body', shared)).toEqual({ status: 'legacy-fallback' });
     expect(await loadDraftAt(location, shared)).toBe('keep this body');
     await expect(flushDraftSaves()).rejects.toThrow('not saved to shared storage');
 
@@ -286,20 +203,6 @@ describe('desktop shared storage integration', () => {
     await expect(drafts.flushDraftSaves()).resolves.toBeUndefined();
   });
 
-  it('keeps browser and other-OS server writes local without calling Tauri IPC', async () => {
-    delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
-    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla Chrome browser' });
-    Object.defineProperty(navigator, 'platform', { configurable: true, value: 'Win32' });
-    expect(await saveServerUrl(server)).toEqual({ status: 'local' });
-    expect(invokeMock).not.toHaveBeenCalled();
-
-    installDesktopGlobals();
-    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla OtherOS' });
-    Object.defineProperty(navigator, 'platform', { configurable: true, value: 'Other' });
-    expect(await saveServerUrl(server)).toEqual({ status: 'local' });
-    expect(invokeMock).not.toHaveBeenCalled();
-  });
-
   it('Android: a legacy draft is imported into the Rust store once; later reads use Rust (step6 (3))', async () => {
     Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla Linux; Android 14' });
     Object.defineProperty(navigator, 'platform', { configurable: true, value: 'Linux armv8l' });
@@ -332,12 +235,4 @@ describe('desktop shared storage integration', () => {
     expect(localStorage.getItem('disnans.draft.user-a.main')).toBe('keep me');
   });
 
-  it('Android (Tauri) saves the server through the Rust shared store (step6 (3))', async () => {
-    installStorageInvoke();
-    installDesktopGlobals();
-    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla Android 14' });
-    Object.defineProperty(navigator, 'platform', { configurable: true, value: 'Linux armv8l' });
-    expect(await saveServerUrl(server)).toEqual({ status: 'shared' });
-    expect(invokeMock.mock.calls[0][0]).toBe('client_storage_write');
-  });
 });

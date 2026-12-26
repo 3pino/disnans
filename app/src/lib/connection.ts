@@ -4,8 +4,8 @@
 import { ConnectionError } from './transport/http';
 import { HttpError } from './transport/httpError';
 
-/** つながらないときに出す案内（画面の文言。利用者の確認を取る前の仮の文） */
-export const CONNECTION_HINT = 'サーバーに接続できません（接続先の URL・ネットワーク・Tailscale を確認してください）';
+/** つながらないときに出す案内 */
+export const CONNECTION_HINT = 'サーバーに接続できません';
 
 /** 接続バナーの段階: 一瞬の切れは出さない・少し続いたら出す・長く続いたら原因と接続設定を出す */
 export const BANNER_SHOW_MS = 1_500;

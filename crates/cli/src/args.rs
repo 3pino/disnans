@@ -9,7 +9,7 @@ use disnans_client_core::dev_ipc::{
 #[derive(Debug, Parser)]
 #[command(name = "disnans", version, about, arg_required_else_help = true)]
 pub struct Cli {
-    /// 接続先を一時的に上書きする（保存はしない）。
+    /// 開発・検証用の接続先（指定しなければ Pinohub のサーバー）。
     #[arg(long, global = true, value_name = "URL")]
     pub server: Option<String>,
 
@@ -23,7 +23,7 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
-    /// 共通接続先ファイルの設定（GUI は後続ステップで移行）。
+    /// 接続先の確認。
     Config {
         #[command(subcommand)]
         action: ConfigAction,
@@ -431,9 +431,7 @@ pub struct SendArgs {
 
 #[derive(Debug, Subcommand)]
 pub enum ConfigAction {
-    /// 接続先を共通ファイルに保存する。
-    SetServer { url: String },
-    /// 保存済みの接続先を表示する。
+    /// 使う接続先を表示する。
     Show(JsonOption),
 }
 

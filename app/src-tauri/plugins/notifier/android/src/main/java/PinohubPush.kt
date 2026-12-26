@@ -2,44 +2,14 @@ package dev.disnans.notifier
 
 import android.app.NotificationManager
 import android.content.Context
-import android.os.SystemClock
 import dev.threepino.pinohub.PinohubHandler
 import dev.threepino.pinohub.PinohubLink
 import dev.threepino.pinohub.Push
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.io.IOException
 
-private const val PROBE_TIMEOUT_SECONDS = 5L
-/** 状態は数秒おきに読まれるので、別のサーバーかの確認は、この間はやり直さない */
-private const val PROBE_KEEP_MS = 60_000L
-
-private class Probed(val pair: Pair<String?, String>, val other: Boolean, val at: Long)
-
-@Volatile private var probed: Probed? = null
-
-/** いま、通知が届くかどうか。接続先の確認で通信することがあるので、メインのスレッドで呼ばない */
+/** いま、通知が届くかどうか。Pinohub に尋ねるので、メインのスレッドで呼ばない */
 internal fun PushRoute.delivery(context: Context): Delivery {
   val s = PinohubLink.server(context)
-  return delivery(s.installed, s.denied, s.url, s.state) { otherServer(Prefs(context).serverUrl, s.url) }
-}
-
-private fun otherServer(appServer: String?, pinohubUrl: String): Boolean {
-  val pair = appServer to pinohubUrl
-  val now = SystemClock.elapsedRealtime()
-  probed?.takeIf { it.pair == pair && now - it.at < PROBE_KEEP_MS }?.let { return it.other }
-  val client = ServerLink.httpClient(PROBE_TIMEOUT_SECONDS)
-  val other = PushRoute.isOtherServer(appServer, pinohubUrl) { fetch(client, it) }
-  probed = Probed(pair, other, now)
-  return other
-}
-
-private fun fetch(client: OkHttpClient, url: String): PushRoute.Reply? = try {
-  client.newCall(Request.Builder().url(url).build()).execute().use { PushRoute.Reply(it.code, it.body?.string().orEmpty()) }
-} catch (ex: IOException) {
-  null
-} catch (ex: IllegalArgumentException) {
-  null
+  return delivery(s.installed, s.denied, s.url, s.state, s.error)
 }
 
 /**
@@ -52,14 +22,12 @@ class DisnansPushHandler : PinohubHandler {
     DiagLog.init(context)
     when (val m = DisnansPush.parse(push.data.toString())) {
       is DisnansPush.Notify -> {
-        val server = PinohubLink.server(context)
-        val base = PushRoute.base(Prefs(context).serverUrl, server.url)
+        val base = PushRoute.base(PinohubLink.server(context).url)
         val account = if (base == null) NotifyPolicy.UNKNOWN_ACCOUNT else NotifyPolicy.accountKey(base, m.userId)
         NotifyShow.show(context, m, account)
       }
       is DisnansPush.Read -> {
-        val server = PinohubLink.server(context)
-        val base = PushRoute.base(Prefs(context).serverUrl, server.url) ?: return
+        val base = PushRoute.base(PinohubLink.server(context).url) ?: return
         val key = NotifyPolicy.accountKey(base, m.userId)
         val count = applyReadMarker(key, m.lastReadId, PrefsMarkers(Prefs(context)), AndroidNotes(context))
         if (count > 0) DiagLog.i("[notify] read-sync cancelled count=$count")

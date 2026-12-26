@@ -3,7 +3,6 @@
 [default]
 description = "通知・通話など、Android の操作を許可する"
 permissions = [
-  "allow-set-server",
   "allow-start-call",
   "allow-stop-call",
   "allow-native-call-start",

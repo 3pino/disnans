@@ -23,50 +23,36 @@ describe('desktop storage IPC adapter', () => {
   });
   it('maps read states and sends a locked missing-only import request', async () => {
     const calls: Array<{ command: string; args?: Record<string, unknown> }> = [];
-    const server = 'https://chat.example';
+    let imported = false;
     const call = async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
       calls.push({ command, args });
-      if (command === 'client_storage_read') return { state: 'missing' } as T;
-      if (command === 'client_storage_import') return { state: 'value', value: server } as T;
+      if (command === 'client_storage_read') return (imported ? { state: 'value', value: 'old' } : { state: 'missing' }) as T;
+      if (command === 'client_storage_import') {
+        imported = true;
+        return { state: 'value', value: 'old' } as T;
+      }
       throw new Error(`unexpected IPC: ${command}`);
     };
-    const storage = createDesktopSharedStorage(call, memoryLegacy({ 'disnans.server': server }));
+    const storage = createDesktopSharedStorage(call, memoryLegacy({ 'disnans.draft.u1.main': 'old' }));
 
-    expect(await storage.getServer()).toBe(server);
-    expect(calls.map((entry) => entry.command)).toEqual([
-      'client_storage_read',
-      'client_storage_import',
-      'client_storage_read',
-    ]);
-    expect(calls[1].args).toEqual({ args: { key: { kind: 'server' }, value: server } });
-  });
-
-  it('treats a clean install with no shared or legacy server as a healthy unset state', async () => {
-    const call = async <T>(command: string): Promise<T> => {
-      if (command === 'client_storage_read' || command === 'client_storage_import') return { state: 'missing' } as T;
-      throw new Error(`unexpected IPC: ${command}`);
-    };
-    const storage = createDesktopSharedStorage(call, memoryLegacy());
-
-    expect(await storage.getServerWithStatus()).toEqual({ value: null, status: 'shared' });
+    expect(await storage.getDraft('https://chat.example', 'u1', 'main')).toBe('old');
+    const key = { kind: 'draft', serverUrl: 'https://chat.example', userId: 'u1', place: 'main' };
+    expect(calls.find((c) => c.command === 'client_storage_import')?.args).toEqual({ args: { key, value: 'old' } });
+    // The server address is read only
+    expect(calls.filter((c) => JSON.stringify(c.args).includes('"server"')).map((c) => c.command)).toEqual(['client_storage_read']);
   });
 
   it('preserves missing, string value, and explicit tombstone response states', async () => {
-    const states = [
-      { state: 'missing' },
-      { state: 'missing' },
-      { state: 'missing' },
-      { state: 'value', value: 'draft' },
-      { state: 'cleared' },
-    ];
-    let stateIndex = 0;
-    const call = async <T>(): Promise<T> => states[stateIndex++] as T;
+    let state: unknown = { state: 'missing' };
+    const call = async <T>(): Promise<T> => state as T;
     const storage = createDesktopSharedStorage(call, memoryLegacy());
+    const read = () => storage.getDraft('https://chat.example', '01ARZ3NDEKTSV4RRFFQ69G5FAV', 'main');
 
-    expect(await storage.getDraft('https://chat.example', '01ARZ3NDEKTSV4RRFFQ69G5FAV', 'main')).toBeNull();
-    // First missing read and no legacy import performs an authoritative import/readback pair.
-    expect(await storage.getDraft('https://chat.example', '01ARZ3NDEKTSV4RRFFQ69G5FAV', 'main')).toBe('draft');
-    expect(await storage.getDraft('https://chat.example', '01ARZ3NDEKTSV4RRFFQ69G5FAV', 'main')).toBeNull();
+    expect(await read()).toBeNull();
+    state = { state: 'value', value: 'draft' };
+    expect(await read()).toBe('draft');
+    state = { state: 'cleared' };
+    expect(await read()).toBeNull();
   });
 
   it('serializes null write as JSON null and rejects IPC errors', async () => {
@@ -92,6 +78,7 @@ describe('desktop storage IPC adapter', () => {
       },
     });
     failWrite = true;
-    await expect(storage.setDraft('https://chat.example', '01ARZ3NDEKTSV4RRFFQ69G5FAV', 'main', 'body')).rejects.toThrow('IPC unavailable');
+    // With a failed write, the value stays in the WebView
+    expect(await storage.setDraft('https://chat.example', '01ARZ3NDEKTSV4RRFFQ69G5FAV', 'main', 'body')).toEqual({ status: 'legacy-fallback' });
   });
 });
