@@ -23,10 +23,18 @@ function merge(doc, patch) {
 
 const base = read('tauri.conf.json');
 
-test('Windows: 窓は基本の設定に zoomHotkeysEnabled を足したもの（ほかの項目は変えない）', () => {
+test('Windows: 窓は基本の設定に zoomHotkeysEnabled と visible: false を足したもの（ほかの項目は変えない）', () => {
   const merged = merge(base, read('tauri.windows.conf.json'));
   assert.equal(merged.app.windows.length, 1);
-  assert.deepEqual(merged.app.windows[0], { ...base.app.windows[0], zoomHotkeysEnabled: true });
+  assert.deepEqual(merged.app.windows[0], { ...base.app.windows[0], zoomHotkeysEnabled: true, visible: false });
+});
+
+// The app shows the window itself as it starts, unless the start is in the tray (lib.rs). Android has no such window
+test('The desktop window is made hidden, and only on the desktop', () => {
+  for (const name of ['tauri.windows.conf.json', 'tauri.linux.conf.json']) {
+    assert.equal(merge(base, read(name)).app.windows[0].visible, false, name);
+  }
+  assert.equal(base.app.windows[0].visible, undefined);
 });
 
 test('Windows: 基本の窓の項目（タイトル・大きさ・ドラッグ）が残っている', () => {
