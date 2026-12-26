@@ -231,6 +231,13 @@ fn span(i: usize, dst: usize, src: usize) -> (usize, usize) {
 /// 同じ大きさなら画素はそのまま。拡大のときは最近傍になる
 pub fn downscale_rgb(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> Vec<u8> {
     let mut out = vec![0u8; dw * dh * 3];
+    if (sw, sh) == (dw, dh) {
+        // Nothing to average: only drop the fourth byte
+        for (o, p) in out.chunks_exact_mut(3).zip(src.chunks_exact(4)) {
+            o.copy_from_slice(&p[..3]);
+        }
+        return out;
+    }
     for dy in 0..dh {
         let (y0, y1) = span(dy, dh, sh);
         for dx in 0..dw {
