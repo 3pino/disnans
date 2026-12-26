@@ -262,7 +262,7 @@ export class WebAudio {
     console.info(`[call] マイク: ${type} ${describeTrack(track)}`);
     if (type !== 'ended') return;
     console.warn('[call] マイクが止まりました');
-    if (this.h.joined) this.h.deps.toast('マイクが止まりました。通話し直してください', 'error');
+    if (this.h.joined) this.h.deps.toast('マイクが停止しました。通話に再参加してください', 'error');
   }
 
   private detachMicWatch(): void {

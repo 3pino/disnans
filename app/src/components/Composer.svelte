@@ -113,7 +113,7 @@
       if (shareInbox.files.length > 0 || shareInbox.text !== '') throw new Error('未処理の共有データがあります');
       const target = draftTarget;
       if (!target || !input) {
-        if (loadedDraft?.identity === draftIdentity && loadedDraft.failed) throw new Error('下書きを読み込めていません');
+        if (loadedDraft?.identity === draftIdentity && loadedDraft.failed) throw new Error('下書きを読み込めません');
         return;
       }
       const result = await saveDraftAt(target, input.getRawBody(), desktopShared);
@@ -370,7 +370,7 @@
       return;
     }
     if (attach.uploading) {
-      ui.toast('添付をアップロードしています。終わってから送ってください');
+      ui.toast('添付のアップロード中です。完了後に送信してください');
       return;
     }
     if (!canSend) return;

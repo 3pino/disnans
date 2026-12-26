@@ -11,8 +11,14 @@
 /** 本文から消された埋め込みを、未投稿の添付として消すまでの猶予（ミリ秒）。Ctrl+Z などで戻せる時間 */
 export const ORPHAN_GRACE_MS = 60_000;
 
+/** An upload that cannot reach the server is tried again this often, for this long after the first failure */
+export const UPLOAD_RETRY_MS = 5_000;
+export const UPLOAD_DEADLINE_MS = 60_000;
+const UNREACHABLE = '送信できません';
+
 import type { Attachment } from './protocol/Attachment';
 import type { CropRect, ImageInfo } from './imageCrop';
+import { isConnectionFailure } from './connection';
 import { attachmentNameProblem, embedFor } from './composerAttach';
 import type { StashedFile } from './updateRestart/handoff.svelte';
 import type { FileStash } from './updateRestart/stash';
@@ -78,6 +84,8 @@ export class ComposerAttachments {
   private attempts = new Map<number, number>();
   /** The items whose file is being written */
   private writing = new Set<number>();
+  /** The uploads that could not reach the server: when they are given up, and the next try */
+  private waits = new Map<number, { deadline: unknown; again: unknown; expired: boolean }>();
   /** 本文から消された埋め込みの、消す時刻までのタイマー（キーは項目） */
   private orphans = new Map<number, unknown>();
   private timers: NonNullable<AttachDeps['timers']>;
@@ -135,7 +143,9 @@ export class ComposerAttachments {
 
   /** 失敗したものを、もう一度上げる */
   retry(key: number): void {
-    if (this.find(key)?.status === 'failed') this.start(key);
+    if (this.find(key)?.status !== 'failed') return;
+    this.settleWait(key);
+    this.start(key);
   }
 
   /**
@@ -314,7 +324,43 @@ export class ComposerAttachments {
     this.orphans.delete(key);
   }
 
+  private settleWait(key: number): void {
+    const w = this.waits.get(key);
+    if (!w) return;
+    this.timers.clear(w.deadline);
+    if (w.again !== null) this.timers.clear(w.again);
+    this.waits.delete(key);
+  }
+
+  /** A new file could not reach the server: it stays "uploading" and is tried again. False: given up */
+  private tryLater(key: number): boolean {
+    let w = this.waits.get(key);
+    if (!w) {
+      w = { deadline: this.timers.set(() => this.expire(key), UPLOAD_DEADLINE_MS), again: null, expired: false };
+      this.waits.set(key, w);
+    }
+    if (w.expired) return false;
+    const wait = w;
+    wait.again = this.timers.set(() => {
+      wait.again = null;
+      this.start(key);
+    }, UPLOAD_RETRY_MS);
+    return true;
+  }
+
+  private expire(key: number): void {
+    const w = this.waits.get(key);
+    const s = this.find(key);
+    if (!w || !s) return;
+    w.expired = true;
+    // One that is getting through is left to finish
+    if (w.again === null && s.progress > 0) return;
+    this.suspend(key);
+    s.error = UNREACHABLE;
+  }
+
   private abort(s: StagedItem): void {
+    this.settleWait(s.key);
     this.aborts.get(s.key)?.();
     this.aborts.delete(s.key);
   }
@@ -354,6 +400,7 @@ export class ComposerAttachments {
           return;
         }
         this.aborts.delete(key);
+        this.settleWait(key);
         const done = this.find(key);
         if (!done) {
           // 取り消したあとにできたものは、本文に入らないので取り消す
@@ -397,15 +444,19 @@ export class ComposerAttachments {
         this.aborts.delete(key);
         const c = this.find(key);
         if (!c) return; // 取り消したときの中止は、失敗として扱わない
+        const unreachable = isConnectionFailure(e);
         const message = e instanceof Error ? e.message : String(e);
         if (replacing) {
           // 切り抜きのやり直しが失敗したら、前のもの（本文の埋め込み）と前の切り抜きに戻す
           c.status = 'ready';
           c.crop = replacing.crop;
-          this.deps.toast(`切り抜いた画像を送れませんでした: ${message}`);
+          console.warn(`[attach] could not upload the cropped image: ${message}`);
+          this.deps.toast('切り抜いた画像を送信できませんでした');
         } else {
+          if (unreachable && this.tryLater(key)) return;
+          this.settleWait(key);
           c.status = 'failed';
-          c.error = message;
+          c.error = unreachable ? UNREACHABLE : message;
         }
       }
     })();

@@ -107,7 +107,7 @@ export class ScreenShareStore {
       onStall: (reason) => {
         if (!this.current(epoch)) return;
         if (reason === 'send_failed' || reason === 'left_call') this.stop();
-        this.deps.toast('映像を取り込めません。共有を停止して、もう一度お試しください', 'error');
+        this.deps.toast('映像を取得できません。共有を停止して、再試行してください', 'error');
       },
       onTune: (value) => {
         if (this.current(epoch)) this.run?.tune(value);
@@ -173,7 +173,7 @@ export class ScreenShareStore {
       stopTracks(old);
     } catch {
       stopTracks(fresh);
-      if (this.current(epoch)) this.deps.toast('カメラを切り替えられませんでした。いまのカメラのまま続けます', 'error');
+      if (this.current(epoch)) this.deps.toast('カメラを切り替えられませんでした', 'error');
     } finally { if (this.current(epoch)) this.switching = false; }
   }
 

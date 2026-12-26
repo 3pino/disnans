@@ -230,7 +230,7 @@ impl Bindings {
                 });
                 match parsed {
                     Some(keys) => self.set_keys(mode, id, keys),
-                    None => warnings.push(format!("読めないキー: {command}")),
+                    None => warnings.push(format!("不明なキー: {command}")),
                 }
             }
         }

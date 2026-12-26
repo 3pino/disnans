@@ -66,7 +66,7 @@
     <div class="setup-logo"><AppIcon size={40} /></div>
     <h1 class="setup-title">Disnans へようこそ</h1>
     <p class="muted setup-intro">
-      接続するサーバーのアドレスを入力してください。Tailscale の IP アドレスか MagicDNS の名前が使えます。
+      接続するサーバーのアドレスを入力してください。Tailscale の IP アドレスか MagicDNS の名前が使用できます。
     </p>
     <label class="field-label setup-server-label" for="setup-server-url">サーバー</label>
     <TextInput

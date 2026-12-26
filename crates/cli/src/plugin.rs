@@ -53,7 +53,7 @@ fn collect(
             continue;
         }
         let bytes = std::fs::read(&path)
-            .map_err(|e| usage(format!("{} を読めません: {e}", path.display())))?;
+            .map_err(|e| usage(format!("{} を読み込めません: {e}", path.display())))?;
         if name == "manifest.json" {
             local = Some(read_manifest(&bytes)?);
         }

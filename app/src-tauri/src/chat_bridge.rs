@@ -4,7 +4,7 @@
 //! Tauri の `Channel` は `ItemSink` を実装して渡す。接続は1本だけ持ち、`start` で置き換える。
 //!
 //! - 受信: 背景タスク（pump）が `ChatSession::next()` を順に読み、`ItemSink` へ同じ順序で渡す。
-//! - 送信: `SessionSender::send_request` の結果をそのまま返す。自動で再送しない。
+//! - 送信: `SessionSender::send_request` の結果をそのまま返す。ここでは再送しない（再送するのは画面側で、`resend` を付ける）。
 //! - 停止: 制御チャンネルを閉じると pump が `ChatSession::close()` を呼び、終わるまで待つ。
 //!   `start` の二重呼び出しは先のセッションを止めてから始める。終了時は [`ChatHub::stop`] を呼ぶ。
 
@@ -29,7 +29,7 @@ use tauri::{State, Webview};
 /// 送信の確認を待つ上限（CLI の `send` と同じ 15 秒）。TS からは指定しない。
 pub const ACK_TIMEOUT: Duration = Duration::from_secs(15);
 
-const NOT_CONNECTED: &str = "チャットに接続していないため送信しませんでした";
+const NOT_CONNECTED: &str = "未接続のため送信できませんでした";
 
 /// 項目の送信先。Tauri では `Channel<ChatItem>` を包んで実装する。
 /// 送れなかった（相手が閉じた）ときは `false` を返す。
@@ -60,6 +60,7 @@ pub enum ChatItem {
         generation: u64,
         me: User,
         users: Vec<User>,
+        dedupes_client_id: bool,
     },
     Event {
         generation: u64,
@@ -106,10 +107,12 @@ impl From<WatchItem> for ChatItem {
                 generation,
                 me,
                 users,
+                dedupes_client_id,
             } => Self::Connected {
                 generation,
                 me,
                 users,
+                dedupes_client_id,
             },
             WatchItem::Event { generation, event } => Self::Event { generation, event },
             WatchItem::Gap { generation, reason } => Self::Gap { generation, reason },
@@ -136,6 +139,9 @@ pub struct MessageDraft {
     pub reply_to: Option<String>,
     #[serde(default)]
     pub silent: bool,
+    /// Already written once: send it only to a server that recognizes the `client_id`
+    #[serde(default)]
+    pub resend: bool,
 }
 
 impl MessageDraft {
@@ -157,6 +163,7 @@ impl MessageDraft {
             attachment_ids: self.attachment_ids,
             reply_to: self.reply_to,
             silent: self.silent,
+            resend: self.resend,
         };
         Ok((self.client_id, request))
     }
@@ -190,6 +197,7 @@ pub enum SendResult {
     },
     NotSent {
         reason: String,
+        offline: bool,
     },
 }
 
@@ -223,7 +231,7 @@ impl From<SendOutcome> for SendResult {
                 client_id,
                 reason: reason.into(),
             },
-            SendOutcome::NotSent { reason } => Self::NotSent { reason },
+            SendOutcome::NotSent { reason, offline } => Self::NotSent { reason, offline },
         }
     }
 }
@@ -294,7 +302,7 @@ impl From<EmitError> for ChatCommandError {
     fn from(err: EmitError) -> Self {
         match err {
             EmitError::NotConnected => {
-                Self::new("not_connected", "接続していないため送信しませんでした")
+                Self::new("not_connected", NOT_CONNECTED)
             }
             EmitError::WriteFailed => Self::new("write_failed", "送信に失敗したか、結果が不明です"),
             EmitError::SendNotAllowed => Self::new(
@@ -336,7 +344,7 @@ fn check_emit_kind(event: &ClientEvent) -> Result<(), ChatCommandError> {
         }
         ClientEvent::MessageSend { .. } => Err(ChatCommandError::from(EmitError::SendNotAllowed)),
         _ => Err(ChatCommandError::invalid(
-            "この種類は chat_emit では送れません",
+            "この種類は chat_emit では送信できません",
         )),
     }
 }
@@ -359,7 +367,7 @@ fn connect_failure(err: WsError) -> ReadFailure {
         WsError::Protocol(_) => ReadFailure {
             status: None,
             code: "bad_response".into(),
-            message: "サーバーの応答を読めませんでした".into(),
+            message: "サーバーの応答を読み込めませんでした".into(),
         },
         WsError::Http { status } => ReadFailure {
             status: Some(status),
@@ -544,6 +552,7 @@ impl ChatHub {
         let Some(sender) = sender else {
             return Ok(SendResult::NotSent {
                 reason: NOT_CONNECTED.into(),
+                offline: true,
             });
         };
         let outcome = sender.send_request(&client_id, request, ACK_TIMEOUT).await;
@@ -734,12 +743,14 @@ mod tests {
         d.attachment_ids = vec!["a1".into()];
         d.reply_to = Some("m1".into());
         d.silent = true;
+        d.resend = true;
         let (client_id, request) = d.into_request().unwrap();
         assert_eq!(client_id, "c1");
         assert_eq!(request.body, "hi");
         assert_eq!(request.attachment_ids, vec!["a1".to_string()]);
         assert_eq!(request.reply_to.as_deref(), Some("m1"));
         assert!(request.silent);
+        assert!(request.resend);
     }
 
     #[test]
@@ -790,8 +801,15 @@ mod tests {
     fn send_outcomes_map_to_the_contract_shapes() {
         let v = |r: SendResult| serde_json::to_value(r).unwrap();
 
-        let v1 = v(SendOutcome::NotSent { reason: "x".into() }.into());
-        assert_eq!(v1, serde_json::json!({"outcome": "notSent", "reason": "x"}));
+        let v1 = v(SendOutcome::NotSent {
+            reason: "x".into(),
+            offline: true,
+        }
+        .into());
+        assert_eq!(
+            v1,
+            serde_json::json!({"outcome": "notSent", "reason": "x", "offline": true})
+        );
 
         let v2 = v(SendOutcome::Rejected {
             client_id: "c1".into(),

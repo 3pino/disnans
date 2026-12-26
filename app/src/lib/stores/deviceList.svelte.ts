@@ -81,7 +81,7 @@ export class DeviceList {
       this.error = null;
     } catch (e) {
       if (seq !== this.loadSeq) return;
-      this.error = `デバイスの一覧を読めませんでした: ${errorText(e)}`;
+      this.error = `デバイスの一覧を読み込めませんでした: ${errorText(e)}`;
     } finally {
       if (seq === this.loadSeq) this.loading = false;
     }
@@ -111,7 +111,7 @@ export class DeviceList {
       if (this.isSelf(id)) await this.deps.renameSelf(trimmed);
       else await api.register(id, trimmed);
     } catch (e) {
-      failure = `名前を変えられませんでした: ${errorText(e)}`;
+      failure = `名前を変更できませんでした: ${errorText(e)}`;
     }
     this.busy = null;
     // 再読み込みのあとに置く（再読み込みは成功時にエラーを消すため）

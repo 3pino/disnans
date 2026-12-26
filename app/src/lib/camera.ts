@@ -23,7 +23,7 @@ export async function captureJpeg(video: HTMLVideoElement): Promise<Blob> {
   if (!ctx) throw new AppError('画像を描けませんでした');
   ctx.drawImage(video, 0, 0, w, h);
   return await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new AppError('写真を作れませんでした'))), 'image/jpeg', 0.9),
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new AppError('写真を作成できませんでした'))), 'image/jpeg', 0.9),
   );
 }
 

@@ -176,6 +176,6 @@ describe('encodeFrame', () => {
 
   it('canvas の文脈が取れなければ、例外（送らない）', () => {
     const { cv } = fakeCanvas({ images: {}, ctxNull: true });
-    expect(() => encodeFrame(cv, {}, 1, 1, { color: 'full', quality: 0.5, format: null })).toThrow('canvas を使えません');
+    expect(() => encodeFrame(cv, {}, 1, 1, { color: 'full', quality: 0.5, format: null })).toThrow('canvas を使用できません');
   });
 });

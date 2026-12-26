@@ -65,7 +65,7 @@
       onphoto(new File([blob], photoFileName(new Date()), { type: 'image/jpeg' }));
     } catch (e) {
       console.error('[camera] could not make the photo', errorForLog(e));
-      error = e instanceof Error ? e.message : '写真を作れませんでした';
+      error = e instanceof Error ? e.message : '写真を作成できませんでした';
     } finally {
       busy = false;
     }
@@ -80,7 +80,7 @@
   });
 </script>
 
-<Modal title="写真を撮る" {onclose} width={480}>
+<Modal title="写真を撮影" {onclose} width={480}>
   <div class="camera-capture">
     <video bind:this={video} class="camera-capture-preview" playsinline muted autoplay aria-label="カメラの映像"></video>
     {#if error}<p class="camera-capture-error" role="alert">{error}</p>{/if}
@@ -89,7 +89,7 @@
         <Button class="camera-capture-switch" icon={SwitchCamera} onclick={switchCamera}>カメラを切り替え</Button>
       {/if}
       <Button class="camera-capture-cancel" onclick={onclose}>閉じる</Button>
-      <Button class="camera-capture-shoot" variant="primary" icon={Camera} disabled={!ready || busy} onclick={shoot}>撮る</Button>
+      <Button class="camera-capture-shoot" variant="primary" icon={Camera} disabled={!ready || busy} onclick={shoot}>撮影</Button>
     </div>
   </div>
 </Modal>

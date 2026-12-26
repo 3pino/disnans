@@ -56,7 +56,7 @@ internal class NotifierMedia(private val bridge: NotifierBridge) {
         ret.put("images", arr)
         activity.runOnUiThread { invoke.resolve(ret) }
       } catch (ex: Exception) {
-        activity.runOnUiThread { invoke.reject(ex.message ?: "一覧を作れませんでした") }
+        activity.runOnUiThread { invoke.reject(ex.message ?: "一覧を作成できませんでした") }
       }
     }
   }
@@ -98,7 +98,7 @@ internal class NotifierMedia(private val bridge: NotifierBridge) {
         val ret = RecentImages.read(activity, args.id)
         activity.runOnUiThread { invoke.resolve(ret) }
       } catch (ex: Exception) {
-        activity.runOnUiThread { invoke.reject(ex.message ?: "読めませんでした") }
+        activity.runOnUiThread { invoke.reject(ex.message ?: "読み込めませんでした") }
       }
     }
   }
@@ -134,7 +134,7 @@ internal class NotifierMedia(private val bridge: NotifierBridge) {
         val ret = RecentImages.clipboard(activity, uri, mime)
         activity.runOnUiThread { invoke.resolve(ret) }
       } catch (ex: Exception) {
-        activity.runOnUiThread { invoke.reject(ex.message ?: "読めませんでした") }
+        activity.runOnUiThread { invoke.reject(ex.message ?: "読み込めませんでした") }
       }
     }
   }

@@ -826,10 +826,12 @@ async fn watch_reports_events_gap_and_reconnect_generation() {
             generation,
             me,
             users,
+            dedupes_client_id,
         } => {
             assert_eq!(generation, 1);
             assert_eq!(me.login_name, "alice@test");
             assert_eq!(users.len(), 1);
+            assert!(!dedupes_client_id, "a hello without the field");
         }
         other => panic!("unexpected item: {other:?}"),
     }
@@ -1429,6 +1431,7 @@ fn outgoing_request(event: &ClientEvent) -> Option<SendRequest> {
             attachment_ids: attachment_ids.clone(),
             reply_to: reply_to.clone(),
             silent: *silent,
+            resend: false,
         }),
         _ => None,
     }
@@ -1618,11 +1621,97 @@ async fn emit_and_send_while_reconnecting_are_refused_without_writing() {
     );
     assert!(matches!(
         sender.send("c-off", "x", false, WAIT).await,
-        SendOutcome::NotSent { .. }
+        SendOutcome::NotSent { offline: true, .. }
+    ));
+    // Refused for what it is, not for want of a connection
+    assert!(matches!(
+        sender.send("c-empty", " ", false, WAIT).await,
+        SendOutcome::NotSent { offline: false, .. }
     ));
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert!(seen.lock().unwrap().is_empty());
     session.close().await;
+}
+
+/// A server whose `hello` says (or not) that it recognizes a resent `client_id`, confirming every send.
+async fn serve_features(seen: Seen, dedupes: bool) -> ServerUrl {
+    serve(move |_, stream| {
+        let seen = seen.clone();
+        async move {
+            let Ok(mut socket) = accept_async(stream).await else {
+                return;
+            };
+            let mut frame = serde_json::to_value(hello()).unwrap();
+            if dedupes {
+                frame["dedupes_client_id"] = serde_json::Value::Bool(true);
+            }
+            let _ = socket
+                .send(WsMessage::Text(frame.to_string().into()))
+                .await;
+            while let Some(event) = read_client(&mut socket).await {
+                seen.lock().unwrap().push(event.clone());
+                if let Step::Event(answer) = ack(&event) {
+                    let _ = socket.send(json(&answer)).await;
+                }
+            }
+        }
+    })
+    .await
+}
+
+fn resend() -> SendRequest {
+    SendRequest {
+        body: "again".into(),
+        resend: true,
+        ..SendRequest::default()
+    }
+}
+
+#[tokio::test]
+async fn a_resend_is_written_only_to_a_server_that_recognizes_it() {
+    for dedupes in [false, true] {
+        let seen = new_seen();
+        let server = serve_features(seen.clone(), dedupes).await;
+
+        let mut conn = connect(&server).await;
+        assert_eq!(conn.dedupes_client_id(), dedupes);
+        let outcome = conn.send_request_with_id("c-conn", resend(), WAIT).await;
+        assert_eq!(
+            matches!(outcome, SendOutcome::Confirmed { .. }),
+            dedupes,
+            "{outcome:?}"
+        );
+        conn.close().await;
+
+        let mut session = start_session(&server, Tuning::DEFAULT).await;
+        match next_session_raw(&mut session).await {
+            WatchItem::Connected {
+                dedupes_client_id, ..
+            } => assert_eq!(dedupes_client_id, dedupes),
+            other => panic!("unexpected item: {other:?}"),
+        }
+        let outcome = session
+            .sender()
+            .send_request("c-session", resend(), WAIT)
+            .await;
+        match outcome {
+            SendOutcome::Confirmed { .. } => assert!(dedupes),
+            SendOutcome::NotSent { offline, .. } => assert!(!dedupes && offline),
+            other => panic!("unexpected outcome: {other:?}"),
+        }
+        // A first send goes to either
+        assert!(matches!(
+            session.sender().send("c-first", "x", false, WAIT).await,
+            SendOutcome::Confirmed { .. }
+        ));
+        let expected: &[&str] = if dedupes {
+            &["c-conn", "c-session", "c-first"]
+        } else {
+            &["c-first"]
+        };
+        assert_eq!(sent_ids(&seen), expected);
+        session.close().await;
+    }
 }
 
 #[tokio::test]

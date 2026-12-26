@@ -8,7 +8,7 @@ import { encodeBody, type BodyMode } from './body';
 
 /**
  * 添付のアップロード（契約 .pi/step4-ipc-contract.md §10）。
- * 再送は自動でしない（利用者が送信を押し直したときだけ、上げ直す）。
+ * ここでは再送しない（接続の失敗のあとに上げ直すのは、入力欄の添付 composerAttachments）。
  */
 export type UploadHandle = { promise: Promise<Attachment>; abort: () => void };
 

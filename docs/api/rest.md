@@ -18,6 +18,17 @@
 
 失敗時は 4xx / 5xx と `ApiError { code, message }` を返す。
 
+接続を断ったエラーには `reason` が付く。
+
+| `reason` | HTTP | 内容 |
+| --- | --- | --- |
+| `not_tailnet` | 401 | 接続元が Tailscale のアドレスでない |
+| `unknown_device` | 401 | tailscaled が接続元のデバイスを特定できない |
+| `tailscale_unavailable` | 500 | tailscaled に問い合わせられない |
+| `no_identify` | 401 | サーバーに利用者を特定する手段がない |
+| `host_not_allowed` | 403 | 許可していないホスト名 |
+| `origin_not_allowed` | 403 | 許可していないオリジン（ブラウザのみ） |
+
 ## 診断（認証なし）
 
 ### `GET /api/health`
@@ -93,6 +104,7 @@
 ### メッセージ履歴
 - メインチャットの履歴のみを返す。`thread_id` は廃止した（付けても無視する）
 - `before`（メッセージ ID）より古いものを、新しい順に最大 `limit` 件（既定 50、最大 200）取り、**古い順に並べて**返す
+- 本人の発言には `sent_client_id`（送信時の `client_id`）が付く。結果が分からない送信の照合に使う
 
 ### メッセージの検索
 - `GET /api/messages/search?q=&before=&limit=` で、本文を全文検索する。メインチャットが対象で、**新しい順**に返す（`Message[]`。並べ替えは `before` と同じく ID で行う）

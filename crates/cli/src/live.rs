@@ -64,7 +64,7 @@ pub async fn upload_attachments(
     let mut ids = Vec::new();
     for path in paths {
         let data = std::fs::read(path)
-            .map_err(|e| CliError::Usage(format!("{} を読めません: {e}", path.display())))?;
+            .map_err(|e| CliError::Usage(format!("{} を読み込めません: {e}", path.display())))?;
         let name = path.file_name().and_then(|n| n.to_str()).ok_or_else(|| {
             CliError::Usage(format!("{} にファイル名がありません", path.display()))
         })?;
@@ -201,7 +201,7 @@ pub fn send_result(outcome: SendOutcome, json: bool) -> Result<String, CliError>
             code,
             message,
         }),
-        SendOutcome::NotSent { reason } => Err(CliError::SendNotSent(reason)),
+        SendOutcome::NotSent { reason, .. } => Err(CliError::SendNotSent(reason)),
         SendOutcome::Unknown { client_id, reason } => Err(CliError::SendUnknown {
             client_id: Some(client_id),
             detail: unknown_reason(&reason),
@@ -335,7 +335,11 @@ mod tests {
         .unwrap_err();
         assert_eq!(rejected.exit_code(), 1);
 
-        let not_sent = send_result(SendOutcome::NotSent { reason: "x".into() }, false).unwrap_err();
+        let not_sent = send_result(
+            SendOutcome::NotSent { reason: "x".into(), offline: true },
+            false,
+        )
+        .unwrap_err();
         assert_eq!(not_sent.exit_code(), 1);
 
         for reason in [

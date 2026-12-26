@@ -68,7 +68,7 @@ impl Error {
             "wrong_origin" => "アプリの画面が表示されていません".to_owned(),
             "window_hidden" => "ウィンドウが表示されていません".to_owned(),
             "window_minimized" => "ウィンドウが最小化されています".to_owned(),
-            "capture_failed" => format!("スクリーンショットを撮れません: {detail}"),
+            "capture_failed" => format!("スクリーンショットを撮影できません: {detail}"),
             "eval_error" if detail.is_empty() => "JavaScript のエラー".to_owned(),
             "eval_error" => format!("JavaScript のエラー: {detail}"),
             "timeout" => "応答がありません".to_owned(),

@@ -7,11 +7,13 @@ import type { Block } from '../markdown';
 /** 送信中（仮表示）のメッセージ */
 export type PendingMessage = Message & {
   client_id: string;
-  /** サーバーに送った（キューではない） */
+  /** サーバーに書き込んだ（届いているかもしれない） */
   sent: boolean;
+  /** Every server it was written to posts its client_id once, so it can be written again */
+  dedup?: boolean;
   /** 投稿されなかったと分かっている失敗（再送できる） */
   failed: boolean;
-  /** 送ったが結果が分からない（再送しない。確認して消すだけ）。failed と同時には立たない */
+  /** 送ったが結果が分からない（重複を判定しないサーバーだけ。再送せず、確認して消す）。failed と同時には立たない */
   unknown: boolean;
   /** 添付は本文のリンクで送る（送る側の attachment_ids は空）。残るのは旧クライアントの形に合わせるため */
   attachment_ids: string[];
@@ -45,14 +47,23 @@ export class Timeline {
   /** 失敗の原因が、つながらないこと（応答がない・届かない）か。画面は接続の案内を出す */
   errorIsConnection = $state(false);
 
-  /** 最新のページを取り、手元と突き合わせる（初回・再接続時） */
-  async load(): Promise<void> {
-    if (this.loading) return;
+  private latest: Promise<void> | null = null;
+
+  /** 最新のページを取り、手元と突き合わせる（初回・再接続時）。読み込み中なら、その読み込みを返す */
+  load(): Promise<void> {
+    if (this.latest) return this.latest;
+    if (this.loading) return Promise.resolve();
+    this.latest = this.fetchLatest().finally(() => (this.latest = null));
+    return this.latest;
+  }
+
+  private async fetchLatest(): Promise<void> {
     this.loading = true;
     this.error = null;
     this.errorIsConnection = false;
     try {
       const page = await api.messages({ limit: PAGE });
+      this.settleDelivered(page);
       this.mergeLatest(page);
       if (!this.loaded) this.hasMore = page.length >= PAGE;
       this.loaded = true;
@@ -78,6 +89,7 @@ export class Timeline {
       let before: string | null = null;
       for (;;) {
         const page = await api.messages({ before, limit: PAGE });
+        this.settleDelivered(page);
         fetched = [...page, ...fetched];
         // 読み込み済みの一番古いものまで届いたら、止める（ページは古い順に並ぶ）
         if (page.length < PAGE || page[0].id <= first) break;
@@ -117,6 +129,7 @@ export class Timeline {
     this.loadingOlder = true;
     try {
       const page = await api.messages({ before, limit: PAGE });
+      this.settleDelivered(page);
       const ids = new Set(this.messages.map((m) => m.id));
       this.messages = [...page.filter((m) => !ids.has(m.id)), ...this.messages];
       this.hasMore = page.length >= PAGE;
@@ -186,6 +199,7 @@ export class Timeline {
     if (rejected) {
       p.failed = true;
       p.unknown = false;
+      p.sent = false; // not posted, so writing it again cannot post it twice
     } else if (!p.failed) {
       p.unknown = true;
     }
@@ -199,9 +213,18 @@ export class Timeline {
     return p.failed ? 'failed' : p.unknown ? 'unknown' : 'sending';
   }
 
-  /** 送信済みで確定していないものは、切断のあと投稿されたか分からない。失敗扱いにせず unknown にする（再送しない） */
+  /**
+   * 送信済みで確定していないものを unknown にする（再送しない）。重複を判定するサーバーにだけ送ったものは、再送できるので変えない
+   */
   markSentUnknown(): void {
-    for (const p of this.pending) if (p.sent && !p.failed) p.unknown = true;
+    for (const p of this.pending) if (p.sent && !p.failed && !p.dedup) p.unknown = true;
+  }
+
+  /** The history names the client_id of the user's own messages: a pending one that is in it was posted */
+  private settleDelivered(page: Message[]): void {
+    if (this.pending.length === 0) return;
+    const posted = new Set(page.map((m) => (m as Message & { sent_client_id?: string }).sent_client_id));
+    if (this.pending.some((p) => posted.has(p.client_id))) this.pending = this.pending.filter((p) => !posted.has(p.client_id));
   }
 
   /** 取り消す（仮表示を外す） */

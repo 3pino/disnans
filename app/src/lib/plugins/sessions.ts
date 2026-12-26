@@ -116,7 +116,7 @@ export class SessionImpl implements Disnans.Session<unknown> {
   }
 
   async update(state: unknown, opts?: { card?: Disnans.Card }): Promise<void> {
-    if (this.disposed) throw new PluginError('stopped', 'このセッションはもう使えません');
+    if (this.disposed) throw new PluginError('stopped', 'このセッションは終了しています');
     let data: SessionData;
     try {
       data = await this.services.api.updateSession(this.id, {

@@ -524,7 +524,7 @@ export class PluginHost {
       this.server = await api.plugins();
       this.serverError = null;
     } catch (e) {
-      this.serverError = `プラグインの一覧を読めませんでした: ${errorMessage(e)}`;
+      this.serverError = `プラグインの一覧を読み込めませんでした: ${errorMessage(e)}`;
       return;
     }
     this.reconcile();

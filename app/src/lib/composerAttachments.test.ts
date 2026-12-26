@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ComposerAttachments, ORPHAN_GRACE_MS, type AttachDeps } from './composerAttachments.svelte';
+import { ComposerAttachments, ORPHAN_GRACE_MS, UPLOAD_DEADLINE_MS, UPLOAD_RETRY_MS, type AttachDeps } from './composerAttachments.svelte';
 import type { Attachment } from './protocol/Attachment';
+import { HttpError } from './transport/httpError';
 
 // 入力欄の添付: 上げる・埋め込む・取り消す・送る・切り抜きのやり直し（通信と入力欄は差し替える）
 const att = (name: string): Attachment => ({
@@ -487,6 +488,83 @@ describe('入力欄の添付', () => {
     await flush();
     expect(deps.insert).toHaveBeenCalledTimes(1);
     expect(deps.discard).not.toHaveBeenCalled();
+  });
+});
+
+describe('an attachment that cannot reach the server', () => {
+  const offline = () => new HttpError(0, 'network', 'ネットワークエラー');
+
+  async function started() {
+    const timers = fakeTimers();
+    const s = setup({ timers });
+    s.store.add([file('a.png')]);
+    await flush();
+    return { ...s, timers };
+  }
+
+  it('stays uploading and is tried again until it gets through', async () => {
+    const { store, deps, net, timers } = await started();
+    net.handles[0].reject(offline());
+    await flush();
+    expect(store.items[0]).toMatchObject({ status: 'uploading', error: null });
+    expect(net.handles).toHaveLength(1);
+    timers.advance(UPLOAD_RETRY_MS);
+    await flush();
+    expect(net.handles).toHaveLength(2);
+    net.handles[1].resolve(att('a.png'));
+    await flush();
+    expect(store.items[0].status).toBe('ready');
+    expect(deps.insert).toHaveBeenCalledTimes(1);
+    expect(timers.pending).toBe(0);
+  });
+
+  it('is given up 60 seconds after the first failure, and a retry gets another 60 seconds', async () => {
+    const { store, net, timers } = await started();
+    for (let t = 0; t < UPLOAD_DEADLINE_MS; t += UPLOAD_RETRY_MS) {
+      net.handles.at(-1)!.reject(offline());
+      await flush();
+      expect(store.items[0].status).toBe('uploading');
+      timers.advance(UPLOAD_RETRY_MS);
+      await flush();
+    }
+    expect(store.items[0]).toMatchObject({ status: 'failed', error: '送信できません' });
+    expect(timers.pending).toBe(0);
+
+    store.retry(store.items[0].key);
+    await flush();
+    net.handles.at(-1)!.reject(offline());
+    await flush();
+    expect(store.items[0].status).toBe('uploading');
+    timers.advance(UPLOAD_RETRY_MS);
+    await flush();
+    net.handles.at(-1)!.resolve(att('a.png'));
+    await flush();
+    expect(store.items[0].status).toBe('ready');
+  });
+
+  it('is left to finish when it is getting through at the deadline', async () => {
+    const { store, net, timers } = await started();
+    net.handles[0].reject(offline());
+    await flush();
+    timers.advance(UPLOAD_RETRY_MS);
+    await flush();
+    (net.upload.mock.calls[1] as unknown as [File, (ratio: number) => void])[1](0.5);
+    timers.advance(UPLOAD_DEADLINE_MS);
+    expect(net.handles[1].abort).not.toHaveBeenCalled();
+    net.handles[1].resolve(att('a.png'));
+    await flush();
+    expect(store.items[0].status).toBe('ready');
+  });
+
+  it('is not tried again after it was cancelled', async () => {
+    const { store, net, timers } = await started();
+    net.handles[0].reject(offline());
+    await flush();
+    store.cancel(store.items[0].key);
+    expect(timers.pending).toBe(0);
+    timers.advance(UPLOAD_DEADLINE_MS);
+    await flush();
+    expect(net.handles).toHaveLength(1);
   });
 });
 

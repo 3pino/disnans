@@ -30,5 +30,5 @@ export function replaceFirst(text: string, from: string, to: string): { text: st
  * 本文の書き方（`[名前](…)` `[[名前|別名]]`）と衝突する `[ ] |` は、サーバーも断る（invalid_name）。名前は書き換えない。
  */
 export function attachmentNameProblem(name: string): string | null {
-  return /[[\]|]/.test(name) ? '添付の名前には [ ] | は使えません。ファイル名を変えてから添付してください' : null;
+  return /[[\]|]/.test(name) ? '添付の名前には [ ] | は使用できません。ファイル名を変更してから添付してください' : null;
 }

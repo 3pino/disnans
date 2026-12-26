@@ -79,7 +79,7 @@ export function downloadFailureText(err: unknown): string {
       case 'io':
         return '保存できませんでした';
       default:
-        return typeof failure?.status === 'number' ? 'サーバーから受け取れませんでした' : '';
+        return typeof failure?.status === 'number' ? 'サーバーから受信できませんでした' : '';
     }
   })();
   return reason ? `ダウンロードできませんでした: ${reason}` : 'ダウンロードできませんでした';
@@ -88,7 +88,7 @@ export function downloadFailureText(err: unknown): string {
 /** 開けなかったときの文 */
 export function openFailureText(err: unknown): string {
   const code = (err as { code?: unknown } | null)?.code;
-  if (code === 'not_found') return 'ファイルが見つかりません（もう一度ダウンロードしてください）';
+  if (code === 'not_found') return 'ファイルが見つかりません';
   return 'ファイルを開けませんでした';
 }
 

@@ -71,7 +71,7 @@ fn read_shared_file(path: String) -> Result<tauri::ipc::Response, String> {
     if !p.ancestors().skip(1).any(|a| a.file_name().is_some_and(|n| n == "disnans-share")) {
         return Err("共有されたファイルではありません".into());
     }
-    let bytes = std::fs::read(&p).map_err(|e| format!("共有されたファイルを読めません: {e}"))?;
+    let bytes = std::fs::read(&p).map_err(|e| format!("共有されたファイルを読み込めません: {e}"))?;
     let _ = std::fs::remove_file(&p);
     if let Some(dir) = p.parent() {
         // 共有1回分のフォルダが空になったら消す

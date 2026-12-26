@@ -74,7 +74,7 @@ impl From<ClientError> for ReadFailure {
     fn from(error: ClientError) -> Self {
         match error {
             ClientError::InvalidDevUser => {
-                Self::invalid_request("開発用のユーザー名が HTTP ヘッダーに使えません")
+                Self::invalid_request("開発用のユーザー名が HTTP ヘッダーに使用できません")
             }
             ClientError::Request(err) => transport_failure(&err, None),
             ClientError::Http {
@@ -204,7 +204,7 @@ impl RestClient {
             ReadFailure::new(
                 Some(status.as_u16()),
                 "bad_response",
-                "サーバーの応答を読めませんでした",
+                "サーバーの応答を読み込めませんでした",
             )
         })
     }
@@ -260,9 +260,9 @@ pub fn shared_path(path: &str) -> Result<String, String> {
     for part in path.split('/') {
         match part {
             "" | "." => {}
-            ".." => return Err(format!("`..` は使えません: {path}")),
+            ".." => return Err(format!("`..` は使用できません: {path}")),
             part if part.contains('\\') => {
-                return Err(format!("`\\` は使えません（区切りは `/`）: {path}"));
+                return Err(format!("`\\` は使用できません（区切りは `/`）: {path}"));
             }
             part => parts.push(part),
         }
@@ -307,7 +307,7 @@ impl SharedDownload {
 
 fn shared_entry(value: Value) -> Result<disnans_shared::SharedEntry, ReadFailure> {
     serde_json::from_value(value)
-        .map_err(|_| ReadFailure::new(None, "bad_response", "サーバーの応答を読めませんでした"))
+        .map_err(|_| ReadFailure::new(None, "bad_response", "サーバーの応答を読み込めませんでした"))
 }
 
 impl RestClient {
@@ -434,7 +434,7 @@ async fn write_response(response: reqwest::Response) -> Result<Value, ReadFailur
         ReadFailure::new(
             Some(status.as_u16()),
             "bad_response",
-            "サーバーの応答を読めませんでした",
+            "サーバーの応答を読み込めませんでした",
         )
     })
 }

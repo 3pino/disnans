@@ -1,9 +1,14 @@
-// Messages that are not known to be posted, carried across an update. Nothing is sent again by itself, and the server
-// does not recognize a message it already got: one that may have arrived comes back without "send again".
+// Messages that are not known to be posted, carried across an update. One still waiting goes on being sent after the
+// start, unless writing it again could post it twice: then, when it may have arrived, it comes back without "send again".
 import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
 import type { PendingMessage } from '../stores/timeline.svelte';
 
-export type KeptMessage = Pick<PendingMessage, 'client_id' | 'author_id' | 'body' | 'reply_to' | 'reply_preview' | 'created_at' | 'silent' | 'unknown'>;
+export type KeptMessage = Pick<PendingMessage, 'client_id' | 'author_id' | 'body' | 'reply_to' | 'reply_preview' | 'created_at' | 'silent' | 'unknown'> & {
+  /** Goes on being sent after the start: never written, or written only to servers that post a client_id once */
+  resend?: Resend;
+};
+
+type Resend = 'unsent' | 'sent';
 
 /** A send that is waiting for its outcome */
 export function sending(p: PendingMessage): boolean {
@@ -12,6 +17,12 @@ export function sending(p: PendingMessage): boolean {
 
 function mayHaveArrived(p: PendingMessage): boolean {
   return p.unknown || (p.sent && !p.failed);
+}
+
+function goesOn(p: PendingMessage): Resend | undefined {
+  if (p.failed || p.unknown) return undefined;
+  if (p.dedup) return p.sent ? 'sent' : 'unsent';
+  return p.sent || p.busy ? undefined : 'unsent';
 }
 
 export function keptMessages(pending: readonly PendingMessage[]): KeptMessage[] {
@@ -24,13 +35,14 @@ export function keptMessages(pending: readonly PendingMessage[]): KeptMessage[] 
     created_at: p.created_at,
     silent: p.silent,
     unknown: mayHaveArrived(p),
+    resend: goesOn(p),
   }));
 }
 
 // Android goes on running after the save, and the install may not follow: what became of the kept messages since then
 // is written here, so that a later start does not bring back one that was posted or discarded meanwhile.
 const CHANGED_KEY = 'disnans.update.messages';
-type Changed = Record<string, 'gone' | 'unknown' | 'failed'>;
+type Changed = Record<string, 'gone' | 'unknown' | 'failed' | Resend>;
 
 /** To be called with the messages now pending, for those that any save kept (`ids`) */
 export function noteChanged(ids: readonly string[], pending: readonly PendingMessage[]): void {
@@ -38,8 +50,8 @@ export function noteChanged(ids: readonly string[], pending: readonly PendingMes
   for (const id of ids) {
     const p = pending.find((x) => x.client_id === id);
     if (!p) changed[id] = 'gone';
-    else if (sending(p) || mayHaveArrived(p)) changed[id] = 'unknown';
     else if (p.failed) changed[id] = 'failed';
+    else changed[id] = goesOn(p) ?? 'unknown';
   }
   setItem(CHANGED_KEY, Object.keys(changed).length > 0 ? JSON.stringify(changed) : null);
 }
@@ -58,14 +70,19 @@ export function sinceKept(kept: readonly KeptMessage[]): KeptMessage[] {
   setItem(CHANGED_KEY, null);
   return kept
     .filter((m) => changed[m.client_id] !== 'gone')
-    .map((m) => (changed[m.client_id] === undefined ? m : { ...m, unknown: changed[m.client_id] === 'unknown' }));
+    .map((m) => {
+      const now = changed[m.client_id];
+      if (now === undefined) return m;
+      const resend = now === 'sent' || now === 'unsent' ? now : undefined;
+      return { ...m, unknown: now === 'unknown' || now === 'sent', resend };
+    });
 }
 
 /** The pending messages to add for what was kept (not those already there) */
 export function restoredMessages(kept: readonly KeptMessage[], pending: readonly PendingMessage[]): PendingMessage[] {
   return kept
     .filter((m) => !pending.some((p) => p.client_id === m.client_id))
-    .map((m) => ({
+    .map(({ resend, ...m }) => ({
       ...m,
       id: m.client_id,
       attachments: [],
@@ -74,8 +91,10 @@ export function restoredMessages(kept: readonly KeptMessage[], pending: readonly
       card: null,
       bot: null,
       attachment_ids: [],
-      sent: m.unknown,
-      failed: !m.unknown,
+      sent: resend ? resend === 'sent' : m.unknown,
+      dedup: resend === 'sent',
+      failed: !resend && !m.unknown,
+      unknown: !resend && m.unknown,
       busy: false,
     }));
 }

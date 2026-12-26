@@ -92,7 +92,7 @@ export function encodeFrame(
   cv.width = w;
   cv.height = h;
   const ctx = cv.getContext('2d', o.color === 'full' ? undefined : { willReadFrequently: true });
-  if (!ctx) throw new AppError('canvas を使えません');
+  if (!ctx) throw new AppError('canvas を使用できません');
   ctx.drawImage(source, 0, 0, w, h);
   if (o.color !== 'full') {
     const img = ctx.getImageData(0, 0, w, h);

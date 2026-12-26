@@ -109,7 +109,7 @@ describe('ネイティブ所有の通話: JS は、マイク・音・チャッ�
     await h.store.join();
     expect(h.store.joined).toBe(false);
     expect(h.store.joining).toBe(false);
-    expect(h.toast).toHaveBeenCalledWith('通話に参加できませんでした（コード: mic_denied）', 'error');
+    expect(h.toast).toHaveBeenCalledWith('通話に参加できませんでした', 'error');
     expect(h.toast.mock.calls.flat().join('')).not.toContain('secret');
     expect(h.port.starts).toHaveLength(1);
   });
@@ -188,8 +188,7 @@ describe('ネイティブの状態を画面へ写す（判断はネイティブ�
     h.port.pushState(snap({ session, phase: 'recovering', linkUp: false, peer: 'p-self', generation: 2, seq: 8, error: err }));
     h.port.pushState(snap({ session, phase: 'recovering', linkUp: false, peer: 'p-self', generation: 2, seq: 9, error: err }));
     await flush();
-    expect(h.toast.mock.calls.filter((c) => String(c[0]).includes('network'))).toHaveLength(1);
-    expect(h.toast).toHaveBeenCalledWith('通話でエラーが起きました（コード: network）', 'error');
+    expect(h.toast.mock.calls.filter((c) => c[0] === '通話でエラーが発生しました')).toHaveLength(1);
     h.port.pushState(snap({ session, phase: 'idle', peer: null, generation: 3, seq: 0, error: { code: 'kicked', message: '', by: 'u1' } }));
     await flush();
     expect(h.toast).toHaveBeenCalledWith('たろうさんに通話から外されました', 'info');
@@ -270,7 +269,7 @@ describe('操作はネイティブに頼む（画面はネイティブの返事�
     await flush();
     expect(h.port.stops).toEqual([[session, 'server-change']]);
     expect(h.store.joined).toBe(false);
-    expect(h.toast).toHaveBeenCalledWith(expect.stringContaining('接続先が変わった'), 'info');
+    expect(h.toast).toHaveBeenCalledWith(expect.stringContaining('接続先が変更された'), 'info');
     expect(h.port.starts).toHaveLength(1);
   });
 
@@ -315,7 +314,7 @@ describe('操作はネイティブに頼む（画面はネイティブの返事�
     h.store.leave();
     await flush();
     expect(h.store.joined).toBe(true);
-    expect(h.toast.mock.calls.filter((c) => String(c[0]).includes('もう一度'))).toHaveLength(1);
+    expect(h.toast.mock.calls.filter((c) => c[0] === '通話を終了できませんでした')).toHaveLength(1);
     expect(h.toast.mock.calls.flat().join('')).not.toContain('secret');
     h.port.stopError = null;
     h.store.leave();
@@ -461,7 +460,7 @@ describe('ネイティブ所有でないとき（Windows・Linux・テストの�
     });
     expect(store.nativeOwned).toBe(false);
     await store.join();
-    expect(toast).toHaveBeenCalledWith(expect.stringContaining('マイクを使えません'), 'error');
+    expect(toast).toHaveBeenCalledWith('この環境ではマイクを使用できません', 'error');
   });
 });
 
@@ -475,8 +474,8 @@ describe('失敗の知らせ（任意の文章・例外を出さない。成功�
     h.store.onServerChanged();
     await flush();
     expect(h.port.stops).toEqual([[session, 'server-change']]);
-    expect(h.toast.mock.calls.flat().join('')).not.toContain('抜けました');
-    expect(h.toast.mock.calls.filter((c) => String(c[0]).includes('もう一度'))).toHaveLength(1);
+    expect(h.toast.mock.calls.flat().join('')).not.toContain('退出しました');
+    expect(h.toast.mock.calls.filter((c) => c[0] === '通話を終了できませんでした')).toHaveLength(1);
     expect(h.store.joined).toBe(true);
   });
 
@@ -491,11 +490,11 @@ describe('失敗の知らせ（任意の文章・例外を出さない。成功�
     serverNow = 'http://other.test';
     h.store.onServerChanged();
     await flush();
-    expect(h.toast.mock.calls.flat().join('')).not.toContain('抜けました');
+    expect(h.toast.mock.calls.flat().join('')).not.toContain('退出しました');
     expect(h.store.joined).toBe(true);
     release();
     await flush();
-    expect(h.toast).toHaveBeenCalledWith('接続先が変わったので、通話から抜けました', 'info');
+    expect(h.toast).toHaveBeenCalledWith('接続先が変更されたため、通話から退出しました', 'info');
     expect(h.store.joined).toBe(false);
   });
 
@@ -537,7 +536,7 @@ describe('読み込みのあいだに接続先が変わった（採用・参加�
     await flush();
     expect(h.port.stops).toEqual([['REC', 'server-change']]);
     expect(h.port.starts).toHaveLength(0);
-    expect(h.toast).toHaveBeenCalledWith('接続先が変わったので、通話から抜けました', 'info');
+    expect(h.toast).toHaveBeenCalledWith('接続先が変更されたため、通話から退出しました', 'info');
     expect(h.store.joined).toBe(false);
   });
 
@@ -582,14 +581,14 @@ describe('読み込みのあいだに接続先が変わった（採用・参加�
     await h.store.adoptNative();
     await flush();
     expect(h.store.joined).toBe(true);
-    expect(h.toast.mock.calls.flat().join('')).not.toContain('抜けました');
-    expect(h.toast.mock.calls.filter((c) => String(c[0]).includes('もう一度'))).toHaveLength(1);
+    expect(h.toast.mock.calls.flat().join('')).not.toContain('退出しました');
+    expect(h.toast.mock.calls.filter((c) => c[0] === '通話を終了できませんでした')).toHaveLength(1);
     // 生きている状態が続いても、確かめ直して止めに行かない（状態の更新ごとに止めない）
     h.port.pushState(snap({ session: 'REC', phase: 'joined', listed: true, peer: 'p-self', generation: 6, seq: 2, serverUrl: 'http://old.test', speaking: { 'p-self': true } }));
     h.port.pushState(snap({ session: 'REC', phase: 'joined', listed: true, peer: 'p-self', generation: 6, seq: 3, serverUrl: 'http://old.test', speaking: { 'p-self': false } }));
     await flush();
     expect(h.port.stops).toHaveLength(1);
-    expect(h.toast.mock.calls.filter((c) => String(c[0]).includes('もう一度'))).toHaveLength(1);
+    expect(h.toast.mock.calls.filter((c) => c[0] === '通話を終了できませんでした')).toHaveLength(1);
   });
 });
 
@@ -623,7 +622,7 @@ describe('頼んだ開始の返事が失敗したとき（画面は確かめた�
     expect(h.store.joining).toBe(true);
     const unknown = h.toast.mock.calls.filter((c) => String(c[0]).includes('確認できません'));
     expect(unknown).toHaveLength(1);
-    expect(unknown[0]![0]).toContain('コード: ipc');
+    expect(unknown[0]![0]).toBe('通話の状態を確認できません');
     expect(h.toast.mock.calls.flat().join('')).not.toContain('secret');
     expect(h.port.starts).toHaveLength(1);
     h.port.snapshotError = null;
