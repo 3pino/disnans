@@ -225,6 +225,34 @@ describe('web の取り込み', () => {
     s.stop();
   });
 
+  it('途中で打ち切った画像は、画面が止まっていても 2 秒後に再送する（続けて 3 回まで）', async () => {
+    // かけらを送ると送信待ちが上限を超え、すぐ引く回線
+    const emitted: { name: string; payload: unknown }[] = [];
+    const call = {
+      joined: true, listed: true, myPeer: 'me', bufferedAmount: 0,
+      participants: [{ peer: 'me', userId: 'u1', self: true }, { peer: 'p2', userId: 'u2', self: false }],
+      emit: vi.fn((name: string, payload: unknown) => {
+        emitted.push({ name, payload });
+        call.bufferedAmount = 300 * 1024;
+        setTimeout(() => (call.bufferedAmount = 0), 100);
+      }),
+    };
+    encodedChars = 12 * 40 * 1024;
+    const s = new ScreenSender({
+      call: call as unknown as ScreenCallPort, settings, onStall: (r) => stalls.push(r),
+      audience: () => ({ wanted: true, supported: true }),
+    });
+    s.startWeb(fakeStream() as unknown as MediaStream);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(frameEmits(emitted)).toHaveLength(1);
+    // 変化の後の再送と同じ間隔。収まらない画像は、3 回で静止画面の間隔に戻る
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(frameEmits(emitted)).toHaveLength(4);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(frameEmits(emitted)).toHaveLength(4);
+    s.stop();
+  });
+
   it('映像が空（全部透明）なら送らず、続けば理由を一度だけ知らせる', async () => {
     blank = true;
     const { call, emitted } = fakeCall();

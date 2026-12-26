@@ -318,6 +318,22 @@ class ShareRelayCoreTest {
     assertEquals(1L, relay.counters.get(RelayCount.DROPPED_REFUSED))
   }
 
+  @Test fun aCutFrameIsResentSoonWhenPeersSendWatchSignals() {
+    val port = FakePort()
+    val relay = ShareRelay(names(), 5, port)
+    port.bind = active()
+    relay.start(active(), 0, setOf("a"))
+    relay.onWatch(SESSION, 1L, "a", true, 0)
+    relay.offer(gen(20_000), 0)
+    port.refuseFrom = 2
+    run(relay, port, 0, 1_000)
+    assertEquals(1, port.frames().size)
+    port.refuseFrom = Int.MAX_VALUE
+    // 画面が変わらなくても、2 秒後に全部を再送する
+    run(relay, port, 1_000, 3_000)
+    assertEquals(4, port.frames().size)
+  }
+
   @Test fun partialFrameExpiresWhenTheQueueStaysBlocked() {
     val port = FakePort()
     val relay = ShareRelay(names(), 5, port)

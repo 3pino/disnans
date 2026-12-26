@@ -32,6 +32,7 @@ fn focus_main_window(app: &AppHandle) {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
+        crate::window_shown::update(app);
     }
 }
 

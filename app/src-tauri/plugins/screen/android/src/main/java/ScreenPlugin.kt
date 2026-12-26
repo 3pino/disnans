@@ -171,6 +171,12 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     notePreviewVisible()
   }
 
+  /** 停止していた画面が戻る。onResume を通らないことがある（分割画面で選ばれていないとき）ので、ここでも表示にする */
+  @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+  override fun onRestart() {
+    ViewerWatchHost.visible(true)
+  }
+
   /** 画面が表示されなくなった（別のアプリ・画面の消灯・小窓を閉じた） */
   // onStop(activity) は AppCompatActivity が要り、このプラグインからは見えないので古いほうを使う
   @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")

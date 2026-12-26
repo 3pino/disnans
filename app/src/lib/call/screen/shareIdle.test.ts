@@ -16,6 +16,8 @@ type Peer = {
   /** この相手からの送信を捨てる（名前） */
   drop: Set<string>;
   capture: FakeCapture;
+  /** デスクトップの窓の表示（Rust からの通知） */
+  window: (shown: boolean) => void;
 };
 
 /** 画面の取得。moving なら 200ms ごとに違う画像、静止なら 5 秒ごとに同じ画像を渡す。止めている間は何も渡さない */
@@ -82,11 +84,13 @@ function join(id: string): Peer {
     },
   };
   const capture = new FakeCapture();
+  let window: Peer['window'] = () => {};
   const store = new ScreenShareStore({
     call, capture, toast: vi.fn(), now: () => Date.now(),
     settings: { value: { fps: 5, quality: 'p720', color: 'full' }, patch: vi.fn(), subscribe: () => () => {} },
+    watchWindow: (run) => { window = run; return () => {}; },
   });
-  const peer = { id, store, call, emitted, drop, capture };
+  const peer = { id, store, call, emitted, drop, capture, window: (shown: boolean) => window(shown) };
   peers.push(peer);
   for (const p of peers) p.store.onCallChange();
   return peer;
@@ -262,6 +266,79 @@ describe('だれも見ていないときは送らない', () => {
     sharer.capture.change();
     hidden('visible');
     await run(2000);
+    expect(shown(a)).toBe(sharer.capture.image);
+  });
+
+  it('見る側の窓をトレイに格納・最小化すると（ページは表示中のまま）送られなくなり、戻すと 2 秒以内に画像が出る', async () => {
+    const { sharer, a, b } = await sharing(false);
+    look(a);
+    await run(20_000);
+    a.window(false);
+    await run(30_000);
+    expect(document.visibilityState).toBe('visible');
+    const from = since();
+    await run(30_000);
+    expect(frames(sharer, from)).toHaveLength(0);
+    sharer.capture.change();
+    a.window(true);
+    await run(2000);
+    expect(shown(a)).toBe(sharer.capture.image);
+    expect(b.emitted.some((e) => e.name === 'screen.watch')).toBe(true);
+  });
+
+  it('共有する側の窓が隠れて、見る人もいなければ、自分のプレビューの取得も止める', async () => {
+    const { sharer } = await sharing();
+    sharer.store.showVideo({ remote: false, local: true });
+    await run(20_000);
+    expect(sharer.capture.paused).toBe(false);
+    sharer.window(false);
+    await run(2000);
+    expect(sharer.capture.paused).toBe(true);
+    sharer.window(true);
+    await run(2000);
+    expect(sharer.capture.paused).toBe(false);
+  });
+
+  it('自分のプレビューを表示中に見始められても、同じ画像を 2 回送らない', async () => {
+    const { sharer, a } = await sharing(false);
+    sharer.store.showVideo({ remote: false, local: true });
+    await run(20_000);
+    const from = since();
+    look(a);
+    await run(1500);
+    expect(frames(sharer, from)).toHaveLength(1);
+  });
+
+  it('10 秒途切れて一覧から外れた共有者が戻ると、静止画面でもすぐ画像が出る（問い合わせる）', async () => {
+    const { sharer, a } = await sharing(false);
+    look(a);
+    // 静止画面の定期再送（30 秒ごと）が重ならない時刻に途切れさせる
+    await run(6000);
+    // 共有者からの受信が途切れる（見る側の合図は届く）
+    sharer.drop.add('screen.state').add('screen.frame');
+    await run(12_000);
+    expect(a.store.sharers).toHaveLength(0);
+    sharer.drop.clear();
+    // 次の生存通知（3 秒ごと）で一覧に戻る
+    await run(3200);
+    expect(a.store.sharers).toHaveLength(1);
+    await run(2500);
+    expect(shown(a)).toBe(sharer.capture.image);
+  });
+
+  it('変化の画像が届きかけで止まったら、問い合わせて取り直す', async () => {
+    const { sharer, a } = await sharing(false);
+    look(a);
+    await run(20_000);
+    const before = shown(a);
+    // 変化の画像と 2 秒後の再送は、先頭のかけらだけが届く
+    sharer.drop.add('screen.frame');
+    sharer.capture.change();
+    await run(2500);
+    sharer.drop.clear();
+    a.store.onEvent('screen.frame', { peer: 'sharer', userId: 'u-sharer', payload: { f: Date.now(), i: 0, n: 2, d: '/9j/' } });
+    expect(shown(a)).toBe(before);
+    await run(4500);
     expect(shown(a)).toBe(sharer.capture.image);
   });
 

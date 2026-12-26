@@ -43,4 +43,6 @@ export type ScreenShareDeps = {
   call: ScreenCallPort; capture: ScreenCapturePort; settings: ScreenSettingsPort;
   toast(text: string, kind?: 'info' | 'error'): void;
   now?: () => number;
+  /** デスクトップのウィンドウが見えているかを受ける（省くと Rust から）。戻り値で外す */
+  watchWindow?: (run: (shown: boolean) => void) => () => void;
 };

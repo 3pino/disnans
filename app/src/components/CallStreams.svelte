@@ -2,6 +2,7 @@
   import { orderViews, viewLabel, type ScreenViewEntry } from '../lib/call/screen/order';
   import { videoStream } from '../lib/call/screen/videoStream';
   import { shownVideo } from '../lib/call/screen/shownVideo';
+  import { ui } from '../lib/stores/ui.svelte';
   import type { ScreenShareView } from '../lib/call/screen/view';
 
   // 通話の画面の下半分に並べる、共有されている映像（カメラも画面も）。Zoom のように、上は参加者、下は映像。
@@ -10,6 +11,8 @@
   let { screen, nameOf, myUserId = null }: { screen: ScreenShareView; nameOf: (userId: string) => string; myUserId?: string | null } = $props();
 
   const views = $derived(orderViews(screen, myUserId));
+  // 共有の全画面・写真や動画の拡大表示・モバイルのパネルに覆われている間は、列は見えない
+  const covered = $derived(screen.viewerOpen || ui.lightbox !== null || (ui.isMobile && ui.panel !== null));
 
   const labelOf = (v: ScreenViewEntry) => viewLabel(v, nameOf);
 </script>
@@ -18,7 +21,7 @@
 <ul
   class="call-streams-strip scroll-x"
   aria-label="共有されている映像"
-  use:shownVideo={{ screen, remote: views.some((v) => !v.local), local: views.some((v) => v.local) }}
+  use:shownVideo={{ screen, remote: !covered && views.some((v) => !v.local), local: !covered && views.some((v) => v.local) }}
 >
   {#each views as v (v.peer)}
     <li class="call-streams-item">

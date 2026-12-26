@@ -11,6 +11,8 @@ import { BACKLOG_LIMIT, QUALITY_PRESETS, SERVER_BUDGET_KBPS, frameWeight, nextIn
 import { frameDiff, framePeakDiff, isBlankFrame, isChanged, shouldSend } from './diff';
 import type { AudienceState } from './watch';
 
+/** 途中で打ち切った画像を、短い間隔で再送する回数（上限を超える大きさの画像を送り続けない） */
+const MAX_CUT_RESENDS = 3;
 /** 見る人がいないときに様子を見る間隔（ミリ秒） */
 const IDLE_MS = 1000;
 /** 動画がまだ始まっていない（videoWidth が 0）ときのやり直しの間隔（ミリ秒） */
@@ -84,6 +86,8 @@ export class ScreenSender {
   #idle = false;
   /** 変化の後の再送がまだ */
   #settling = false;
+  /** 続けて途中で打ち切った回数 */
+  #cuts = 0;
 
   #pendingNative: ScreenFrame | null = null;
   #pendingChanged = false;
@@ -195,6 +199,7 @@ export class ScreenSender {
     this.dropNative();
     this.#idle = false;
     this.#settling = false;
+    this.#cuts = 0;
     this.#lastDiff = null;
     this.#imageCapture = null;
     this.#stream = null;
@@ -377,7 +382,7 @@ export class ScreenSender {
   }
 
   /**
-   * 符号化したフレームを分割して送る。分割数を返す。
+   * 符号化したフレームを分割して送る。送った分割数を返す。途中で打ち切った画像は、短い間隔で再送する（続けて 3 回まで）。
    * 通話の送信（1 本の WebSocket の順に出る）は音声と共有なので、映像のかけらは、送信待ちが上限を超えたら残りを捨てる。
    * 音声（別の送信側）は、ここでは止めない。捨てたフレームは受信側で組み立てられず、次のフレームで取り直す。
    */
@@ -389,6 +394,8 @@ export class ScreenSender {
       this.#call.emit(EVENT_FRAME, c);
       sent += 1;
     }
+    this.#cuts = sent < chunks.length ? this.#cuts + 1 : 0;
+    if (this.#cuts > 0 && this.#cuts <= MAX_CUT_RESENDS) this.#settling = true;
     return sent;
   }
 
@@ -433,6 +440,7 @@ export class ScreenSender {
     }
     if (!this.#hasAudience()) return;
     try {
+      this.#settling = this.#pendingChanged;
       const chunks = this.#emitFrame(f.data);
       this.#lastSentAt = this.#now();
       this.#audienceKey = this.#call.participants.map((p) => p.peer).join(',');
@@ -446,7 +454,6 @@ export class ScreenSender {
       const changed = next.quality !== this.#tuned.quality || next.scale !== this.#tuned.scale;
       this.#tuned = next;
       if (changed) this.#onTune?.(next);
-      this.#settling = this.#pendingChanged;
       this.#scheduleResend();
     } catch {
       this.stop();

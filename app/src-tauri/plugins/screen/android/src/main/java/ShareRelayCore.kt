@@ -24,6 +24,8 @@ object RelayLimits {
   /** 相手の全員が screen.watch を送る版のときの再送: 変化の後に 1 回と、その後の間隔（pacing.ts と同じ） */
   const val SETTLE_MS = 2000L
   const val STATIC_MS = 30_000L
+  /** 途中で捨てた画像を、短い間隔で再送する回数（sender.ts と同じ） */
+  const val MAX_CUT_RESENDS = 3
   const val RETRY_MS = 30L
   /** 通話が一覧に居ない（回復中など）あいだ、状態を見直す間隔 */
   const val PAUSED_POLL_MS = 1000L
@@ -257,6 +259,8 @@ class ShareRelay(
   private var resending = false
   /** 変化の後の再送がまだ */
   private var settling = false
+  /** 続けて途中で捨てた回数 */
+  private var cuts = 0
 
   private class Sending(val frameId: Long, val data: String, val chunks: Int, val startedAt: Long) {
     var next = 0
@@ -285,6 +289,7 @@ class ShareRelay(
     demand = true
     resending = false
     settling = false
+    cuts = 0
     return true
   }
 
@@ -398,8 +403,7 @@ class ShareRelay(
     sending?.let {
       if (nowMs - it.startedAt > RelayLimits.EXPIRY_MS) {
         counters.inc(RelayCount.DROPPED_EXPIRED)
-        sending = null
-        lastFrameAt = nowMs
+        abandon(nowMs)
       }
     }
     if (sending == null && latest == null && lastData != null && nowMs - lastFrameAt >= resendAfter()) {
@@ -435,8 +439,7 @@ class ShareRelay(
       // 途中のフレームは捨てる（かけらを後から送り直さない）
       counters.inc(RelayCount.EMIT_REFUSED)
       counters.inc(RelayCount.DROPPED_REFUSED)
-      sending = null
-      lastFrameAt = nowMs
+      abandon(nowMs)
       return RelayLimits.RETRY_MS
     }
     counters.inc(RelayCount.SENT_CHUNKS)
@@ -444,10 +447,18 @@ class ShareRelay(
     if (s.next >= s.chunks) {
       sending = null
       lastFrameAt = nowMs
+      cuts = 0
       nextFrameAt = nowMs + RelayPacing.intervalMs(fps, s.chunks, s.data.length)
       counters.inc(RelayCount.SENT_FRAMES)
     }
     return 0L
+  }
+
+  /** 送りかけの画像を捨てる。短い間隔で再送する（続けて 3 回まで） */
+  private fun abandon(nowMs: Long) {
+    sending = null
+    lastFrameAt = nowMs
+    settling = ++cuts <= RelayLimits.MAX_CUT_RESENDS
   }
 
   /** 見ている人がいるかを決め直す */

@@ -4,6 +4,7 @@ import { ScreenReceiver, SCREEN_QUERY, SCREEN_STATE, SCREEN_WATCH } from './rece
 import { ScreenSender } from './sender';
 import { Audience, WatchSignal, type AudienceState } from './watch';
 import type { ScreenVideo, ScreenVideoHandle } from './view';
+import { onWindowShown } from '../../windowShown';
 import { facingOf, oppositeCamera, stopTracks, switchableCamera, type CameraFacing } from './webCapture';
 import { PresetStreamSource, selectScreenSource, WebScreenSource, type ScreenSourcePort } from './source';
 import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
@@ -58,6 +59,9 @@ export class ScreenShareStore {
   private wanted = true;
   private reportTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly onVisibility = () => this.report();
+  /** デスクトップのウィンドウが見えている（トレイに格納・最小化していない） */
+  private windowShown = true;
+  private readonly unwatchWindow: () => void;
 
   constructor(private deps: ScreenShareDeps) {
     this.screenSource = selectScreenSource(deps.capture);
@@ -67,6 +71,10 @@ export class ScreenShareStore {
     this.now = deps.now ?? Date.now;
     this.receiver = new ScreenReceiver(deps.call, this.now);
     globalThis.document?.addEventListener('visibilitychange', this.onVisibility);
+    this.unwatchWindow = (deps.watchWindow ?? onWindowShown)((shown) => {
+      this.windowShown = shown;
+      this.report();
+    });
   }
 
   get sharers() { return this.receiver.sharers; }
@@ -249,8 +257,8 @@ export class ScreenShareStore {
 
   /** 他の人の映像（remote）か、自分の映像（local）を、いま表示しているか */
   private shows(what: 'remote' | 'local'): boolean {
-    // Android は、アプリの画面が表示されているかをネイティブが見る
-    const hidden = !this.deps.capture.setWatching && globalThis.document?.visibilityState === 'hidden';
+    // Android は、アプリの画面が表示されているかをネイティブが見る。デスクトップは、ページが表示中のまま窓が隠れることがある
+    const hidden = !this.deps.capture.setWatching && (!this.windowShown || globalThis.document?.visibilityState === 'hidden');
     return [...this.videos].some(({ video }) => video[what] && video.visible !== false && (!hidden || video.pip === true));
   }
 
@@ -288,23 +296,25 @@ export class ScreenShareStore {
     if (this.signal.due(on, this.now())) this.send(SCREEN_WATCH, { on });
   }
 
-  private followAudience(): void {
-    if (!this.sharing || !this.run) return;
+  /** 送信と取得を、見ている人に合わせる。送りを再開して 1 枚送ったら true */
+  private followAudience(): boolean {
+    if (!this.sharing || !this.run) return false;
     const wanted = this.audienceState().wanted;
     if (this.run.demand({ preview: this.shows('local'), send: wanted })) this.sender?.dropNative();
-    if (this.nativeRelay || wanted === this.wanted) return;
+    if (this.nativeRelay || wanted === this.wanted) return false;
     this.wanted = wanted;
     console.info(wanted ? '[call] screen: sending video' : '[call] screen: nobody is watching, not sending video');
     if (wanted) this.sender?.announce();
+    return wanted;
   }
 
   private watched(peer: string, payload: unknown): void {
     if (!payload || typeof payload !== 'object' || !('on' in payload) || typeof payload.on !== 'boolean') return;
     const started = this.audience.note(peer, payload.on, this.now());
     if (!this.sharing || this.nativeRelay) return;
-    this.followAudience();
+    const sent = this.followAudience();
     // 見始めた相手には、すぐ 1 枚送る（他の人が見ていても、静止した画面は次の再送まで届かない）
-    if (started) this.sender?.announce();
+    if (started && !sent) this.sender?.announce();
   }
 
   /** CallStore.refresh が、同じ通話の一時的な回復と実際の退出を区別した後に呼ぶ。 */
@@ -370,6 +380,8 @@ export class ScreenShareStore {
     if (this.queryRetries > 0 && this.deps.call.listed) { this.query(); --this.queryRetries; }
     if (this.sharing && !this.nativeRelay && this.now() - this.lastHeartbeat >= 3000) { this.sendState(true); this.lastHeartbeat = this.now(); }
     this.report();
+    // 見ているのに画像が届かない共有者は、問い合わせて再送してもらう（取りこぼし・一覧から外れて戻った）
+    if (this.shows('remote') && this.receiver.missing()) this.send(SCREEN_QUERY, {});
   }
   private stopWatch(): void {
     if (this.watchTimer) clearInterval(this.watchTimer);
@@ -400,6 +412,7 @@ export class ScreenShareStore {
     if (this.reportTimer !== null) clearTimeout(this.reportTimer);
     this.reportTimer = null;
     globalThis.document?.removeEventListener('visibilitychange', this.onVisibility);
+    this.unwatchWindow();
     this.videos.clear();
     this.receiver.clear();
     this.closeViewer();
