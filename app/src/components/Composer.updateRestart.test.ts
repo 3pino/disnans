@@ -88,6 +88,20 @@ describe('the composer across an update', () => {
     expect(ui.toasts.map((t) => [t.text, t.kind])).toContainEqual(['添付できていないファイルがあるため更新できません', 'error']);
   }, 10_000);
 
+  it('writes no draft while in the background, and carries the text only when what is stored differs', async () => {
+    composerHandoff.restored = { draft: 'being written', files: [], copies: [], taken: vi.fn() };
+    render();
+    await vi.waitFor(() => expect(draft()).toContain('being written'));
+    const source = composerHandoff.source!;
+    expect(await source.snapshot()).toEqual({});
+
+    // As another client would leave it: it stays
+    const key = Object.keys(localStorage).find((k) => k.startsWith('disnans.draft.'))!;
+    localStorage.setItem(key, 'newer');
+    expect((await source.snapshot()).draft).toContain('being written');
+    expect(draft()).toBe('newer');
+  });
+
   it('counts a command that is running as work in progress', async () => {
     let finish!: () => void;
     vi.mocked(runSlashCommand).mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));

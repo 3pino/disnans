@@ -144,15 +144,31 @@
         ui.toast('添付できていないファイルがあるため更新できません', 'error');
         throw e;
       });
-      return keptFromHere(files);
+      return composerKeep(await saveDraftNow(), files);
     },
-    snapshot: async () => keptFromHere(attach.written()),
+    snapshot: async () => composerKeep(await draftNotStored(), attach.written()),
     interrupt: () => attach.interrupt(),
   }));
 
-  async function keptFromHere(files: StashedFile[]): Promise<ComposerKeep> {
-    const draft = await saveDraftNow();
-    return { ...(draft === null ? {} : { draft }), ...(files.length > 0 ? { files } : {}) };
+  const composerKeep = (draft: string | null, files: StashedFile[]): ComposerKeep => ({
+    ...(draft === null ? {} : { draft }),
+    ...(files.length > 0 ? { files } : {}),
+  });
+
+  /**
+   * For while the app is in the background: the draft is saved as it is typed, and is not written then, when this
+   * window's text may be the older one (another client can share the draft). The text only when what is stored differs
+   */
+  async function draftNotStored(): Promise<string | null> {
+    await draftLoadPromise;
+    const target = draftTarget;
+    if (!target || !input) return null;
+    const body = input.getRawBody();
+    if (body.trim() === '') return null;
+    const stored = desktopShared
+      ? await desktopShared.getDraft(target.serverUrl, target.userId, target.place)
+      : loadDraft(target.legacyKey);
+    return body === stored ? null : body;
   }
 
   /** Quitting fires no event that would wait for the autosave. The text when saving failed, for the update to carry */
