@@ -1,7 +1,7 @@
 [package]
 name = "tauri-plugin-notifier"
 version = "0.1.0"
-description = "Android で常駐サービスからサーバーにつなぎ、アプリを閉じていても通知を出す"
+description = "Android の通知（Pinohub 経由）・通話・共有など"
 edition = "2021"
 publish = false
 links = "tauri-plugin-notifier"

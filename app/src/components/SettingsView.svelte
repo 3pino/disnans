@@ -41,7 +41,8 @@
   import type { Updater } from '@3pino/app-kit-web/updater';
   import { applyServerUrl, devUser, getServerUrl, isCustomAvatar } from '../lib/config';
   import { saveServerUrl } from '../lib/desktopStorage';
-  import { notifications } from '../lib/stores/notifications.svelte';
+  import { notifications, type Delivery } from '../lib/stores/notifications.svelte';
+  import { openPinohub } from '../lib/connection';
   import { deviceSettings } from '../lib/stores/deviceSettings.svelte';
 
   let { updater }: { updater: Updater } = $props();
@@ -82,11 +83,19 @@
   const perm = $derived(notifications.permission);
 
   // Android の通知に要る設定。足りないものは「修正」で、Shizuku を通して付ける（設定画面へは案内しない）
-  const ANDROID_SETTINGS: { id: SettingId; name: string }[] = [
-    { id: 'notifications', name: '通知の許可' },
-    { id: 'battery', name: '電池の最適化から除外' },
-  ];
+  const ANDROID_SETTINGS: { id: SettingId; name: string }[] = [{ id: 'notifications', name: '通知の許可' }];
   const android = $derived(notifications.android);
+
+  // Android の通知は Pinohub が受け取る。届かないときは、状態を出す
+  const DELIVERY_TEXT: Record<Delivery, string> = {
+    ok: '',
+    absent: '通知には Pinohub が必要',
+    denied: 'Pinohub の利用不可',
+    no_server: 'Pinohub のサーバーが未設定',
+    other_server: 'Pinohub が別のサーバーに接続中',
+    stopped: 'Pinohub 停止中',
+    connecting: 'Pinohub 接続中',
+  };
 
   const changed = $derived(name.trim() !== '' && name.trim() !== client.me?.display_name);
 
@@ -263,8 +272,11 @@
         notify={(text, kind) => ui.toast(text, kind)}
         onchange={() => void notifications.refresh()}
       />
-      {#if android && android.permission && !android.connected}
-        <StatusLine kind="muted" busy>通知用の接続を再試行しています…</StatusLine>
+      {#if android && android.delivery !== 'ok'}
+        <StatusLine kind={android.delivery === 'connecting' ? 'muted' : 'warn'} busy={android.delivery === 'connecting'}>
+          {DELIVERY_TEXT[android.delivery]}
+        </StatusLine>
+        <Button onclick={() => void openPinohub()}>Pinohub を開く</Button>
       {/if}
     {:else if perm === 'denied'}
       <p class="muted settings-small-text">通知はブロックされています。OS の設定から許可できます。</p>

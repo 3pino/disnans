@@ -74,9 +74,9 @@ class ServerLinkTest {
 
   @Test
   fun socket_client_defaults_ping_and_leaves_unset_timeouts_alone() {
-    val notify = ServerLink.socketClient(pingSeconds = 30, readTimeoutMs = 0L)
-    assertEquals(30_000, notify.pingIntervalMillis)
-    assertEquals(0, notify.readTimeoutMillis)
+    val unlimited = ServerLink.socketClient(pingSeconds = 30, readTimeoutMs = 0L)
+    assertEquals(30_000, unlimited.pingIntervalMillis)
+    assertEquals(0, unlimited.readTimeoutMillis)
 
     val call = ServerLink.socketClient(pingSeconds = 20, connectTimeoutSeconds = 10)
     assertEquals(20_000, call.pingIntervalMillis)

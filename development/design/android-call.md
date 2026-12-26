@@ -1,14 +1,14 @@
 # Android の通話とプロセス終了からの復帰
 
-最終更新: v0.2.98-beta.7
+最終更新: v0.2.98
 
 ## 所有者
 
 Android の Tauri アプリでは、`NativeCallService`（同じプロセス）がマイク・再生・通話専用 WebSocket・再接続・通知の操作を持つ。Activity と WebView は状態の表示と命令のみを行い、音声の PCM や base64 を JS へ渡さない。ネイティブが失敗しても、JS の通話へ自動で切り替えない。
 
-Windows・Linux は従来の WebAudio を使う。汎用の `background.hold`、`CallService`、メッセージ通知の `NotifyService` は別に残す。音声経路は所有者ごとの保持を数え、一方の解放で他方の通話を解除しない。
+Windows・Linux は従来の WebAudio を使う。汎用の `background.hold` と `CallService` は別に残す。音声経路は所有者ごとの保持を数え、一方の解放で他方の通話を解除しない。
 
-サーバーの通話プロトコルは変更しない。16 kHz・モノラル・PCM16LE、通常は 800 サンプル（50 ms）を `call.emit` の `audio` として送る。通常の認証経路は既存の Android 通知サービスと同じで、別のトークン保存先は設けない。`hello` の利用者 ID を開始時の期待値と照合する。
+サーバーの通話プロトコルは変更しない。16 kHz・モノラル・PCM16LE、通常は 800 サンプル（50 ms）を `call.emit` の `audio` として送る。通常の認証経路はアプリの他の接続と同じで、別のトークン保存先は設けない。`hello` の利用者 ID を開始時の期待値と照合する。
 
 ## 復帰と明示的な停止
 
@@ -18,7 +18,7 @@ Windows・Linux は従来の WebAudio を使う。汎用の `background.hold`、
 - 明示的な退出・通知の切断・キック・マイク許可の喪失は復帰の希望を解除する。停止命令の成功応答は、永続的な解除を確認してから返す。保存に失敗した場合は成功とせず、音声と OS のサービスを停止してエラーを知らせる。
 - 再起動直後の状態読み取りや WebView の起動のみでは、サービスやマイクを開始しない。デバイスの再起動時も希望を消すのみで、通話は開始しない。
 - Android の強制停止後の自動起動は行わない。OS がサービスを再起動しない場合まで、アプリ側のみで復帰を保証するものではない。
-- アプリの更新の前には通話を停止する（復帰の希望を解除する）。通話は `NativeCallWork` が `UpdateRestart`（tauri-kit の `tauri-plugin-update-restart`）へ「通話中」として登録し、画面が無くても確認と停止の対象になる。更新の後（`MY_PACKAGE_REPLACED`）も通話は開始せず、通知の常駐のみを再開する。
+- アプリの更新の前には通話を停止する（復帰の希望を解除する）。通話は `NativeCallWork` が `UpdateRestart`（tauri-kit の `tauri-plugin-update-restart`）へ「通話中」として登録し、画面が無くても確認と停止の対象になる。更新の後（`MY_PACKAGE_REPLACED`）も通話は開始しない。
 
 無音や相手不在を理由に退出したり、一定時間で強制ミュートしたりはしない。
 

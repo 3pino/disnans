@@ -22,14 +22,12 @@ class ForegroundSupportTest {
   }
 
   @Test
-  fun the_three_services_thresholds_are_29_30_and_34() {
-    // 通話（CallService）は 29 から、ネイティブの通話は 30 から、通知（NotifyService）は 34 から種類を付ける
+  fun the_call_services_thresholds_are_29_and_30() {
+    // 通話（CallService）は 29 から、ネイティブの通話は 30 から種類を付ける
     assertNull(ForegroundSupport.typeFor(28, 29, remoteType))
     assertEquals(remoteType, ForegroundSupport.typeFor(29, 29, remoteType))
     assertNull(ForegroundSupport.typeFor(29, 30, micType))
     assertEquals(micType, ForegroundSupport.typeFor(30, 30, micType))
-    assertNull(ForegroundSupport.typeFor(33, 34, remoteType))
-    assertEquals(remoteType, ForegroundSupport.typeFor(34, 34, remoteType))
   }
 
   @Test

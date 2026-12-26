@@ -42,8 +42,7 @@ Linux で動画を再生できない場合は、`sudo apt install gstreamer1.0-l
 
 - 「設定」→「サンプル通知を送信」で、通知が届くか確認できます。
 - メインチャットに投稿されると、投稿者以外の全員に通知が届きます。「サイレント送信」（送信ボタンを上へなぞって送る）では通知しません。
-- Android: [Pinohub](https://github.com/3pino/pinohub) を入れて、サーバーにつないでいれば、通知は Pinohub が届けます（通知を出すのは Disnans です）。このとき、「通知を受け取っています」という常駐の通知は出ません。
-- Android で Pinohub を入れていない、または止まっているときは、これまでどおり Disnans が自分でサーバーにつなぎます。「通知を受け取っています」という通知が常に表示されますが、オフにして構いません。
+- Android の通知には [Pinohub](https://github.com/3pino/pinohub) が必要です。Pinohub を、Disnans と同じサーバーに接続してください。
 - Linux のトレイ: システムトレイのアイコンに `libayatana-appindicator3-1` が要ります（`.deb` は依存として入れます。GNOME ではトレイを出す拡張機能「AppIndicator and KStatusNotifierItem Support」も要ります）。
 
 ### 通話

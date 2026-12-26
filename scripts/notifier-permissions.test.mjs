@@ -29,14 +29,25 @@ test('許可の対象は、すべて COMMANDS にある（build.rs より先に�
   for (const c of allowed) assert.ok(buildCommands.includes(c) || c === 'default', `COMMANDS に ${c} が無い`);
 });
 
-test('COMMANDS has no duplicate, and no removed command (stop, log_call, diag_*) is left', () => {
+test('COMMANDS has no duplicate, and no removed command (start, stop, log_call, diag_*) is left', () => {
   assert.equal(new Set(buildCommands).size, buildCommands.length);
-  for (const gone of ['stop', 'log_call', 'diag_log', 'diag_read', 'diag_clear', 'diag_share']) assert.ok(!buildCommands.includes(gone), gone);
+  for (const gone of ['start', 'stop', 'log_call', 'diag_log', 'diag_read', 'diag_clear', 'diag_share']) assert.ok(!buildCommands.includes(gone), gone);
+});
+
+// 通知は Pinohub が受け取る。通知のための常駐と、その起動時の開始は残さない
+test('通知用の常駐サービスは宣言も開始もしない', () => {
+  assert.doesNotMatch(read('android/src/main/AndroidManifest.xml'), /NotifyService/);
+  assert.doesNotMatch(read('android/src/main/java/BootReceiver.kt'), /startForegroundService|startService|Service\.start/);
+});
+
+test('更新の直後に、以前の常駐サービスの通知チャンネルを消す', () => {
+  assert.match(read('android/src/main/java/BootReceiver.kt'), /ACTION_MY_PACKAGE_REPLACED\)\s*NotifyShow\.removeOldService\(context\)/);
+  assert.match(read('android/src/main/java/NotifyShow.kt'), /deleteNotificationChannel\(OLD_CHANNEL_CONNECTION\)/);
 });
 
 test('通知の開く先は thread_id を運ばない（スレッドは廃止）', () => {
   const dirPath = join(dir, 'android', 'src', 'main', 'java');
-  for (const f of ['NotifyService.kt', 'NotifierPlugin.kt']) {
+  for (const f of ['NotifyShow.kt', 'NotifierNotify.kt', 'NotifierPlugin.kt']) {
     const s = readFileSync(join(dirPath, f), 'utf8');
     assert.ok(!/thread_id|THREAD_ID|threadId/.test(s), `${f} に thread の値が残っている`);
   }

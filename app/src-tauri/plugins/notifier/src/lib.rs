@@ -1,6 +1,5 @@
-//! Android の通知。フォアグラウンドサービスが WebView とは別にサーバーの WebSocket につなぎ、
-//! `notify` を受け取ったらシステム通知を出す（FCM などには依存しない）。
-//! コマンドは Rust 側で処理せず、そのまま Kotlin のプラグインに渡る。
+//! Android の通知・通話・共有など。通知は Pinohub が受け取ってこのアプリに渡し、システム通知はこのアプリが出す
+//! （FCM などには依存しない）。コマンドは Rust 側で処理せず、そのまま Kotlin のプラグインに渡る。
 
 use tauri::{
     plugin::{Builder, TauriPlugin},

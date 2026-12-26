@@ -3,7 +3,7 @@ package dev.disnans.notifier
 import android.content.Context
 import android.content.pm.ActivityInfo
 
-/** 常駐サービスの設定。サービスはアプリ（WebView）が起動していなくても動くので、ここに保存しておく */
+/** 通知の設定と記録。通知はアプリ（WebView）が起動していなくても受け取るので、ここに保存しておく */
 internal class Prefs(context: Context) {
   private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -15,10 +15,6 @@ internal class Prefs(context: Context) {
   var orientation: String?
     get() = prefs.getString(ORIENTATION_KEY, null)
     set(v) = prefs.edit().putString(ORIENTATION_KEY, v).apply()
-
-  var enabled: Boolean
-    get() = prefs.getBoolean("enabled", false)
-    set(v) = prefs.edit().putBoolean("enabled", v).apply()
 
   /**
    * アカウントごとの既読の位置（メッセージ ID）。通知の取り下げと、既読の通知を出さないことに使う。
@@ -36,8 +32,8 @@ internal class Prefs(context: Context) {
   private fun readMarkers(): Map<String, String> = NotifyPolicy.decodeMarkers(prefs.getString(READ_MARKERS_KEY, "").orEmpty())
 
   /**
-   * 表示済みの通知のメッセージ ID（新しいものほど後ろ）。接続し直したときの再送で、同じ通知を二度出さないために使う。
-   * サービスが作り直されても残るよう、設定に保存する。
+   * 表示済みの通知のメッセージ ID（新しいものほど後ろ）。同じ通知がもう一度届いても、二度出さないために使う。
+   * プロセスが作り直されても残るよう、設定に保存する。
    */
   var shownMessages: List<String>
     get() = prefs.getString("shown_messages", "").orEmpty().split('\n').filter { it.isNotEmpty() }
