@@ -175,6 +175,12 @@ class Ui {
     this.searchOpen = s.searchOpen;
   }
 
+  /** Brings back a screen and its history, as they were before an update */
+  restoreNav(state: NavState, stack: NavState[]): void {
+    this.navStack = stack;
+    this.applyNav(normalizeNav(state));
+  }
+
   /** いまの状態に patch を当てた画面へ移る（mode は履歴の積み方） */
   navigate(patch: Partial<NavState>, mode: NavMode = 'push'): void {
     const from = this.navState();

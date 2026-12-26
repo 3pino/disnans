@@ -26,6 +26,8 @@ tauri-plugin-opener = "2"
 tauri-plugin-diag = { git = "https://github.com/3pino/tauri-kit", tag = "v0.14.0" }
 # The server's address as pinohub knows it (where diagnostic reports go), and on Android the messages pinohub hands over
 tauri-plugin-pinohub = { git = "https://github.com/3pino/tauri-kit", tag = "v0.14.0" }
+# Saves and restores the app across an update (the app's update button, and pinohub asks it too)
+tauri-plugin-update-restart = { git = "https://github.com/3pino/tauri-kit", tag = "v0.14.0" }
 # 共有の上限の値（crates/shared/src/limits.rs）
 disnans-shared = { path = "../../crates/shared" }
 serde = { version = "1", features = ["derive"] }

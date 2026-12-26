@@ -176,6 +176,11 @@ class Client {
   /** 通話の制御の直列化用（直前の送信の完了を待つ鎖。emitChat は reject しない） */
   private callControl: Promise<void> = Promise.resolve();
 
+  /** Settles once the call control messages sent so far (call.leave) are out */
+  callControlSettled(): Promise<void> {
+    return this.callControl;
+  }
+
   /** まだ返事の来ていない音声（call.emit）の数 */
   private audioInflight = 0;
 

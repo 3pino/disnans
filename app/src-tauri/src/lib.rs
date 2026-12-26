@@ -372,6 +372,9 @@ pub fn run() {
             .plugin(tauri_plugin_notifier::init());
     }
 
+    // Saves and restores across an update; registered after the single-instance and window-state plugins
+    builder = builder.plugin(tauri_plugin_update_restart::init("disnans"));
+
     // 通話（getUserMedia / getDisplayMedia）: マイクと画面の取得を許可する。カメラなどは既定のまま
     // （画面の取得は、どの画面を共有するかを OS / WebView の選択画面で利用者が選ぶので、アプリ側の確認は省く）
     // （Windows は WebView2 の確認を省き、Linux は WebKitGTK の許可の要求に答え、Android は OS の許可へ進める）

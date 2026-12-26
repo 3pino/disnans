@@ -489,3 +489,93 @@ describe('入力欄の添付', () => {
     expect(deps.discard).not.toHaveBeenCalled();
   });
 });
+
+describe('before the app quits for an update', () => {
+  const stash = () => {
+    let n = 0;
+    return { put: vi.fn(async (_file: File): Promise<string | null> => `s${++n}`) };
+  };
+
+  it('puts aside only the files that are not attached, and never attaches those after that', async () => {
+    const { store, deps, net } = setup();
+    store.add([file('done.png'), file('failed.png'), file('going.png')]);
+    await flush();
+    net.handles[0].resolve(att('done.png'));
+    net.handles[1].reject(new Error('network'));
+    await flush();
+    const out = await store.putAside(stash(), 0, 100);
+    expect(out.map((f) => [f.id, f.name, f.type])).toEqual([
+      ['s1', 'failed.png', 'image/png'],
+      ['s2', 'going.png', 'image/png'],
+    ]);
+    expect(net.handles[2].abort).toHaveBeenCalled();
+    // The server had it already when the upload was stopped
+    net.handles[2].resolve(att('going.png'));
+    await flush();
+    expect(deps.insert).toHaveBeenCalledTimes(1);
+    expect(deps.discard).toHaveBeenCalledWith(expect.objectContaining({ file_name: 'going.png' }));
+    expect(store.items[2]).toMatchObject({ status: 'failed', error: '中断しました' });
+  });
+
+  it('gives uploads a moment to finish, so that they are in the draft', async () => {
+    const { store, deps, net } = setup();
+    store.add([file('a.png')]);
+    await flush();
+    const putting = store.putAside(stash(), 1000, 100);
+    net.handles[0].resolve(att('a.png'));
+    expect(await putting).toEqual([]);
+    expect(deps.insert).toHaveBeenCalledWith('![[a.png]]');
+  });
+
+  it('leaves an upload going when its file cannot be put aside', async () => {
+    const { store, net } = setup();
+    store.add([file('a.png')]);
+    await flush();
+    expect(await store.putAside({ put: async () => null }, 0, 100)).toEqual([]);
+    expect(net.handles[0].abort).not.toHaveBeenCalled();
+    expect(store.items[0].status).toBe('uploading');
+  });
+
+  it('does not wait for a file that takes too long to write, and keeps its upload going', async () => {
+    const { store, net } = setup();
+    store.add([file('small.png'), file('huge.png')]);
+    await flush();
+    let finish!: (id: string) => void;
+    const put = (f: File) => (f.name === 'small.png' ? Promise.resolve('s1') : new Promise<string>((r) => (finish = r)));
+    expect((await store.putAside({ put }, 0, 50)).map((f) => f.name)).toEqual(['small.png']);
+    finish('s2');
+    await flush();
+    expect(net.handles[1].abort).not.toHaveBeenCalled();
+    expect(store.items[1].status).toBe('uploading');
+  });
+
+  it('can retry a stopped upload, and drops the file put aside once attached or cancelled', async () => {
+    const unstash = vi.fn();
+    const { store, deps, net } = setup({ unstash });
+    store.add([file('a.png'), file('b.png')]);
+    await flush();
+    await store.putAside(stash(), 0, 100);
+    store.retry(store.items[0].key);
+    await flush();
+    // The stopped upload fails late: the retry is not touched
+    net.handles[0].reject(new Error('aborted'));
+    await flush();
+    expect(store.items[0].status).toBe('uploading');
+    net.handles[2].resolve(att('a.png'));
+    await flush();
+    expect(deps.insert).toHaveBeenCalledWith('![[a.png]]');
+    expect(unstash).toHaveBeenCalledWith('s1');
+    store.cancel(store.items[1].key);
+    expect(unstash).toHaveBeenCalledWith('s2');
+  });
+
+  it('interrupt stops the uploads and keeps their files to be retried (the app goes on, on Android)', async () => {
+    const { store, net } = setup();
+    store.add([file('a.png')]);
+    await flush();
+    store.interrupt();
+    store.interrupt();
+    expect(net.handles[0].abort).toHaveBeenCalledTimes(1);
+    expect(store.items[0]).toMatchObject({ status: 'failed', error: '中断しました' });
+  });
+});

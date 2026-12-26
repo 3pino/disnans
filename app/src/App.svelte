@@ -26,6 +26,7 @@
   import { startDevCliBridge } from './lib/devCliBridge';
   import { watchSettingsFile } from './lib/settingsFile';
   import { commandErrorForLog } from './lib/logSafe';
+  import { startUpdateRestart } from './lib/updateRestart/register.svelte';
 
   const desktopStorageEnabled = isDesktopStorageSupported();
   // 前の形の接続先（:8080）なら、移転先への書き換えを待ってから始める（serverMove.ts）
@@ -33,6 +34,8 @@
   let setup = $state(desktopStorageEnabled || needsServerSetup());
 
   ui.init();
+  // At startup, not in a screen: what is restored waits in the stores until the screens are there
+  startUpdateRestart();
 
   $effect(() => {
     if (!bootReady || setup) return;
