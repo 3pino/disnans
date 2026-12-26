@@ -11,7 +11,7 @@ export type FileStash = {
   delete(id: string): Promise<void>;
   /** `id`, put by an earlier run, is in use by this one */
   claim(id: string): void;
-  /** Drops what this run does not use and `keep` does not name (left by earlier runs) */
+  /** Drops what this run does not use and `keep` does not name (left by earlier runs), the database if that is all */
   prune(keep: readonly string[]): Promise<void>;
 };
 
@@ -87,11 +87,12 @@ export const fileStash: FileStash = {
   async prune(keep) {
     if (!isTauri()) return;
     try {
-      const all = await run('readonly', (store) => store.getAllKeys());
-      for (const key of all) {
-        const id = String(key);
-        if (!keep.includes(id) && !inUse.has(id)) await this.delete(id);
-      }
+      const all = (await run('readonly', (store) => store.getAllKeys())).map(String);
+      const old = all.filter((id) => !keep.includes(id) && !inUse.has(id));
+      // Deleting records does not give the disk space back on every WebView; deleting the database does. A `put` is in
+      // `inUse` before it opens the database, and one that opens it after this gets a new one
+      if (inUse.size === 0 && old.length === all.length) await done(indexedDB.deleteDatabase(DB));
+      else for (const id of old) await this.delete(id);
     } catch (e) {
       console.warn('update restart: cannot drop old files', e);
     }

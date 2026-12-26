@@ -8,6 +8,7 @@ import { client } from '../lib/stores/client.svelte';
 import { composerHandoff } from '../lib/updateRestart/handoff.svelte';
 import { fileStash } from '../lib/updateRestart/stash';
 import { runSlashCommand } from '../lib/slashCommands.svelte';
+import { ui } from '../lib/stores/ui.svelte';
 
 vi.mock('../lib/api', () => ({ uploadFile: vi.fn() }));
 vi.mock('../lib/updateRestart/stash', () => ({
@@ -83,6 +84,8 @@ describe('the composer across an update', () => {
     render();
     await vi.waitFor(() => expect(uploadFile).toHaveBeenCalledOnce());
     await expect(composerHandoff.source!.save()).rejects.toThrow('not put aside');
+    // The screen says why the update does not go on
+    expect(ui.toasts.map((t) => [t.text, t.kind])).toContainEqual(['添付できていないファイルがあるため更新できません', 'error']);
   }, 10_000);
 
   it('counts a command that is running as work in progress', async () => {

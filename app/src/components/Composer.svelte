@@ -136,7 +136,11 @@
       return attach.uploading || running;
     },
     async save() {
-      const files = await attach.putAside(UPLOAD_WAIT_MS, STASH_WAIT_MS);
+      const files = await attach.putAside(UPLOAD_WAIT_MS, STASH_WAIT_MS).catch((e: unknown) => {
+        // The update is called off: say what stands in its way
+        ui.toast('添付できていないファイルがあるため更新できません', 'error');
+        throw e;
+      });
       const draft = await saveDraftNow();
       return { ...(draft === null ? {} : { draft }), ...(files.length > 0 ? { files } : {}) };
     },

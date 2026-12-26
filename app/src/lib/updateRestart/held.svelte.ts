@@ -9,6 +9,8 @@ import type { KeptMessage } from './messages';
 export type Owner = { server: string; user: string };
 /** A value as it is saved: the next version of the app reads it */
 export type Owned<T> = Owner & { value: T };
+/** As `Owned`, with the number of the save (`noteSave`) */
+export type OwnedSince<T> = Owned<T> & { save: number };
 
 export type Held = Owner &
   (
@@ -60,21 +62,31 @@ export class HeldStore {
 }
 
 type Closable = 'reply' | 'edit';
-type Closed = Partial<Record<Closable, string>>;
+// `saves` numbers the saves. Per message, the last save before its reply or edit was closed: the data of that save and
+// of earlier ones is out of date for it. A later save can fail and leave such data, so nothing is dropped on saving
+type Closed = { saves?: number } & Partial<Record<Closable, Record<string, number>>>;
+
+export function noteSave(): number {
+  const closed = read<Closed>(CLOSED_KEY, {});
+  closed.saves = (closed.saves ?? 0) + 1;
+  write(CLOSED_KEY, closed);
+  return closed.saves;
+}
 
 /** The reply or edit of message `id` that was saved has since been sent, saved or cancelled */
-export function noteClosed(kind: Closable, id: string | null): void {
+export function noteClosed(kind: Closable, id: string): void {
   const closed = read<Closed>(CLOSED_KEY, {});
-  if (id === null) delete closed[kind];
-  else closed[kind] = id;
+  closed[kind] = { ...closed[kind], [id]: closed.saves ?? 0 };
   write(CLOSED_KEY, closed);
 }
 
-/** Whether the kept one of message `id` was closed (to be asked once, at the start) */
-export function takeClosed(kind: Closable, id: string): boolean {
-  const closed = read<Closed>(CLOSED_KEY, {})[kind] === id;
-  noteClosed(kind, null);
-  return closed;
+/** Whether the one of message `id` that save number `save` kept was closed since (to be asked once, at the start) */
+export function takeClosed(kind: Closable, id: string, save: number): boolean {
+  const closed = read<Closed>(CLOSED_KEY, {});
+  const since = (closed[kind]?.[id] ?? -1) >= save;
+  delete closed[kind];
+  write(CLOSED_KEY, closed);
+  return since;
 }
 
 /** The files the last save wrote into its restore data (none once that was delivered) */

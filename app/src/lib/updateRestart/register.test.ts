@@ -106,8 +106,17 @@ const pending = () => client.timeline().pending;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 const picture = () => new File(['picture'], 'a.png', { type: 'image/png' });
 
+const editors: (() => void)[] = [];
+/** An editor of message `id`, gone with the process */
+function openEditor(id: string, body: () => string) {
+  const source = editHandoff.connect(id, body);
+  editors.push(source.remove);
+  return source;
+}
+
 /** What a new process has: nothing but what was saved */
 function freshApp() {
+  for (const remove of editors.splice(0)) remove();
   client.me = user('me');
   client.timeline().pending = [];
   client.timeline().messages = [];
@@ -281,7 +290,7 @@ describe('saving and restoring', () => {
     client.timeline().messages = [posted];
     reply.set(posted);
     ui.editing = 'm1';
-    editHandoff.connect('m1', () => 'changed but not saved');
+    openEditor('m1', () => 'changed but not saved');
     const saved = await first.save();
     freshApp();
 
@@ -301,7 +310,7 @@ describe('saving and restoring', () => {
     client.timeline().messages = [posted];
     reply.set(posted);
     ui.editing = 'm1';
-    editHandoff.connect('m1', () => 'the old text');
+    openEditor('m1', () => 'the old text');
     const saved = await first.save();
     flushSync();
     // Sent, and saved: then the same message is opened once more
@@ -317,6 +326,67 @@ describe('saving and restoring', () => {
     await settle();
     expect(reply.get()).toBeNull();
     expect(ui.editing).toBeNull();
+  });
+
+  it('keeps what was noted since a save when a later one fails and leaves its data (Android)', async () => {
+    const first = start();
+    await settle();
+    client.timeline().messages = [posted];
+    pending().push(message('resent'), message('posted'), message('left'));
+    reply.set(posted);
+    ui.editing = 'm1';
+    openEditor('m1', () => 'the old text');
+    const saved = await first.save();
+    flushSync();
+    // The install is cancelled. One is sent again and awaits its echo, one is posted, the reply is sent, the edit saved
+    Object.assign(pending()[0], { sent: true, failed: false });
+    client.timeline().discardPending('posted');
+    reply.clear();
+    ui.editing = null;
+    flushSync();
+    // The next update cannot save what is in the composer, so the data of the first save stays
+    composerHandoff.connect({ busy: false, interrupt: () => {}, save: () => Promise.reject(new Error('not put aside')) });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await first.save();
+    flushSync();
+    vi.restoreAllMocks();
+    stop();
+    freshApp();
+
+    start(saved);
+    await settle();
+    expect(pending().map((p) => [p.client_id, p.failed, p.unknown])).toEqual([
+      ['resent', false, true],
+      ['left', true, false],
+    ]);
+    expect(reply.get()).toBeNull();
+    expect(ui.editing).toBeNull();
+  });
+
+  it('brings back a reply and an edit that a later save kept again', async () => {
+    const first = start();
+    await settle();
+    client.timeline().messages = [posted];
+    reply.set(posted);
+    ui.editing = 'm1';
+    const editor = openEditor('m1', () => 'the old text');
+    await first.save();
+    flushSync();
+    reply.clear();
+    ui.editing = null;
+    editor.remove();
+    flushSync();
+    reply.set(posted);
+    ui.editing = 'm1';
+    openEditor('m1', () => 'typed again');
+    const saved = await first.save();
+    stop();
+    freshApp();
+
+    start(saved);
+    await settle();
+    expect(reply.get()?.id).toBe('m1');
+    expect(editHandoff.body('m1')).toBe('typed again');
   });
 
   it('saves the text of the editor typed in last, when a message is being edited in two places', async () => {
@@ -405,7 +475,7 @@ describe('saving and restoring', () => {
     pending().push(message('a'));
     reply.set(posted);
     ui.editing = 'm1';
-    editHandoff.connect('m1', () => 'changed');
+    openEditor('m1', () => 'changed');
     composerWithFile(stash);
     const saved = await first.save();
 

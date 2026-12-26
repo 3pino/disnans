@@ -5,6 +5,7 @@ vi.mock('../platform', () => ({ isTauri: () => true }));
 
 const files = new Map<string, unknown>();
 let full = false;
+let dropped = 0;
 
 type Request = { result?: unknown; error?: unknown; onsuccess?: () => void; onerror?: () => void; onupgradeneeded?: () => void };
 
@@ -27,6 +28,11 @@ function request(run: () => unknown, ended?: { oncomplete?: () => void; onabort?
 }
 
 vi.stubGlobal('indexedDB', {
+  deleteDatabase: () =>
+    request(() => {
+      dropped++;
+      files.clear();
+    }),
   open: () =>
     request(() => ({
       close() {},
@@ -57,6 +63,7 @@ async function restart() {
 beforeEach(async () => {
   files.clear();
   full = false;
+  dropped = 0;
   await restart();
 });
 
@@ -87,5 +94,23 @@ describe('the files put aside', () => {
     await stash.prune([named]);
     expect([...files.keys()].sort()).toEqual([named, claimed, mine].sort());
     expect(files.has(left)).toBe(false);
+    expect(dropped).toBe(0);
+  });
+
+  it('take the database with them when none is to be kept', async () => {
+    await stash.put(picture());
+    await restart();
+    // One that is named and no longer there does not hold the database
+    await stash.prune(['gone']);
+    expect(dropped).toBe(1);
+    expect(files.size).toBe(0);
+  });
+
+  it('keep the database while one of them is named', async () => {
+    const id = (await stash.put(picture()))!;
+    await restart();
+    await stash.prune([id]);
+    expect(dropped).toBe(0);
+    expect(files.has(id)).toBe(true);
   });
 });

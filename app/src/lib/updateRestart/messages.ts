@@ -10,6 +10,10 @@ export function sending(p: PendingMessage): boolean {
   return p.busy && !p.failed && !p.unknown;
 }
 
+function mayHaveArrived(p: PendingMessage): boolean {
+  return p.unknown || (p.sent && !p.failed);
+}
+
 export function keptMessages(pending: readonly PendingMessage[]): KeptMessage[] {
   return pending.map((p) => ({
     client_id: p.client_id,
@@ -19,7 +23,7 @@ export function keptMessages(pending: readonly PendingMessage[]): KeptMessage[] 
     reply_preview: p.reply_preview,
     created_at: p.created_at,
     silent: p.silent,
-    unknown: p.unknown || (p.sent && !p.failed),
+    unknown: mayHaveArrived(p),
   }));
 }
 
@@ -28,20 +32,16 @@ export function keptMessages(pending: readonly PendingMessage[]): KeptMessage[] 
 const CHANGED_KEY = 'disnans.update.messages';
 type Changed = Record<string, 'gone' | 'unknown' | 'failed'>;
 
-/** To be called with the messages now pending, for those that were kept (`ids`) */
+/** To be called with the messages now pending, for those that any save kept (`ids`) */
 export function noteChanged(ids: readonly string[], pending: readonly PendingMessage[]): void {
   const changed: Changed = {};
   for (const id of ids) {
     const p = pending.find((x) => x.client_id === id);
     if (!p) changed[id] = 'gone';
-    else if (sending(p) || p.unknown) changed[id] = 'unknown';
+    else if (sending(p) || mayHaveArrived(p)) changed[id] = 'unknown';
     else if (p.failed) changed[id] = 'failed';
   }
   setItem(CHANGED_KEY, Object.keys(changed).length > 0 ? JSON.stringify(changed) : null);
-}
-
-export function forgetChanged(): void {
-  setItem(CHANGED_KEY, null);
 }
 
 function changedSinceKept(): Changed {
@@ -55,7 +55,7 @@ function changedSinceKept(): Changed {
 /** What was kept, as it stands after the changes noted since (to be called once, at the start) */
 export function sinceKept(kept: readonly KeptMessage[]): KeptMessage[] {
   const changed = changedSinceKept();
-  forgetChanged();
+  setItem(CHANGED_KEY, null);
   return kept
     .filter((m) => changed[m.client_id] !== 'gone')
     .map((m) => (changed[m.client_id] === undefined ? m : { ...m, unknown: changed[m.client_id] === 'unknown' }));

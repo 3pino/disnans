@@ -16,8 +16,8 @@ import { client } from '../stores/client.svelte';
 import { reply } from '../stores/reply.svelte';
 import { ui } from '../stores/ui.svelte';
 import { composerHandoff, editHandoff, type ComposerKeep, type EditKeep, type StashedFile } from './handoff.svelte';
-import { awaitedFiles, HeldStore, noteClosed, noteFiles, takeClosed, type Held, type Owned, type Owner } from './held.svelte';
-import { forgetChanged, keptMessages, noteChanged, restoredMessages, sending, sinceKept, type KeptMessage } from './messages';
+import { awaitedFiles, HeldStore, noteClosed, noteFiles, noteSave, takeClosed, type Held, type Owned, type OwnedSince, type Owner } from './held.svelte';
+import { keptMessages, noteChanged, restoredMessages, sending, sinceKept, type KeptMessage } from './messages';
 import { fileStash, type FileStash } from './stash';
 import { pluginUploads } from './uploads.svelte';
 import { waitUntil } from './wait';
@@ -79,6 +79,13 @@ function owned<T>(value: T | null): Owned<T> | null {
   return who && value !== null ? { ...who, value } : null;
 }
 
+/** A reply or an edit, with the save it was kept by (see `noteClosed`) */
+function ownedSince<T>(value: T | null): OwnedSince<T> | null {
+  const save = noteSave();
+  const kept = owned(value);
+  return kept && { ...kept, save };
+}
+
 function addMessages(messages: KeptMessage[]): void {
   const timeline = client.timeline();
   for (const message of restoredMessages(messages, timeline.pending)) {
@@ -94,7 +101,7 @@ function addMessages(messages: KeptMessage[]): void {
 export function startUpdateRestart(registry: UpdateRestart = updateRestart, stash: FileStash = fileStash): () => void {
   /** What was restored and waits for its server and user (see held.svelte.ts) */
   const held = new HeldStore();
-  /** The messages that were saved last, followed until the app quits (see messages.ts) */
+  /** The messages that were saved, by any save of this run, followed until the app quits (see messages.ts) */
   let kept = $state.raw<string[]>([]);
   /** The reply target and the edit that were saved last, followed until one is closed */
   let keptReply = $state.raw<string | null>(null);
@@ -108,8 +115,9 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
     const pending = () => client.timeline().pending;
     await waitUntil(() => !pending().some(sending), SEND_WAIT_MS);
     const messages = keptMessages(pending());
-    forgetChanged();
-    kept = messages.map((m) => m.client_id);
+    // This save can still fail, and the data of an earlier one then stays: what was noted for that one stays too
+    kept = [...new Set([...kept, ...messages.map((m) => m.client_id)])];
+    noteChanged(kept, pending());
     return owned(messages.length > 0 ? messages : null);
   }
 
@@ -154,28 +162,25 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
     };
   }
 
-  function saveReply(): Owned<Message> | null {
+  function saveReply(): OwnedSince<Message> | null {
     const message = reply.get();
-    noteClosed('reply', null);
     keptReply = message?.id ?? null;
-    return owned(message);
+    return ownedSince(message);
   }
 
-  function restoreReply({ server, user, value }: Owned<Message>): void {
-    if (!takeClosed('reply', value.id)) held.add({ server, user, kind: 'reply', value });
+  function restoreReply({ server, user, value, save }: OwnedSince<Message>): void {
+    if (!takeClosed('reply', value.id, save)) held.add({ server, user, kind: 'reply', value });
   }
 
-  function saveEdit(): Owned<EditKeep> | null {
+  function saveEdit(): OwnedSince<EditKeep> | null {
     const id = ui.editing;
-    noteClosed('edit', null);
     keptEdit = id;
-    if (!id) return null;
-    const body = editHandoff.body(id);
-    return owned(body === null || body === client.findMessage(id)?.body ? null : { id, body });
+    const body = id ? editHandoff.body(id) : null;
+    return ownedSince(!id || body === null || body === client.findMessage(id)?.body ? null : { id, body });
   }
 
-  function restoreEdit({ server, user, value }: Owned<EditKeep>): void {
-    if (!takeClosed('edit', value.id)) held.add({ server, user, kind: 'edit', value });
+  function restoreEdit({ server, user, value, save }: OwnedSince<EditKeep>): void {
+    if (!takeClosed('edit', value.id, save)) held.add({ server, user, kind: 'edit', value });
   }
 
   /** Puts what is held for `who` back where it was; the rest stays held */
@@ -219,8 +224,8 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
       held.add({ server, user, kind: 'messages', value: sinceKept(value) }),
     ),
     registry.keep<Owned<ComposerKeep>>('composer', saveComposer, restoreComposer),
-    registry.keep<Owned<Message>>('reply', saveReply, restoreReply),
-    registry.keep<Owned<EditKeep>>('edit', saveEdit, restoreEdit),
+    registry.keep<OwnedSince<Message>>('reply', saveReply, restoreReply),
+    registry.keep<OwnedSince<EditKeep>>('edit', saveEdit, restoreEdit),
     registry.interrupt(interrupt),
     $effect.root(() => {
       const sends = $derived(client.timeline().pending.some(sending) || !!composerHandoff.source?.busy || pluginUploads.active);
