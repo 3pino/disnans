@@ -1,6 +1,6 @@
 # Disnans CLI
 
-最終更新: v0.2.98-beta.6
+最終更新: v0.2.99-beta.1
 
 `disnans` は Linux / Windows 向けの CLI/TUI クライアント。コマンドは下の「現在使えるコマンド」にあります。Windows インストーラと Linux `.deb` に同梱しています。共通部品の境界は [`crates/client-core/README.md`](../client-core/README.md)を参照してください。
 
@@ -9,7 +9,6 @@
 ```sh
 disnans --help
 disnans --version
-disnans config set-server 100.x.y.z:8100/disnans
 disnans config show
 disnans config show --json
 disnans me
@@ -24,11 +23,12 @@ disnans update --check
 disnans update
 ```
 
-- `--server <URL>` は通信するコマンドで一時的に接続先を上書きし、共通設定ファイルを**読み書きしません**。接続先が未設定のとき、`--server` なしの通信コマンドは明示的に失敗します。`config show` は保存済みの値を表示します。
+- 接続先は [Pinohub](https://github.com/3pino/pinohub)（v0.3.16 以降）のサーバーです。Disnans に接続先の設定はありません。Pinohub の停止中は 5 秒待ちます。停止中・古い版などで Pinohub に尋ねられない場合は、Pinohub の設定ファイルのアドレスで接続を試し、接続できないときに Pinohub の状態を表示します。アドレスが無い場合とサーバーが未設定の場合は、状態を表示して終了コード 2 になります。`config show` は、使う接続先を表示します。
+- 開発・検証では、`--server <URL>`（`/disnans` まで含む URL）か環境変数 `PINOHUB_SERVER_URL`（サーバーの URL。`/disnans` は付けません）で別のサーバーを指定できます。優先順は `--server`、環境変数、Pinohub です。
 - `--dev-user <ログイン名>` は **PINO_DEV=1 の開発サーバー用**。保存しません。本番サーバーの認証は Tailscale の接続元 IP による whois です。
 - `messages` はメインチャットを古い順に返し、既定50件、最大200件。`--before` はそのメッセージ ID より古い履歴を読みます。人間向け表示の日時はローカルのタイムゾーンの `2026-10-13 12:34:56` 形式です（タイムゾーンを取得できないときは UTC とし、末尾に `Z` を付けます）。メンバー一覧の表示名を使います。ユーザー一覧にない投稿者は ID を表示します。JSON には `disnans-shared` の `Message[]` をそのまま出します。
 - `--json` は1呼び出しで1つの JSON 値を標準出力に出します。診断は標準エラーに分離します。人間向け出力は本文等の制御文字を安全に表示します。JSON でも制御文字はエスケープしますが、読み直したデータは元の値です。
-- Windows/Linux のデスクトップ GUI は同じ接続先・下書きファイルを使用します（`~/.3pino-works/disnans/`。Windows は `%USERPROFILE%\.3pino-works\disnans\`）。CLI の `config set-server` は GUI の次回起動で反映され、起動中は変更を通知します。入力を保存できない間は再読み込みせず、確認なしに接続先を切り替えません。
+- Windows/Linux のデスクトップ GUI は同じ下書きファイルを使用します（`~/.3pino-works/disnans/`。Windows は `%USERPROFILE%\.3pino-works\disnans\`）。
 - `send [TEXT | --stdin] [--attach FILE]... [--silent] [--reply-to MESSAGE_ID] [--json]`: メインチャットにのみ投稿する。本文を TEXT 引数で渡すと、プロセス一覧やシェル履歴に残ります。**機密や長文・複数行は `--stdin` を使ってください。** `--stdin` を明示したときのみ EOF まで読み（TEXT との併用・ターミナル入力・不正な UTF-8・空本文・10000文字超は 2）、末尾の改行1個のみ除いて内部改行は保持する。`--attach` は先にファイルをアップロードし（失敗は投稿前なので安全に再実行でき、REST の失敗として 1/3）、投稿に添付します（TEXT 省略可。サーバーが本文の末尾に `![[…]]` を足します）。成功時は確認済みの `message.id` を標準出力へ（`--json` は `{"client_id","message_id"}`）、標準エラーは空。サーバーが保存前に拒否したと分かる場合は 1。接続・TLS・DNS・接続待ちの失敗は 3。**送信後に結果が分からない場合（確認前の切断・タイムアウト・保存前後を判別できないサーバーエラー・Ctrl-C）は 4**で、`client_id` を表示し（Ctrl-C で中断した場合も同様）、**自動再送しません**。`disnans messages` で確認してから再実行してください。
 - `files ls [PATH] [--json]` / `files get <PATH> [DEST|-] [--force]` / `files put <LOCAL> [PATH] [--force] [--json]` / `files rm <PATH> [-r] [--json]` / `files mv|cp <FROM> <TO> [--force] [--json]` / `files mkdir <PATH> [--json]`: 共有フォルダ（`/api/shared`、全員で共有）の操作。パスは共有フォルダからの相対（`docs/a.txt`、区切りは `/`。`..` は 2）。
   - `get` / `put` は少しずつ流すので、大きなファイルでもメモリに全部は載せません。`get` は `DEST` 省略でカレントに同名、フォルダならその中、`-` なら標準出力（本文のみを書き、メッセージは stderr）。取得中は `.disnans-part` に書き、終わってから差し替えます。既存のローカルファイルは `--force` なしだと 2。
@@ -45,7 +45,7 @@ disnans update
 - `search <QUERY>... [--limit N] [--before MESSAGE_ID] [--json]`: メインチャットの本文を全文検索（新しい順。空白で区切った語をすべて含むもの、大文字小文字は区別しない、削除済みは出ない）。`--before` に前回の最後の ID を渡すと続きが読めます。空の語・200 文字超は接続前に 2、一致なしは成功（`--json` は `[]`）。
 - `react <MESSAGE_ID> <EMOJI> [--json]` / `unreact <MESSAGE_ID> <EMOJI>`: 自分のリアクションを付ける・外す。サーバーが同じ状態を `reaction.updated` で知らせたら成功（人間向けは「👍 を追加しました」、`--json` は `{"message_id","emoji","reaction":"added|removed"}`）。サーバーの拒否（メッセージなし・絵文字不正）は 1、接続失敗は 3、確認が取れない場合（切断・タイムアウト・Ctrl-C）は **4 で、自動再送しません**（リアクションは同じ状態にするのみなので、確認してから再実行しても害はありません）。
 - `watch [--json]`: メインチャットの `message.created` / `message.updated` / `message.deleted` のみを標準出力へ1イベント1行で出す（`--json` は NDJSON: `{"type":…,"generation":N,…}`）。`stream.connected` / `stream.gap` は接続の区切りで、**切断中のイベントや過去分は復元しません**。`stream.gap` は切断の通知で、**次の `stream.connected`（世代 2 以降）までのイベントは失われうる**ため、`disnans messages` での再取得は **`stream.connected`（世代 2 以降）の後**に行ってください（購読は再取得前に再開済みなので、重複は `id` で取り除けます）。`reason` が `lagged` の `stream.gap` は購読が生きたまま取りこぼした場合で、すぐ再取得できます。人向け表示では区切りを標準エラーへ出します。最初の接続失敗は再試行せず 3（認証拒否などは 1）、一度成功した後は自動で再接続し続けますが、再接続時に認証拒否（HTTP 401/403）になると標準エラーに理由を出して 1 で終了します。Ctrl-C で接続を閉じて 130、標準出力が閉じられたら 0。`watch` は既読にしません。人向け表示の投稿者は ID です。
-- 終了コード: `0` 成功、`1` サーバー/保存/応答のエラー、`2` 引数・本文・接続先未設定、`3` 接続/タイムアウト、`4` 送信後の成否不明、`130` 中断（`watch` と送信前のみ）。
+- 終了コード: `0` 成功、`1` サーバー/保存/応答のエラー、`2` 引数・本文・Pinohub の状態（接続先が無い）、`3` 接続/タイムアウト、`4` 送信後の成否不明、`130` 中断（`watch` と送信前のみ）。
 - `tui`: メインチャットを読んで送るターミナル画面。ターミナル（TTY）でのみ起動し、パイプ・リダイレクトでは 2 で終了します。上から状態バー（接続中／接続済み／切断・再接続中／接続失敗）・履歴（古い順、最新に追従。PgUp/PgDn・Alt+↑↓・Ctrl+Home/End で移動し、先頭近くで古い履歴を読み足す）・複数行の入力欄・キー案内です。
   - **送信/改行**はサーバーの Enter キー設定（`/api/me/prefs` の `enterKeys`、GUI と共通。既定は Enter/Shift+Enter が改行、Ctrl+Enter/Alt+Enter が送信）に従います。設定の取得を待たずに起動し、取得できなければ既定を使います。ターミナルが Shift/Ctrl+Enter を区別できない場合に備え、**Ctrl+S（送信）・Ctrl+J（改行）は常に使えます**。入力欄の下の案内は、そのターミナルで実際に使えるキーのみを載せます。
   - **終了**は Ctrl+Q または Ctrl+C（SIGTERM/SIGHUP も同様にターミナルを復元して終了）。入力中の本文は確認なしで下書きとして保存します。Ctrl+R で履歴を再取得します。

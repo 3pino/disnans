@@ -1,4 +1,4 @@
-// 本文の段落の中で、画像の埋め込みが続くときの並べ方（横一列にまとめる）。Svelte の部品に依らない部分（テストで確認する）。
+// 本文の段落の中で、画像・動画の埋め込みが続くときの並べ方（横一列にまとめる）。Svelte の部品に依らない部分（テストで確認する）。
 // 木の形は変えない。段落の行（lines）を、表示の区切り（nodes・改行・横一列）に分けるだけ。
 
 import type { Inline } from './markdown';
@@ -18,18 +18,18 @@ function isBlank(n: Inline): boolean {
 
 /**
  * 段落の行を、表示の区切りに分ける。
- * - 画像の埋め込み（isImageEmbed が真の fileLink）が 2 つ以上、間に空白だけの文字か改行 1 つだけをはさんで続くと、横一列（row）にする
+ * - 画像・動画の埋め込み（isMediaEmbed が真の fileLink）が 2 つ以上、間に空白だけの文字か改行 1 つだけをはさんで続くと、横一列（row）にする
  * - 間に文字や別の要素（カードなど）があれば、そこで切れる。1 つだけの埋め込みは今までどおり（nodes の中に残す）
  * - 行の区切りの改行は、横一列の前後では出さない（横一列は行の代わりになる）
  */
-export function embedRowSegments(lines: Inline[][], isImageEmbed: (n: Inline) => boolean): EmbedRowSegment[] {
+export function embedRowSegments(lines: Inline[][], isMediaEmbed: (n: Inline) => boolean): EmbedRowSegment[] {
   const toks: Tok[] = [];
   lines.forEach((line, j) => {
     if (j > 0) toks.push({ kind: 'break' });
     for (const node of line) toks.push({ kind: 'node', node });
   });
 
-  const isEmbed = (t: Tok | undefined): t is { kind: 'node'; node: Inline } => !!t && t.kind === 'node' && isImageEmbed(t.node);
+  const isEmbed = (t: Tok | undefined): t is { kind: 'node'; node: Inline } => !!t && t.kind === 'node' && isMediaEmbed(t.node);
   const isGap = (t: Tok): boolean => t.kind === 'break' || isBlank(t.node);
 
   const out: Out[] = [];
@@ -48,7 +48,7 @@ export function embedRowSegments(lines: Inline[][], isImageEmbed: (n: Inline) =>
       i++;
       continue;
     }
-    // 画像の埋め込みの続きを数える（間は空白 1 つか改行 1 つだけ）
+    // 埋め込みの続きを数える（間は空白 1 つか改行 1 つだけ）
     const items: Inline[] = [t.node];
     let last = i;
     for (;;) {

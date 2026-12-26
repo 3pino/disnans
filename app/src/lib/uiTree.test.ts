@@ -6,10 +6,9 @@ import { BOUND_KEYS } from './settingsBindings.svelte';
 import { DEFAULT_NAV_LABELS, NAV_CHAT_ID, NAV_SETTINGS_ID } from './navBar';
 
 const ENVS: GuiEnv[] = [
-  { tauri: true, android: false, devUser: false },
-  { tauri: true, android: true, devUser: false },
-  { tauri: false, android: false, devUser: true },
-  { tauri: false, android: false, devUser: false },
+  { tauri: true, android: false },
+  { tauri: true, android: true },
+  { tauri: false, android: false },
 ];
 
 function guiItems(): UiItem[] {
@@ -51,15 +50,14 @@ describe('設定の木（core の view::ui の生成物）', () => {
     const ids = (env: GuiEnv) => guiSections(settingsPage(SETTINGS_TOP)!, env).flatMap((s) => s.items.map((i) => i.id));
     expect(ids(ENVS[1])).toContain('orientation');
     expect(ids(ENVS[1])).toContain('hapticsEnabled');
-    for (const env of [ENVS[0], ENVS[2], ENVS[3]]) expect(ids(env)).not.toContain('hapticsEnabled');
+    for (const env of [ENVS[0], ENVS[2]]) expect(ids(env)).not.toContain('hapticsEnabled');
     expect(ids(ENVS[0])).not.toContain('orientation');
     expect(ids(ENVS[0])).toContain('hotkeys');
     expect(ids(ENVS[1])).not.toContain('hotkeys');
     expect(ids(ENVS[0])).not.toContain('tuiKeys');
-    // 接続の節は Tauri か開発ユーザーのとき。デバイスは Tauri だけ
-    expect(ids(ENVS[2])).toContain('server');
+    // 接続の節（デバイス）は Tauri だけ
+    expect(ids(ENVS[0])).toContain('devices');
     expect(ids(ENVS[2])).not.toContain('devices');
-    expect(ids(ENVS[3])).not.toContain('server');
   });
 
   it('ナビの既定の表示名は木から作る', () => {

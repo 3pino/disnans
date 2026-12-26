@@ -1,10 +1,10 @@
-import { setServerUrl } from './config';
 import { AppError } from './errors';
 import { capabilities, supportsDesktopStoragePlatform } from './platform';
+import { previousServerAddress } from './stores/pinohubServer.svelte';
 
 // 判定の本体は platform.ts（Rust の値を優先し、無ければ UA）。ここからも従来どおり読めるように再エクスポートする
 export { supportsDesktopStoragePlatform };
-import { createSharedStorage, type LegacyStoragePort, type SaveResult, type SharedFilePort, type SharedKey, type SharedStorage, type SharedValue } from './sharedStorage';
+import { createSharedStorage, type LegacyStoragePort, type SharedFilePort, type SharedKey, type SharedStorage, type SharedValue } from './sharedStorage';
 
 type StorageState = { state: 'missing' } | { state: 'value'; value: string } | { state: 'cleared' };
 type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
@@ -61,38 +61,13 @@ export function createDesktopSharedStorage(
       return fromState(await call<StorageState>('client_storage_import', { args }));
     },
   };
-  return createSharedStorage({ enabled: true, files, legacy });
+  return createSharedStorage({ enabled: true, files, legacy, previousServer: previousServerAddress });
 }
 
 let desktopShared: SharedStorage | null = null;
-let serverReadUsedLegacyFallback = false;
-
-/** Initialize the desktop shared-file adapter once, then resolve/import the server before boot. */
-export async function initializeDesktopStorage(): Promise<string | null> {
-  if (!isDesktopStorageSupported()) return null;
-  desktopShared ??= createDesktopSharedStorage();
-  const result = await desktopShared.getServerWithStatus();
-  serverReadUsedLegacyFallback = result.status === 'legacy-fallback';
-  return result.value;
-}
-
-export function didInitializeWithLegacyFallback(): boolean {
-  return serverReadUsedLegacyFallback;
-}
 
 export function getDesktopSharedStorage(): SharedStorage | null {
   if (!isDesktopStorageSupported()) return null;
   desktopShared ??= createDesktopSharedStorage();
   return desktopShared;
-}
-
-/** Persist a server choice; browser/Android keep the existing synchronous localStorage path. */
-export async function saveServerUrl(url: string | null): Promise<SaveResult | { status: 'local' }> {
-  if (!isDesktopStorageSupported()) {
-    setServerUrl(url);
-    return { status: 'local' };
-  }
-  const shared = getDesktopSharedStorage();
-  if (!shared) throw new AppError('Desktop shared storage unavailable');
-  return shared.setServer(url);
 }

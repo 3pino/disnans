@@ -16,8 +16,8 @@ export type LocalKey = LocalKeyEntry<LocalKeyKind> & { scope: 'local' | 'session
 
 export const LOCAL_KEYS: readonly LocalKey[] = [
   // ---- 利用者の状態 ----
-  { key: 'disnans.server', scope: 'local', owner: 'lib/config.ts（sharedStorage も旧の値として読む）', purpose: 'サーバーの URL（ブラウザ・Android）', kind: 'state' },
-  { key: 'disnans.serverMove.failedAt', scope: 'local', owner: 'lib/serverMove.ts', purpose: '接続先の移転（:8080 → :8100/disnans）に失敗した時刻（しばらく再試行しない）', kind: 'state' },
+  { key: 'disnans.pinohubServer', scope: 'local', owner: 'lib/stores/pinohubServer.svelte.ts', purpose: 'Pinohub から最後に受け取ったサーバーの URL', kind: 'state' },
+  { key: 'disnans.previousServer', scope: 'local', owner: 'lib/stores/pinohubServer.svelte.ts', purpose: '1 つ前のサーバーの URL（下書きの引き継ぎに使う）', kind: 'state' },
   { key: 'disnans.devUser', scope: 'session', owner: 'lib/config.ts', purpose: '開発用のユーザー（DEV のみ。タブごと）', kind: 'state' },
   { key: 'disnans.forceMobile', scope: 'session', owner: 'lib/stores/ui.svelte.ts', purpose: 'モバイルの表示の強制（disnans dev mobile on）', kind: 'state' },
   { key: 'disnans.updateCheckedAt', scope: 'local', owner: 'App.svelte（土台の startUpdateWatch）', purpose: '最後に更新を確認した時刻', kind: 'state' },
@@ -43,6 +43,7 @@ export const LOCAL_KEYS: readonly LocalKey[] = [
   { key: 'disnans.plugin.', prefix: true, scope: 'local', owner: 'lib/plugins/runtime.ts', purpose: 'プラグインごとのデータ（disnans.plugin.<id>.data）', kind: 'plugin' },
 
   // ---- 以前の保存先（読むだけ。取り込みのあと、消さずに残す） ----
+  { key: 'disnans.server', scope: 'local', owner: '以前の版', purpose: '以前の版が保存したサーバーの URL（使わない。前の版に戻せるように残す）', kind: 'legacy-import' },
   { key: 'disnans.theme', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前のテーマ', kind: 'legacy-import' },
   { key: 'disnans.customTheme', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前の独自テーマ', kind: 'legacy-import' },
   { key: 'disnans.navBarItems', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前のナビバーの項目', kind: 'legacy-import' },

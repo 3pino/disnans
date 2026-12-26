@@ -1,7 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import FileIcon from '@lucide/svelte/icons/file';
-  import FilePlay from '@lucide/svelte/icons/file-play';
   import FileX from '@lucide/svelte/icons/file-x';
   import Folder from '@lucide/svelte/icons/folder';
   import Download from '@lucide/svelte/icons/download';
@@ -17,6 +16,7 @@
   import { chatGallery } from '../lib/chatGallery';
   import { linkOpener } from '../lib/linkOpener.svelte';
   import { textLightboxItem, videoLightboxItem } from '../lib/viewers';
+  import VideoCard from './VideoCard.svelte';
 
   // 本文のファイルリンク（`[別名](パス)`）と埋め込み（`![…](パス)`）。どちらも共有フォルダのパスを今の一覧と突き合わせて表す。
   // 見た目は仮（利用者の確認を取る）。判断の仕様は lib/fileLink.ts
@@ -106,25 +106,7 @@
     <img class="file-link-embed-image-img" src={view.src} alt={view.alt} loading="lazy" decoding="async" onerror={() => (broken = true)} />
   </button>
 {:else if view.kind === 'embedVideo'}
-  <!-- サムネイルは出さない（動画を読まないと作れない）。押すまで、動画は読まない -->
-  <a
-    class="file-link-card"
-    href={view.href}
-    download={view.name}
-    target="_blank"
-    rel="noopener"
-    data-drag-url={view.href}
-    data-drag-name={view.name}
-    data-drag-size={view.size}
-    onclick={(ev) => {
-      ev.preventDefault();
-      openVideo(view.name, view.src);
-    }}
-  >
-    <FilePlay size={18} />
-    <span class="file-link-card-name">{view.name}</span>
-    <span class="file-link-card-size">{formatSize(view.size)}</span>
-  </a>
+  <VideoCard href={view.href} name={view.name} size={view.size} src={view.src} thumbKey={view.thumbKey} onplay={() => openVideo(view.name, view.src)} />
 {:else if view.kind === 'embedFile'}
   <a
     class="file-link-card"

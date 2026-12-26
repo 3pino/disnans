@@ -1,12 +1,11 @@
 <script lang="ts">
   import WifiOff from '@lucide/svelte/icons/wifi-off';
   import { client } from '../lib/stores/client.svelte';
-  import { ui } from '../lib/stores/ui.svelte';
   import { BANNER_SHOW_MS, BANNER_STALL_MS, CONNECTION_HINT, bannerPhase, openPinohub } from '../lib/connection';
   import { isAndroid } from '../lib/platform';
 
   // 切れている時間を、最初に切れた時点から数える（再接続を繰り返しても、ここはリセットしない）。
-  // 一瞬の切れはちらつかないよう出さない・少し続いたら出す・長く続いたら原因と接続設定を出す
+  // 一瞬の切れはちらつかないよう出さない・少し続いたら出す・長く続いたら原因を出す
   let phase = $state<'hidden' | 'short' | 'stalled'>('hidden');
   let downSince: number | null = null;
   $effect(() => {
@@ -47,9 +46,6 @@
     <button type="button" class="connection-banner-reconnect" onclick={() => client.reconnect()}>今すぐ再接続</button>
     {#if android}
       <button type="button" class="connection-banner-reconnect connection-banner-pinohub" onclick={() => void openPinohub()}>Pinohub を開く</button>
-    {/if}
-    {#if detailed}
-      <button type="button" class="connection-banner-reconnect" onclick={() => ui.openSettings()}>接続設定</button>
     {/if}
   </div>
 {/if}

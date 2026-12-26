@@ -1,6 +1,6 @@
 # Disnans
 
-最終更新: v0.2.98
+最終更新: v0.2.99-beta.1
 
 Discord 代替の SNS
 
@@ -10,10 +10,11 @@ Discord 代替の SNS
 
 ## インストール（参加する人）
 
-### 1. Tailscale に参加する
+### 1. Pinohub をサーバーに接続する
 
-1. [Tailscale](https://tailscale.com/download) をインストールし、自分のアカウントでログインする
-2. サーバーの管理者から届く「ノード共有」の招待を受け入れる
+1. サーバーの管理者から届く Tailscale の「ノード共有」の招待を受け入れる
+2. [Pinohub](https://github.com/3pino/pinohub)（v0.3.16 以降）をインストールする
+3. Pinohub の初期設定で tailnet にログインし、管理者から教わったサーバーのアドレス（例: `http://100.x.y.z:8100`）を指定する
 
 ### 2. アプリを入れる
 
@@ -32,17 +33,15 @@ Linux で動画を再生できない場合は、`sudo apt install gstreamer1.0-l
 - Windows: インストール時にユーザーの PATH へ入れます。新しく開いたターミナルで `disnans` と打てます。
 - Linux（`.deb`）: `/usr/bin/disnans` に入ります。
 
-### 3. サーバーに接続する
+### 3. アプリを開く
 
-アプリを起動し、管理者から教わったサーバーのアドレス（例: `100.x.x.x:8100/disnans`）を入力します。
-
-前の形のアドレス（`100.x.x.x:8080`）を入れてある場合は、アプリが起動のときに新しいアドレスへ自動で移します。
+Disnans は、Pinohub のサーバーに接続します。Disnans にアドレスの設定はありません。Pinohub のサーバーを変えると、Disnans は下書きを保存して読み込み直します。
 
 ### 通知
 
 - 「設定」→「サンプル通知を送信」で、通知が届くか確認できます。
 - メインチャットに投稿されると、投稿者以外の全員に通知が届きます。「サイレント送信」（送信ボタンを上へなぞって送る）では通知しません。
-- Android の通知には [Pinohub](https://github.com/3pino/pinohub) が必要です。Pinohub を、Disnans と同じサーバーに接続してください。
+- Android の通知は Pinohub が受け取ります。
 - Linux のトレイ: システムトレイのアイコンに `libayatana-appindicator3-1` が要ります（`.deb` は依存として入れます。GNOME ではトレイを出す拡張機能「AppIndicator and KStatusNotifierItem Support」も要ります）。
 
 ### 通話
@@ -73,7 +72,7 @@ GTK・GStreamer・Rust のログを `~/.3pino-works/disnans/logs/` に保存し�
 
 ## 保存場所
 
-PC では、接続先・下書き・ログを `~/.3pino-works/disnans/` に保存します。Windows では `%USERPROFILE%\.3pino-works\disnans\` です。接続先は `settings.jsonc` を編集して変えることもできます。
+PC では、下書き・ログを `~/.3pino-works/disnans/` に保存します。Windows では `%USERPROFILE%\.3pino-works\disnans\` です。
 
 ## サーバーを動かす（管理者）
 

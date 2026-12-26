@@ -1,5 +1,4 @@
 import { api } from '../api';
-import { getServerUrl } from '../config';
 import { capabilities } from '../platform';
 import { invokeNative } from '@3pino/app-kit-web/core/nativeInvoke';
 import { listenSystemOpen, sendSystemNote } from '../systemNotify';
@@ -19,7 +18,7 @@ export type Backend = 'android' | 'desktop';
 export type Permission = NotificationPermission | 'unsupported';
 
 /** 通知が届くかどうか（Kotlin の Delivery の code） */
-export type Delivery = 'ok' | 'absent' | 'denied' | 'no_server' | 'other_server' | 'stopped' | 'connecting';
+export type Delivery = 'ok' | 'absent' | 'denied' | 'no_server' | 'stopped' | 'connecting' | 'unreachable';
 
 /** Android の通知の状態（notifier プラグインの status） */
 export type AndroidStatus = {
@@ -74,7 +73,6 @@ class Notifications {
 
     // 初回は通知の許可を求める（Android 13 以降。2回目以降は何も出ない）
     await invokeNative('notifier', 'request_permission');
-    await invokeNative('notifier', 'set_server', { serverUrl: getServerUrl() });
     await this.refresh();
     console.info(numbered(`[notify] android: ${JSON.stringify(this.android)}`));
   }

@@ -6,6 +6,7 @@ mod live;
 mod output;
 mod plugin;
 mod send;
+mod server;
 mod timefmt;
 mod tui;
 mod update;
@@ -15,12 +16,12 @@ mod watch;
 
 use std::io::{self, Write};
 use std::process::ExitCode;
+use std::sync::OnceLock;
 
 use args::{Cli, Command, ConfigAction};
 use clap::Parser;
 use disnans_client_core::{
-    ClientError, LocalStore, MessagesQuery, ReadFailure, RestClient, ServerUrl, StoreError,
-    UrlError, WsError,
+    ClientError, MessagesQuery, ReadFailure, RestClient, ServerUrl, StoreError, UrlError, WsError,
 };
 
 #[derive(Debug)]
@@ -172,62 +173,58 @@ impl From<serde_json::Error> for CliError {
     }
 }
 
+/// What keeps pinohub from being used, when the address of its file is used instead. Told with a
+/// failure to connect.
+static PINOHUB_STATE: OnceLock<&str> = OnceLock::new();
+
+/// `--server`, else the server pinohub holds ([`server`]).
 fn resolve_server(
     override_url: Option<&str>,
-    read_saved: impl FnOnce() -> Result<Option<String>, CliError>,
-) -> Result<ServerUrl, CliError> {
-    // --server は共有設定ファイルを開かず、読み込みも書き込みもしない。
+    ask_pinohub: impl FnOnce() -> pinohub_link::Server,
+    saved: impl FnOnce() -> Option<String>,
+) -> Result<server::Found, CliError> {
+    // With --server, pinohub is not asked.
     if let Some(input) = override_url {
-        return Ok(ServerUrl::parse(input)?);
+        return Ok(server::Found {
+            url: ServerUrl::parse(input)?,
+            state: None,
+        });
     }
-    let saved = read_saved()?;
-    let input = saved
-        .as_deref()
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| {
-            CliError::Usage("接続先が未設定です: disnans config set-server <URL>".into())
-        })?;
-    Ok(ServerUrl::parse(input)?)
+    server::choose(&ask_pinohub(), saved).map_err(|e| match e {
+        server::PinohubError::State(state) => CliError::Usage(state.into()),
+        server::PinohubError::Url(e) => CliError::Url(e),
+    })
 }
 
-/// The shared store. A move to `~/.3pino-works/` that did not succeed is reported.
-fn open_store() -> Result<LocalStore, CliError> {
-    let store = LocalStore::open_default()?;
-    if let Some(notice) = store.notice() {
-        eprintln!("disnans: {}", output::escape_human(notice));
+fn server_of(override_url: Option<&str>) -> Result<ServerUrl, CliError> {
+    let found = resolve_server(
+        override_url,
+        server::ask_pinohub,
+        pinohub_link::config::server_url,
+    )?;
+    if let Some(state) = found.state {
+        // Set once: a command resolves its server one time
+        let _ = PINOHUB_STATE.set(state);
     }
-    Ok(store)
-}
-
-fn saved_server() -> Result<Option<String>, CliError> {
-    Ok(open_store()?.server_url()?)
+    Ok(found.url)
 }
 
 async fn run(cli: Cli) -> Result<String, CliError> {
     match cli.command {
         Command::Config {
-            action: ConfigAction::SetServer { url },
-        } => {
-            let url = ServerUrl::parse(&url)?;
-            open_store()?.set_server_url(Some(url.as_str()))?;
-            Ok(format!("接続先: {}", output::escape_human(url.as_str())))
-        }
-        Command::Config {
             action: ConfigAction::Show(opts),
         } => {
-            let saved = saved_server()?;
+            let server = server_of(cli.server.as_deref())?;
             if opts.json {
                 Ok(output::json_value(
-                    &serde_json::json!({ "server_url": saved }),
+                    &serde_json::json!({ "server_url": server.as_str() }),
                 )?)
             } else {
-                Ok(saved
-                    .as_deref()
-                    .map_or_else(|| "未設定".to_owned(), output::escape_human))
+                Ok(output::escape_human(server.as_str()))
             }
         }
         Command::Me(opts) => {
-            let server = resolve_server(cli.server.as_deref(), saved_server)?;
+            let server = server_of(cli.server.as_deref())?;
             let me = RestClient::new(server, cli.dev_user.as_deref())?
                 .me()
                 .await?;
@@ -238,7 +235,7 @@ async fn run(cli: Cli) -> Result<String, CliError> {
             }
         }
         Command::Messages(opts) => {
-            let server = resolve_server(cli.server.as_deref(), saved_server)?;
+            let server = server_of(cli.server.as_deref())?;
             let client = RestClient::new(server, cli.dev_user.as_deref())?;
             let messages = client
                 .messages(&MessagesQuery {
@@ -261,7 +258,7 @@ async fn run(cli: Cli) -> Result<String, CliError> {
                     args::SEARCH_QUERY_MAX
                 )));
             }
-            let server = resolve_server(cli.server.as_deref(), saved_server)?;
+            let server = server_of(cli.server.as_deref())?;
             let client = RestClient::new(server, cli.dev_user.as_deref())?;
             let found = client
                 .search_messages(&disnans_client_core::MessageSearchQuery {
@@ -281,7 +278,7 @@ async fn run(cli: Cli) -> Result<String, CliError> {
         }
         Command::Send(args) => {
             let body = live::read_send_body(&args)?;
-            let server = resolve_server(cli.server.as_deref(), saved_server)?;
+            let server = server_of(cli.server.as_deref())?;
             let ids =
                 live::upload_attachments(&server, cli.dev_user.as_deref(), &args.attach).await?;
             live::send(
@@ -296,19 +293,19 @@ async fn run(cli: Cli) -> Result<String, CliError> {
             .await
         }
         Command::React(args) => {
-            let server = resolve_server(cli.server.as_deref(), saved_server)?;
+            let server = server_of(cli.server.as_deref())?;
             live::react(server, cli.dev_user, args, true).await
         }
         Command::Unreact(args) => {
-            let server = resolve_server(cli.server.as_deref(), saved_server)?;
+            let server = server_of(cli.server.as_deref())?;
             live::react(server, cli.dev_user, args, false).await
         }
         Command::Plugin(action) => {
-            let server = resolve_server(cli.server.as_deref(), saved_server)?;
+            let server = server_of(cli.server.as_deref())?;
             plugin::run(server, cli.dev_user.as_deref(), action).await
         }
         Command::Files(action) => {
-            let server = resolve_server(cli.server.as_deref(), saved_server)?;
+            let server = server_of(cli.server.as_deref())?;
             files::run(server, cli.dev_user.as_deref(), action).await
         }
         Command::Update(args) => update::run(args).await,
@@ -337,7 +334,13 @@ fn report(
 
 fn report_error(e: CliError, stderr: &mut impl Write) -> u8 {
     let _ = writeln!(stderr, "エラー: {}", output::escape_human(&e.to_string()));
-    e.exit_code()
+    let code = e.exit_code();
+    if code == 3
+        && let Some(state) = PINOHUB_STATE.get()
+    {
+        let _ = writeln!(stderr, "エラー: {state}");
+    }
+    code
 }
 
 fn is_dev_dom(args: &[std::ffi::OsString]) -> bool {
@@ -387,7 +390,7 @@ async fn main() -> ExitCode {
         );
     }
     if let Command::Watch(opts) = &cli.command {
-        let result = match resolve_server(cli.server.as_deref(), saved_server) {
+        let result = match server_of(cli.server.as_deref()) {
             Ok(server) => live::watch(server, cli.dev_user.clone(), opts.json).await,
             Err(e) => Err(e),
         };
@@ -398,7 +401,7 @@ async fn main() -> ExitCode {
     }
     // `files get` は本文を逐次書くので、ここで直接扱う（標準出力を汚さない）。
     if let Command::Files(args::FilesAction::Get(opts)) = &cli.command {
-        let result = match resolve_server(cli.server.as_deref(), saved_server) {
+        let result = match server_of(cli.server.as_deref()) {
             Ok(server) => files::get(server, cli.dev_user.as_deref(), opts).await,
             Err(e) => Err(e),
         };
@@ -408,7 +411,7 @@ async fn main() -> ExitCode {
         });
     }
     if matches!(cli.command, Command::Tui) {
-        let result = match resolve_server(cli.server.as_deref(), saved_server) {
+        let result = match server_of(cli.server.as_deref()) {
             Ok(server) => tui::run(server, cli.dev_user.clone()).await,
             Err(e) => Err(e),
         };
@@ -460,21 +463,17 @@ mod tests {
     }
 
     #[test]
-    fn missing_saved_server_fails_instead_of_using_localhost() {
-        let temp = tempfile::tempdir().unwrap();
-        let store = LocalStore::open_at(temp.path()).unwrap();
+    fn without_an_address_from_pinohub_it_fails_instead_of_using_localhost() {
         assert!(matches!(
-            resolve_server(None, || Ok(store.server_url()?)),
+            resolve_server(None, pinohub_link::Server::absent, || None),
             Err(CliError::Usage(_))
         ));
-        assert_eq!(
-            resolve_server(Some("100.64.0.1:8080"), || {
-                panic!("--server must not access shared storage")
-            })
-            .unwrap()
-            .as_str(),
-            "http://100.64.0.1:8080"
-        );
-        assert!(store.server_url().unwrap().is_none());
+        let given = resolve_server(
+            Some("100.64.0.1:8080"),
+            || panic!("--server must not ask pinohub"),
+            || panic!("--server must not read pinohub's file"),
+        )
+        .unwrap();
+        assert_eq!(given.url.as_str(), "http://100.64.0.1:8080");
     }
 }

@@ -186,7 +186,8 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
 
   /** Puts what is held for `who` back where it was; the rest stays held */
   function putBack(who: Owner): void {
-    const mine = (x: Owner) => x.server === who.server && x.user === who.user;
+    // A user ID is issued by one server, and the server's address may be written another way than before
+    const mine = (x: Owner) => x.user === who.user;
     // The connection changed before the composer took it
     if (giving && !mine(giving)) {
       giving = null;

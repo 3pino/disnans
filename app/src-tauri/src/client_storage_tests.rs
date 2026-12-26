@@ -221,7 +221,8 @@ fn isolated_bridge_child() {
             StoredValue::Cleared
         );
 
-        // Import legacy server and draft values, then verify the core store reads the same data.
+        // The server address is read only (it comes from pinohub): neither an import nor a write
+        // changes what an earlier version saved.
         assert_eq!(
             client_storage_import(ImportArgs {
                 key: server_key(),
@@ -229,15 +230,29 @@ fn isolated_bridge_child() {
             })
             .await
             .unwrap(),
+            StorageState::Missing
+        );
+        assert!(!config_path.exists());
+        LocalStore::open_default()
+            .unwrap()
+            .set_server_url(Some(SERVER_URL))
+            .unwrap();
+        for value in [serde_json::Value::Null, json!("https://other.example")] {
+            assert!(
+                client_storage_write(WriteArgs {
+                    key: server_key(),
+                    value,
+                })
+                .await
+                .is_err()
+            );
+        }
+        assert_eq!(
+            client_storage_read(server_key()).await.unwrap(),
             StorageState::Value(SERVER_URL.into())
         );
-        assert_eq!(
-            LocalStore::open_default()
-                .unwrap()
-                .server_setting()
-                .unwrap(),
-            StoredValue::Value(SERVER_URL.into())
-        );
+
+        // Import a legacy draft, then verify the core store reads the same data.
         assert_eq!(
             client_storage_import(ImportArgs {
                 key: draft_key(),
@@ -255,32 +270,7 @@ fn isolated_bridge_child() {
             StoredValue::Value("draft imported from legacy".into())
         );
 
-        // Explicit clears persist tombstones; later legacy imports cannot resurrect either value.
-        assert_eq!(
-            client_storage_write(WriteArgs {
-                key: server_key(),
-                value: serde_json::Value::Null,
-            })
-            .await
-            .unwrap(),
-            StorageState::Cleared
-        );
-        assert_eq!(
-            client_storage_import(ImportArgs {
-                key: server_key(),
-                value: ImportValue::Value(SERVER_URL.into()),
-            })
-            .await
-            .unwrap(),
-            StorageState::Cleared
-        );
-        assert_eq!(
-            LocalStore::open_default()
-                .unwrap()
-                .server_setting()
-                .unwrap(),
-            StoredValue::Cleared
-        );
+        // An explicit clear persists a tombstone; a later legacy import cannot resurrect the draft.
         assert_eq!(
             client_storage_write(WriteArgs {
                 key: draft_key(),

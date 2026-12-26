@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyServerUrl } from '../config';
 import { bootReadApi, bootWriteApi, currentBootEnv } from './boot';
 
 // 起動時の経路（api.ts は bootReadApi() / bootWriteApi() の結果を読み込み時に1回だけ使う）。
@@ -12,7 +13,7 @@ type Env = { ua: string; server?: string };
 
 function stubEnvironment(env: Env) {
   const store = new Map<string, string>();
-  if (env.server) store.set('disnans.server', env.server);
+  applyServerUrl(env.server ?? null);
   // 古い開発用フラグ（disnans.rustApi = "0"）が残っていても、Rust 経路のまま
   store.set('disnans.rustApi', '0');
   const win: Record<string, unknown> = {

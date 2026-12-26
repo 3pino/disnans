@@ -53,27 +53,6 @@ pub fn window_state_path(identifier: &str) -> Option<std::path::PathBuf> {
     path.to_str().is_some().then_some(path)
 }
 
-/// デスクトップ: `settings.jsonc` の手編集を画面へ伝える（`works-config-changed` / `works-config-error`）
-#[cfg(desktop)]
-pub fn watch_settings(app: &tauri::AppHandle) {
-    use tauri::Manager;
-    use tauri_kit::config_watch;
-
-    let Some(path) = open_store().ok().and_then(|store| store.settings_path()) else {
-        return;
-    };
-    match config_watch::watch_jsonc_file::<_, JsonValue>(
-        app.clone(),
-        path,
-        config_watch::DEFAULT_DEBOUNCE,
-    ) {
-        Ok(watcher) => {
-            app.manage(watcher);
-        }
-        Err(e) => eprintln!("disnans: cannot watch settings.jsonc: {e}"),
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(
     tag = "kind",
@@ -220,30 +199,6 @@ pub async fn client_set_device_name(name: String) -> Result<(), String> {
     .map_err(|e| format!("storage task failed: {e}"))?
 }
 
-#[derive(Debug, Serialize)]
-pub struct SettingsStatus {
-    /// `settings.jsonc`（以前の場所を使っている間は null）
-    path: Option<String>,
-    /// `settings.jsonc` が読めない理由
-    error: Option<String>,
-    /// 保存先を開いたときの記録（診断ログに残す）
-    notice: Option<String>,
-}
-
-#[tauri::command]
-pub async fn client_settings_status() -> Result<SettingsStatus, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let store = open_store().map_err(store_error)?;
-        Ok(SettingsStatus {
-            path: store.settings_path().map(|p| p.display().to_string()),
-            error: store.settings_error(),
-            notice: store.notice().map(str::to_owned),
-        })
-    })
-    .await
-    .map_err(|e| format!("storage task failed: {e}"))?
-}
-
 #[tauri::command]
 pub async fn client_storage_read(key: StorageKey) -> Result<StorageState, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -256,19 +211,17 @@ pub async fn client_storage_read(key: StorageKey) -> Result<StorageState, String
 }
 
 /// Missing `value` is a no-op; null imports a tombstone; string imports only if no shared
-/// setting/draft (including an existing tombstone) is present. Returns authoritative state.
+/// draft (including an existing tombstone) is present. Returns authoritative state.
+/// The server address is read only: it comes from pinohub, and what an earlier version saved
+/// is kept for going back to that version.
 #[tauri::command]
 pub async fn client_storage_import(args: ImportArgs) -> Result<StorageState, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let key = args.key.validate()?;
         let store = open_store().map_err(store_error)?;
         match (key, args.value) {
-            (key, ImportValue::Missing) => read_state(&store, key),
-            (ValidatedKey::Server, ImportValue::Value(value)) => {
-                store
-                    .import_server_setting_if_missing(Some(&value))
-                    .map_err(store_error)?;
-                read_state(&store, ValidatedKey::Server)
+            (key, ImportValue::Missing) | (key @ ValidatedKey::Server, _) => {
+                read_state(&store, key)
             }
             (ValidatedKey::Draft(key), ImportValue::Value(value)) => {
                 store
@@ -283,12 +236,6 @@ pub async fn client_storage_import(args: ImportArgs) -> Result<StorageState, Str
                     .map_err(store_error)?;
                 read_state(&store, ValidatedKey::Draft(key))
             }
-            (ValidatedKey::Server, ImportValue::Cleared) => {
-                store
-                    .import_server_setting_if_missing(None)
-                    .map_err(store_error)?;
-                read_state(&store, ValidatedKey::Server)
-            }
         }
     })
     .await
@@ -301,14 +248,7 @@ pub async fn client_storage_write(args: WriteArgs) -> Result<StorageState, Strin
         let key = args.key.validate()?;
         let store = open_store().map_err(store_error)?;
         match (key, args.value) {
-            (ValidatedKey::Server, JsonValue::String(value)) => {
-                store.set_server_url(Some(&value)).map_err(store_error)?;
-                read_state(&store, ValidatedKey::Server)
-            }
-            (ValidatedKey::Server, JsonValue::Null) => {
-                store.set_server_url(None).map_err(store_error)?;
-                read_state(&store, ValidatedKey::Server)
-            }
+            (ValidatedKey::Server, _) => Err("the server address is read only".into()),
             (ValidatedKey::Draft(key), JsonValue::String(value)) => {
                 store.save_draft(&key, Some(&value)).map_err(store_error)?;
                 read_state(&store, ValidatedKey::Draft(key))
@@ -326,7 +266,7 @@ pub async fn client_storage_write(args: WriteArgs) -> Result<StorageState, Strin
 
 fn read_state(store: &LocalStore, key: ValidatedKey) -> Result<StorageState, String> {
     let value = match key {
-        // settings.jsonc が壊れている間、画面は前の接続先で動く（理由は client_settings_status で出す）
+        // settings.jsonc が壊れていても、前に読めた接続先を返す（下書きの引き継ぎに使う）
         ValidatedKey::Server => store.server_setting().or_else(|error| match error {
             StoreError::Settings { .. } => store
                 .last_known_server()

@@ -58,60 +58,24 @@ internal enum class Delivery(val code: String) {
   ABSENT("absent"),
   DENIED("denied"),
   NO_SERVER("no_server"),
-  OTHER_SERVER("other_server"),
   STOPPED("stopped"),
   CONNECTING("connecting"),
+  /** pinohub がサーバーへの接続に失敗して、再試行している */
+  UNREACHABLE("unreachable"),
 }
 
 /** 通知は pinohub が渡す（push）。このアプリは、通知のための接続を持たない */
 internal object PushRoute {
-  private val mapper = ObjectMapper()
-
-  /** `/api/me` の返事 */
-  data class Reply(val status: Int, val body: String)
-
-  /** [otherServer] は通信することがあるので、pinohub が接続済みのときにのみ呼ぶ */
-  fun delivery(installed: Boolean, denied: Boolean, url: String, state: String, otherServer: () -> Boolean): Delivery = when {
+  /** pinohub は、失敗して再試行する間も `connecting`。その場合は [error] に理由がある */
+  fun delivery(installed: Boolean, denied: Boolean, url: String, state: String, error: String): Delivery = when {
     !installed -> Delivery.ABSENT
     denied -> Delivery.DENIED
     url.isEmpty() -> Delivery.NO_SERVER
-    state == "connecting" -> Delivery.CONNECTING
+    state == "connecting" -> if (error.isEmpty()) Delivery.CONNECTING else Delivery.UNREACHABLE
     state != "connected" -> Delivery.STOPPED
-    otherServer() -> Delivery.OTHER_SERVER
     else -> Delivery.OK
   }
 
-  /**
-   * pinohub のサーバーが、Disnans の接続先と別のサーバーか。アドレスの書き方が違っても同じサーバーのことがある
-   * （IP アドレスと名前など）ので、書き方が違うときは、両方の `/api/me` の利用者の ID（サーバーごとの ULID）を比べる。
-   * 確認できないときは false（誤った表示をしない）。[get] は、つながらなければ null。
-   */
-  fun isOtherServer(appServer: String?, pinohubUrl: String, get: (String) -> Reply?): Boolean {
-    if (appServer.isNullOrEmpty()) return false
-    val mine = appServer.trimEnd('/')
-    val theirs = pinohubUrl.trimEnd('/') + "/disnans"
-    if (mine.equals(theirs, ignoreCase = true)) return false
-    val reply = get("$theirs/api/me") ?: return false
-    // pinohub のサーバーに disnans が無い
-    if (reply.status == 404) return true
-    val their = userId(reply) ?: return false
-    val own = get("$mine/api/me")?.let(::userId) ?: return false
-    return own != their
-  }
-
-  private fun userId(reply: Reply): String? {
-    if (reply.status != 200) return null
-    val id = runCatching { mapper.readTree(reply.body)?.get("id")?.takeIf { it.isTextual }?.asText() }.getOrNull()
-    return id?.takeIf { it.isNotEmpty() }
-  }
-
-  /**
-   * push の通知の、アカウントの接続先。保存済みの接続先（これまでの経路と同じ値にして、既読の位置を共有する）が
-   * あればそれ、無ければ pinohub のサーバーの disnans。末尾の / は付けない
-   */
-  fun base(savedServerUrl: String?, pinohubUrl: String): String? {
-    if (!savedServerUrl.isNullOrEmpty()) return savedServerUrl.trimEnd('/')
-    if (pinohubUrl.isEmpty()) return null
-    return pinohubUrl.trimEnd('/') + "/disnans"
-  }
+  /** push の通知のアカウントの接続先: pinohub のサーバーの disnans（末尾の / は付けない）。分からなければ null */
+  fun base(pinohubUrl: String): String? = if (pinohubUrl.isEmpty()) null else pinohubUrl.trimEnd('/') + "/disnans"
 }

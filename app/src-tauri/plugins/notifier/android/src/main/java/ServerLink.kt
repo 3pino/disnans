@@ -44,11 +44,4 @@ internal object ServerLink {
     readTimeoutMs?.let { b.readTimeout(it, TimeUnit.MILLISECONDS) }
     return b.build()
   }
-
-  /** 普通の HTTP クライアント。接続・読み取り・全体の各段を同じ秒数で切る */
-  fun httpClient(timeoutSeconds: Long): OkHttpClient = OkHttpClient.Builder()
-    .connectTimeout(timeoutSeconds, TimeUnit.SECONDS)
-    .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
-    .callTimeout(timeoutSeconds, TimeUnit.SECONDS)
-    .build()
 }

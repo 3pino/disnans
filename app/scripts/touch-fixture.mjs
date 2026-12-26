@@ -28,7 +28,6 @@ export function fixtureScript({ server, ignored = Object.keys(IGNORED_IPC), plat
     capabilities: { sharedStorage: true, rustApi: true, rustChat: 'default', bodyMode: 'raw', notifyBackend: 'desktop', updater: 'desktop', nativeAudioOutput: false, backgroundService: false, nativeScreen: null, devFolder: false },
   };
   window.__ipcUnknown = [];
-  const store = { server: SERVER };
   const NAV = ${JSON.stringify(navBarItems)};
   const PREFS = () => (PLATFORM === 'android' ? { raw: {}, view: { navBarItems: ['app:open-chat', 'app:open-files', 'app:open-settings'] } } : { raw: {}, view: NAV ? { navBarItems: NAV } : {} });
   // 通話は native の IPC だけを模倣。start は受け付けるだけで、勝手に joined にはしない。
@@ -140,9 +139,14 @@ export function fixtureScript({ server, ignored = Object.keys(IGNORED_IPC), plat
       }, 100);
       return null;
     },
+    // Pinohub: 接続済み。アプリは url に /disnans を足して使う（仮のサーバーは /disnans を取って受ける）
+    'plugin:pinohub|server': () => ({
+      phase: 'connected', installed: true, denied: false, v: 1, url: SERVER, login: 'touch-check', state: 'connected', error: '',
+      version: '0.3.17', tailnet: 'running', serverPeer: 'online', problem: '', overridden: false,
+    }),
     'plugin:app|version': () => '999.0.0', // 新しい版の通知（トースト）を出さない
     'plugin:updater|check': () => null,
-    // 共有の設定: 接続先だけ持ち、下書きは無い
+    // 共有の保存: 以前の版が保存した接続先だけ持ち、下書きは無い
     client_storage_read: ({ key }) => (JSON.stringify(key).toLowerCase().includes('draft') ? { state: 'missing' } : { state: 'value', value: SERVER }),
     client_storage_write: () => ({ state: 'missing' }),
     client_storage_import: ({ args }) => (JSON.stringify(args.key).toLowerCase().includes('draft') ? { state: 'missing' } : { state: 'value', value: SERVER }),
