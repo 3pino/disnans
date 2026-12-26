@@ -1124,6 +1124,46 @@ object NativeCallRuntimeTest {
         r.close()
       }
     }
+
+    // 41. The call is registered as work for an update from its first state to its end, once, and can be interrupted
+    run {
+      val r = Rig()
+      try {
+        var begun = 0
+        var ended = 0
+        var interrupt: (() -> Unit)? = null
+        val stopped = ArrayList<String>()
+        val work = NativeCallWork({ i -> begun++; interrupt = i; AutoCloseable { ended++ } }) { stopped.add(it) }
+        var seen = 0
+        fun feed() {
+          r.runtime.snapshot()
+          val states = r.stateEvents()
+          while (seen < states.size) work.note(states[seen++])
+        }
+        join(r, "s1")
+        feed()
+        Check.eq(1, begun, "one registration for one call")
+        Check.eq(0, ended, "still registered while joined")
+        interrupt!!()
+        Check.eq(listOf("s1"), stopped, "interrupt stops the current call")
+        r.runtime.stop("s1", "update")
+        waitUntil("idle") { r.runtime.snapshot().phase == NativeCallPhase.IDLE }
+        feed()
+        Check.eq(1, ended, "released when the call ends")
+        interrupt!!()
+        Check.eq(1, stopped.size, "nothing left to stop")
+
+        // A call that never gets past the permission is released too
+        Check.that(r.runtime.prepare(args("s2")).ok) { "prepare again" }
+        feed()
+        Check.eq(2, begun, "registered from the preparation")
+        r.runtime.cancelPrepared("s2", "denied")
+        feed()
+        Check.eq(2, ended, "released when the preparation is cancelled")
+      } finally {
+        r.close()
+      }
+    }
   }
 
   @JvmStatic fun main(args: Array<String>) {

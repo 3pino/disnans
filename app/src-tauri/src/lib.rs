@@ -121,6 +121,22 @@ fn enable_webrtc(app: &tauri::App) {
     });
 }
 
+/// Starts in the tray, without showing the window (Pinohub opens a new version like this when the old one was there)
+#[cfg(desktop)]
+const HIDDEN_ARG: &str = "--hidden";
+
+/// Whether the app shows its window as it starts. The window is made hidden (tauri.<os>.conf.json), so that a start in
+/// the tray does not flash it. After an update the plugin has already shown or hidden it as it was, whatever the
+/// arguments say
+#[cfg(desktop)]
+fn shows_window_at_start<S: AsRef<std::ffi::OsStr>>(
+    args: impl IntoIterator<Item = S>,
+    restored: Option<&[tauri_plugin_update_restart::RestoredWindow]>,
+) -> bool {
+    let placed = restored.is_some_and(|windows| windows.iter().any(|w| w.label == "main"));
+    !placed && !args.into_iter().any(|a| a.as_ref() == HIDDEN_ARG)
+}
+
 /// メインウィンドウを出して前面に持ってくる（トレイから）
 #[cfg(desktop)]
 fn show_main_window(app: &tauri::AppHandle) {
@@ -288,7 +304,11 @@ pub fn run() {
     // 他のプラグインより先に登録する（先に登録しないと、2つ目のプロセスが立ち上がってしまうため）
     #[cfg(desktop)]
     {
-        builder = builder.with_single_instance();
+        builder = builder.with_single_instance_args(|app, args| {
+            if !args.iter().any(|a| a == HIDDEN_ARG) {
+                show_main_window(app);
+            }
+        });
     }
 
     #[cfg(any(all(desktop, any(windows, target_os = "linux")), target_os = "android"))]
@@ -372,6 +392,9 @@ pub fn run() {
             .plugin(tauri_plugin_notifier::init());
     }
 
+    // Saves and restores across an update; registered after the single-instance and window-state plugins
+    builder = builder.plugin(tauri_plugin_update_restart::init("disnans"));
+
     // 通話（getUserMedia / getDisplayMedia）: マイクと画面の取得を許可する。カメラなどは既定のまま
     // （画面の取得は、どの画面を共有するかを OS / WebView の選択画面で利用者が選ぶので、アプリ側の確認は省く）
     // （Windows は WebView2 の確認を省き、Linux は WebKitGTK の許可の要求に答え、Android は OS の許可へ進める）
@@ -413,6 +436,11 @@ pub fn run() {
             diag::remove_old_logs_at_start(app.handle());
             dev_cli::init(app.handle());
             client_storage::watch_settings(app.handle());
+            use tauri_plugin_update_restart::UpdateRestartExt;
+            let restored = app.update_restart().restored();
+            if shows_window_at_start(std::env::args_os(), restored.as_deref()) {
+                show_main_window(app.handle());
+            }
             Ok(())
         });
     }
@@ -441,4 +469,30 @@ pub fn run() {
             _app.state::<chat_bridge::ChatHub>().shutdown_now();
         }
     });
+}
+
+#[cfg(all(test, desktop))]
+mod tests {
+    use super::shows_window_at_start;
+    use tauri_plugin_update_restart::RestoredWindow;
+
+    fn window(label: &str, visible: bool) -> RestoredWindow {
+        RestoredWindow { label: label.into(), visible }
+    }
+
+    #[test]
+    fn the_window_shows_at_start_unless_the_start_is_in_the_tray() {
+        assert!(shows_window_at_start(["disnans-app"], None));
+        assert!(!shows_window_at_start(["disnans-app", "--hidden"], None));
+    }
+
+    #[test]
+    fn after_an_update_the_window_is_left_as_the_plugin_put_it() {
+        // Hidden stays hidden without the argument, and a visible one is not shown again (it may be minimized)
+        for visible in [false, true] {
+            assert!(!shows_window_at_start(["disnans-app"], Some(&[window("main", visible)])));
+        }
+        // Nothing was saved for the main window: as at any start
+        assert!(shows_window_at_start(["disnans-app"], Some(&[])));
+    }
 }

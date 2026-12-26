@@ -16,7 +16,7 @@ export function callCommands(): AppCommand[] {
     // ナビゲーションバーに追加して使う（既定の並びには入れない）
     { id: id('open'), name: '通話を開く', icon: AudioLines, run: () => ui.openCall() },
     { id: id('join'), name: '通話に参加する', icon: Phone, slash: 'vc-join', description: '通話に参加する', run: () => call.join() },
-    { id: id('leave'), name: '通話から抜ける', icon: PhoneOff, slash: 'vc-leave', description: '通話から抜ける', run: () => call.leave() },
+    { id: id('leave'), name: '通話から抜ける', icon: PhoneOff, slash: 'vc-leave', description: '通話から抜ける', run: () => void call.leave() },
     {
       id: id('mute'),
       name: '通話のミュートを切り替える',

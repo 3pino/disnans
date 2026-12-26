@@ -116,7 +116,8 @@ export interface CallEngine {
   /** ネイティブが通話を所有する */
   readonly nativeOwned: boolean;
   join(): Promise<void>;
-  leave(sendLeave: boolean, reason: string): void;
+  /** A promise when leaving takes a while (the native call): it settles once the call is stopped */
+  leave(sendLeave: boolean, reason: string): void | Promise<unknown>;
   toggleMute(): void;
   toggleDeafen(): void;
   toggleLocalMute(peer: string): void;

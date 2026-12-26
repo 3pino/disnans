@@ -32,6 +32,8 @@
   import { uploadFile } from '../lib/api';
   import { discardUpload } from '../lib/transport/files';
   import { ComposerAttachments, type StagedItem } from '../lib/composerAttachments.svelte';
+  import { composerHandoff } from '../lib/updateRestart/handoff.svelte';
+  import { fileStash } from '../lib/updateRestart/stash';
   import { sharedIndex } from '../lib/stores/sharedIndex.svelte';
   import { shareInbox } from '../lib/stores/shareInbox.svelte';
   import { composerMenuAvailable, composerMenuItems, type ComposerMenuItem } from '../lib/composerMenu';
@@ -71,6 +73,7 @@
     preview: (file) => (file.type.startsWith('image/') ? URL.createObjectURL(file) : null),
     revoke: (url) => URL.revokeObjectURL(url),
     toast: (text) => ui.toast(text, 'error'),
+    stash: fileStash,
   });
   /** 切り抜く範囲を選んでいる画像 */
   let cropping = $state<StagedItem | null>(null);
@@ -120,6 +123,44 @@
 
   function retryDraftLoad() {
     draftLoadAttempt += 1;
+  }
+
+  // A save has 3 seconds: uploads get this long to finish, then their files (written as they were added) this long,
+  // and the draft is saved in what is left
+  const UPLOAD_WAIT_MS = 1200;
+  const STASH_WAIT_MS = 1000;
+
+  // What an update takes from here (lib/updateRestart)
+  onMount(() => composerHandoff.connect({
+    get busy() {
+      return attach.uploading || running;
+    },
+    async save() {
+      const files = await attach.putAside(UPLOAD_WAIT_MS, STASH_WAIT_MS).catch((e: unknown) => {
+        // The update is called off: say what stands in its way
+        ui.toast('添付できていないファイルがあるため更新できません', 'error');
+        throw e;
+      });
+      const draft = await saveDraftNow();
+      return { ...(draft === null ? {} : { draft }), ...(files.length > 0 ? { files } : {}) };
+    },
+    interrupt: () => attach.interrupt(),
+  }));
+
+  /** Quitting fires no event that would wait for the autosave. The text when saving failed, for the update to carry */
+  async function saveDraftNow(): Promise<string | null> {
+    await draftLoadPromise;
+    await tick();
+    const target = draftTarget;
+    if (!target || !input) return null;
+    const body = input.getRawBody();
+    try {
+      const result = await saveDraftAt(target, body, desktopShared ?? undefined);
+      return result.status === 'shared' || result.status === 'local' ? null : body;
+    } catch (e) {
+      console.warn('could not save the draft before the update', errorForLog(e));
+      return body;
+    }
   }
 
   // On desktop, do not mount an empty editor before the async shared/legacy migration read completes.
@@ -245,6 +286,22 @@
     attachPanel.hide();
     if (files.length) addFiles(files);
   }
+
+  // What was taken from here before an update, once the editor is there
+  $effect(() => {
+    const restored = composerHandoff.restored;
+    const editor = input;
+    if (!restored || !draftReady || !draftTarget || !editor?.isReady()) return;
+    untrack(() => {
+      composerHandoff.restored = null;
+      if (restored.draft && !editor.getRawBody().includes(restored.draft)) editor.appendText(restored.draft);
+      if (restored.files.length > 0) {
+        editor.caretToEnd();
+        attach.add(restored.files, restored.copies);
+      }
+      restored.taken();
+    });
+  });
 
   // 共有で受け取ったものを、メインチャットの入力欄が拾う
   $effect(() => {

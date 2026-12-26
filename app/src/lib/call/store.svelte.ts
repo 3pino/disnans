@@ -175,9 +175,9 @@ export class CallStore implements CallHost {
     return this.engine.join();
   }
   /** 抜ける。sendLeave が false なのは、サーバーに外されたとき */
-  leave(sendLeave = true, reason = 'user'): void {
+  leave(sendLeave = true, reason = 'user'): void | Promise<unknown> {
     this.screen?.stop();
-    this.engine.leave(sendLeave, reason);
+    return this.engine.leave(sendLeave, reason);
   }
   toggleMute(): void {
     if (this.notJoined()) return;

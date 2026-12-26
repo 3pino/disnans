@@ -5,6 +5,7 @@ import type { SharedApi } from '../transport/shared';
 import { PluginError, toPluginError } from './errors';
 import { parentOf } from '../sharedPath';
 import { readUrl } from '../sharedUrls';
+import { pluginUploads } from '../updateRestart/uploads.svelte';
 
 /** manifest.json の permissions に入れると使える、共有フォルダの権限（disnans.Plugin の files） */
 export const PERMISSION_FILES = 'files';
@@ -183,7 +184,7 @@ export class PluginFiles {
     if (!(data instanceof Blob)) throw new PluginError('invalid_argument', 'data は Blob にしてください');
     if (opts.signal?.aborted) throw new DOMException('中止しました', 'AbortError');
     try {
-      return await this.call(() => this.api.upload(p, data, opts.onProgress, opts.signal));
+      return await pluginUploads.track(() => this.call(() => this.api.upload(p, data, opts.onProgress, opts.signal)));
     } catch (e) {
       if (opts.signal?.aborted) throw new DOMException('中止しました', 'AbortError');
       throw e;

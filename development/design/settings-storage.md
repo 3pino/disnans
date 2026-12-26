@@ -20,6 +20,7 @@
 | `drafts/<sha256>.json` | 下書き |
 | `local/device.json` | surface ごとのデバイス ID、GUI のデバイス名 |
 | `local/window-state.json` | ウィンドウの大きさと位置 |
+| `local/update-restart.json` | 更新の前に保存した画面と未送信の内容（`tauri-plugin-update-restart`。次の起動で取り出す） |
 | `logs/` | 診断ログ（共通の `tauri-plugin-diag`。`app.log` は画面側、`native.log` は Android のサービス、`crash.log` は強制終了。それぞれ 1 世代前まで）。以前の版の `logs/diag/` はレポートに入れず、起動時に削除する |
 
 - 正本は新しい場所。初回に以前の場所（XDG・APPDATA の `disnans/`、Android は `dataDir` の `config/`・`data/`）から写す。写せなければ、その起動の間は以前の場所で動き、次の起動でやり直す。

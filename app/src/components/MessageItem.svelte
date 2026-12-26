@@ -30,6 +30,7 @@
   import { resolveMessageActions, type MessageActionContext } from '../lib/messageActions.svelte';
   import { registerCoreMessageActions, removeMessage } from '../lib/messageActionsCore';
   import { timelinePanels } from '../lib/stores/timelinePanel.svelte';
+  import { editHandoff } from '../lib/updateRestart/handoff.svelte';
   import { atScrollEnd, swipeAxis, swipeOffset, swipeProgress, swipeTriggered, type SwipeAxis } from '@3pino/app-kit-web/core/swipe';
   import { vibrate } from '../lib/haptics';
   import { isAndroid, isTauri } from '../lib/platform';
@@ -570,6 +571,17 @@
   $effect(() => {
     if (editing) queueMicrotask(() => editor?.focus());
   });
+
+  // An update keeps the text being edited
+  const messageId = $derived(message.id);
+  let editSource: ReturnType<typeof editHandoff.connect> | undefined;
+  $effect(() => {
+    const input = editor;
+    if (!editing || !input) return;
+    const source = editHandoff.connect(messageId, () => input.getRawBody());
+    editSource = source;
+    return source.remove;
+  });
 </script>
 
 {#snippet edited()}
@@ -662,7 +674,8 @@
           <div class="message-editor">
             <MessageInput
               bind:this={editor}
-              initial={message.body}
+              initial={editHandoff.restored?.id === message.id ? editHandoff.restored.body : message.body}
+              oninput={() => editSource?.typed()}
               onsubmit={saveEdit}
               oncancel={() => (ui.editing = null)}
             />

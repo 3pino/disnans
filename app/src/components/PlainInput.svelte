@@ -101,6 +101,9 @@
   export function focus(): void {
     ta?.focus();
   }
+  export function caretToEnd(): void {
+    ta?.setSelectionRange(text.length, text.length);
+  }
   /** フォーカスを外す（キーボードを閉じる）。本文は消さない */
   export function blur(): void {
     ta?.blur();

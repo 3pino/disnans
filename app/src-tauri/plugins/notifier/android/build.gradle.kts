@@ -39,6 +39,8 @@ dependencies {
     implementation(project(":tauri-plugin-pinohub"))
     // The diagnostic log: NativeLog, CrashHandler and DiagSections (tauri-plugin-diag of tauri-kit)
     implementation(project(":tauri-plugin-diag"))
+    // UpdateRestart: registers the native call as work an update would interrupt (tauri-kit)
+    implementation(project(":tauri-plugin-update-restart"))
     testImplementation("junit:junit:${versions.getProperty("junit")}")
     testImplementation("com.squareup.okhttp3:mockwebserver:${versions.getProperty("okhttp")}")
 }

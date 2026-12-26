@@ -165,8 +165,8 @@ export class NativeCallEngine implements CallEngine {
     }
   }
 
-  leave(_sendLeave: boolean, reason: string): void {
-    void this.leaveNative(reason);
+  leave(_sendLeave: boolean, reason: string): Promise<boolean> {
+    return this.leaveNative(reason);
   }
 
   /** 止める。受け付けられたら true（失敗・すでに止めている最中は false。失敗の表示は停止の側が出す） */

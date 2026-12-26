@@ -8,6 +8,8 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import com.fasterxml.jackson.databind.ObjectMapper
+import dev.threepino.updaterestart.UpdateRestart
+import dev.threepino.updaterestart.WorkKind
 import okhttp3.OkHttpClient
 import java.security.SecureRandom
 import java.util.concurrent.CopyOnWriteArrayList
@@ -51,6 +53,8 @@ object NativeCallHost {
   private fun rt(context: Context): NativeCallRuntime = synchronized(this) {
     runtime?.let { return it }
     val c = context.applicationContext
+    // A call goes on without a screen, so the screen's registration is not enough
+    val work = NativeCallWork({ interrupt -> UpdateRestart.begin(WorkKind.CALL, interrupt) }) { stop(c, it, "update") }
     val r = NativeCallRuntime(
       store = NativeCallPrefs(c),
       sockets = AndroidSocketFactory(client),
@@ -60,7 +64,10 @@ object NativeCallHost {
       timers = AndroidTimers(timers),
       control = control,
       io = io,
-      publish = { e -> events.execute { for (l in listeners) runCatching { l(e) } } },
+      publish = { e ->
+        if (e is NativeCallEvent.State) work.note(e.snapshot)
+        events.execute { for (l in listeners) runCatching { l(e) } }
+      },
       log = AndroidLog,
       peerFactory = ::randomPeer,
     )

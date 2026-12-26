@@ -14,6 +14,9 @@ export const ORPHAN_GRACE_MS = 60_000;
 import type { Attachment } from './protocol/Attachment';
 import type { CropRect, ImageInfo } from './imageCrop';
 import { attachmentNameProblem, embedFor } from './composerAttach';
+import type { StashedFile } from './updateRestart/handoff.svelte';
+import type { FileStash } from './updateRestart/stash';
+import { waitUntil } from './updateRestart/wait';
 
 /** 添付の 1 つ */
 export type StagedItem = {
@@ -32,6 +35,8 @@ export type StagedItem = {
   /** 本文に入れた埋め込み（ready のとき。入れ替え・取り消しの途中は null） */
   embed: string | null;
   error: string | null;
+  /** Where its file is written for an update (dropped once attached or removed) */
+  stashed: string | null;
 };
 
 export type UploadHandle = { promise: Promise<Attachment>; abort: () => void };
@@ -57,6 +62,8 @@ export type AttachDeps = {
   preview: (file: File) => string | null;
   revoke: (url: string) => void;
   toast: (text: string) => void;
+  /** Where files that are not attached yet are written, for an update to carry them */
+  stash?: Pick<FileStash, 'put' | 'delete' | 'claim'>;
   /** 猶予の計時（省略時は setTimeout）。テストで進める */
   timers?: { set: (fn: () => void, ms: number) => unknown; clear: (handle: unknown) => void };
 };
@@ -67,6 +74,10 @@ export class ComposerAttachments {
   /** 接続先・利用者の世代。変わったあとに終わった通信は、結果を入れない */
   private gen = 0;
   private aborts = new Map<number, () => void>();
+  /** The upload of an item that counts; a newer one, or `suspend`, leaves the older without effect */
+  private attempts = new Map<number, number>();
+  /** The items whose file is being written */
+  private writing = new Set<number>();
   /** 本文から消された埋め込みの、消す時刻までのタイマー（キーは項目） */
   private orphans = new Map<number, unknown>();
   private timers: NonNullable<AttachDeps['timers']>;
@@ -89,9 +100,9 @@ export class ComposerAttachments {
     return this.items.find((x) => x.key === key);
   }
 
-  /** 添付に加える。すぐアップロードする */
-  add(files: File[]): void {
-    for (const file of files) {
+  /** 添付に加える。すぐアップロードする。`copies` are where files restored after an update are written already */
+  add(files: File[], copies: readonly string[] = []): void {
+    for (const [index, file] of files.entries()) {
       // 名前が使えないものは上げずに、理由を出す（サーバーも同じ規則で断る）
       const problem = attachmentNameProblem(file.name);
       if (problem) {
@@ -110,7 +121,10 @@ export class ComposerAttachments {
         attachment: null,
         embed: null,
         error: null,
+        stashed: copies[index] ?? null,
       });
+      if (copies[index]) this.deps.stash?.claim(copies[index]);
+      else this.writeCopy(key);
       void this.deps.readInfo(file).then((info) => {
         const s = this.find(key);
         if (s) s.info = info;
@@ -122,6 +136,60 @@ export class ComposerAttachments {
   /** 失敗したものを、もう一度上げる */
   retry(key: number): void {
     if (this.find(key)?.status === 'failed') this.start(key);
+  }
+
+  /**
+   * Before the app quits for an update: gives the uploads `waitMs` to finish, and the files that have no attachment
+   * yet (only their File holds them) `writeMs` to be written, then stops their uploads, so that none is attached after
+   * this. Throws, and stops nothing, when one of them is not written: quitting would lose it
+   */
+  async putAside(waitMs: number, writeMs: number): Promise<StashedFile[]> {
+    await waitUntil(() => !this.uploading, waitMs);
+    const unattached = () => this.items.filter((x) => !x.attachment);
+    // One that could not be written is tried once more
+    for (const s of unattached()) this.writeCopy(s.key);
+    await waitUntil(() => unattached().every((s) => !this.writing.has(s.key)), writeMs);
+    const rest = unattached();
+    if (rest.some((s) => s.stashed === null)) throw new Error('a file that is not attached yet is not put aside');
+    return rest.map((s) => {
+      this.suspend(s.key);
+      return { id: s.stashed!, name: s.file.name, type: s.file.type, lastModified: s.file.lastModified };
+    });
+  }
+
+  private writeCopy(key: number): void {
+    const s = this.find(key);
+    const stash = this.deps.stash;
+    if (!s || !stash || s.stashed !== null || this.writing.has(key)) return;
+    this.writing.add(key);
+    void stash.put(s.file).then((id) => {
+      this.writing.delete(key);
+      if (id === null) return;
+      const now = this.find(key);
+      // Attached or removed while it was written
+      if (!now || now.attachment) void stash.delete(id);
+      else now.stashed = id;
+    });
+  }
+
+  /** Stops the uploads in progress of new files; they can be retried */
+  interrupt(): void {
+    for (const s of this.items) if (s.status === 'uploading' && !s.attachment) this.suspend(s.key);
+  }
+
+  private suspend(key: number): void {
+    const s = this.find(key);
+    if (!s || s.status !== 'uploading') return;
+    this.attempts.set(key, (this.attempts.get(key) ?? 0) + 1);
+    this.abort(s);
+    s.status = 'failed';
+    s.error = '中断';
+  }
+
+  private dropCopy(s: StagedItem): void {
+    if (s.stashed === null) return;
+    void this.deps.stash?.delete(s.stashed);
+    s.stashed = null;
   }
 
   /** 取り消す（×）。アップロード中なら中止し、本文の埋め込みを外し、できた添付はすぐ消す（投稿前だけ消せる） */
@@ -210,6 +278,7 @@ export class ComposerAttachments {
     for (const s of this.items) {
       this.abort(s);
       this.clearOrphan(s.key);
+      this.dropCopy(s);
       if (s.preview) this.deps.revoke(s.preview);
     }
     this.items = [];
@@ -230,6 +299,7 @@ export class ComposerAttachments {
   private purge(s: StagedItem): void {
     this.clearOrphan(s.key);
     this.abort(s);
+    this.dropCopy(s);
     if (s.attachment) {
       this.deps.mark(s.attachment, false);
       void this.deps.discard(s.attachment);
@@ -254,13 +324,16 @@ export class ComposerAttachments {
     const first = this.find(key);
     if (!first) return;
     const g = this.gen;
+    const attempt = (this.attempts.get(key) ?? 0) + 1;
+    this.attempts.set(key, attempt);
+    const stale = () => this.attempts.get(key) !== attempt;
     first.status = 'uploading';
     first.progress = 0;
     first.error = null;
     void (async () => {
       try {
         const file = await this.deps.prepare(first.file, first.crop);
-        if (g !== this.gen || !this.find(key)) return; // 取り消された・接続先が変わった
+        if (g !== this.gen || !this.find(key) || stale()) return; // 取り消された・接続先が変わった
         // 切り抜いたものは、一覧の見本も切り抜いたものにする（前の見本は捨てる）
         if (file !== first.file) {
           const c = this.find(key);
@@ -275,8 +348,12 @@ export class ComposerAttachments {
         });
         this.aborts.set(key, h.abort);
         const att = await h.promise;
-        this.aborts.delete(key);
         if (g !== this.gen) return; // 接続先が変わったあとにできたもの（入れない）
+        if (stale()) {
+          void this.deps.discard(att);
+          return;
+        }
+        this.aborts.delete(key);
         const done = this.find(key);
         if (!done) {
           // 取り消したあとにできたものは、本文に入らないので取り消す
@@ -309,14 +386,15 @@ export class ComposerAttachments {
         done.embed = embed;
         done.status = 'ready';
         done.progress = 1;
+        this.dropCopy(done);
         this.deps.mark(att, true);
         if (replacing) {
           this.deps.mark(replacing.attachment, false);
           void this.deps.discard(replacing.attachment);
         }
       } catch (e) {
+        if (g !== this.gen || stale()) return;
         this.aborts.delete(key);
-        if (g !== this.gen) return;
         const c = this.find(key);
         if (!c) return; // 取り消したときの中止は、失敗として扱わない
         const message = e instanceof Error ? e.message : String(e);

@@ -4,6 +4,7 @@
   // The outside (Composer, the message editor) uses it through MessageInput, with the same functions as the plain input.
   import { onDestroy, onMount } from 'svelte';
   import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
+  import { Selection } from 'prosemirror-state';
   import { Fragment, Slice, type Node as PMNode } from 'prosemirror-model';
   import Avatar from './Avatar.svelte';
   import SuggestList from '@3pino/ui-kit-web/SuggestList.svelte';
@@ -129,6 +130,10 @@
   }
   export function focus(): void {
     view?.focus();
+  }
+  /** An editor that was never focused has its caret at the start */
+  export function caretToEnd(): void {
+    view?.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)));
   }
   /** フォーカスを外す（キーボードを閉じる）。本文は消さない */
   export function blur(): void {

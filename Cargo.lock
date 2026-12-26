@@ -85,7 +85,7 @@ dependencies = [
 [[package]]
 name = "app-paths"
 version = "0.1.0"
-source = "git+https://github.com/3pino/tauri-kit?tag=v0.13.0#5b8c9f01a9fcec2af552c2b984a61137ac5e818d"
+source = "git+https://github.com/3pino/tauri-kit?tag=v0.15.0#2d25546764ff20915cf7041b9003d9db66de852c"
 dependencies = [
  "serde",
  "serde_json",

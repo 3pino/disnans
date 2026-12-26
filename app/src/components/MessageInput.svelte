@@ -55,6 +55,13 @@
   export function getText(): string {
     return inner ? inner.getText() : initial;
   }
+  /** Whether the editor is there to take edits (reactive) */
+  export function isReady(): boolean {
+    return inner !== undefined;
+  }
+  export function caretToEnd(): void {
+    inner?.caretToEnd();
+  }
   export function clear(): void {
     inner?.clear();
   }

@@ -122,6 +122,10 @@ jobs:
           diag=$(jq -r '.packages[] | select(.name == "tauri-plugin-diag") | .manifest_path' "$RUNNER_TEMP/android-metadata.json")
           test -n "$diag" && test -f "$diag"
           echo "TAURI_DIAG_DIR=$(dirname "$diag")/android" >> "$GITHUB_ENV"
+          # Saving and restoring across an update (tauri-kit; the notifier plugin uses it)
+          update=$(jq -r '.packages[] | select(.name == "tauri-plugin-update-restart") | .manifest_path' "$RUNNER_TEMP/android-metadata.json")
+          test -n "$update" && test -f "$update"
+          echo "TAURI_UPDATE_RESTART_DIR=$(dirname "$update")/android" >> "$GITHUB_ENV"
       - name: 通知・画面共有プラグインの Kotlin・マニフェストをコンパイルし、ローカル通信を試験
         run: bash "$RUNNER_TEMP/retry-transient.sh" gradle --no-daemon -p app/src-tauri/plugins/notifier/android-check :notifier:assembleDebug :notifier:testDebugUnitTest :screen:assembleDebug :screen:testDebugUnitTest
 

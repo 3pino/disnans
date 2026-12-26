@@ -82,12 +82,13 @@
             android:stopWithTask="false"
             android:foregroundServiceType="microphone" />
 
-        <!-- BOOT_COMPLETED はシステムからしか送れないが、受け取るには exported が必要 -->
+        <!-- BOOT_COMPLETED と MY_PACKAGE_REPLACED はシステムからしか送れないが、受け取るには exported が必要 -->
         <receiver
             android:name="dev.disnans.notifier.BootReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
     </application>

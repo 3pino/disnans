@@ -22,7 +22,8 @@
         "minWidth": 360,
         "minHeight": 480,
         "dragDropEnabled": false,
-        "zoomHotkeysEnabled": true
+        "zoomHotkeysEnabled": true,
+        "visible": false
       }
     ]
   }
