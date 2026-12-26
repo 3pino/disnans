@@ -580,7 +580,7 @@ object NativeCallCoreTest {
       Check.eq("persist_failed", e?.code, "code kept for logs")
       Check.that(e != null && e.message.contains("保存")) { "message is Japanese" }
       val j = NativeCallMessages.japanese("join_timeout")
-      Check.that(j.contains("返事")) { "timeout message in Japanese" }
+      Check.that(j.contains("参加できません")) { "timeout message in Japanese" }
     }
 
     // 28. 停止は、いつでも効く（いまの通話の ID が無いと効かない）
