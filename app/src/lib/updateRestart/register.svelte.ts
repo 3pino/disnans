@@ -221,8 +221,8 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
   }
 
   const removers = [
-    registry.screen<ScreenKeep>('screen', saveScreen, restoreScreen),
-    // The last argument of `keep`: for while the app is in the background, where its WebView may not run
+    // The last argument of `screen` and `keep`: for while the app is in the background, where its WebView may not run
+    registry.screen<ScreenKeep>('screen', saveScreen, restoreScreen, saveScreen),
     registry.keep<Owned<KeptMessage[]>>(
       'messages',
       () => saveMessages(),
