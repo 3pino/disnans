@@ -12,6 +12,7 @@ import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -51,9 +52,22 @@ class CaptureConfig(
   var previewSink: ((CapturedFrame) -> Unit)? = null
   var endedSink: ((Long, String) -> Unit)? = null
 
+  /** 自分のプレビューを表示している（JS が伝える） */
+  @Volatile var previewShown = true
+  /** アプリの画面が前面か小窓（ScreenPlugin が伝える） */
+  @Volatile var previewVisible = true
+  /** 中継の先に見ている人がいる（中継が伝える） */
+  @Volatile var relayWanted = true
+
+  /** 自分のプレビューに画像が要る。中継でないときは、受け取り先がプレビューだけなのでいつも */
+  val previewNeeded: Boolean get() = relaySink == null || (previewShown && previewVisible)
+  /** 画面を画像にする必要がある */
+  val needsFrames: Boolean get() = (previewSink != null && previewNeeded) || (relaySink != null && relayWanted)
+
   fun deliver(frame: CapturedFrame) {
     if (frame.captureId != captureId) return
-    relaySink?.invoke(frame)
+    if (relayWanted) relaySink?.invoke(frame)
+    if (!previewNeeded) return
     try { previewSink?.invoke(frame) } catch (_: Exception) {
       // プレビューの失敗で、ネイティブ送信を止めない。
     }
@@ -142,6 +156,14 @@ class CaptureService : Service() {
       val t = RelayPacing.lowerQuality(c.quality, c.scale) ?: return
       c.quality = t.first
       c.scale = t.second
+      // 静止した画面も、下げた画質で作り直す
+      refresh(c, RelayLimits.OVERSIZE_GAP_MS)
+    }
+
+    /** いまの画面を 1 枚作り直す（見始めた人・表示し始めたプレビューのため） */
+    fun refresh(c: CaptureConfig, delayMs: Long = 0) {
+      val s = activeService ?: return
+      s.handler?.postDelayed({ if (s.config === c) s.process(force = true) }, delayMs)
     }
 
     /** 画素（ARGB）の色数を減らす。JS の applyColorMode と同じ方針（c256 は画面から選んだ 256 色。アルファは残す） */
@@ -162,13 +184,15 @@ class CaptureService : Service() {
   private var display: VirtualDisplay? = null
   private var reader: ImageReader? = null
   private var thread: HandlerThread? = null
-  private var handler: Handler? = null
-  private var config: CaptureConfig? = null
+  @Volatile private var handler: Handler? = null
+  @Volatile private var config: CaptureConfig? = null
 
   // 以下はすべてキャプチャのスレッド（handler）で触る
   private var width = 0
   private var height = 0
   private var latest: Bitmap? = null
+  /** 画像にしない間の最新の 1 枚。画素を写さずに持ち、必要になったら写す */
+  private var held: Image? = null
   private var prevSample: IntArray? = null
   private var lastSentAt = 0L
   private var lastProcessAt = 0L
@@ -246,7 +270,8 @@ class CaptureService : Service() {
     val r = min(1.0, cfg.maxEdge.toDouble() / max(metrics.widthPixels, metrics.heightPixels))
     width = max(2, ((metrics.widthPixels * r).roundToInt()) and 1.inv())
     height = max(2, ((metrics.heightPixels * r).roundToInt()) and 1.inv())
-    val ir = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+    // 持っている 1 枚（held）と、acquireLatestImage が使う 2 枚
+    val ir = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
     reader = ir
     ir.setOnImageAvailableListener({ rd -> onImage(rd) }, h)
     display = p.createVirtualDisplay(
@@ -261,8 +286,8 @@ class CaptureService : Service() {
     )
     running = true
     DiagLog.i("[screen-capture] 開始 relay=${cfg.relayBinding != null}")
-    // 画面が変わらないと新しいフレームは来ないので、一定時間ごとに最後のフレームを送り直す
-    h.postDelayed(keepaliveTask, cfg.keepaliveMs)
+    // 画面が変わらないと新しいフレームは来ないので、一定時間ごとに最後のフレームを再送する（中継の再送は中継が行う）
+    if (cfg.relayBinding == null) h.postDelayed(keepaliveTask, cfg.keepaliveMs)
   }
 
   private fun realMetrics(): DisplayMetrics {
@@ -288,6 +313,18 @@ class CaptureService : Service() {
     } catch (e: Exception) {
       null
     } ?: return
+    held?.close()
+    held = null
+    if (config?.needsFrames == false) {
+      held = image
+      return
+    }
+    keep(image)
+    schedule()
+  }
+
+  /** 映像の 1 枚を写して覚え、閉じる */
+  private fun keep(image: Image) {
     try {
       val plane = image.planes[0]
       val rowPixels = plane.rowStride / plane.pixelStride
@@ -300,7 +337,6 @@ class CaptureService : Service() {
     } finally {
       image.close()
     }
-    schedule()
   }
 
   private fun schedule() {
@@ -321,13 +357,25 @@ class CaptureService : Service() {
   /** 最新のフレームを、変化があれば（force なら必ず）符号化して渡す */
   private fun process(force: Boolean) {
     val c = config ?: return
+    // 見ている人も、表示している自分のプレビューも無ければ、画像にしない
+    if (!c.needsFrames) return
+    held?.let {
+      held = null
+      try {
+        keep(it)
+      } catch (_: IllegalStateException) {
+        // 停止と同時に閉じられた
+        return
+      }
+    }
     val bmp = latest ?: return
     val now = SystemClock.elapsedRealtime()
     lastProcessAt = now
     val sample = sampleOf(bmp)
     val diff = diffOf(prevSample, sample)
     val changed = diff > c.diffThreshold || peakOf(prevSample, sample) > PEAK_THRESHOLD
-    if (!force && !changed && now - lastSentAt < c.keepaliveMs) return
+    val due = c.relaySink == null && now - lastSentAt >= c.keepaliveMs
+    if (!force && !changed && !due) return
     prevSample = sample
     val preview = c.previewSink
     val relay = c.relaySink
@@ -453,6 +501,7 @@ class CaptureService : Service() {
       reader?.close()
     } catch (_: Exception) {
     }
+    held = null
     try {
       projection?.stop()
     } catch (_: Exception) {

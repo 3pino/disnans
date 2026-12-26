@@ -158,12 +158,16 @@ function capturePort(): ScreenCapturePort {
   get supportsCallRelay() {
     return native();
   },
+  /** 他の人の映像を表示しているかを伝える。Android は画面が裏で JS が止まるので、screen.watch はネイティブが送る */
+  get setWatching() {
+    return native() ? (watching: boolean) => invokeScreen<void>('set_watching', { watching }) : undefined;
+  },
   async start(opts, onFrame) {
-    if (!api.supported) throw new MediaError('unsupported', 'この環境では使えません');
+    if (!api.supported) throw new MediaError('unsupported', 'この環境では使用できません');
     if ((capturing && captureOwner !== owner) || (retirement && retirement.owner !== owner)) throw new MediaError('busy', '他の機能が画面を取得しています');
     // 通話への送信は Android だけ。他で頼まれたら、黙って別の経路に替えず、そのまま失敗させる
     const relay = opts.callRelay === undefined ? null : validateCallRelay(opts.callRelay);
-    if (relay && !native()) throw new MediaError('unsupported', 'この環境では通話へ直接送れません（Android のみ対応）');
+    if (relay && !native()) throw new MediaError('unsupported', 'この環境では通話へ直接送信できません（Android のみ対応）');
     const mine = ++request;
     if (capturing) await retireCapture(owner);
     else if (retirement?.owner === owner) {
@@ -288,7 +292,7 @@ async function snapshotDesktop(): Promise<ScreenSnapshot> {
   cv.width = width;
   cv.height = height;
   const ctx = cv.getContext('2d');
-  if (!ctx) throw new MediaError('failed', '画像を作れません');
+  if (!ctx) throw new MediaError('failed', '画像を作成できません');
   ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba), width, height), 0, 0);
   return { dataUrl: cv.toDataURL('image/jpeg', SNAPSHOT_QUALITY), width, height, source };
 }
@@ -298,7 +302,7 @@ const SNAPSHOT_ANDROID_TIMEOUT_MS = 12_000;
 
 /**
  * Android の snapshot の失敗を、利用者に見せられる文言の Error にする。
- * ネイティブ側の文言（「画面を撮れませんでした（理由）」）はそのまま使い、Tauri の英語のエラー（権限・コマンドが無い）は言い換える
+ * ネイティブ側の文言（「画面を撮影できませんでした: 理由」）はそのまま使い、Tauri の英語のエラー（権限・コマンドが無い）は言い換える
  */
 export function toSnapshotError(e: unknown): Error {
   const err = toCaptureError(e);
@@ -309,7 +313,7 @@ export function toSnapshotError(e: unknown): Error {
   if (/Plugin .* not initialized/i.test(m)) {
     return new Error(`画面の機能（screen プラグイン）が読み込まれていません（${m}）`);
   }
-  if (!/画面を撮れ|画面を取得/.test(m)) return new Error(`画面を撮れませんでした（${m}）`);
+  if (!/画面を撮影|画面を取得/.test(m)) return new Error(`画面を撮影できませんでした: ${m}`);
   return err;
 }
 
@@ -320,13 +324,13 @@ async function snapshotAndroid(): Promise<ScreenSnapshot> {
       invokeScreen<CaptureFramePayload | null>('snapshot', { maxEdge: 1920, quality: SNAPSHOT_QUALITY }),
       new Promise<never>((_, reject) => {
         timer = setTimeout(
-          () => reject(new Error(`画面を撮れませんでした（${SNAPSHOT_ANDROID_TIMEOUT_MS / 1000} 秒待ってもアプリから応答がありません）`)),
+          () => reject(new Error(`画面を撮影できませんでした: ${SNAPSHOT_ANDROID_TIMEOUT_MS / 1000} 秒待ってもアプリから応答がありません`)),
           SNAPSHOT_ANDROID_TIMEOUT_MS,
         );
       }),
     ]);
     if (!f || typeof f.data !== 'string' || !f.data || !(f.width > 0) || !(f.height > 0)) {
-      throw new MediaError('failed', '画面を撮れませんでした（受信した画像が空です）');
+      throw new MediaError('failed', '画面を撮影できませんでした: 受信した画像が空です');
     }
     return { dataUrl: `data:${f.mime || 'image/jpeg'};base64,${f.data}`, width: f.width, height: f.height, source: 'app' };
   } catch (e) {

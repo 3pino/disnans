@@ -189,12 +189,12 @@
         <!-- 入力が空のときは何も出さない -->
       {:else if search.hits.length === 0 && !search.error}
         {#if search.loading || search.shown !== search.query.trim()}
-          <div class="search-results-note"><LoaderCircle size={18} class="spin" />&nbsp;検索しています…</div>
+          <div class="search-results-note"><LoaderCircle size={18} class="spin" />&nbsp;検索中</div>
         {:else}
           <div class="search-results-note">「{search.shown}」に一致するメッセージはありません</div>
         {/if}
       {:else if search.loading}
-        <div class="search-results-note"><LoaderCircle size={18} class="spin" />&nbsp;検索しています…</div>
+        <div class="search-results-note"><LoaderCircle size={18} class="spin" />&nbsp;検索中</div>
       {/if}
     </div>
   </div>

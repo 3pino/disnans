@@ -1,5 +1,5 @@
 // 入力欄の添付（アップロード中・できた・失敗）。選んだらすぐ上げ、できたら本文に `![[attachments/名前]]` を入れる。
-// 送信は本文だけ（添付は本文のリンクで決まる）。
+// 添付は本文のリンクで決まる。送信には、本文に残った添付の ID も付ける（サーバーは、無くなった添付があれば投稿しない）。
 // 未投稿の添付を消す（DELETE /api/files/{id}。投稿前のものだけ消せる）のは、次のとき:
 // - 取り消した（×）: すぐ。
 // - 本文から埋め込みを消した: すぐには消さない。ORPHAN_GRACE_MS のあいだに本文へ戻ったら（Ctrl+Z など）残す。
@@ -11,8 +11,15 @@
 /** 本文から消された埋め込みを、未投稿の添付として消すまでの猶予（ミリ秒）。Ctrl+Z などで戻せる時間 */
 export const ORPHAN_GRACE_MS = 60_000;
 
+/** An upload that cannot reach the server is tried again this often, for this long after the first failure */
+export const UPLOAD_RETRY_MS = 5_000;
+export const UPLOAD_DEADLINE_MS = 60_000;
+const UNREACHABLE = '送信できません';
+
 import type { Attachment } from './protocol/Attachment';
 import type { CropRect, ImageInfo } from './imageCrop';
+import { isConnectionFailure } from './connection';
+import { HttpError } from './transport/httpError';
 import { attachmentNameProblem, embedFor } from './composerAttach';
 import type { StashedFile } from './updateRestart/handoff.svelte';
 import type { FileStash } from './updateRestart/stash';
@@ -22,6 +29,8 @@ import { waitUntil } from './updateRestart/wait';
 export type StagedItem = {
   key: number;
   file: File;
+  /** Names what is uploaded across tries, so that the server stores it once (a new crop is a new upload) */
+  uploadId: string;
   preview: string | null;
   /** 寸法など（画像のときだけ。読めなければ null） */
   info: ImageInfo | null;
@@ -45,7 +54,9 @@ export type AttachDeps = {
   /** 送る前の加工（切り抜き）。crop が null なら元のまま */
   prepare: (file: File, crop: CropRect | null) => Promise<File>;
   /** アップロード（進みと中止つき） */
-  upload: (file: File, onProgress: (ratio: number) => void) => UploadHandle;
+  upload: (file: File, onProgress: (ratio: number) => void, uploadId: string) => UploadHandle;
+  /** The server stores an upload once however often it arrives: one whose answer was lost can be sent again */
+  repeatable?: () => boolean;
   /** 投稿前の添付を取り消す（DELETE）。失敗は黙って進める（呼ぶ側で記録する） */
   discard: (att: Attachment) => Promise<void>;
   /** 自分が上げた投稿前の添付の印（本文の表示に使う）。on が false で外す */
@@ -78,6 +89,8 @@ export class ComposerAttachments {
   private attempts = new Map<number, number>();
   /** The items whose file is being written */
   private writing = new Set<number>();
+  /** The uploads that could not reach the server: when they are given up, and the next try */
+  private waits = new Map<number, { deadline: unknown; again: unknown; expired: boolean }>();
   /** 本文から消された埋め込みの、消す時刻までのタイマー（キーは項目） */
   private orphans = new Map<number, unknown>();
   private timers: NonNullable<AttachDeps['timers']>;
@@ -113,6 +126,7 @@ export class ComposerAttachments {
       this.items.push({
         key,
         file,
+        uploadId: crypto.randomUUID(),
         preview: this.deps.preview(file),
         info: null,
         crop: null,
@@ -135,7 +149,9 @@ export class ComposerAttachments {
 
   /** 失敗したものを、もう一度上げる */
   retry(key: number): void {
-    if (this.find(key)?.status === 'failed') this.start(key);
+    if (this.find(key)?.status !== 'failed') return;
+    this.settleWait(key);
+    this.start(key);
   }
 
   /**
@@ -251,9 +267,15 @@ export class ComposerAttachments {
     if (!s) return;
     const prev = s.crop;
     s.crop = crop;
+    s.uploadId = crypto.randomUUID();
     if (s.status === 'ready' && s.attachment && s.embed) {
       this.start(key, { embed: s.embed, attachment: s.attachment, crop: prev });
     }
+  }
+
+  /** The attachments whose embed is in `body`, to be sent with it */
+  attachedIn(body: string): string[] {
+    return this.items.flatMap((s) => (s.status === 'ready' && s.attachment && s.embed && body.includes(s.embed) ? [s.attachment.id] : []));
   }
 
   /**
@@ -321,7 +343,43 @@ export class ComposerAttachments {
     this.orphans.delete(key);
   }
 
+  private settleWait(key: number): void {
+    const w = this.waits.get(key);
+    if (!w) return;
+    this.timers.clear(w.deadline);
+    if (w.again !== null) this.timers.clear(w.again);
+    this.waits.delete(key);
+  }
+
+  /** A new file could not reach the server: it stays "uploading" and is tried again. False: given up */
+  private tryLater(key: number): boolean {
+    let w = this.waits.get(key);
+    if (!w) {
+      w = { deadline: this.timers.set(() => this.expire(key), UPLOAD_DEADLINE_MS), again: null, expired: false };
+      this.waits.set(key, w);
+    }
+    if (w.expired) return false;
+    const wait = w;
+    wait.again = this.timers.set(() => {
+      wait.again = null;
+      this.start(key);
+    }, UPLOAD_RETRY_MS);
+    return true;
+  }
+
+  private expire(key: number): void {
+    const w = this.waits.get(key);
+    const s = this.find(key);
+    if (!w || !s) return;
+    w.expired = true;
+    // One that is getting through is left to finish
+    if (w.again === null && s.progress > 0) return;
+    this.suspend(key);
+    s.error = UNREACHABLE;
+  }
+
   private abort(s: StagedItem): void {
+    this.settleWait(s.key);
     this.aborts.get(s.key)?.();
     this.aborts.delete(s.key);
   }
@@ -337,6 +395,7 @@ export class ComposerAttachments {
     first.status = 'uploading';
     first.progress = 0;
     first.error = null;
+    const uploadId = first.uploadId;
     void (async () => {
       try {
         const file = await this.deps.prepare(first.file, first.crop);
@@ -349,18 +408,25 @@ export class ComposerAttachments {
             c.preview = this.deps.preview(file);
           }
         }
-        const h = this.deps.upload(file, (r) => {
-          const c = this.find(key);
-          if (c) c.progress = r;
-        });
+        const h = this.deps.upload(
+          file,
+          (r) => {
+            const c = this.find(key);
+            if (c) c.progress = r;
+          },
+          uploadId,
+        );
         this.aborts.set(key, h.abort);
         const att = await h.promise;
         if (g !== this.gen) return; // 接続先が変わったあとにできたもの（入れない）
         if (stale()) {
-          void this.deps.discard(att);
+          // A newer try of the same upload gets this very attachment from the server: it is not to be removed
+          const now = this.find(key);
+          if (now?.uploadId !== uploadId || now.status === 'failed') void this.deps.discard(att);
           return;
         }
         this.aborts.delete(key);
+        this.settleWait(key);
         const done = this.find(key);
         if (!done) {
           // 取り消したあとにできたものは、本文に入らないので取り消す
@@ -404,15 +470,21 @@ export class ComposerAttachments {
         this.aborts.delete(key);
         const c = this.find(key);
         if (!c) return; // 取り消したときの中止は、失敗として扱わない
+        // Cut after it began, or the answer lost: it may be stored already
+        const unanswered = e instanceof HttpError && (e.code === 'unknown_outcome' || (e.status >= 200 && e.status < 300));
+        const unreachable = unanswered ? !!this.deps.repeatable?.() : isConnectionFailure(e);
         const message = e instanceof Error ? e.message : String(e);
         if (replacing) {
           // 切り抜きのやり直しが失敗したら、前のもの（本文の埋め込み）と前の切り抜きに戻す
           c.status = 'ready';
           c.crop = replacing.crop;
-          this.deps.toast(`切り抜いた画像を送れませんでした: ${message}`);
+          console.warn(`[attach] could not upload the cropped image: ${message}`);
+          this.deps.toast('切り抜いた画像を送信できませんでした');
         } else {
+          if (unreachable && this.tryLater(key)) return;
+          this.settleWait(key);
           c.status = 'failed';
-          c.error = message;
+          c.error = unreachable || unanswered ? UNREACHABLE : message;
         }
       }
     })();

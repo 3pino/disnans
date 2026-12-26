@@ -52,6 +52,14 @@ class StartCaptureArgs {
 class UpdateCaptureArgs {
   var quality: Double? = null
   var scale: Double? = null
+  /** 自分のプレビューを表示している */
+  var preview: Boolean? = null
+}
+
+@InvokeArg
+class SetWatchingArgs {
+  /** 他の人の映像を表示している */
+  var watching: Boolean = false
 }
 
 @InvokeArg
@@ -94,12 +102,15 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   @Volatile private var resumed = true
   /** 見せられなかった最新の 1 枚（前面に戻ったとき、一度だけ見せる） */
   @Volatile private var heldPreview: CapturedFrame? = null
+  /** いまの画面取得の設定（プレビューを出しているかを伝える先） */
+  @Volatile private var capture: CaptureConfig? = null
 
   private class CaptureRequest(val args: StartCaptureArgs, val relay: RelayRequest?)
   private class RelayRequest(val binding: RelayBinding, val config: RelayConfig)
 
   private val pipListener = Consumer<PictureInPictureModeChangedInfo> { info ->
     inPip = info.isInPictureInPictureMode
+    notePreviewVisible()
     val o = JSObject()
     o.put("active", inPip)
     trigger("pip_change", o)
@@ -110,6 +121,9 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     CaptureService.frameSink = { frame -> deliverFrame(frame) }
     CaptureService.endSink = { id, reason -> onCaptureEnded(id, reason) }
     (activity as? OnPictureInPictureModeChangedProvider)?.addOnPictureInPictureModeChangedListener(pipListener)
+    ViewerWatchHost.install(activity)
+    ViewerWatchHost.show(false)
+    ViewerWatchHost.visible(true)
   }
 
   override fun onDestroy() {
@@ -122,7 +136,11 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     gate.clear()
     stopRelay("activity_destroyed")
     heldPreview = null
+    capture = null
     CaptureService.stop(activity)
+    // 通話が続いても、もう誰も見ていない
+    ViewerWatchHost.show(false)
+    ViewerWatchHost.visible(false)
   }
 
   /**
@@ -133,6 +151,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
    */
   override fun onPause() {
     resumed = false
+    notePreviewVisible()
     if (!RelayPolicy.keepWebViewActive(inPip, CaptureService.running, relay != null)) return
     // 送信のレンダラーを、表示されていなくても下げない（API 26 以上）
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -145,9 +164,40 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   /** 前面に戻った。見せられなかった最新の 1 枚を、一度だけ見せる */
   override fun onResume() {
     resumed = true
+    ViewerWatchHost.visible(true)
     val held = heldPreview
     heldPreview = null
     if (held != null) deliverFrame(held)
+    notePreviewVisible()
+  }
+
+  /** 停止していた画面が戻る。onResume を通らないことがある（分割画面で選ばれていないとき）ので、ここでも表示にする */
+  @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+  override fun onRestart() {
+    ViewerWatchHost.visible(true)
+  }
+
+  /** 画面が表示されなくなった（別のアプリ・画面の消灯・小窓を閉じた） */
+  // onStop(activity) は AppCompatActivity が要り、このプラグインからは見えないので古いほうを使う
+  @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+  override fun onStop() {
+    ViewerWatchHost.visible(false)
+  }
+
+  /** 自分のプレビューを画面に出せるか（前面・小窓）。出せるようになったら、いまの画面を 1 枚作る */
+  private fun notePreviewVisible() {
+    val c = capture ?: return
+    val visible = RelayPolicy.previewVisible(resumed, inPip)
+    if (visible == c.previewVisible) return
+    c.previewVisible = visible
+    if (visible && c.previewShown) CaptureService.refresh(c)
+  }
+
+  /** 他の人の映像を表示しているか（JS）。相手への screen.watch はネイティブが送る */
+  @Command
+  fun setWatching(invoke: Invoke) {
+    ViewerWatchHost.show(invoke.parseArgs(SetWatchingArgs::class.java).watching)
+    invoke.resolve()
   }
 
   // ---- 画面のキャプチャ ----
@@ -174,7 +224,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     try {
       // 許可を待っている要求が、もう一つあるなら受け付けない（結果を取り違えないため）
       if (gate.isBusy()) {
-        invoke.reject("別の画面の共有の確認を待っています", "busy")
+        invoke.reject("別の画面共有の確認中", "busy")
         return
       }
       var relayReq: RelayRequest? = null
@@ -192,7 +242,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
           }
           val read = ShareRelayHost.readBinding(activity)
           if (read is BindingRead.Unavailable) {
-            invoke.reject("通話の状態を読めなかったため、画面を中継できません", "unavailable")
+            invoke.reject("通話の状態を読み込めないため、画面を中継できません", "unavailable")
             return
           }
           val b = RelayPolicy.callOf(read)
@@ -204,7 +254,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
         }
       }
       if (!gate.begin(invoke, args.captureId, CaptureRequest(args, relayReq))) {
-        invoke.reject("別の画面の共有の確認を待っています", "busy")
+        invoke.reject("別の画面共有の確認中", "busy")
         return
       }
       // 持ち主は、許可待ちの時点で今の番号に替わる（古い画面取得への停止は、もう届かない）
@@ -237,6 +287,8 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
       return
     }
     val cfg = CaptureConfig.from(p.payload.args, p.payload.relay?.binding)
+    cfg.previewVisible = RelayPolicy.previewVisible(resumed, inPip)
+    capture = cfg
     try {
       var host: ShareRelayHost? = null
       val rr = p.payload.relay
@@ -245,13 +297,13 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
         val read = ShareRelayHost.readBinding(activity)
         if (read is BindingRead.Unavailable) {
           CaptureService.owner.release(p.captureId)
-          invoke.reject("通話の状態を読めなかったため、画面の共有を開始しませんでした", "unavailable")
+          invoke.reject("通話の状態を読み込めないため、画面の共有を開始できませんでした", "unavailable")
           return
         }
         val now = RelayPolicy.callOf(read)
         if (now == null || !RelayPolicy.revalidate(rr.binding, read)) {
           CaptureService.owner.release(p.captureId)
-          invoke.reject("通話が変わったため、画面の共有をやめました", "call_changed")
+          invoke.reject("通話が変わったため、画面の共有を中止しました", "call_changed")
           return
         }
         val id = cfg.captureId
@@ -259,6 +311,10 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
           activity, rr.config, cfg.fps,
           { CaptureService.lowerQualityForRelay(cfg) },
           { code -> relayEnded(id, code) },
+          { wanted ->
+            cfg.relayWanted = wanted
+            if (wanted) CaptureService.refresh(cfg)
+          },
         )
         if (!h.begin(now)) {
           CaptureService.owner.release(p.captureId)
@@ -273,7 +329,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
         if (!RelayPolicy.revalidate(rr.binding, again)) {
           stopRelay("call_changed")
           CaptureService.owner.release(p.captureId)
-          invoke.reject("通話が変わったため、画面の共有をやめました", "call_changed")
+          invoke.reject("通話が変わったため、画面の共有を中止しました", "call_changed")
           return
         }
       }
@@ -294,6 +350,12 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     val id = invoke.getArgs().optLong("captureId", 0L)
     if (CaptureService.owner.accepts(id)) {
       CaptureService.update(args.quality, args.scale)
+      val shown = args.preview
+      val c = capture
+      if (shown != null && c != null && c.captureId == id) {
+        c.previewShown = shown
+        if (shown) CaptureService.refresh(c)
+      }
     }
     invoke.resolve()
   }
@@ -312,6 +374,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     CaptureService.cancelReservation(id)
     stopRelay("user_stop")
     clearPreview()
+    capture = null
     CaptureService.stop(activity)
     CaptureService.owner.release(id)
     invoke.resolve()
@@ -414,7 +477,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
         if (bmp != null) {
           Thread({ resolveSnapshot(invoke, bmp, args) }, "disnans-snapshot-encode").start()
         } else {
-          invoke.reject("画面を撮れませんでした（${error ?: "原因不明"}）")
+          invoke.reject("画面を撮影できませんでした: ${error ?: "原因不明"}")
         }
       } else {
         bmp?.recycle()
@@ -492,7 +555,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     } catch (t: Throwable) {
       thread.quitSafely()
       bmp.recycle()
-      cb(null, "PixelCopy を使えません（${describeThrowable(t)}）")
+      cb(null, "PixelCopy を使用できません: ${describeThrowable(t)}")
     }
   }
 
@@ -527,7 +590,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
       val out = ByteArrayOutputStream()
       if (!bmp.compress(Bitmap.CompressFormat.JPEG, (args.quality * 100).toInt().coerceIn(1, 100), out)) {
         bmp.recycle()
-        invoke.reject("画面を撮れませんでした（JPEG にできませんでした）")
+        invoke.reject("画面を撮影できませんでした: JPEG にできませんでした")
         return
       }
       val o = JSObject()
@@ -538,7 +601,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
       bmp.recycle()
       invoke.resolve(o)
     } catch (t: Throwable) {
-      invoke.reject("画面を撮れませんでした（画像にできません: ${describeThrowable(t)}）")
+      invoke.reject("画面を撮影できませんでした: 画像にできません: ${describeThrowable(t)}")
     }
   }
 
@@ -566,7 +629,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     PixelCopy.ERROR_UNKNOWN -> "不明なエラー (ERROR_UNKNOWN)"
     PixelCopy.ERROR_TIMEOUT -> "時間切れ (ERROR_TIMEOUT)"
     PixelCopy.ERROR_SOURCE_NO_DATA -> "画面がまだ描かれていません (ERROR_SOURCE_NO_DATA)"
-    PixelCopy.ERROR_SOURCE_INVALID -> "画面を読めません (ERROR_SOURCE_INVALID)"
+    PixelCopy.ERROR_SOURCE_INVALID -> "画面を読み込めません (ERROR_SOURCE_INVALID)"
     PixelCopy.ERROR_DESTINATION_INVALID -> "画像の領域が不正です (ERROR_DESTINATION_INVALID)"
     else -> "コード $result"
   }

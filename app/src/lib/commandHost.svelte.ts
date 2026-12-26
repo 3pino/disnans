@@ -110,7 +110,7 @@ function builtinCommands(host: CommandHost): AppCommand[] {
     },
     {
       id: id('take-photo'),
-      name: '写真を撮る',
+      name: '写真を撮影',
       icon: Camera,
       description: 'カメラで写真を撮って、チャットに添付する',
       run: async () => {

@@ -204,12 +204,12 @@ describe('失敗の文', () => {
     expect(downloadFailureText({ code: 'permission', message: 'x' })).toBe('ダウンロードできませんでした: 保存先に書き込めませんでした');
     expect(downloadFailureText({ code: 'no_space', message: 'x' })).toBe('ダウンロードできませんでした: 保存先の空き容量が足りません');
     expect(downloadFailureText({ code: 'not_found', status: 404, message: 'x' })).toBe('ダウンロードできませんでした: ファイルが見つかりません');
-    expect(downloadFailureText({ code: 'http_500', status: 500, message: 'x' })).toBe('ダウンロードできませんでした: サーバーから受け取れませんでした');
+    expect(downloadFailureText({ code: 'http_500', status: 500, message: 'x' })).toBe('ダウンロードできませんでした: サーバーから受信できませんでした');
     expect(downloadFailureText('oops')).toBe('ダウンロードできませんでした');
   });
 
   it('開けなかったときの文', () => {
-    expect(openFailureText({ code: 'not_found' })).toBe('ファイルが見つかりません（もう一度ダウンロードしてください）');
+    expect(openFailureText({ code: 'not_found' })).toBe('ファイルが見つかりません');
     expect(openFailureText({ code: 'open_failed' })).toBe('ファイルを開けませんでした');
   });
 });

@@ -57,6 +57,10 @@ mod os_drop_sessions;
 #[cfg(desktop)]
 mod os_drop_walk;
 
+// Tells the page whether the window can be seen (hidden to the tray or minimized)
+#[cfg(desktop)]
+mod window_shown;
+
 // Linux の画面共有: portal / PipeWire。静止画のプレビューとは別の取得経路
 #[cfg(target_os = "linux")]
 mod linux_capture;
@@ -71,7 +75,7 @@ fn read_shared_file(path: String) -> Result<tauri::ipc::Response, String> {
     if !p.ancestors().skip(1).any(|a| a.file_name().is_some_and(|n| n == "disnans-share")) {
         return Err("共有されたファイルではありません".into());
     }
-    let bytes = std::fs::read(&p).map_err(|e| format!("共有されたファイルを読めません: {e}"))?;
+    let bytes = std::fs::read(&p).map_err(|e| format!("共有されたファイルを読み込めません: {e}"))?;
     let _ = std::fs::remove_file(&p);
     if let Some(dir) = p.parent() {
         // 共有1回分のフォルダが空になったら消す
@@ -149,6 +153,7 @@ fn show_main_window(app: &tauri::AppHandle) {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
+        window_shown::update(app);
     }
 }
 
@@ -241,6 +246,7 @@ macro_rules! shared_handler {
             api_bridge::api_device_delete,
             api_bridge::api_mark_read,
             api_bridge::api_update_session,
+            api_bridge::api_cancel_send,
             api_bridge::api_delete_plugin,
             api_bridge::api_sample_notification,
             api_bridge::api_plugin_post_message,
@@ -282,6 +288,7 @@ macro_rules! desktop_handler {
             snapshot::screen_snapshot,
             dev_cli::dev_cli_claim_request,
             dev_cli::dev_cli_submit_result,
+            window_shown::window_shown,
             $($extra)*
         )
     };
@@ -414,13 +421,20 @@ pub fn run() {
     #[cfg(desktop)]
     {
         builder = builder.manage(os_drop::OsDropState::default());
+        builder = builder.manage(window_shown::WindowShown::default());
         builder = builder.on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
-                use tauri::Emitter;
+                use tauri::{Emitter, Manager};
                 api.prevent_close();
                 let _ = window.hide();
                 // The page may not learn that it is hidden: tell it, so that it stops a video
                 let _ = window.emit(WINDOW_CLOSED_EVENT, ());
+                window_shown::update(window.app_handle());
+            }
+            // Minimize and restore arrive as a resize; the focus also changes with them
+            tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(_) => {
+                use tauri::Manager;
+                window_shown::update(window.app_handle());
             }
             // Linux のネイティブのドロップ（dragDropEnabled）。ドロップされたパスを覚え、JS へ根のみを伝える
             tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop {

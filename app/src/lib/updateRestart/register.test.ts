@@ -12,7 +12,7 @@ vi.mock('../plugins/host.svelte', async () => ({ pluginHost: (await import('../.
 
 const { pluginViews } = await import('../../test-support/pluginViews.svelte');
 const { call } = await import('../call/instance.svelte');
-const { setServerUrl } = await import('../config');
+const { getServerUrl, setServerUrl } = await import('../config');
 const { client } = await import('../stores/client.svelte');
 const { reply } = await import('../stores/reply.svelte');
 const { ui } = await import('../stores/ui.svelte');
@@ -224,28 +224,32 @@ describe('saving and restoring', () => {
     expect(ui.panel).toBeNull();
   });
 
-  it('keeps unsent messages without sending them, and no "send again" for one that may have arrived', async () => {
+  /** The messages as a released version (up to v0.2.98) put them into an update */
+  function released(...messages: [string, boolean][]): Saved {
+    const value = messages.map(([client_id, unknown]) => ({
+      client_id, author_id: 'me', body: `body of ${client_id}`, reply_to: null, reply_preview: null, created_at: 1, silent: false, unknown,
+    }));
+    return { state: null, keep: { messages: { server: getServerUrl(), user: 'me', value } } };
+  }
+
+  it('leaves unsent messages out: they are on the device already', async () => {
     const first = start();
     await settle();
-    pending().push(
-      message('failed'),
-      message('unknown', { sent: true, failed: false, unknown: true }),
-      message('in-flight', { sent: true, failed: false, busy: true }),
-    );
-    const saved = await first.save();
-    freshApp();
+    pending().push(message('failed'), message('unknown', { sent: true, failed: false, unknown: true }));
+    expect((await first.save()).keep).toBeNull();
+  });
 
+  it('brings back what a released version kept without sending it, and no "send again" for what may have arrived', async () => {
     const send = vi.spyOn(client, 'send');
-    start(saved);
+    start(released(['failed', false], ['unknown', true]));
     await settle();
     expect(pending().map((p) => [p.client_id, p.failed, p.unknown, p.busy])).toEqual([
       ['failed', true, false, false],
       ['unknown', false, true, false],
-      ['in-flight', false, true, false],
     ]);
     expect(send).not.toHaveBeenCalled();
     send.mockRestore();
-  }, 10_000);
+  });
 
   it('hands over what it holds in the background without waiting for sends, and again as that changes', async () => {
     const first = start();
@@ -276,41 +280,15 @@ describe('saving and restoring', () => {
     expect((await saving).keep).toBeNull();
   });
 
-  it('does not bring back a message that was posted or discarded after it was saved (Android goes on running)', async () => {
-    const first = start();
-    await settle();
-    pending().push(message('a'), message('b'), message('c'));
-    const saved = await first.save();
-    flushSync();
-    client.timeline().discardPending('a');
-    pending()[0].busy = true;
-    pending()[0].failed = false;
-    flushSync();
-    stop();
-    freshApp();
-
-    start(saved);
+  it('follows what a released version noted after its save (Android went on running)', async () => {
+    localStorage.setItem('disnans.update.messages', JSON.stringify({ a: 'gone', b: 'unknown', c: 'failed' }));
+    start(released(['a', false], ['b', false], ['c', true]));
     await settle();
     expect(pending().map((p) => [p.client_id, p.failed, p.unknown])).toEqual([
       ['b', false, true],
       ['c', true, false],
     ]);
-  });
-
-  it('offers "send again" for a message that turned out not to be posted after it was saved', async () => {
-    const first = start();
-    await settle();
-    pending().push(message('a', { sent: true, failed: false, unknown: true }));
-    const saved = await first.save();
-    flushSync();
-    Object.assign(pending()[0], { sent: false, failed: true, unknown: false });
-    flushSync();
-    stop();
-    freshApp();
-
-    start(saved);
-    await settle();
-    expect(pending().map((p) => [p.failed, p.unknown])).toEqual([[true, false]]);
+    expect(localStorage.getItem('disnans.update.messages')).toBeNull();
   });
 
   it('keeps the reply target and the edit that was open', async () => {
@@ -361,15 +339,12 @@ describe('saving and restoring', () => {
     const first = start();
     await settle();
     client.timeline().messages = [posted];
-    pending().push(message('resent'), message('posted'), message('left'));
     reply.set(posted);
     ui.editing = 'm1';
     openEditor('m1', () => 'the old text');
     const saved = await first.save();
     flushSync();
-    // The install is cancelled. One is sent again and awaits its echo, one is posted, the reply is sent, the edit saved
-    Object.assign(pending()[0], { sent: true, failed: false });
-    client.timeline().discardPending('posted');
+    // The install is cancelled. The reply is sent, the edit saved
     reply.clear();
     ui.editing = null;
     flushSync();
@@ -385,10 +360,6 @@ describe('saving and restoring', () => {
 
     start(saved);
     await settle();
-    expect(pending().map((p) => [p.client_id, p.failed, p.unknown])).toEqual([
-      ['resent', false, true],
-      ['left', true, false],
-    ]);
     expect(reply.get()).toBeNull();
     expect(ui.editing).toBeNull();
   });
@@ -502,7 +473,6 @@ describe('saving and restoring', () => {
     const first = start(undefined, stash);
     await settle();
     client.timeline().messages = [posted];
-    pending().push(message('a'));
     reply.set(posted);
     ui.editing = 'm1';
     openEditor('m1', () => 'changed');
@@ -514,7 +484,6 @@ describe('saving and restoring', () => {
       connect();
       const app = start(saved, stash);
       await settle();
-      expect(pending()).toEqual([]);
       expect(reply.get()).toBeNull();
       expect(ui.editing).toBeNull();
       expect(composerHandoff.restored).toBeNull();
@@ -528,11 +497,10 @@ describe('saving and restoring', () => {
     start(saved, stash);
     await settle();
     // Nobody is connected yet
-    expect(pending()).toEqual([]);
+    expect(reply.get()).toBeNull();
     client.me = user('me');
     flushSync();
     await settle();
-    expect(pending().map((p) => p.client_id)).toEqual(['a']);
     expect(reply.get()?.id).toBe('m1');
     expect(ui.editing).toBe('m1');
     expect(composerHandoff.restored!.files).toHaveLength(1);

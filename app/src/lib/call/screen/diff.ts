@@ -38,7 +38,12 @@ export function isBlankFrame(data: ArrayLike<number>): boolean {
   return true;
 }
 
+/** 前に送った画面から変わったか */
+export function isChanged(diff: number, peak = 0): boolean {
+  return diff > DIFF_THRESHOLD || peak > PEAK_THRESHOLD;
+}
+
 /** フレームを送るか（変わったとき・強制・送ってから十分たったとき） */
-export function shouldSend(o: { diff: number; peak?: number; sinceSentMs: number; force: boolean }): boolean {
-  return o.force || o.diff > DIFF_THRESHOLD || (o.peak ?? 0) > PEAK_THRESHOLD || o.sinceSentMs >= KEEPALIVE_FRAME_MS;
+export function shouldSend(o: { diff: number; peak?: number; sinceSentMs: number; force: boolean; keepaliveMs?: number }): boolean {
+  return o.force || isChanged(o.diff, o.peak) || o.sinceSentMs >= (o.keepaliveMs ?? KEEPALIVE_FRAME_MS);
 }

@@ -73,6 +73,8 @@ export function fixtureScript({ server, ignored = Object.keys(IGNORED_IPC), plat
     'plugin:clipboard-manager|read_text': () => '',
     'plugin:clipboard-manager|read_image': () => { throw 'no image'; },
     'plugin:resources|close': () => null,
+    // デスクトップ: 窓が見えているか（画面共有が読む）
+    window_shown: () => true,
     // Android の起動時に呼ばれるもの（戻り値は、何も起きていない状態）
     'plugin:system-bars|set_navigation_bar_hidden': () => null,
     'plugin:system-bars|set_style': () => null,

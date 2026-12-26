@@ -44,7 +44,7 @@ export function loadSnapshotCanvas(dataUrl: string): Promise<{ canvas: HTMLCanva
       const width = img.naturalWidth;
       const height = img.naturalHeight;
       if (width <= 0 || height <= 0) {
-        reject(new AppError('画像の大きさが分かりません'));
+        reject(new AppError('画像の大きさを取得できません'));
         return;
       }
       const canvas = document.createElement('canvas');
@@ -52,13 +52,13 @@ export function loadSnapshotCanvas(dataUrl: string): Promise<{ canvas: HTMLCanva
       canvas.height = height;
       const ctx = canvas.getContext('2d');
       if (!ctx) {
-        reject(new AppError('canvas を使えません'));
+        reject(new AppError('canvas を使用できません'));
         return;
       }
       ctx.drawImage(img, 0, 0, width, height);
       resolve({ canvas, width, height });
     };
-    img.onerror = () => reject(new AppError('画像を読めませんでした'));
+    img.onerror = () => reject(new AppError('画像を読み込めませんでした'));
     img.src = dataUrl;
   });
 }

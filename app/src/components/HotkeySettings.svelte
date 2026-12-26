@@ -148,7 +148,7 @@
       {:else}
         <div class="hotkey-settings-slash">
           <span class="muted">スラッシュコマンド /{slash}</span>
-          <IconButton label={`${c.name} のスラッシュコマンド名を変える`} class="hotkey-settings-slash-edit" onclick={() => startSlashEdit(c)}>
+          <IconButton label={`${c.name} のスラッシュコマンド名を変更`} class="hotkey-settings-slash-edit" onclick={() => startSlashEdit(c)}>
             <Pencil size={14} />
           </IconButton>
           {#if hasSlashAlias(c)}

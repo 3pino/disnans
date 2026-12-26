@@ -826,10 +826,12 @@ async fn watch_reports_events_gap_and_reconnect_generation() {
             generation,
             me,
             users,
+            dedupes_client_id,
         } => {
             assert_eq!(generation, 1);
             assert_eq!(me.login_name, "alice@test");
             assert_eq!(users.len(), 1);
+            assert!(!dedupes_client_id, "a hello without the field");
         }
         other => panic!("unexpected item: {other:?}"),
     }
@@ -1322,6 +1324,93 @@ async fn session_refuses_duplicate_pending_id_and_times_out_unacked_sends() {
     session.close().await;
 }
 
+/// `fast_tuning` that soon gives up on a connection that does not answer the ping.
+fn probing_tuning() -> Tuning {
+    Tuning {
+        probe_timeout: Duration::from_millis(200),
+        ..fast_tuning()
+    }
+}
+
+#[tokio::test]
+async fn a_connection_that_stops_answering_is_replaced_after_a_send_times_out() {
+    let seen = new_seen();
+    // Stays open and says nothing, neither to the first send nor to the ping after it
+    let server = serve_chat(seen.clone(), |event| match event {
+        ClientEvent::MessageSend { body, .. } if body != "lost" => vec![ack(event)],
+        _ => vec![],
+    })
+    .await;
+    let mut session = start_session(&server, probing_tuning()).await;
+    let sender = session.sender();
+    assert!(matches!(
+        next_session(&mut session).await,
+        WatchItem::Connected { generation: 1, .. }
+    ));
+    assert!(matches!(
+        sender
+            .send("c-lost", "lost", false, Duration::from_millis(100))
+            .await,
+        SendOutcome::Unknown {
+            reason: UnknownReason::Timeout,
+            ..
+        }
+    ));
+    assert!(matches!(
+        next_session(&mut session).await,
+        WatchItem::Gap { generation: 1, .. }
+    ));
+    assert!(matches!(
+        next_session(&mut session).await,
+        WatchItem::Connected { generation: 2, .. }
+    ));
+    assert!(matches!(
+        sender.send("c-next", "next", false, WAIT).await,
+        SendOutcome::Confirmed { .. }
+    ));
+    session.close().await;
+}
+
+#[tokio::test]
+async fn a_connection_that_answers_the_ping_is_kept_after_a_send_times_out() {
+    let seen = new_seen();
+    let server = serve_chat(seen.clone(), |event| match event {
+        ClientEvent::Ping => vec![Step::Event(ServerEvent::Pong)],
+        ClientEvent::MessageSend { body, .. } if body != "slow" => vec![ack(event)],
+        _ => vec![],
+    })
+    .await;
+    let mut session = start_session(&server, probing_tuning()).await;
+    let sender = session.sender();
+    assert!(matches!(
+        sender
+            .send("c-slow", "slow", false, Duration::from_millis(100))
+            .await,
+        SendOutcome::Unknown {
+            reason: UnknownReason::Timeout,
+            ..
+        }
+    ));
+    // Past the probe: the connection is the same
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(matches!(
+        sender.send("c-next", "next", false, WAIT).await,
+        SendOutcome::Confirmed { .. }
+    ));
+    assert!(matches!(
+        next_session(&mut session).await,
+        WatchItem::Connected { generation: 1, .. }
+    ));
+    assert!(matches!(
+        next_session(&mut session).await,
+        WatchItem::Event {
+            generation: 1,
+            event: ServerEvent::Pong,
+        }
+    ));
+    session.close().await;
+}
+
 #[tokio::test]
 async fn closing_the_session_settles_pending_sends_and_later_sends_are_not_sent() {
     let server = serve_chat(new_seen(), |_| vec![]).await;
@@ -1429,6 +1518,7 @@ fn outgoing_request(event: &ClientEvent) -> Option<SendRequest> {
             attachment_ids: attachment_ids.clone(),
             reply_to: reply_to.clone(),
             silent: *silent,
+            resend: false,
         }),
         _ => None,
     }
@@ -1618,11 +1708,97 @@ async fn emit_and_send_while_reconnecting_are_refused_without_writing() {
     );
     assert!(matches!(
         sender.send("c-off", "x", false, WAIT).await,
-        SendOutcome::NotSent { .. }
+        SendOutcome::NotSent { offline: true, .. }
+    ));
+    // Refused for what it is, not for want of a connection
+    assert!(matches!(
+        sender.send("c-empty", " ", false, WAIT).await,
+        SendOutcome::NotSent { offline: false, .. }
     ));
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert!(seen.lock().unwrap().is_empty());
     session.close().await;
+}
+
+/// A server whose `hello` says (or not) that it recognizes a resent `client_id`, confirming every send.
+async fn serve_features(seen: Seen, dedupes: bool) -> ServerUrl {
+    serve(move |_, stream| {
+        let seen = seen.clone();
+        async move {
+            let Ok(mut socket) = accept_async(stream).await else {
+                return;
+            };
+            let mut frame = serde_json::to_value(hello()).unwrap();
+            if dedupes {
+                frame["dedupes_client_id"] = serde_json::Value::Bool(true);
+            }
+            let _ = socket
+                .send(WsMessage::Text(frame.to_string().into()))
+                .await;
+            while let Some(event) = read_client(&mut socket).await {
+                seen.lock().unwrap().push(event.clone());
+                if let Step::Event(answer) = ack(&event) {
+                    let _ = socket.send(json(&answer)).await;
+                }
+            }
+        }
+    })
+    .await
+}
+
+fn resend() -> SendRequest {
+    SendRequest {
+        body: "again".into(),
+        resend: true,
+        ..SendRequest::default()
+    }
+}
+
+#[tokio::test]
+async fn a_resend_is_written_only_to_a_server_that_recognizes_it() {
+    for dedupes in [false, true] {
+        let seen = new_seen();
+        let server = serve_features(seen.clone(), dedupes).await;
+
+        let mut conn = connect(&server).await;
+        assert_eq!(conn.dedupes_client_id(), dedupes);
+        let outcome = conn.send_request_with_id("c-conn", resend(), WAIT).await;
+        assert_eq!(
+            matches!(outcome, SendOutcome::Confirmed { .. }),
+            dedupes,
+            "{outcome:?}"
+        );
+        conn.close().await;
+
+        let mut session = start_session(&server, Tuning::DEFAULT).await;
+        match next_session_raw(&mut session).await {
+            WatchItem::Connected {
+                dedupes_client_id, ..
+            } => assert_eq!(dedupes_client_id, dedupes),
+            other => panic!("unexpected item: {other:?}"),
+        }
+        let outcome = session
+            .sender()
+            .send_request("c-session", resend(), WAIT)
+            .await;
+        match outcome {
+            SendOutcome::Confirmed { .. } => assert!(dedupes),
+            SendOutcome::NotSent { offline, .. } => assert!(!dedupes && offline),
+            other => panic!("unexpected outcome: {other:?}"),
+        }
+        // A first send goes to either
+        assert!(matches!(
+            session.sender().send("c-first", "x", false, WAIT).await,
+            SendOutcome::Confirmed { .. }
+        ));
+        let expected: &[&str] = if dedupes {
+            &["c-conn", "c-session", "c-first"]
+        } else {
+            &["c-first"]
+        };
+        assert_eq!(sent_ids(&seen), expected);
+        session.close().await;
+    }
 }
 
 #[tokio::test]

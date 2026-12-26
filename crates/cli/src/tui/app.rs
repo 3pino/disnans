@@ -1091,7 +1091,7 @@ impl App {
         self.bindings = bindings;
         if !warnings.is_empty() {
             self.notice = Some(format!(
-                "キー設定の一部を使えません: {}",
+                "キー設定の一部を使用できません: {}",
                 warnings.join(" / ")
             ));
         }
@@ -1496,7 +1496,7 @@ impl App {
             // 初期の選択は「やめる」。送るには、送る側へ動かして決定する。
             self.modals.push(Modal::Dialog(Dialog::confirm(
                 "二重投稿の確認",
-                "前回の送信は結果が不明で、実は成功している可能性があります。送ると二重投稿になるかもしれません。",
+                "前回の送信の結果は不明です。再送すると二重投稿になる可能性があります",
                 "やめる",
                 "送る",
                 if silent {
@@ -1731,7 +1731,7 @@ impl App {
             SendResult::NotSent { reason } => {
                 self.send = SendState::Idle;
                 self.notice = Some(format!(
-                    "送信していません: {}。入力は残してあります",
+                    "{}。入力は残してあります",
                     super::sanitize::inline(&reason)
                 ));
             }
@@ -1775,8 +1775,8 @@ impl App {
             Err(reason) => {
                 let reason = super::sanitize::inline(&reason);
                 self.history_error = Some(match purpose {
-                    HistoryPurpose::Older => format!("古い履歴を読めませんでした: {reason}"),
-                    _ => format!("履歴を読めませんでした: {reason} (Ctrl+R で再取得)"),
+                    HistoryPurpose::Older => format!("古い履歴を読み込めませんでした: {reason}"),
+                    _ => format!("履歴を読み込めませんでした: {reason} (Ctrl+R で再取得)"),
                 });
                 return;
             }

@@ -37,11 +37,14 @@ class ShareRelayCoreTest {
     var oversize = 0
     val ended = ArrayList<String>()
     private var frameEmits = 0
+    /** 自分以外の参加者（合図の無い相手は、見ているとみなす） */
+    var others: Set<String> = setOf("a")
+    val demands = ArrayList<Boolean>()
 
     class Sent(val at: Long, val name: String, val payload: String)
 
     override fun binding(): BindingRead =
-      if (unavailable) BindingRead.Unavailable else bind?.let { BindingRead.Call(it) } ?: BindingRead.NoCall
+      if (unavailable) BindingRead.Unavailable else bind?.let { BindingRead.Call(it, others) } ?: BindingRead.NoCall
 
     override fun emit(b: RelayBinding, name: String, payloadJson: String): RelayEmit {
       if (name == FRAME) frameEmits++
@@ -57,6 +60,10 @@ class ShareRelayCoreTest {
 
     override fun onEnded(code: String) {
       ended.add(code)
+    }
+
+    override fun onDemand(wanted: Boolean) {
+      demands.add(wanted)
     }
 
     fun frames(): List<Sent> = sent.filter { it.name == FRAME }
@@ -311,6 +318,22 @@ class ShareRelayCoreTest {
     assertEquals(1L, relay.counters.get(RelayCount.DROPPED_REFUSED))
   }
 
+  @Test fun aCutFrameIsResentSoonWhenPeersSendWatchSignals() {
+    val port = FakePort()
+    val relay = ShareRelay(names(), 5, port)
+    port.bind = active()
+    relay.start(active(), 0, setOf("a"))
+    relay.onWatch(SESSION, 1L, "a", true, 0)
+    relay.offer(gen(20_000), 0)
+    port.refuseFrom = 2
+    run(relay, port, 0, 1_000)
+    assertEquals(1, port.frames().size)
+    port.refuseFrom = Int.MAX_VALUE
+    // 画面が変わらなくても、2 秒後に全部を再送する
+    run(relay, port, 1_000, 3_000)
+    assertEquals(4, port.frames().size)
+  }
+
   @Test fun partialFrameExpiresWhenTheQueueStaysBlocked() {
     val port = FakePort()
     val relay = ShareRelay(names(), 5, port)
@@ -400,6 +423,95 @@ class ShareRelayCoreTest {
     val again = port.frames().last()
     assertEquals(first.payload.substringAfter("\"d\":"), again.payload.substringAfter("\"d\":"))
     assertTrue(ObjectMapper().readTree(again.payload).get("f").asLong() > ObjectMapper().readTree(first.payload).get("f").asLong())
+  }
+
+  // ---- 見ている人に合わせた送り（screen.watch） ----
+
+  /** 相手 a が 3 秒ごとに合図を送りながら、時計を進める */
+  private fun runWatching(relay: ShareRelay, port: FakePort, on: Boolean, fromMs: Long, toMs: Long, onTick: (Long) -> Unit = {}) {
+    var next = fromMs
+    run(relay, port, fromMs, toMs) { t ->
+      if (t >= next) {
+        relay.onWatch(SESSION, 1L, "a", on, t)
+        next = t + 3_000L
+      }
+      onTick(t)
+    }
+  }
+
+  @Test fun aloneInTheCallSendsOnlyTheState() {
+    val port = FakePort()
+    port.others = emptySet()
+    val relay = ShareRelay(names(), 5, port)
+    port.bind = active()
+    relay.start(active(), 0, emptySet())
+    relay.offer(gen(300), 0)
+    run(relay, port, 0, 10_000)
+    assertTrue(port.frames().isEmpty())
+    assertTrue(port.states().size >= 3)
+    assertEquals(listOf(false), port.demands)
+  }
+
+  @Test fun nobodyWatchingSendsNoFramesUntilSomeoneDoes() {
+    val port = FakePort()
+    val relay = ShareRelay(names(), 5, port)
+    port.bind = active()
+    relay.start(active(), 0, setOf("a"))
+    runWatching(relay, port, on = false, fromMs = 0, toMs = 60_000) { t -> relay.offer(gen(300, seed = t + 1), t) }
+    assertTrue(port.frames().isEmpty())
+    assertTrue(port.states().size >= 19)
+    assertEquals(listOf(false), port.demands)
+
+    // 見始めた: 取得側に画像を頼み、届いた 1 枚をすぐ送る
+    relay.onWatch(SESSION, 1L, "a", true, 60_000)
+    port.clock = 60_000
+    relay.step(60_000)
+    assertEquals(listOf(false, true), port.demands)
+    relay.offer(gen(300, seed = 5L), 60_100)
+    run(relay, port, 60_100, 62_000)
+    assertEquals(1, port.frames().size)
+    assertTrue(port.frames().single().at <= 62_000)
+  }
+
+  @Test fun aStillScreenIsResentOnceThenRarelyWhenEveryPeerSendsSignals() {
+    val port = FakePort()
+    val relay = ShareRelay(names(), 5, port)
+    port.bind = active()
+    relay.start(active(), 0, setOf("a"))
+    relay.offer(gen(300), 0)
+    runWatching(relay, port, on = true, fromMs = 0, toMs = 63_000)
+    assertEquals(listOf(0L, 2_000L, 32_000L, 62_000L), port.frames().map { it.at })
+  }
+
+  @Test fun anOldPeerKeepsTheFiveSecondKeepalive() {
+    val port = FakePort()
+    port.others = setOf("a", "old")
+    val relay = ShareRelay(names(), 5, port)
+    port.bind = active()
+    relay.start(active(), 0, setOf("a", "old"))
+    relay.offer(gen(300), 0)
+    runWatching(relay, port, on = false, fromMs = 0, toMs = 16_000)
+    assertEquals(listOf(0L, 5_000L, 10_000L, 15_000L), port.frames().map { it.at })
+    assertTrue(port.demands.isEmpty())
+  }
+
+  @Test fun signalsFromAnotherCallAreIgnoredAndAResumeSendsAgain() {
+    val port = FakePort()
+    val relay = ShareRelay(names(), 5, port)
+    port.bind = active()
+    relay.start(active(), 0, setOf("a"))
+    relay.onWatch("other", 1L, "a", false, 0)
+    relay.onWatch(SESSION, 9L, "a", false, 0)
+    relay.step(0)
+    assertTrue(port.demands.isEmpty())
+    relay.onWatch(SESSION, 1L, "a", false, 100)
+    relay.step(100)
+    assertEquals(listOf(false), port.demands)
+    port.bind = active().copy(listed = false)
+    relay.step(200)
+    port.bind = active()
+    relay.step(300)
+    assertEquals("the signals are forgotten after a reconnect", listOf(false, true), port.demands)
   }
 
   @Test fun onlyTheFrameAndStateNamesAreEverEmitted() {

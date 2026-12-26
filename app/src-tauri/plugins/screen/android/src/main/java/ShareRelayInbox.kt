@@ -1,13 +1,16 @@
 package dev.disnans.screen
 
+/** 相手 1 人の「見ている・見ていない」（screen.watch） */
+data class ViewerSignal(val session: String, val generation: Long, val peer: String, val on: Boolean)
+
 /**
  * 中継への受信キュー（純粋）。受け取ったものは、上限のある形で持つ。
- * フレームは最新の 1 枚だけ。通話の出来事（人の一覧・問い合わせ）は、合わせて 1 つずつ。
+ * フレームは最新の 1 枚だけ。通話の出来事（人の一覧・問い合わせ）は、合わせて 1 つずつ。見ているかの合図は、相手ごとに最新の値。
  * 実行を起こすのは、起きていないときの 1 回だけ（未処理の実行が積み上がらない）。閉じたら、未処理分を捨てて以後は受けない。
  */
 class RelayInbox {
   /** 1 回の実行で、まとめて取り出したもの */
-  class Batch(val frame: String?, val members: Set<String>?, val query: Pair<String, Long>?)
+  class Batch(val frame: String?, val members: Set<String>?, val query: Pair<String, Long>?, val watches: List<ViewerSignal> = emptyList())
 
   private val lock = Any()
   private var closed = false
@@ -15,6 +18,8 @@ class RelayInbox {
   private var frame: String? = null
   private var members: Set<String>? = null
   private var query: Pair<String, Long>? = null
+  /** 相手ごとの最新の合図と、取り出すまでの間に「見ている」があったか */
+  private val watches = LinkedHashMap<String, Pair<ViewerSignal, Boolean>>()
   private var replacedFrames = 0L
 
   /** 押し出された（まだ送られていない）フレームの数 */
@@ -40,6 +45,14 @@ class RelayInbox {
     wakeLocked()
   }
 
+  fun offerWatch(signal: ViewerSignal): Boolean = synchronized(lock) {
+    if (closed) return false
+    val sawOn = signal.on || watches[signal.peer]?.second == true
+    if (signal.peer !in watches && watches.size >= MAX_WATCHERS) watches.remove(watches.keys.first())
+    watches[signal.peer] = Pair(signal, sawOn)
+    wakeLocked()
+  }
+
   private fun wakeLocked(): Boolean {
     if (scheduled) return false
     scheduled = true
@@ -53,13 +66,17 @@ class RelayInbox {
       frame = null
       members = null
       query = null
+      watches.clear()
       return null
     }
-    val b = Batch(frame, members, query)
+    // 「見ている」の直後に「見ていない」が来ても、見ていたことは伝える（止めるまでの時間を数えるため）
+    val signals = watches.values.flatMap { (last, sawOn) -> if (sawOn && !last.on) listOf(last.copy(on = true), last) else listOf(last) }
+    val b = Batch(frame, members, query, signals)
     frame = null
     members = null
     query = null
-    if (b.frame == null && b.members == null && b.query == null) null else b
+    watches.clear()
+    if (b.frame == null && b.members == null && b.query == null && b.watches.isEmpty()) null else b
   }
 
   /** 受け付けを止める。未処理分は捨てる（以後の受け付けは無視する） */
@@ -68,12 +85,17 @@ class RelayInbox {
     frame = null
     members = null
     query = null
+    watches.clear()
   }
 
   /** 閉じた後は off の通知だけを許す。実行中の一歩も、送信の直前にこの門を通る。 */
   fun mayEmit(isOffState: Boolean): Boolean = synchronized(lock) { !closed || isOffState }
 
   val isClosed: Boolean get() = synchronized(lock) { closed }
+
+  private companion object {
+    const val MAX_WATCHERS = 64
+  }
 }
 
 /**

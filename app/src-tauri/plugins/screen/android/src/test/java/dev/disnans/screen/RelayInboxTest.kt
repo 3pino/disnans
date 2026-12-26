@@ -54,6 +54,21 @@ class RelayInboxTest {
     assertNull(b.frame)
   }
 
+  @Test fun watchSignalsAreKeptPerPeerAndNeverLoseThatSomeoneWatched() {
+    val inbox = RelayInbox()
+    fun signal(peer: String, on: Boolean) = ViewerSignal("s1", 1L, peer, on)
+    assertTrue(inbox.offerWatch(signal("a", false)))
+    assertFalse(inbox.offerWatch(signal("b", true)))
+    assertFalse(inbox.offerWatch(signal("a", false)))
+    assertFalse(inbox.offerWatch(signal("b", false)))
+    assertEquals(listOf(signal("a", false), signal("b", true), signal("b", false)), inbox.take()!!.watches)
+    assertNull(inbox.take())
+    inbox.offerWatch(signal("a", true))
+    inbox.close()
+    assertFalse(inbox.offerWatch(signal("a", true)))
+    assertNull(inbox.take())
+  }
+
   @Test fun closeDropsPendingAndIgnoresLaterOffers() {
     val inbox = RelayInbox()
     inbox.offerFrame("pending")
@@ -95,7 +110,7 @@ class RelayInboxTest {
   private class Port : RelayPort {
     val binding = RelayBinding("s", 1L, joined = true, listed = true, wanted = true)
     val sent = ArrayList<Pair<String, String>>()
-    override fun binding(): BindingRead = BindingRead.Call(binding)
+    override fun binding(): BindingRead = BindingRead.Call(binding, setOf("a"))
     override fun emit(b: RelayBinding, name: String, payloadJson: String): RelayEmit {
       sent.add(Pair(name, payloadJson))
       return RelayEmit(true)

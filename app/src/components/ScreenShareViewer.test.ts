@@ -9,7 +9,7 @@ import { deviceSettings } from '../lib/stores/deviceSettings.svelte';
 
 import { fakeScreen, sharer } from '../test-support/screenFake';
 import { reactiveScreen } from '../test-support/reactiveScreen.svelte';
-import type { ScreenPipPort } from '../lib/call/screen/types';
+import { LOCAL_VIEW, type ScreenPipPort } from '../lib/call/screen/types';
 
 const env = vi.hoisted(() => ({ android: false, webAvailable: false, startWebPip: null as null | (() => Promise<unknown>) }));
 // コマンドパレットの開閉だけを使う（本体のコマンドの仕組みは読まない）
@@ -131,11 +131,26 @@ describe('共有の全画面の表示', () => {
     expect(s.closeViewer).toHaveBeenCalled();
   });
 
-  it('映像がまだ無いときは「映像を待っています」、拡大は押せない', () => {
+  it('映像がまだ無いときは「映像の受信待ち」、拡大は押せない', () => {
     const el = render({ screen: fakeScreen({ sharers: [sharer('pa', { dataUrl: null })], viewerOpen: true }), nameOf });
-    expect(el.textContent).toContain('映像を待っています');
+    expect(el.textContent).toContain('映像の受信待ち');
     expect(btn(el, '小窓で見る')?.disabled ?? true).toBe(true);
     expect(stageOf(el)).toBeNull();
+  });
+
+  it('開いている間だけ、表示している映像（相手か自分）を伝える', () => {
+    const handle = { update: vi.fn(), remove: vi.fn() };
+    const s = reactiveScreen({ sharing: true, sharers: [sharer('pa')], viewerOpen: true, selectedPeer: 'pa', showVideo: vi.fn(() => handle) });
+    render({ screen: s, nameOf });
+    expect(s.showVideo).toHaveBeenLastCalledWith({ remote: true, local: false, pip: false });
+    s.selectedPeer = LOCAL_VIEW;
+    flushSync();
+    expect(s.showVideo).toHaveBeenLastCalledWith({ remote: false, local: true, pip: false });
+    expect(handle.remove).toHaveBeenCalledTimes(1);
+    s.viewerOpen = false;
+    flushSync();
+    expect(handle.remove).toHaveBeenCalledTimes(2);
+    expect(s.showVideo).toHaveBeenCalledTimes(2);
   });
 
   it('2 人以上が共有していても、全画面の中には見る画面の切り替え（segmented）を置かない。選び直しは通話画面の映像の列から', () => {

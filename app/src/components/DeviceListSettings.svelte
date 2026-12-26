@@ -41,7 +41,7 @@
   async function remove(d: DeviceInfo) {
     const ok = await ui.confirm({
       title: `「${d.name}」を削除しますか？`,
-      body: 'そのデバイスの設定も消えます。元に戻せません。削除されたデバイスは、アプリを起動し直すともう一度登録されます（消えた設定は戻りません）。',
+      body: 'デバイスの設定も削除されます。元に戻せません。アプリを再起動すると再登録されます。',
       okLabel: '削除する',
       danger: true,
     });

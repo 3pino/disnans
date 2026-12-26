@@ -35,7 +35,7 @@ export const slashCommands = {
 
 /** コマンドを登録する。同名は後勝ち。返り値の関数で解除する（解除しても前のものには戻らない） */
 export function registerSlashCommand(cmd: SlashCommandDef): () => void {
-  if (!SLASH_NAME_RE.test(cmd.name)) throw new Error(`コマンド名には英小文字・数字・ハイフンのみ使えます: ${cmd.name}`);
+  if (!SLASH_NAME_RE.test(cmd.name)) throw new Error(`コマンド名には英小文字・数字・ハイフンのみ使用できます: ${cmd.name}`);
   commands = [...commands.filter((c) => c.name !== cmd.name), cmd];
   return () => {
     commands = commands.filter((c) => c !== cmd);
@@ -65,7 +65,7 @@ export function parseSlashInput(body: string): SlashInput {
 export async function runSlashCommand(name: string, args: string): Promise<void> {
   const cmd = findSlashCommand(name);
   if (!cmd) {
-    throw new Error(`「/${name}」というコマンドはありません（/ で始まる文は // を付けて送ります）`);
+    throw new Error(`「/${name}」というコマンドはありません。/ で始まる文は // を付けて送信してください`);
   }
   try {
     await cmd.run({ args });

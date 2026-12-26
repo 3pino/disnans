@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ComposerAttachments, ORPHAN_GRACE_MS, type AttachDeps } from './composerAttachments.svelte';
+import { ComposerAttachments, ORPHAN_GRACE_MS, UPLOAD_DEADLINE_MS, UPLOAD_RETRY_MS, type AttachDeps } from './composerAttachments.svelte';
 import type { Attachment } from './protocol/Attachment';
+import { HttpError } from './transport/httpError';
 
 // 入力欄の添付: 上げる・埋め込む・取り消す・送る・切り抜きのやり直し（通信と入力欄は差し替える）
 const att = (name: string): Attachment => ({
@@ -158,6 +159,17 @@ describe('入力欄の添付', () => {
     expect(store.items).toHaveLength(0);
   });
 
+  it('names the attachments whose embed is in the body, to be sent with it', async () => {
+    const { store, net } = setup();
+    store.add([file('a.png'), file('b.png'), file('c.png')]);
+    await flush();
+    net.handles[0].resolve(att('a.png'));
+    net.handles[1].resolve(att('b.png'));
+    await flush();
+    // b was taken out of the text, and c is not uploaded yet
+    expect(store.attachedIn('文 ![[a.png]] ![[c.png]]')).toEqual(['id-a.png']);
+  });
+
   it('送るとき、まだ上げられていない（失敗した）ものは一覧に残す', async () => {
     const { store, deps, net } = setup();
     store.add([file('a.png'), file('b.png')]);
@@ -200,7 +212,7 @@ describe('入力欄の添付', () => {
     store.recrop(store.items[0].key, rect);
     await flush();
     expect(prepare).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'a.png' }), rect);
-    expect(net.upload).toHaveBeenLastCalledWith(cropped, expect.any(Function));
+    expect(net.upload).toHaveBeenLastCalledWith(cropped, expect.any(Function), expect.any(String));
   });
 
   it('切り抜き: 一覧の見本は、切り抜いたファイルのものになり、前の見本は捨てる', async () => {
@@ -487,6 +499,140 @@ describe('入力欄の添付', () => {
     await flush();
     expect(deps.insert).toHaveBeenCalledTimes(1);
     expect(deps.discard).not.toHaveBeenCalled();
+  });
+});
+
+describe('an attachment that cannot reach the server', () => {
+  const offline = () => new HttpError(0, 'network', 'ネットワークエラー');
+
+  async function started() {
+    const timers = fakeTimers();
+    const s = setup({ timers });
+    s.store.add([file('a.png')]);
+    await flush();
+    return { ...s, timers };
+  }
+
+  it('stays uploading and is tried again until it gets through', async () => {
+    const { store, deps, net, timers } = await started();
+    net.handles[0].reject(offline());
+    await flush();
+    expect(store.items[0]).toMatchObject({ status: 'uploading', error: null });
+    expect(net.handles).toHaveLength(1);
+    timers.advance(UPLOAD_RETRY_MS);
+    await flush();
+    expect(net.handles).toHaveLength(2);
+    net.handles[1].resolve(att('a.png'));
+    await flush();
+    expect(store.items[0].status).toBe('ready');
+    expect(deps.insert).toHaveBeenCalledTimes(1);
+    expect(timers.pending).toBe(0);
+  });
+
+  it('is given up 60 seconds after the first failure, and a retry gets another 60 seconds', async () => {
+    const { store, net, timers } = await started();
+    for (let t = 0; t < UPLOAD_DEADLINE_MS; t += UPLOAD_RETRY_MS) {
+      net.handles.at(-1)!.reject(offline());
+      await flush();
+      expect(store.items[0].status).toBe('uploading');
+      timers.advance(UPLOAD_RETRY_MS);
+      await flush();
+    }
+    expect(store.items[0]).toMatchObject({ status: 'failed', error: '送信できません' });
+    expect(timers.pending).toBe(0);
+
+    store.retry(store.items[0].key);
+    await flush();
+    net.handles.at(-1)!.reject(offline());
+    await flush();
+    expect(store.items[0].status).toBe('uploading');
+    timers.advance(UPLOAD_RETRY_MS);
+    await flush();
+    net.handles.at(-1)!.resolve(att('a.png'));
+    await flush();
+    expect(store.items[0].status).toBe('ready');
+  });
+
+  it('is left to finish when it is getting through at the deadline', async () => {
+    const { store, net, timers } = await started();
+    net.handles[0].reject(offline());
+    await flush();
+    timers.advance(UPLOAD_RETRY_MS);
+    await flush();
+    (net.upload.mock.calls[1] as unknown as [File, (ratio: number) => void])[1](0.5);
+    timers.advance(UPLOAD_DEADLINE_MS);
+    expect(net.handles[1].abort).not.toHaveBeenCalled();
+    net.handles[1].resolve(att('a.png'));
+    await flush();
+    expect(store.items[0].status).toBe('ready');
+  });
+
+  it('is not tried again after it was cancelled', async () => {
+    const { store, net, timers } = await started();
+    net.handles[0].reject(offline());
+    await flush();
+    store.cancel(store.items[0].key);
+    expect(timers.pending).toBe(0);
+    timers.advance(UPLOAD_DEADLINE_MS);
+    await flush();
+    expect(net.handles).toHaveLength(1);
+  });
+});
+
+describe('an upload that is cut after it began', () => {
+  const cut = () => new HttpError(0, 'unknown_outcome', 'x');
+  const uploadIds = (net: ReturnType<typeof fakeUploads>) => net.upload.mock.calls.map((c) => (c as unknown as [File, unknown, string])[2]);
+
+  async function started(repeatable: boolean) {
+    const timers = fakeTimers();
+    const s = setup({ timers, repeatable: () => repeatable });
+    s.store.add([file('a.png'), file('b.png')]);
+    await flush();
+    return { ...s, timers };
+  }
+
+  it('is sent again under the same ID when the server stores an upload once', async () => {
+    const { store, deps, net, timers } = await started(true);
+    net.handles[0].reject(cut());
+    await flush();
+    expect(store.items[0]).toMatchObject({ status: 'uploading', error: null });
+    timers.advance(UPLOAD_RETRY_MS);
+    await flush();
+    const [a, b, again] = uploadIds(net);
+    expect(again).toBe(a);
+    expect(b).not.toBe(a);
+    net.handles[2].resolve(att('a.png'));
+    await flush();
+    expect(store.items[0].status).toBe('ready');
+    expect(deps.insert).toHaveBeenCalledTimes(1);
+    expect(deps.discard).not.toHaveBeenCalled();
+  });
+
+  it('keeps the ID on a retry by the user, and takes a new one for a new crop', async () => {
+    const { store, net, timers } = await started(true);
+    net.handles[0].reject(cut());
+    await flush();
+    timers.advance(UPLOAD_DEADLINE_MS);
+    await flush();
+    expect(store.items[0]).toMatchObject({ status: 'failed', error: '送信できません' });
+    store.retry(store.items[0].key);
+    await flush();
+    expect(uploadIds(net).at(-1)).toBe(uploadIds(net)[0]);
+    net.handles.at(-1)!.resolve(att('a.png'));
+    await flush();
+    store.recrop(store.items[0].key, { x: 0, y: 0, w: 1, h: 1 });
+    await flush();
+    expect(uploadIds(net).at(-1)).not.toBe(uploadIds(net)[0]);
+  });
+
+  it('is left to the user when the server would store it twice', async () => {
+    const { store, net, timers } = await started(false);
+    net.handles[0].reject(cut());
+    await flush();
+    expect(store.items[0]).toMatchObject({ status: 'failed', error: '送信できません' });
+    timers.advance(UPLOAD_DEADLINE_MS);
+    await flush();
+    expect(net.handles).toHaveLength(2);
   });
 });
 

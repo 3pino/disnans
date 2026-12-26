@@ -189,6 +189,23 @@ async fn empty_success_body_is_null() {
 }
 
 #[tokio::test]
+async fn cancel_send_names_the_client_id_and_returns_the_answer() {
+    let (client, seen) = scripted(vec![Action::Reply {
+        status: "200 OK",
+        body: r#"{"posted":false}"#,
+        keep_alive: false,
+    }])
+    .await;
+    assert_eq!(
+        client.cancel_send("c-1").await.unwrap(),
+        serde_json::json!({"posted": false})
+    );
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.requests, vec!["POST /api/messages/cancel HTTP/1.1"]);
+    assert_eq!(seen.bodies[0], br#"{"client_id":"c-1"}"#);
+}
+
+#[tokio::test]
 async fn api_error_on_write_keeps_status_code_and_message() {
     let (client, _seen) = scripted(vec![Action::Reply {
         status: "409 Conflict",
@@ -429,6 +446,7 @@ async fn upload_streams_the_whole_file_with_monotonic_progress() {
             Arc::new(data.clone()),
             "big.bin",
             "application/octet-stream",
+            None,
             progress,
             registration,
         )
@@ -468,6 +486,7 @@ async fn aborting_an_upload_ends_it_as_aborted() {
                 Arc::new(vec![3u8; 100]),
                 "a.bin",
                 "application/octet-stream",
+                None,
                 progress,
                 registration,
             )
@@ -494,6 +513,7 @@ async fn upload_cut_after_send_is_unknown_outcome_and_sent_once() {
             Arc::new(vec![9u8; 2048]),
             "a.bin",
             "application/octet-stream",
+            Some("k 1"),
             progress,
             registration,
         )
@@ -504,5 +524,8 @@ async fn upload_cut_after_send_is_unknown_outcome_and_sent_once() {
     tokio::time::sleep(Duration::from_millis(200)).await;
     let seen = seen.lock().unwrap();
     assert_eq!(seen.connections, 1);
-    assert_eq!(seen.requests, vec!["POST /api/files HTTP/1.1"]);
+    assert_eq!(
+        seen.requests,
+        vec!["POST /api/files?client_id=k%201 HTTP/1.1"]
+    );
 }

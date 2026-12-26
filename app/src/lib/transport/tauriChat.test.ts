@@ -47,7 +47,7 @@ describe('chat over Tauri', () => {
   it('a Rust refusal before the write (ReadFailure shape) is notSent, and is never resent', async () => {
     const invoke = vi.fn().mockRejectedValue({ code: 'invalid_request', message: 'bad args' });
     const t = createTauriChatTransport(invoke, ctx, fakeChannel().make);
-    await expect(t.send(draft)).resolves.toEqual({ outcome: 'notSent', reason: 'bad args' });
+    await expect(t.send(draft)).resolves.toEqual({ outcome: 'notSent', reason: 'bad args', offline: false });
     expect(invoke).toHaveBeenCalledTimes(1);
   });
 

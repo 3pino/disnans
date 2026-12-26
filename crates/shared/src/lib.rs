@@ -636,6 +636,17 @@ pub enum ServerEvent {
     Pong,
 }
 
+/// What a server says in `hello` beside the fields of [`ServerEvent::Hello`]. An older server says nothing,
+/// and each field is then false. Kept apart from the event, so that a server built with an earlier version of
+/// this crate can add the fields on its own.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct HelloFeatures {
+    /// A `message.send` whose `client_id` this user already posted is not posted again: it is answered with
+    /// that message (or `error` `message_deleted`)
+    #[serde(default)]
+    pub dedupes_client_id: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

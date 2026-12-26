@@ -1,7 +1,10 @@
 import { LOCAL_VIEW } from './types';
 import type { ScreenFrame, ScreenSettingsPort, ScreenSettingsValue, ScreenShareDeps, ScreenSource } from './types';
-import { ScreenReceiver, SCREEN_QUERY, SCREEN_STATE } from './receiver.svelte';
+import { ScreenReceiver, SCREEN_QUERY, SCREEN_STATE, SCREEN_WATCH } from './receiver.svelte';
 import { ScreenSender } from './sender';
+import { Audience, WatchSignal, type AudienceState } from './watch';
+import type { ScreenVideo, ScreenVideoHandle } from './view';
+import { onWindowShown } from '../../windowShown';
 import { facingOf, oppositeCamera, stopTracks, switchableCamera, type CameraFacing } from './webCapture';
 import { PresetStreamSource, selectScreenSource, WebScreenSource, type ScreenSourcePort } from './source';
 import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
@@ -42,6 +45,23 @@ export class ScreenShareStore {
   private lastHeartbeat = 0;
   private queryRetries = 0;
   private runSettings: ScreenSettingsValue;
+  /** 相手が見ているか（自分の共有を送るかの判断） */
+  private readonly audience = new Audience();
+  /** 自分が見ているかを伝える間隔 */
+  private readonly signal = new WatchSignal();
+  /** 合図を伝えたことのある共有者 */
+  private knownSharers = new Set<string>();
+  /** 映像を表示している場所（通話の画面の列・全画面） */
+  private readonly videos = new Set<{ video: ScreenVideo }>();
+  /** Android に伝えた「見ている」 */
+  private nativeWatching: boolean | null = null;
+  /** 自分の共有を送る相手がいる */
+  private wanted = true;
+  private reportTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly onVisibility = () => this.report();
+  /** デスクトップのウィンドウが見えている（トレイに格納・最小化していない） */
+  private windowShown = true;
+  private readonly unwatchWindow: () => void;
 
   constructor(private deps: ScreenShareDeps) {
     this.screenSource = selectScreenSource(deps.capture);
@@ -50,6 +70,11 @@ export class ScreenShareStore {
     this.runSettings = { ...deps.settings.value };
     this.now = deps.now ?? Date.now;
     this.receiver = new ScreenReceiver(deps.call, this.now);
+    globalThis.document?.addEventListener('visibilitychange', this.onVisibility);
+    this.unwatchWindow = (deps.watchWindow ?? onWindowShown)((shown) => {
+      this.windowShown = shown;
+      this.report();
+    });
   }
 
   get sharers() { return this.receiver.sharers; }
@@ -104,10 +129,11 @@ export class ScreenShareStore {
       call: this.deps.call,
       settings: { value, patch: () => {}, subscribe: () => () => {} },
       now: this.now,
+      audience: () => this.audienceState(),
       onStall: (reason) => {
         if (!this.current(epoch)) return;
         if (reason === 'send_failed' || reason === 'left_call') this.stop();
-        this.deps.toast('映像を取り込めません。共有を停止して、もう一度お試しください', 'error');
+        this.deps.toast('映像を取得できません。共有を停止して、再試行してください', 'error');
       },
       onTune: (value) => {
         if (this.current(epoch)) this.run?.tune(value);
@@ -141,11 +167,16 @@ export class ScreenShareStore {
     this.sharing = true;
     this.starting = false;
     this.lastHeartbeat = this.now();
+    // 始めた直後は、相手の合図が届くまで送る
+    this.audience.reset();
+    this.wanted = true;
     if (stream) this.trackEnd(stream, epoch);
     this.sendState(true);
     if (stream) {
       if (source === 'camera') void switchableCamera().then((ok) => { if (this.current(epoch) && this.localStream === stream) this.canSwitchCamera = ok; });
     } else if (this.localFrame && !from.relay) this.sender?.offerNative(this.localFrame);
+    // 自分のプレビューが出てから決める（出る前に取得を止めない）
+    this.reportSoon();
   }
 
   private trackEnd(stream: MediaStream, epoch: number): void {
@@ -173,7 +204,7 @@ export class ScreenShareStore {
       stopTracks(old);
     } catch {
       stopTracks(fresh);
-      if (this.current(epoch)) this.deps.toast('カメラを切り替えられませんでした。いまのカメラのまま続けます', 'error');
+      if (this.current(epoch)) this.deps.toast('カメラを切り替えられませんでした', 'error');
     } finally { if (this.current(epoch)) this.switching = false; }
   }
 
@@ -211,6 +242,81 @@ export class ScreenShareStore {
     this.sender?.announce();
   }
 
+  // ---- 見ているかの合図（screen.watch） ----
+
+  /** 映像を表示している場所を登録する。表示をやめたら remove */
+  showVideo(video: ScreenVideo): ScreenVideoHandle {
+    const entry = { video };
+    this.videos.add(entry);
+    this.reportSoon();
+    return {
+      update: (next) => { entry.video = next; this.reportSoon(); },
+      remove: () => { if (this.videos.delete(entry)) this.reportSoon(); },
+    };
+  }
+
+  /** 他の人の映像（remote）か、自分の映像（local）を、いま表示しているか */
+  private shows(what: 'remote' | 'local'): boolean {
+    // Android は、アプリの画面が表示されているかをネイティブが見る。デスクトップは、ページが表示中のまま窓が隠れることがある
+    const hidden = !this.deps.capture.setWatching && (!this.windowShown || globalThis.document?.visibilityState === 'hidden');
+    return [...this.videos].some(({ video }) => video[what] && video.visible !== false && (!hidden || video.pip === true));
+  }
+
+  private audienceState(): AudienceState {
+    return this.audience.state(this.deps.call.participants.filter((p) => !p.self).map((p) => p.peer), this.now());
+  }
+
+  /** 画面の更新が終わってから伝える（映像の列が出る前に「見ていない」を送らない） */
+  private reportSoon(): void {
+    if (this.disposed || this.reportTimer !== null) return;
+    this.reportTimer = setTimeout(() => { this.reportTimer = null; this.report(); }, 0);
+  }
+
+  /** 見ているかを伝え、自分の共有の送信と取得を、見ている人に合わせる */
+  private report(): void {
+    if (this.disposed || !this.deps.call.joined) return;
+    this.reportWatching();
+    this.followAudience();
+  }
+
+  private reportWatching(): void {
+    const peers = this.sharers.map((s) => s.peer);
+    // 新しい共有者には、すぐ伝える
+    if (peers.length === 0 || peers.some((p) => !this.knownSharers.has(p))) this.signal.reset();
+    this.knownSharers = new Set(peers);
+    const on = this.shows('remote');
+    const native = this.deps.capture.setWatching;
+    if (native) {
+      if (on === this.nativeWatching) return;
+      this.nativeWatching = on;
+      void native(on).catch(() => { this.nativeWatching = null; });
+      return;
+    }
+    if (peers.length === 0 || !this.deps.call.listed) return;
+    if (this.signal.due(on, this.now())) this.send(SCREEN_WATCH, { on });
+  }
+
+  /** 送信と取得を、見ている人に合わせる。送りを再開して 1 枚送ったら true */
+  private followAudience(): boolean {
+    if (!this.sharing || !this.run) return false;
+    const wanted = this.audienceState().wanted;
+    if (this.run.demand({ preview: this.shows('local'), send: wanted })) this.sender?.dropNative();
+    if (this.nativeRelay || wanted === this.wanted) return false;
+    this.wanted = wanted;
+    console.info(wanted ? '[call] screen: sending video' : '[call] screen: nobody is watching, not sending video');
+    if (wanted) this.sender?.announce();
+    return wanted;
+  }
+
+  private watched(peer: string, payload: unknown): void {
+    if (!payload || typeof payload !== 'object' || !('on' in payload) || typeof payload.on !== 'boolean') return;
+    const started = this.audience.note(peer, payload.on, this.now());
+    if (!this.sharing || this.nativeRelay) return;
+    const sent = this.followAudience();
+    // 見始めた相手には、すぐ 1 枚送る（他の人が見ていても、静止した画面は次の再送まで届かない）
+    if (started && !sent) this.sender?.announce();
+  }
+
   /** CallStore.refresh が、同じ通話の一時的な回復と実際の退出を区別した後に呼ぶ。 */
   onCallChange(): void {
     if (this.disposed) return;
@@ -226,26 +332,44 @@ export class ScreenShareStore {
       this.wasListed = false;
       this.peer = '';
       this.knownPeers.clear();
+      this.knownSharers.clear();
+      this.audience.reset();
       this.stopWatch();
       return;
     }
     this.receiver.sync();
     this.fixSelection();
     if (!this.watchTimer) this.watchTimer = setInterval(() => this.watch(), 1000);
-    if (call.listed && (!this.wasJoined || !this.wasListed || changedPeer)) { this.query(); this.queryRetries = 2; }
+    if (call.listed && (!this.wasJoined || !this.wasListed || changedPeer)) {
+      this.query();
+      this.queryRetries = 2;
+      // つなぎ直した直後は、相手の合図を忘れて送る。自分の合図もすぐ送り直す
+      this.audience.reset();
+      this.signal.reset();
+    }
     const peers = new Set(call.participants.filter((p) => !p.self).map((p) => p.peer));
+    this.audience.retain(peers);
     if ([...peers].some((peer) => !this.knownPeers.has(peer))) this.announce();
     this.knownPeers = peers;
     this.wasJoined = true;
     this.wasListed = call.listed;
     if (call.myPeer) this.peer = call.myPeer;
+    this.reportSoon();
   }
 
   onEvent(name: string, event: { peer: string; userId: string; payload: unknown }): void {
     if (this.disposed || !this.deps.call.joined) return;
+    const fromMember = () => this.deps.call.participants.some((p) => !p.self && p.peer === event.peer && p.userId === event.userId);
     if (name === SCREEN_QUERY) {
-      if (this.deps.call.participants.some((p) => !p.self && p.peer === event.peer && p.userId === event.userId)) this.announce();
-    } else this.receiver.event(name, event);
+      if (fromMember()) this.announce();
+    } else if (name === SCREEN_WATCH) {
+      if (fromMember()) this.watched(event.peer, event.payload);
+    } else {
+      this.receiver.event(name, event);
+      // 新しい共有者は映像の列が出てから。続きは相手の生存通知に合わせても伝える（画面の裏ではタイマーが大きく間引かれる）
+      if (this.sharers.some((s) => !this.knownSharers.has(s.peer))) this.reportSoon();
+      else if (name === SCREEN_STATE) this.report();
+    }
     this.fixSelection();
   }
 
@@ -255,6 +379,9 @@ export class ScreenShareStore {
     this.fixSelection();
     if (this.queryRetries > 0 && this.deps.call.listed) { this.query(); --this.queryRetries; }
     if (this.sharing && !this.nativeRelay && this.now() - this.lastHeartbeat >= 3000) { this.sendState(true); this.lastHeartbeat = this.now(); }
+    this.report();
+    // 見ているのに画像が届かない共有者は、問い合わせて再送してもらう（取りこぼし・一覧から外れて戻った）
+    if (this.shows('remote') && this.receiver.missing()) this.send(SCREEN_QUERY, {});
   }
   private stopWatch(): void {
     if (this.watchTimer) clearInterval(this.watchTimer);
@@ -282,6 +409,11 @@ export class ScreenShareStore {
     this.stop();
     this.disposed = true;
     this.stopWatch();
+    if (this.reportTimer !== null) clearTimeout(this.reportTimer);
+    this.reportTimer = null;
+    globalThis.document?.removeEventListener('visibilitychange', this.onVisibility);
+    this.unwatchWindow();
+    this.videos.clear();
     this.receiver.clear();
     this.closeViewer();
   }
