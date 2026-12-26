@@ -60,7 +60,7 @@ dependencies = [
 [[package]]
 name = "app-paths"
 version = "0.1.0"
-source = "git+https://github.com/3pino/tauri-kit?rev=3041c80ca57982ad6e486aabd12c1050a0a0f08d#3041c80ca57982ad6e486aabd12c1050a0a0f08d"
+source = "git+https://github.com/3pino/tauri-kit?rev=2341fb833939d6f9fe57162806d93dfed3b75340#2341fb833939d6f9fe57162806d93dfed3b75340"
 dependencies = [
  "serde",
  "serde_json",
@@ -883,7 +883,7 @@ dependencies = [
 [[package]]
 name = "dev-ipc"
 version = "0.1.0"
-source = "git+https://github.com/3pino/tauri-kit?rev=3041c80ca57982ad6e486aabd12c1050a0a0f08d#3041c80ca57982ad6e486aabd12c1050a0a0f08d"
+source = "git+https://github.com/3pino/tauri-kit?rev=2341fb833939d6f9fe57162806d93dfed3b75340#2341fb833939d6f9fe57162806d93dfed3b75340"
 dependencies = [
  "libc",
  "serde",
@@ -905,9 +905,9 @@ dependencies = [
 [[package]]
 name = "diag-log"
 version = "0.1.0"
-source = "git+https://github.com/3pino/tauri-kit?rev=3041c80ca57982ad6e486aabd12c1050a0a0f08d#3041c80ca57982ad6e486aabd12c1050a0a0f08d"
+source = "git+https://github.com/3pino/tauri-kit?rev=2341fb833939d6f9fe57162806d93dfed3b75340#2341fb833939d6f9fe57162806d93dfed3b75340"
 dependencies = [
- "app-paths 0.1.0 (git+https://github.com/3pino/tauri-kit?rev=3041c80ca57982ad6e486aabd12c1050a0a0f08d)",
+ "app-paths 0.1.0 (git+https://github.com/3pino/tauri-kit?rev=2341fb833939d6f9fe57162806d93dfed3b75340)",
  "libc",
  "serde",
 ]
@@ -5081,11 +5081,11 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-update-restart"
 version = "0.1.0"
-source = "git+https://github.com/3pino/tauri-kit?rev=3041c80ca57982ad6e486aabd12c1050a0a0f08d#3041c80ca57982ad6e486aabd12c1050a0a0f08d"
+source = "git+https://github.com/3pino/tauri-kit?rev=2341fb833939d6f9fe57162806d93dfed3b75340#2341fb833939d6f9fe57162806d93dfed3b75340"
 dependencies = [
- "app-paths 0.1.0 (git+https://github.com/3pino/tauri-kit?rev=3041c80ca57982ad6e486aabd12c1050a0a0f08d)",
+ "app-paths 0.1.0 (git+https://github.com/3pino/tauri-kit?rev=2341fb833939d6f9fe57162806d93dfed3b75340)",
  "dev-ipc",
- "diag-log 0.1.0 (git+https://github.com/3pino/tauri-kit?rev=3041c80ca57982ad6e486aabd12c1050a0a0f08d)",
+ "diag-log 0.1.0 (git+https://github.com/3pino/tauri-kit?rev=2341fb833939d6f9fe57162806d93dfed3b75340)",
  "jni 0.21.1",
  "serde",
  "serde_json",

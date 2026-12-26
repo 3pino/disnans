@@ -28,7 +28,7 @@ tauri-plugin-diag = { git = "https://github.com/3pino/tauri-kit", tag = "v0.15.0
 tauri-plugin-pinohub = { git = "https://github.com/3pino/tauri-kit", tag = "v0.15.0" }
 # Saves and restores the app across an update (the app's update button, and pinohub asks it too)
 # Before the merge: a tag of tauri-kit in place of this commit (tauri-kit#33)
-tauri-plugin-update-restart = { git = "https://github.com/3pino/tauri-kit", rev = "3041c80ca57982ad6e486aabd12c1050a0a0f08d" }
+tauri-plugin-update-restart = { git = "https://github.com/3pino/tauri-kit", rev = "2341fb833939d6f9fe57162806d93dfed3b75340" }
 # 共有の上限の値（crates/shared/src/limits.rs）
 disnans-shared = { path = "../../crates/shared" }
 serde = { version = "1", features = ["derive"] }
