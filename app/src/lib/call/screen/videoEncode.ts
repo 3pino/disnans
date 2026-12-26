@@ -3,10 +3,13 @@
  * The Linux screen is encoded by the capture itself (screen_video.rs). WebCodecs is reached through `EncodeEnv`,
  * so tests can stand in for it.
  */
-import { VIDEO_CODECS, webCodec, type VideoCodec } from './video';
+import { VIDEO_CODECS, readMatrix, webCodec, type VideoCodec, type VideoMatrix } from './video';
 import type { ScreenSource } from './types';
 
 export type EncodedChunk = { readonly type: 'key' | 'delta'; readonly byteLength: number; copyTo(to: Uint8Array): void };
+/** What an encoder says beside a chunk (only after it was configured) */
+export type EncodedMetadata = { decoderConfig?: { colorSpace?: { matrix?: string | null } } };
+type EncoderInit = { output: (chunk: EncodedChunk, metadata?: EncodedMetadata) => void; error: (e: unknown) => void };
 export type EncoderSettings = {
   codec: string; width: number; height: number; bitrate: number; framerate: number;
   latencyMode: 'realtime'; bitrateMode: 'variable'; contentHint: 'text' | 'motion';
@@ -19,14 +22,14 @@ export type EncoderLike = {
 };
 export type EncodeEnv = {
   supported(config: EncoderSettings): Promise<boolean>;
-  encoder(init: { output: (chunk: EncodedChunk) => void; error: (e: unknown) => void }): EncoderLike;
+  encoder(init: EncoderInit): EncoderLike;
   /** A frame made from a canvas. Closed by the caller after `encode` */
   frame(source: CanvasImageSource, timestampUs: number): { close(): void };
 };
 
 type WebCodecs = {
   VideoEncoder?: {
-    new (init: { output: (chunk: EncodedChunk) => void; error: (e: unknown) => void }): EncoderLike;
+    new (init: EncoderInit): EncoderLike;
     isConfigSupported(config: EncoderSettings): Promise<{ supported?: boolean }>;
   };
   VideoFrame?: new (source: CanvasImageSource, init: { timestamp: number }) => { close(): void };
@@ -112,8 +115,8 @@ export async function probeEncoders(env: EncodeEnv | null = webEncodeEnv()): Pro
 export type VideoOutgoingDeps = {
   env: EncodeEnv;
   now: () => number;
-  /** One encoded frame */
-  onPacket: (data: Uint8Array, key: boolean, codec: VideoCodec) => void;
+  /** One encoded frame. `matrix` is the color matrix of the encoder, when it says it */
+  onPacket: (data: Uint8Array, key: boolean, codec: VideoCodec, matrix?: VideoMatrix) => void;
   /** The encoder does not work (the fixed reason is only for the log) */
   onFail: (reason: string) => void;
 };
@@ -129,6 +132,8 @@ export class VideoOutgoing {
   /** Delta frames since the last judgement */
   #frames = 0;
   #bytes = 0;
+  /** Said once by the encoder, needed with every key frame */
+  #matrix: VideoMatrix | undefined;
 
   constructor(private readonly deps: VideoOutgoingDeps) {}
 
@@ -154,13 +159,14 @@ export class VideoOutgoing {
       if (!this.#encoder || this.#settings !== want) {
         this.close();
         const made: EncoderLike = this.deps.env.encoder({
-          output: (chunk) => {
+          output: (chunk, metadata) => {
             if (this.#encoder !== made) return;
             this.#silentSince = null;
+            this.#matrix = readMatrix(metadata?.decoderConfig?.colorSpace?.matrix) ?? this.#matrix;
             const data = new Uint8Array(chunk.byteLength);
             chunk.copyTo(data);
             if (chunk.type === 'delta') this.#judge(data.length, target);
-            this.deps.onPacket(data, chunk.type === 'key', codec);
+            this.deps.onPacket(data, chunk.type === 'key', codec, this.#matrix);
           },
           error: () => { if (this.#encoder === made) this.#fail('encode_error'); },
         });
@@ -189,6 +195,7 @@ export class VideoOutgoing {
     this.#silentSince = null;
     this.#frames = 0;
     this.#bytes = 0;
+    this.#matrix = undefined;
     try { encoder?.close(); } catch { /* already closed by an error */ }
   }
 

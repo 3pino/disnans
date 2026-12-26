@@ -11,7 +11,7 @@ import { BACKLOG_LIMIT, QUALITY_PRESETS, SERVER_BUDGET_KBPS, frameWeight, nextIn
 import { frameDiff, framePeakDiff, isBlankFrame, isChanged, shouldSend } from './diff';
 import type { AudienceState } from './watch';
 import type { VideoTarget } from './source';
-import { SCREEN_VIDEO, splitVideo, type VideoCodec } from './video';
+import { SCREEN_VIDEO, splitVideo, type VideoCodec, type VideoMatrix } from './video';
 import { VideoOutgoing, encoderSettings, evenSize, type EncodeEnv } from './videoEncode';
 
 /** 途中で打ち切った画像を、短い間隔で再送する回数（上限を超える大きさの画像を送り続けない） */
@@ -214,7 +214,7 @@ export class ScreenSender {
       return;
     }
     try {
-      this.#emitVideo(frame.data, frame.key, frame.codec);
+      this.#emitVideo(frame.data, frame.key, frame.codec, frame.matrix);
     } catch {
       this.stop();
       this.#onStall('send_failed');
@@ -339,10 +339,10 @@ export class ScreenSender {
     return this.#deps.video?.() ?? null;
   }
 
-  #emitVideo(b64: string, key: boolean, codec: VideoCodec): void {
+  #emitVideo(b64: string, key: boolean, codec: VideoCodec, matrix: VideoMatrix | undefined): void {
     const q = lastVideoSeq + 1;
     // Every chunk goes out: a dropped one would break the frames after it (the ticks wait for the backlog instead)
-    for (const chunk of splitVideo({ f: nextFrameId(), q, key, codec }, b64)) this.#call.emit(SCREEN_VIDEO, chunk);
+    for (const chunk of splitVideo({ f: nextFrameId(), q, key, codec, matrix }, b64)) this.#call.emit(SCREEN_VIDEO, chunk);
     lastVideoSeq = q;
     this.#sentSeq = q;
     if (key) this.#broken = false;
@@ -562,7 +562,7 @@ export class ScreenSender {
     const outgoing = (this.#outgoing ??= new VideoOutgoing({
       env: this.#deps.encodeEnv!,
       now: this.#now,
-      onPacket: (data, isKey, codec) => this.#sendPacket(data, isKey, codec),
+      onPacket: (data, isKey, codec, matrix) => this.#sendPacket(data, isKey, codec, matrix),
       onFail: (reason) => this.#deps.onVideoFail?.(reason),
     }));
     // Behind: skip this picture (a later one is compared with the last one encoded)
@@ -584,14 +584,14 @@ export class ScreenSender {
     this.#lastKeyAt = now;
   }
 
-  #sendPacket(data: Uint8Array, key: boolean, codec: VideoCodec): void {
+  #sendPacket(data: Uint8Array, key: boolean, codec: VideoCodec, matrix: VideoMatrix | undefined): void {
     if (!this.#active || this.#codec !== codec) return;
     if (!this.#call.joined || !this.#call.listed || !this.#hasAudience() || (this.#broken && !key)) {
       this.#broken = true;
       return;
     }
     try {
-      this.#emitVideo(toBase64(data), key, codec);
+      this.#emitVideo(toBase64(data), key, codec, matrix);
     } catch {
       this.stop();
       this.#onStall('send_failed');

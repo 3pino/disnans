@@ -34,7 +34,7 @@ class FakeLinuxCapture implements ScreenCapturePort {
   }
   private video(key: boolean): void {
     if (this.codec === 'none' || this.paused || this.held) return;
-    this.options?.onVideo?.({ data: 'QUJD', key, codec: this.codec });
+    this.options?.onVideo?.({ data: 'QUJD', key, codec: this.codec, matrix: 'bt709' });
   }
   update = vi.fn(async (patch: Update) => {
     this.updates.push(patch);
@@ -145,7 +145,7 @@ describe('Linux screen share', () => {
     const { sharer, capture, viewers } = await sharing();
     // The first picture went out as an image, before the viewer had answered
     expect(images(sharer).length).toBeGreaterThan(0);
-    expect(videos(sharer)[0]).toMatchObject({ k: 1, c: 'vp9' });
+    expect(videos(sharer)[0]).toMatchObject({ k: 1, c: 'vp9', m: 'bt709' });
     const from = mark(sharer);
     capture.change();
     await run(4000);
@@ -303,8 +303,10 @@ describe('web capture (Windows screen and camera)', () => {
   it('encodes even sizes with the settings of the quality, a key frame first', async () => {
     const { sharer, viewer, encoding } = await sharing();
     expect(encoding.configs.at(-1)).toMatchObject({ codec: 'vp09.00.40.08', width: 1280, height: 720, bitrate: 1_500_000, framerate: 5, latencyMode: 'realtime', contentHint: 'text' });
-    expect(videos(sharer)[0]).toMatchObject({ k: 1, c: 'vp9', d: 'AQID' });
+    // The color matrix the encoder said goes with every key frame, so that the viewer decodes the colors right
+    expect(videos(sharer)[0]).toMatchObject({ k: 1, c: 'vp9', m: 'smpte170m', d: 'AQID' });
     expect(viewer.store.sharers[0].video).toBeTruthy();
+    expect(viewer.decoding.configs.at(-1)?.colorSpace?.matrix).toBe('smpte170m');
   });
 
   it('a still screen is sharpened and then not encoded again', async () => {
@@ -325,6 +327,7 @@ describe('web capture (Windows screen and camera)', () => {
     sharer.store.onEvent('screen.key', { peer: 'viewer', userId: 'u-viewer', payload: { to: 'sharer' } });
     await run(2000);
     expect(videos(sharer, from).map((v) => v.k)).toEqual([1]);
+    expect(videos(sharer, from)[0]!.m).toBe('smpte170m');
   });
 
   it.each(['error', 'silent'] as const)('falls back to images when the encoder fails (%s)', async (mode) => {

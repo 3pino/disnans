@@ -1,6 +1,6 @@
 // Stand-ins for WebCodecs and the 2D canvas of jsdom (tests only)
 import { vi } from 'vitest';
-import type { DecodeEnv, DecodedFrame, DecoderLike } from '../lib/call/screen/videoDecode';
+import type { DecodeEnv, DecodedFrame, DecoderLike, DecoderSettings } from '../lib/call/screen/videoDecode';
 import type { EncodeEnv, EncoderLike, EncoderSettings } from '../lib/call/screen/videoEncode';
 
 export type FakeEncoding = {
@@ -28,7 +28,10 @@ export function fakeEncoding(): FakeEncoding {
             queueMicrotask(() => {
               if (mode === 'error') { init.error(new Error('broken')); return; }
               fake.keys.push(keyFrame);
-              init.output({ type: keyFrame ? 'key' : 'delta', byteLength: 3, copyTo: (to) => to.set([1, 2, 3]) });
+              init.output(
+                { type: keyFrame ? 'key' : 'delta', byteLength: 3, copyTo: (to) => to.set([1, 2, 3]) },
+                keyFrame ? { decoderConfig: { colorSpace: { matrix: 'smpte170m' } } } : undefined,
+              );
             });
           },
           close: () => { fake.closed++; },
@@ -47,19 +50,20 @@ export type FakeDecoding = {
   mode: 'ok' | 'silent' | 'error';
   decoded: { type: 'key' | 'delta'; bytes: number }[];
   decoders: number;
+  configs: DecoderSettings[];
   closed: number;
   frames: number;
 };
 
 export function fakeDecoding(width = 320, height = 180): FakeDecoding {
   const fake: FakeDecoding = {
-    mode: 'ok', decoded: [], decoders: 0, closed: 0, frames: 0,
+    mode: 'ok', decoded: [], decoders: 0, configs: [], closed: 0, frames: 0,
     env: {
       decoder(init) {
         fake.decoders++;
         const decoder: DecoderLike = {
           decodeQueueSize: 0,
-          configure: () => {},
+          configure: (config) => { fake.configs.push(config); },
           decode(chunk) {
             const c = chunk as { type: 'key' | 'delta'; data: Uint8Array };
             fake.decoded.push({ type: c.type, bytes: c.data.length });

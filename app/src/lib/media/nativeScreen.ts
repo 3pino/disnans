@@ -2,7 +2,7 @@ import { capabilities, isAndroid } from '../platform';
 import { MediaError } from './errors';
 import { commandErrorForLog, errorForLog } from '../logSafe';
 import type { ScreenCapturePort, ScreenPipPort, ScreenRelay, ScreenSnapshot } from '../call/screen/types';
-import type { VideoCodec } from '../call/screen/video';
+import type { VideoCodec, VideoMatrix } from '../call/screen/video';
 
 /**
  * ネイティブの画面取得への橋渡し。通話の標準の画面共有（call/screen）と設定のプレビューだけが使う。プラグインへは公開しない。
@@ -67,7 +67,7 @@ export function toCaptureError(e: unknown): Error {
 type CaptureFramePayload = { data: string; mime: string; width: number; height: number; captureId?: number };
 type CaptureEndPayload = { reason?: string; message?: string; captureId?: number };
 /** linux-screen-video */
-type CaptureVideoPayload = { data: string; key: boolean; codec: VideoCodec; captureId?: number };
+type CaptureVideoPayload = { data: string; key: boolean; codec: VideoCodec; matrix?: VideoMatrix; captureId?: number };
 type CallRelay = ScreenRelay;
 
 let captureOff: (() => void)[] = [];
@@ -209,8 +209,8 @@ function capturePort(): ScreenCapturePort {
           listenEvent<CaptureFramePayload>('linux-screen-frame', (e) => frame(e.payload)),
           listenEvent<CaptureEndPayload>('linux-screen-end', (e) => end(e.payload)),
           listenEvent<CaptureVideoPayload>('linux-screen-video', (e) => {
-            const { captureId, data, key, codec } = e.payload;
-            if (mine() && idOk(captureId)) opts.onVideo?.({ data, key, codec });
+            const { captureId, data, key, codec, matrix } = e.payload;
+            if (mine() && idOk(captureId)) opts.onVideo?.({ data, key, codec, matrix });
           }),
           listenEvent<{ captureId?: number; message?: string }>('linux-screen-video-failed', (e) => {
             if (!mine() || !idOk(e.payload.captureId)) return;

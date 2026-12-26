@@ -30,6 +30,16 @@ impl Codec {
         }
     }
 
+    /// The color matrix the encoder is fed with, by the name WebCodecs uses. It follows the size as players guess
+    /// it for a stream that does not say: BT.709 for high definition, BT.601 below
+    pub fn matrix(height: u32) -> &'static str {
+        if height > 576 {
+            "bt709"
+        } else {
+            "smpte170m"
+        }
+    }
+
     fn element(self) -> &'static str {
         match self {
             Self::Vp9 => "vp9enc",
@@ -95,10 +105,16 @@ impl Encoder {
         };
         let convert = element("videoconvert")?;
         let filter = element("capsfilter")?;
+        let colorimetry = if Codec::matrix(height) == "bt709" {
+            "bt709"
+        } else {
+            "bt601"
+        };
         filter.set_property(
             "caps",
             gst::Caps::builder("video/x-raw")
                 .field("format", "I420")
+                .field("colorimetry", colorimetry)
                 .build(),
         );
         if gst::ElementFactory::find(codec.element()).is_none() {

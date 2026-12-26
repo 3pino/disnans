@@ -9,7 +9,7 @@
 //! 3. 専用スレッドで、fps の上限・変化の検出（diffThreshold）・縮小（maxEdge）を行い、JPEG（base64）にして
 //!    `linux-screen-frame`（{ data, mime, width, height }）を送る。変わらなくても keepaliveMs ごとに直前の 1 枚を送り直す。
 //!    paused の間は、映像を覚えるだけで画像にしない（見ている人も自分のプレビューも無いとき）。再開すると、いまの画面をすぐ送る。
-//!    videoCodec を指定すると、VP9 / VP8 にした 1 枚を `linux-screen-video`（{ data, key, codec, width, height }）でも送る
+//!    videoCodec を指定すると、VP9 / VP8 にした 1 枚を `linux-screen-video`（{ data, key, codec, matrix, width, height }）でも送る
 //!    （screen_video.rs）。images が false なら JPEG は作らない。符号化できなければ `linux-screen-video-failed` を 1 回送る。
 //! 4. 終わり（stop・portal の切断・映像の終了・エラー）は `linux-screen-end`（{ reason }）で通知する。
 //!    reason: "stopped" / "replaced"（開始し直した）/ "portal-closed" / "source-ended" / "error"（message 付き）
@@ -643,6 +643,7 @@ struct VideoPayload {
     data: String,
     key: bool,
     codec: &'static str,
+    matrix: &'static str,
     width: u32,
     height: u32,
 }
@@ -1072,6 +1073,7 @@ fn run_worker(
                     data: base64::engine::general_purpose::STANDARD.encode(&packet.data),
                     key: packet.key,
                     codec: s.video.map_or("vp9", |v| v.codec.name()),
+                    matrix: Codec::matrix(height),
                     width,
                     height,
                 };

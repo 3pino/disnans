@@ -1,5 +1,5 @@
 /** 本体の通話と画面共有が使う型。プラグインの実行環境には依存しない。 */
-import type { VideoCodec } from './video';
+import type { VideoCodec, VideoMatrix } from './video';
 import type { DecodeEnv } from './videoDecode';
 import type { EncodeEnv } from './videoEncode';
 import type { VideoSurface } from './videoSurface';
@@ -13,7 +13,7 @@ export type ScreenSettingsPort = {
 };
 export type ScreenFrame = { data: string; mime: string; width: number; height: number };
 /** A video frame encoded by the capture (`data` is base64) */
-export type ScreenVideoFrame = { data: string; key: boolean; codec: VideoCodec };
+export type ScreenVideoFrame = { data: string; key: boolean; codec: VideoCodec; matrix?: VideoMatrix };
 export type ScreenSnapshot = { dataUrl: string; width: number; height: number; source: 'screen' | 'app' };
 export type ScreenRelay = { frameEvent: string; stateEvent: string; queryEvent?: string; state?: Record<string, string | number | boolean> };
 export type ScreenCaptureOptions = {

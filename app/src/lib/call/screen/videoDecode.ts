@@ -2,16 +2,29 @@
  * Receiving side of the video codec: which codecs this device can really decode, and the decoder of one sharer.
  * WebCodecs is reached through `DecodeEnv`, so tests can stand in for it.
  */
-import { VIDEO_CODECS, VideoOrder, webCodec, type VideoChunk, type VideoCodec, type VideoFrameData } from './video';
+import { VIDEO_CODECS, VideoOrder, webCodec, type VideoChunk, type VideoCodec, type VideoFrameData, type VideoMatrix } from './video';
 import { VideoSurface } from './videoSurface';
 
 export type DecodedFrame = CanvasImageSource & { displayWidth: number; displayHeight: number; close(): void };
 export type DecoderLike = {
   readonly decodeQueueSize: number;
-  configure(config: { codec: string; optimizeForLatency: boolean }): void;
+  configure(config: DecoderSettings): void;
   decode(chunk: unknown): void;
   close(): void;
 };
+export type DecoderSettings = {
+  codec: string; optimizeForLatency: boolean;
+  /** The sender's color space, for a stream that does not say it */
+  colorSpace?: { primaries: VideoMatrix; transfer: 'smpte170m' | 'bt709'; matrix: VideoMatrix; fullRange: boolean };
+};
+
+function decoderSettings(codec: VideoCodec, matrix: VideoMatrix | undefined): DecoderSettings {
+  return {
+    codec: webCodec(codec), optimizeForLatency: true,
+    ...(matrix ? { colorSpace: { primaries: matrix, transfer: matrix === 'bt709' ? 'bt709' : 'smpte170m', matrix, fullRange: false } } : {}),
+  };
+}
+
 export type DecodeEnv = {
   decoder(init: { output: (frame: DecodedFrame) => void; error: (e: unknown) => void }): DecoderLike;
   chunk(init: { type: 'key' | 'delta'; timestamp: number; data: Uint8Array }): unknown;
@@ -126,6 +139,7 @@ export class VideoIncoming {
   #order = new VideoOrder();
   #decoder: DecoderLike | null = null;
   #codec: VideoCodec | null = null;
+  #matrix: VideoMatrix | undefined;
   #timer: ReturnType<typeof setTimeout> | null = null;
   #needSince: number | null = null;
   #askedAt = 0;
@@ -242,7 +256,7 @@ export class VideoIncoming {
         this.#drop();
         return;
       }
-      if (frame.key && this.#codec !== frame.codec) {
+      if (frame.key && (this.#codec !== frame.codec || this.#matrix !== frame.matrix)) {
         const old = this.#decoder;
         this.#decoder = null;
         try { old?.close(); } catch { /* already closed */ }
@@ -250,9 +264,10 @@ export class VideoIncoming {
           output: (picture) => this.#output(made, picture),
           error: () => { if (this.#decoder === made) this.#fail('decode_error'); },
         });
-        made.configure({ codec: webCodec(frame.codec), optimizeForLatency: true });
+        made.configure(decoderSettings(frame.codec, frame.matrix));
         this.#decoder = made;
         this.#codec = frame.codec;
+        this.#matrix = frame.matrix;
       }
       if (!this.#decoder) return;
       this.#silentSince ??= this.deps.now();

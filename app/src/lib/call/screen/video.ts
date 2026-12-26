@@ -2,9 +2,10 @@
  * Video codec frames of screen and camera sharing (`screen.video`, `screen.key`). Pure: no DOM, no WebCodecs.
  *
  * - A receiver says which codecs it can decode with `codecs` of `screen.watch`. Without it, it gets images (`screen.frame`).
- * - `screen.video` is `{ f, q, k, c, i, n, d }`: `f` is the frame number shared with `screen.frame` (it only grows), `q`
- *   counts the video frames of a sender with no holes, `k` is 1 for a key frame, `c` is the codec, and `i`/`n`/`d` split
- *   the base64 of one encoded frame like `screen.frame`.
+ * - `screen.video` is `{ f, q, k, c, m?, i, n, d }`: `f` is the frame number shared with `screen.frame` (it only grows),
+ *   `q` counts the video frames of a sender with no holes, `k` is 1 for a key frame, `c` is the codec, and `i`/`n`/`d`
+ *   split the base64 of one encoded frame like `screen.frame`. `m` (key frames) is the YUV matrix the sender encoded
+ *   with: Chromium encodes with BT.601 and does not put it where its decoder looks, so it assumes BT.709 unless told.
  * - `screen.key` `{ to }` asks the sharer `to` for a key frame.
  */
 import { MAX_CHUNKS, CHUNK_CHARS } from './protocol';
@@ -30,30 +31,38 @@ export function readCodecs(v: unknown): VideoCodec[] {
   return Array.isArray(v) ? VIDEO_CODECS.filter((c) => v.includes(c)) : [];
 }
 
-export type VideoChunk = { f: number; q: number; k: 0 | 1; c: VideoCodec; i: number; n: number; d: string };
+export type VideoMatrix = 'smpte170m' | 'bt709' | 'bt470bg';
+
+export function readMatrix(v: unknown): VideoMatrix | undefined {
+  return v === 'smpte170m' || v === 'bt709' || v === 'bt470bg' ? v : undefined;
+}
+
+export type VideoChunk = { f: number; q: number; k: 0 | 1; c: VideoCodec; m?: VideoMatrix; i: number; n: number; d: string };
 
 /** A chunk of one frame may not be longer than this (checked on receive) */
 const MAX_PAYLOAD_CHARS = 64 * 1024;
 
-export function splitVideo(head: { f: number; q: number; key: boolean; codec: VideoCodec }, b64: string, chunkChars: number = CHUNK_CHARS): VideoChunk[] {
+export function splitVideo(head: { f: number; q: number; key: boolean; codec: VideoCodec; matrix?: VideoMatrix }, b64: string, chunkChars: number = CHUNK_CHARS): VideoChunk[] {
   const n = Math.max(1, Math.ceil(b64.length / chunkChars));
   const out: VideoChunk[] = [];
-  for (let i = 0; i < n; i++) out.push({ f: head.f, q: head.q, k: head.key ? 1 : 0, c: head.codec, i, n, d: b64.slice(i * chunkChars, (i + 1) * chunkChars) });
+  const color = head.key && head.matrix ? { m: head.matrix } : {};
+  for (let i = 0; i < n; i++) out.push({ f: head.f, q: head.q, k: head.key ? 1 : 0, c: head.codec, ...color, i, n, d: b64.slice(i * chunkChars, (i + 1) * chunkChars) });
   return out;
 }
 
 export function parseVideoChunk(p: unknown): VideoChunk | null {
   if (typeof p !== 'object' || p === null) return null;
-  const { f, q, k, c, i, n, d } = p as Record<string, unknown>;
+  const { f, q, k, c, m, i, n, d } = p as Record<string, unknown>;
   if (!Number.isSafeInteger(f) || !Number.isSafeInteger(q) || (k !== 0 && k !== 1) || !isVideoCodec(c)) return null;
   if (!Number.isInteger(i) || !Number.isInteger(n) || typeof d !== 'string') return null;
   const ii = i as number;
   const nn = n as number;
   if (nn < 1 || nn > MAX_CHUNKS || ii < 0 || ii >= nn || d.length === 0 || d.length > MAX_PAYLOAD_CHARS) return null;
-  return { f: f as number, q: q as number, k, c, i: ii, n: nn, d };
+  const matrix = readMatrix(m);
+  return { f: f as number, q: q as number, k, c, ...(matrix ? { m: matrix } : {}), i: ii, n: nn, d };
 }
 
-export type VideoFrameData = { f: number; q: number; key: boolean; codec: VideoCodec; data: string };
+export type VideoFrameData = { f: number; q: number; key: boolean; codec: VideoCodec; matrix?: VideoMatrix; data: string };
 
 /** A missing frame is waited for this long (frames sent together can arrive out of order) */
 export const VIDEO_GAP_MS = 300;
@@ -66,7 +75,7 @@ const MAX_HELD = 16;
 const MAX_PARTIALS = 16;
 
 /** `at` is when the last new chunk arrived */
-type Partial = { q: number; key: boolean; codec: VideoCodec; parts: (string | undefined)[]; count: number; at: number };
+type Partial = { q: number; key: boolean; codec: VideoCodec; matrix?: VideoMatrix; parts: (string | undefined)[]; count: number; at: number };
 
 /**
  * Puts the chunks of one sender back together and gives out whole frames in sequence order, starting from a key frame.
@@ -97,7 +106,7 @@ export class VideoOrder {
     if (c.f <= this.#lastF) return [];
     let p = this.#partials.get(c.f);
     if (!p || p.parts.length !== c.n) {
-      p = { q: c.q, key: c.k === 1, codec: c.c, parts: new Array(c.n), count: 0, at: now };
+      p = { q: c.q, key: c.k === 1, codec: c.c, matrix: c.m, parts: new Array(c.n), count: 0, at: now };
       this.#partials.set(c.f, p);
       if (this.#partials.size > MAX_PARTIALS) this.#partials.delete(Math.min(...this.#partials.keys()));
     }
@@ -108,7 +117,7 @@ export class VideoOrder {
     }
     if (p.count < p.parts.length) return [];
     this.#partials.delete(c.f);
-    return this.#complete({ f: c.f, q: p.q, key: p.key, codec: p.codec, data: p.parts.join('') }, now);
+    return this.#complete({ f: c.f, q: p.q, key: p.key, codec: p.codec, matrix: p.matrix, data: p.parts.join('') }, now);
   }
 
   #complete(frame: VideoFrameData, now: number): VideoFrameData[] {
