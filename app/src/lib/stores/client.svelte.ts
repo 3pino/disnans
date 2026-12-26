@@ -641,7 +641,7 @@ class Client {
       }
       case 'notify': {
         // 接続が切れていた間の再送。アプリ内では、通常の経路で届いた分と重ねて出さない
-        // （背景の通知は常駐サービスが受け持ち、表示済みかどうかを message_id で確認している）
+        // （背景の通知はネイティブ側が受け持ち、表示済みかどうかを message_id で確認している）
         if (ev.replayed) break;
         const body = mentionsToText(ev.body, (id) => this.nameOf(id));
         notifications.show({ title: ev.title, body, sample: ev.sample, from: this.senderOf(ev.message_id) });

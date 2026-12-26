@@ -19,7 +19,6 @@
     <!-- 通話の出力先に Bluetooth を選ぶ（Android 12 以降） -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- 添付パネルの「最近の画像」: 写真アプリの画像を一覧する（実行時の許可は、パネルを初めて開いたときに求める）。
          33 以上は READ_MEDIA_IMAGES（34 以上で部分的な許可があれば VISUAL_USER_SELECTED）、32 以下は READ_EXTERNAL_STORAGE -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -62,12 +61,6 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
-
-        <!-- remoteMessaging: メッセージをデバイス間で届けるための種類。dataSync と違い、時間の制限がなく、起動時にも開始できる -->
-        <service
-            android:name="dev.disnans.notifier.NotifyService"
-            android:exported="false"
-            android:foregroundServiceType="remoteMessaging" />
 
         <!-- 汎用のバックグラウンド保持。呼び出し側の microphone 指定に合わせて種類を選ぶ -->
         <service

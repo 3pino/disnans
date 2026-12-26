@@ -16,7 +16,7 @@ export type Capabilities = {
   rustApi: boolean;
   /** 本体の渡し方（Android の WebView は base64） */
   bodyMode: 'raw' | 'base64';
-  /** 通知の出し方（Android は常駐サービス、デスクトップはネイティブ通知） */
+  /** 通知の出し方（Android は Pinohub 経由でネイティブ側、デスクトップはネイティブ通知） */
   notifyBackend: 'android' | 'desktop';
   /** アップデートの経路 */
   updater: 'desktop' | 'android';

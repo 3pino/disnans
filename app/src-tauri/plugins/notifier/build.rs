@@ -1,6 +1,6 @@
 // コマンドの実体は Kotlin（android/）にある。ここでは権限の生成だけをする
 const COMMANDS: &[&str] = &[
-    "start",
+    "set_server",
     "start_call",
     "stop_call",
     "native_call_start",

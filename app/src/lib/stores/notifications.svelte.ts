@@ -8,7 +8,7 @@ import { commandErrorForLog, numbered } from '../logSafe';
 
 /**
  * 通知の出し方は環境ごとに違う。
- * - android: 常駐サービス（自前の notifier プラグイン）がサーバーにつなぎ、アプリが裏にあるときに出す
+ * - android: Pinohub がサーバーから受け取って自前の notifier プラグインに渡し、アプリが裏にあるときに出す
  * - desktop: Rust（desktop_notify）が出す。ウィンドウにフォーカスがないときに出す
  *
  * どの環境でも、アプリを見ているときは、見ている場所以外の通知をアプリ内のトーストで出す。
@@ -18,10 +18,12 @@ export type Backend = 'android' | 'desktop';
 
 export type Permission = NotificationPermission | 'unsupported';
 
-/** Android の常駐サービスの状態（notifier プラグインの status） */
+/** 通知が届くかどうか（Kotlin の Delivery の code） */
+export type Delivery = 'ok' | 'absent' | 'denied' | 'no_server' | 'other_server' | 'stopped' | 'connecting';
+
+/** Android の通知の状態（notifier プラグインの status） */
 export type AndroidStatus = {
-  running: boolean;
-  connected: boolean;
+  delivery: Delivery;
   permission: boolean;
 };
 
@@ -46,7 +48,7 @@ class Notifications {
   readonly backend: Backend = detectBackend();
   /** システム通知の許可（desktop） */
   permission = $state<Permission>('default');
-  /** Android の常駐サービスの状態 */
+  /** Android の通知の状態 */
   android = $state<AndroidStatus | null>(null);
   sendingSample = $state(false);
 
@@ -72,9 +74,9 @@ class Notifications {
 
     // 初回は通知の許可を求める（Android 13 以降。2回目以降は何も出ない）
     await invokeNative('notifier', 'request_permission');
-    await invokeNative('notifier', 'start', { serverUrl: getServerUrl() });
+    await invokeNative('notifier', 'set_server', { serverUrl: getServerUrl() });
     await this.refresh();
-    console.info(numbered(`[notify] background service: ${JSON.stringify(this.android)}`));
+    console.info(numbered(`[notify] android: ${JSON.stringify(this.android)}`));
   }
 
   private async initDesktop(): Promise<void> {
@@ -88,7 +90,7 @@ class Notifications {
     ui.showMain('never');
   }
 
-  /** Android の常駐サービスの状態を読み直す */
+  /** Android の通知の状態を読み直す */
   async refresh(): Promise<void> {
     if (this.backend !== 'android') return;
     try {
@@ -131,8 +133,8 @@ class Notifications {
     if (!ev.sample && this.isViewing()) return;
 
     if (this.backend === 'android') {
-      // 常駐サービスが動いていれば、システム通知はそちらが出す
-      const native = this.android?.running ?? false;
+      // Pinohub から届く間は、システム通知はネイティブ側が出す
+      const native = this.android?.delivery === 'ok';
       if (ev.sample ? native : !visible) return;
       this.toast(ev);
       return;

@@ -1,6 +1,6 @@
 # Disnans API: WebSocket
 
-最終更新: v0.2.96
+最終更新: v0.2.98
 
 REST と認証・エラーは [rest.md](rest.md)。型の定義は `crates/shared/src/lib.rs`（TypeScript 版は `app/src/lib/protocol/`、自動生成）。
 
@@ -16,10 +16,10 @@ REST と認証・エラーは [rest.md](rest.md)。型の定義は `crates/share
   - メインチャットの投稿は、**投稿者以外の全員**（タイトルは送信者の名前のみ。メンション・返信に当たる人には、それぞれの文言を優先して1回のみ送る）。ボットの投稿（`notify: true`）も同じく全員に送り、タイトルはボットの名前。投稿者本人にもボットの名前で1件のみ送る。この一般の通知は、接続し直したときの再送の対象にしない
   - 自分のメッセージに、他人が返信した（`reply_to`）
   - `POST /api/notify/sample` で自分に送った（`sample: true`。クライアントは表示中でもシステム通知を出す）
-- `notify` はそのユーザーのすべての接続に送る。Android アプリは WebView とは別に、通知用の常駐サービスからも接続する
-- サーバーが Pinohub の push を使える構成では、同じ通知と既読の位置を push でも送る。受け取る側は `message_id` で重複を除く
+- `notify` はそのユーザーのすべての接続に送る
+- サーバーが Pinohub の push を使える構成では、同じ通知と既読の位置を push でも送る。受け取る側は `message_id` で重複を除く。Android アプリのシステム通知は push で受け取る
 - 接続し直したときは、直近 10 分の通知（1 人 50 件まで）のうち未読のものを `replayed: true` で送り直す
-- システム通知を押すと、どの環境でもウィンドウを前面に出してチャットを表示する（Android・Web と同じ動作）。デスクトップ（Tauri の Windows・Linux）は Rust が出し、押すとウィンドウを前面に出してから、フロントに伝える（アプリが動いているあいだのみ。終了していれば何もしない）。Android は常駐サービスが出す
+- システム通知を押すと、どの環境でもウィンドウを前面に出してチャットを表示する（Android・Web と同じ動作）。デスクトップ（Tauri の Windows・Linux）は Rust が出し、押すとウィンドウを前面に出してから、フロントに伝える（アプリが動いているあいだのみ。終了していれば何もしない）。Android は、push を受け取ったアプリが出す
 - `message.send` の `silent: true`（省略は `false`）は、通知を一切送らない（配信は通常の投稿と同じ）
 - 編集・削除は本人のメッセージのみ
 - 古いクライアントの `message.send` に付いている `thread_id` / `start_thread` は無視し、メインチャットに入れる。`thread.create` は知らない形として `invalid_event` で断る

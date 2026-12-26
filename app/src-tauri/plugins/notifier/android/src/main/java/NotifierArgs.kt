@@ -5,7 +5,7 @@ import app.tauri.annotation.InvokeArg
 // NotifierPlugin の命令の引数。Tauri が JSON から組み立てる（クラス名と場所は、同じパッケージで変えない）
 
 @InvokeArg
-class StartArgs {
+class ServerArgs {
   lateinit var serverUrl: String
 }
 

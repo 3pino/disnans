@@ -185,9 +185,9 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun takeLaunchTarget(invoke: Invoke) = notifications.takeLaunchTarget(invoke)
 
-  /** 常駐サービスを有効にして始める */
+  /** 通知の接続先を保存する */
   @Command
-  fun start(invoke: Invoke) = notifications.start(invoke)
+  fun setServer(invoke: Invoke) = notifications.setServer(invoke)
 
   @Command
   fun status(invoke: Invoke) = notifications.status(invoke)
