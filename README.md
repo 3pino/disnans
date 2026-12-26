@@ -27,6 +27,8 @@ Discord 代替の SNS
 
 Windows の `.exe` と Linux の `.deb` を入れると、CLI・TUI の `disnans` も使えるようになります。
 
+Linux で動画を再生できない場合は、`sudo apt install gstreamer1.0-libav` を試してください。
+
 - Windows: インストール時にユーザーの PATH へ入れます。新しく開いたターミナルで `disnans` と打てます。
 - Linux（`.deb`）: `/usr/bin/disnans` に入ります。
 

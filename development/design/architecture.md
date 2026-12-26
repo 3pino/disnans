@@ -1,6 +1,6 @@
 # アーキテクチャ（クライアントの分担と共通表示データ）
 
-最終更新: v0.2.98-beta.7
+最終更新: v0.2.98
 
 通信の契約は [api/rest.md](../../docs/api/rest.md)、設定の保存先は [settings-storage.md](settings-storage.md)、TUI は [tui.md](tui.md)、設定画面とナビバーの共通の木は [ui-tree.md](ui-tree.md)。クレートの境界は [crates/client-core/README.md](../../crates/client-core/README.md)。
 
@@ -47,7 +47,15 @@
 - `core/`（TypeScript）: プラットフォームの判定（Rust の注入値の名前は `app/src/lib/platformGlobal.ts` で `__APP_PLATFORM__` に決める）・storage・localKeys の照合・invokeNative・戻る操作の履歴への接続・Esc の順・クリップボード・ドロップの既定動作・拡大と移動の計算など。
 - `shell/`: 画面の土台の状態 `Shell`（トースト・確認・拡大表示・戻る操作の層）と、部品 `Toasts.svelte`・`ConfirmDialog.svelte`。
 
-拡大表示の部品（写真・PDF・ライブ映像の全画面）は、共有パッケージ [@3pino/viewer-kit-web](https://github.com/3pino/viewer-kit-web#readme)から取り込む。`LightboxView`・ビューアー（画像・PDF・テキスト）・`PdfThumb`・前後の決まりと型を持つ。URL・保存・エラーの文・種類の見分け・チャットの一覧は Disnans が渡す（`components/Lightbox.svelte` が `ondownload`（Tauri の直接保存）と `errorText` を渡し、`lib/viewers.ts` が種類を決める）。PDF のサムネイル（`components/PdfThumb.svelte`）は、サーバーが作った 1 ページ目の画像（`serverPdfThumbUrl`）を先に使い、無い・読めないときのみ viewer-kit-web の `PdfThumb`（pdf.js）で描く。拡大中の画像はホイール（トラックパッドの 2 本指のスクロール）で動かせ、見切れた上下を見られる（Fixplor のプレビューと同じ部品）。128px 以下の画像は、整数倍に拡大し、ぼかさない。テキスト（種類か拡張子が文字と分かる添付・ファイルリンク）は、押すと拡大表示で色付きで開く（保存は拡大表示のボタン。`textLightboxItem`）。知らない拡張子は、これまでどおり保存になる（Fixplor は中身を読んで決めるが、チャットは開く前に分かるものに限る）。共有の全画面（`ScreenShareViewer`）は同じ `LightboxView` を props で使う。
+拡大表示の部品（写真・PDF・ライブ映像の全画面）は、共有パッケージ [@3pino/viewer-kit-web](https://github.com/3pino/viewer-kit-web#readme)から取り込む。`LightboxView`・ビューアー（画像・PDF・テキスト・動画）・`PdfThumb`・前後の決まりと型を持つ。URL・保存・エラーの文・種類の見分け・チャットの一覧は Disnans が渡す（`components/Lightbox.svelte` が `ondownload`（Tauri の直接保存）と `errorText` を渡し、`lib/viewers.ts` が種類を決める）。PDF のサムネイル（`components/PdfThumb.svelte`）は、サーバーが作った 1 ページ目の画像（`serverPdfThumbUrl`）を先に使い、無い・読めないときのみ viewer-kit-web の `PdfThumb`（pdf.js）で描く。拡大中の画像はホイール（トラックパッドの 2 本指のスクロール）で動かせ、見切れた上下を見られる（Fixplor のプレビューと同じ部品）。128px 以下の画像は、整数倍に拡大し、ぼかさない。テキスト（種類か拡張子が文字と分かる添付・ファイルリンク）は、押すと拡大表示で色付きで開く（保存は拡大表示のボタン。`textLightboxItem`）。知らない拡張子は、これまでどおり保存になる（Fixplor は中身を読んで決めるが、チャットは開く前に分かるものに限る）。共有の全画面（`ScreenShareViewer`）は同じ `LightboxView` を props で使う。
+
+動画の添付・ファイルリンクは、画像と同じ拡大表示で再生する。前後は、チャットの画像と動画をたどる。
+
+- 形式: mp4・m4v・webm・mov・mkv・ogv（`lib/fileLink.ts` の `isVideo`）。他は、これまでどおり保存になる。
+- 読み込み: サーバーの `/api/files/{id}`・`/api/shared/{パス}` を、そのまま `<video>` の `src` にする。サーバーは Range に対応し、利用者は接続元の Tailscale で分かるので、ヘッダーは要らない。
+- タイムライン: サムネイルは無く、動画のアイコンの行で出し、押すまで読まない。
+- ウィンドウを閉じたとき: デスクトップは隠すのみで画面が動き続けるので、Rust のイベント `disnans:window-closed` で拡大表示を閉じる。
+- Android の全画面: `FullscreenVideoClient.kt`。wry の WebChromeClient は全画面をすぐ終えるので、これで包む。wry を上げるときは、上書きする処理が増えていないかを確認する。
 
 `@3pino/app-kit-web` は更新状態の管理（`lib/updateBackend.ts` が Tauri へつなぐ）、設定の項目の部品、OS のドロップの部品、診断ログの画面を提供する。設定の木の描画と読み書きは Disnans に残る。Rust 側は [3pino/tauri-kit](https://github.com/3pino/tauri-kit#readme) の APK 更新・振動・Pinohub 連携・診断ログなどを使う。MediaStore の保存と開く操作は `plugins/media-store` が持つ。
 
