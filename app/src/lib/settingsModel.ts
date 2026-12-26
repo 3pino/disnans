@@ -195,8 +195,7 @@ export function legacyScreenShare(read: LegacyRead): ScreenSettingsValue | null 
   const fps = v.fps === 20 ? 20 : 5;
   const q = typeof v.quality === 'string' && Object.hasOwn(LEGACY_SCREEN_QUALITY, v.quality) ? LEGACY_SCREEN_QUALITY[v.quality] : v.quality;
   const quality = q === 'p480' || q === 'p720' || q === 'p1080' ? q : 'p720';
-  const color = v.color === 'c256' || v.color === 'gray' ? v.color : 'full';
-  return { fps, quality, color };
+  return { fps, quality };
 }
 
 /** デバイスの設定の表示の補完（足りない項目だけ既定で埋める。型は直さない。直すのは Rust の正規化） */

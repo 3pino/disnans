@@ -1,23 +1,19 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import {
-  COLOR_MODES,
   FPS_OPTIONS,
   QUALITY_PRESETS,
   SERVER_BUDGET_KBPS,
-  applyColorMode,
-  candidateFormats,
   encodeFrame,
   estimateBandwidth,
   fitSize,
   formatBytes,
-  pickSmallest,
   sniffImageMime,
   type EncodeCanvas,
   type EncodeContext,
 } from './codec';
 
-// ---- 形式の見分け・縮小・色数・候補・選び方（純粋） ----
+// ---- 形式の見分け・縮小（純粋） ----
 
 describe('sniffImageMime', () => {
   it('JPEG・PNG・WebP を、先頭の base64 から見分ける。それ以外は null', () => {
@@ -43,44 +39,6 @@ describe('fitSize', () => {
   });
 });
 
-describe('applyColorMode', () => {
-  it('full は触らない', () => {
-    const data = new Uint8ClampedArray([10, 200, 30, 255]);
-    applyColorMode(data, 'full');
-    expect([...data]).toEqual([10, 200, 30, 255]);
-  });
-
-  it('c256: 固定の格子ではなく、この画面の色から選んだ代表色にそろえる（アルファは残す）', () => {
-    // 単色の画面なら、その色そのもの（旧い格子では 146・146・170 に変わっていた）
-    const data = new Uint8ClampedArray([128, 128, 128, 255, 128, 128, 128, 255]);
-    applyColorMode(data, 'c256');
-    expect([...data]).toEqual([128, 128, 128, 255, 128, 128, 128, 255]);
-    const alpha = new Uint8ClampedArray([10, 20, 30, 77, 200, 100, 50, 0]);
-    applyColorMode(alpha, 'c256');
-    expect([alpha[3], alpha[7]]).toEqual([77, 0]);
-  });
-
-  it('gray: 輝度（R=G=B）。アルファは残す', () => {
-    const data = new Uint8ClampedArray([100, 0, 0, 77]);
-    applyColorMode(data, 'gray');
-    expect([...data]).toEqual([30, 30, 30, 77]);
-  });
-});
-
-describe('candidateFormats / pickSmallest', () => {
-  it('フルカラーは JPEG だけ。減色は形式を試す（小さいものを選ぶため）', () => {
-    expect(candidateFormats('full')).toEqual(['image/jpeg']);
-    expect(candidateFormats('c256')).toEqual(['image/png', 'image/webp']);
-    expect(candidateFormats('gray')).toEqual(['image/jpeg', 'image/webp', 'image/png']);
-  });
-
-  it('いちばん小さい形式を選ぶ。同じなら先に挙げたほう。空なら null', () => {
-    expect(pickSmallest({ 'image/jpeg': 300, 'image/webp': 100, 'image/png': 200 })).toBe('image/webp');
-    expect(pickSmallest({ 'image/png': 50, 'image/webp': 50 })).toBe('image/png');
-    expect(pickSmallest({})).toBeNull();
-  });
-});
-
 describe('estimateBandwidth / formatBytes', () => {
   it('画像のバイト数は base64 の 3/4。毎秒の流れは fps 倍（予算を超えたら上限で止まる）', () => {
     expect(estimateBandwidth(1000, 5)).toEqual({ imageBytes: 750, bytesPerSec: 5000, capped: false });
@@ -97,27 +55,21 @@ describe('estimateBandwidth / formatBytes', () => {
 });
 
 describe('定数（凍っている・旧い版と同じ値）', () => {
-  it('画質・FPS・色数は、固定の値', () => {
+  it('画質・FPS は、固定の値', () => {
     expect(Object.isFrozen(QUALITY_PRESETS)).toBe(true);
     expect(QUALITY_PRESETS.p720.quality).toBe(0.6);
+    expect(QUALITY_PRESETS.p720.bitrate).toBe(1_500_000);
     expect(QUALITY_PRESETS.p1080.maxEdge).toBe(1920);
     expect(FPS_OPTIONS).toEqual([5, 20]);
-    expect(Object.keys(COLOR_MODES)).toEqual(['full', 'c256', 'gray']);
   });
 });
 
-// ---- encodeFrame（偽の canvas で。形式の選び方と、色数の段階） ----
+// ---- encodeFrame（偽の canvas で） ----
 
 /** 偽の canvas。toDataURL は形式ごとの「画像」を返す（先頭の署名と長さを決められる） */
 function fakeCanvas(opts: { images: Record<string, string>; ctxNull?: boolean }) {
   const calls: { type: string; quality?: number }[] = [];
-  const puts: Uint8ClampedArray[] = [];
-  const imageData = new Uint8ClampedArray([100, 0, 0, 255]);
-  const ctx: EncodeContext = {
-    drawImage: () => {},
-    getImageData: () => ({ data: imageData }),
-    putImageData: (img) => puts.push(new Uint8ClampedArray(img.data)),
-  };
+  const ctx: EncodeContext = { drawImage: () => {} };
   const cv: EncodeCanvas = {
     width: 0,
     height: 0,
@@ -127,55 +79,29 @@ function fakeCanvas(opts: { images: Record<string, string>; ctxNull?: boolean })
       return `data:${type};base64,${opts.images[type] ?? '/9j/'}`;
     },
   };
-  return { cv, calls, puts };
+  return { cv, calls };
 }
 
 const JPEG = '/9j/' + 'A'.repeat(100);
-const WEBP = 'UklGR' + 'A'.repeat(7) + 'RUJQ' + 'A'.repeat(20);
 const PNG = 'iVBORw0KGgo' + 'A'.repeat(300);
 
 describe('encodeFrame', () => {
-  it('フルカラーは JPEG だけを作る（候補は 1 つ）', () => {
+  it('JPEG にする', () => {
     const { cv, calls } = fakeCanvas({ images: { 'image/jpeg': JPEG } });
-    const out = encodeFrame(cv, {}, 640, 360, { color: 'full', quality: 0.6, format: null });
+    const out = encodeFrame(cv, {}, 640, 360, { quality: 0.6 });
     expect(out).toEqual({ mime: 'image/jpeg', b64: JPEG });
-    expect(calls.map((c) => c.type)).toEqual(['image/jpeg']);
+    expect(calls).toEqual([{ type: 'image/jpeg', quality: 0.6 }]);
     expect(cv.width).toBe(640);
     expect(cv.height).toBe(360);
   });
 
-  it('灰色は候補をすべて試して、いちばん小さいもの（ここでは WebP）を返す', () => {
-    const { cv, calls } = fakeCanvas({ images: { 'image/jpeg': JPEG, 'image/webp': WEBP, 'image/png': PNG } });
-    const out = encodeFrame(cv, {}, 10, 10, { color: 'gray', quality: 0.5, format: null });
-    expect(out.mime).toBe('image/webp');
-    expect(out.b64).toBe(WEBP);
-    expect(calls.map((c) => c.type)).toEqual(['image/jpeg', 'image/webp', 'image/png']);
-  });
-
-  it('形式を指定したら、その 1 つだけを作る', () => {
-    const { cv, calls } = fakeCanvas({ images: { 'image/png': PNG } });
-    const out = encodeFrame(cv, {}, 10, 10, { color: 'c256', quality: 0.5, format: 'image/png' });
-    expect(calls.map((c) => c.type)).toEqual(['image/png']);
-    expect(out.mime).toBe('image/png');
-  });
-
-  it('作れない形式は別の形式で返ってくるので、実際の形式で数える（同じ形式を二度数えない）', () => {
-    // WebP を頼んだのに、PNG が返ってくる（作れない環境）
-    const { cv } = fakeCanvas({ images: { 'image/png': PNG, 'image/webp': PNG } });
-    const out = encodeFrame(cv, {}, 10, 10, { color: 'c256', quality: 0.5, format: null });
-    expect(out.mime).toBe('image/png');
-    expect(out.b64).toBe(PNG);
-  });
-
-  it('減色のときは、画素に色数の処理を入れてから書き戻す', () => {
-    const { cv, puts } = fakeCanvas({ images: { 'image/png': PNG, 'image/webp': WEBP } });
-    encodeFrame(cv, {}, 1, 1, { color: 'gray', quality: 0.5, format: 'image/webp' });
-    expect(puts).toHaveLength(1);
-    expect([...puts[0]]).toEqual([30, 30, 30, 255]);
+  it('作れない形式は別の形式で返ってくるので、実際の形式を返す', () => {
+    const { cv } = fakeCanvas({ images: { 'image/jpeg': PNG } });
+    expect(encodeFrame(cv, {}, 10, 10, { quality: 0.5 })).toEqual({ mime: 'image/png', b64: PNG });
   });
 
   it('canvas の文脈が取れなければ、例外（送らない）', () => {
     const { cv } = fakeCanvas({ images: {}, ctxNull: true });
-    expect(() => encodeFrame(cv, {}, 1, 1, { color: 'full', quality: 0.5, format: null })).toThrow('canvas を使用できません');
+    expect(() => encodeFrame(cv, {}, 1, 1, { quality: 0.5 })).toThrow('canvas を使用できません');
   });
 });

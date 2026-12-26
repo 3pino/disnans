@@ -9,7 +9,8 @@ import { refuseOfflineJoin } from '../connectionCheck';
 import { callSettings } from './settings.svelte';
 import { CallStore } from './store.svelte';
 import { viewTexts } from '../viewTexts';
-import { isAndroid, isTauri } from '../platform';
+import { isAndroid, isLinuxDesktop, isTauri } from '../platform';
+import { probeEncoders, type EncodeEnv } from './screen/videoEncode';
 import { createTauriNativePort } from './nativePort';
 import { devUser, getServerUrl, onServerChange } from '../config';
 import { pipApi, screenCaptureApi } from '../media/nativeScreen';
@@ -21,7 +22,15 @@ const nativePort = isTauri() && isAndroid() ? createTauriNativePort() : undefine
 /** アプリの通話（シングルトン）。画面・コマンド・プラグイン API が使う */
 export const call = new CallStore({
   native: nativePort,
-  screen: { capture: screenCaptureApi, settings: screenShareSettings, toast: (text, kind) => ui.toast(text, kind), pipActive: () => pipApi.active },
+  screen: {
+    capture: screenCaptureApi, settings: screenShareSettings, toast: (text, kind) => ui.toast(text, kind),
+    pipActive: () => pipApi.active,
+    // Android sends images: its camera goes through the same sender as on PC, and video is not sent from Android yet
+    ...(isAndroid() ? { encodeEnv: null } : {}),
+    // The camera on Linux (the screen is encoded by the capture): WebKitGTK encodes VP8 with less than half the
+    // CPU of VP9, at no worse quality, so it comes first. It also reads the bitrate as bits per frame
+    ...(isLinuxDesktop() ? { encoders: async (env: EncodeEnv) => [...(await probeEncoders(env))].reverse(), perFrameBitrate: true } : {}),
+  },
   serverUrl: () => getServerUrl(),
   devUser: () => devUser,
   send: (ev) => void client.send(ev),

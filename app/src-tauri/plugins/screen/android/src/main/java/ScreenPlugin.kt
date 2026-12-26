@@ -39,8 +39,6 @@ class StartCaptureArgs {
   var fps: Int = 5
   /** jpeg / webp */
   var format: String = "jpeg"
-  /** full / c256 / gray */
-  var color: String = "full"
   /** 前のフレームとの差（0〜255 の平均）がこれ以下なら送らない */
   var diffThreshold: Double = 1.5
   var keepaliveMs: Long = 5000

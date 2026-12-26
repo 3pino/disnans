@@ -33,7 +33,7 @@ beforeEach(() => {
     participants: [{ peer: 'remote', userId: 'remote-user', self: false }], emit: vi.fn() };
   screen = new ScreenShareStore({ call,
     capture: { supported: false, start: vi.fn(), stop: vi.fn(), update: vi.fn(), snapshot: vi.fn() },
-    settings: { value: { fps: 5, quality: 'p720', color: 'full' }, patch: vi.fn(), subscribe: () => () => {} }, toast: vi.fn() });
+    settings: { value: { fps: 5, quality: 'p720' }, patch: vi.fn(), subscribe: () => () => {} }, toast: vi.fn() });
   screen.onEvent('screen.state', { peer: 'remote', userId: 'remote-user', payload: { on: true } });
   screen.onEvent('screen.frame', { peer: 'remote', userId: 'remote-user', payload: { f: 1, i: 0, n: 1, d: '/9j/QUJD' } });
   state.screen = screen;

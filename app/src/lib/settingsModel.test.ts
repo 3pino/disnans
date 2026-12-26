@@ -220,15 +220,15 @@ describe('legacyScreenShare（旧い画面共有プラグインの保存先か�
   });
 
   it('そろった値はそのまま。旧い画質の名前（low/standard/high）は読み替える', () => {
-    expect(legacyScreenShare(store({ [key]: '{"fps":20,"quality":"p1080","color":"gray"}' }))).toEqual({ fps: 20, quality: 'p1080', color: 'gray' });
-    expect(legacyScreenShare(store({ [key]: '{"fps":5,"quality":"low","color":"full"}' }))).toEqual({ fps: 5, quality: 'p480', color: 'full' });
-    expect(legacyScreenShare(store({ [key]: '{"quality":"standard"}' }))).toEqual({ fps: 5, quality: 'p720', color: 'full' });
-    expect(legacyScreenShare(store({ [key]: '{"quality":"high"}' }))).toEqual({ fps: 5, quality: 'p1080', color: 'full' });
+    expect(legacyScreenShare(store({ [key]: '{"fps":20,"quality":"p1080","color":"gray"}' }))).toEqual({ fps: 20, quality: 'p1080' });
+    expect(legacyScreenShare(store({ [key]: '{"fps":5,"quality":"low","color":"full"}' }))).toEqual({ fps: 5, quality: 'p480' });
+    expect(legacyScreenShare(store({ [key]: '{"quality":"standard"}' }))).toEqual({ fps: 5, quality: 'p720' });
+    expect(legacyScreenShare(store({ [key]: '{"quality":"high"}' }))).toEqual({ fps: 5, quality: 'p1080' });
   });
 
   it('外れた項目は既定（fps 5・p720・full）。fps の 5 と 20 以外は 5', () => {
-    expect(legacyScreenShare(store({ [key]: '{"fps":7,"quality":"x","color":"sepia"}' }))).toEqual({ fps: 5, quality: 'p720', color: 'full' });
-    expect(legacyScreenShare(store({ [key]: '{"fps":"20"}' }))).toEqual({ fps: 5, quality: 'p720', color: 'full' });
+    expect(legacyScreenShare(store({ [key]: '{"fps":7,"quality":"x","color":"sepia"}' }))).toEqual({ fps: 5, quality: 'p720' });
+    expect(legacyScreenShare(store({ [key]: '{"fps":"20"}' }))).toEqual({ fps: 5, quality: 'p720' });
   });
 });
 

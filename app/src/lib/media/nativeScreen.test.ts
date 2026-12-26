@@ -121,7 +121,7 @@ describe('Linux のネイティブ画面取得', () => {
     const got = vi.fn();
     fake.invoke.mockImplementation(async (command) => {
       if (command === 'linux_screen_start') {
-        expect(fake.events.size).toBe(2);
+        expect(fake.events.size).toBe(4);
         fake.events.get('linux-screen-frame')!({ payload: { ...frame, captureId: captureId() } });
       }
     });
@@ -136,6 +136,22 @@ describe('Linux のネイティブ画面取得', () => {
     expect(fake.offs.every((off) => off.mock.calls.length === 1)).toBe(true);
     stale({ payload: { ...frame, captureId: captureId() } });
     expect(got).toHaveBeenCalledTimes(1);
+  });
+
+  it('Linux: passes on the video frames and the failure of this capture only', async () => {
+    const onVideo = vi.fn();
+    const onVideoFailed = vi.fn();
+    await screenCaptureApi.start({ ...options, onVideo, onVideoFailed }, vi.fn());
+    const video = { data: 'QUJD', key: true, codec: 'vp9' };
+    fake.events.get('linux-screen-video')!({ payload: { ...video, captureId: captureId() - 1, width: 2, height: 2 } });
+    fake.events.get('linux-screen-video-failed')!({ payload: { captureId: captureId() - 1, message: 'x' } });
+    expect(onVideo).not.toHaveBeenCalled();
+    expect(onVideoFailed).not.toHaveBeenCalled();
+    fake.events.get('linux-screen-video')!({ payload: { ...video, captureId: captureId(), width: 2, height: 2 } });
+    fake.events.get('linux-screen-video-failed')!({ payload: { captureId: captureId(), message: 'x' } });
+    expect(onVideo).toHaveBeenCalledWith(video);
+    expect(onVideoFailed).toHaveBeenCalledOnce();
+    await screenCaptureApi.stop();
   });
 
   it('OS 側の終了でコールバックを一度だけ呼び、購読を片付ける', async () => {

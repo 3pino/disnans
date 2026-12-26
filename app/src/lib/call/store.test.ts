@@ -268,7 +268,7 @@ describe('標準の画面共有と旧クライアントの互換', () => {
   it('プラグインの購読なしにデスクトップの call.event を受け、退出時にその peer だけ消す', async () => {
     const a = makeClient('u1', { screen: {
       capture: { supported: false, start: vi.fn(), stop: vi.fn(), update: vi.fn(), snapshot: vi.fn() },
-      settings: { value: { fps: 5, quality: 'p720', color: 'full' }, patch: vi.fn(), subscribe: () => () => {} },
+      settings: { value: { fps: 5, quality: 'p720' }, patch: vi.fn(), subscribe: () => () => {} },
       toast: vi.fn(),
     } });
     const b = makeClient('u2');

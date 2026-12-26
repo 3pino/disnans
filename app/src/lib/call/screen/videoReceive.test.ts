@@ -270,7 +270,7 @@ describe('telling the sharers', () => {
     const decoding = fakeDecoding();
     const s = new ScreenShareStore({
       call, capture, toast: vi.fn(), now: () => Date.now(), decoders, decodeEnv: decoding.env,
-      settings: { value: { fps: 5, quality: 'p720', color: 'full' }, patch: vi.fn(), subscribe: () => () => {} },
+      settings: { value: { fps: 5, quality: 'p720' }, patch: vi.fn(), subscribe: () => () => {} },
       watchWindow: () => () => {},
     });
     s.onCallChange();
@@ -301,7 +301,7 @@ describe('telling the sharers', () => {
     const s = new ScreenShareStore({
       call, capture: { supported: true, supportsCallRelay: true, setWatching } as unknown as ScreenCapturePort,
       toast: vi.fn(), now: () => Date.now(), decoders: async () => ['vp9'], decodeEnv: decoding.env, pipActive: () => pip,
-      settings: { value: { fps: 5, quality: 'p720', color: 'full' }, patch: vi.fn(), subscribe: () => () => {} },
+      settings: { value: { fps: 5, quality: 'p720' }, patch: vi.fn(), subscribe: () => () => {} },
       watchWindow: () => () => {},
     });
     s.onCallChange();

@@ -270,7 +270,7 @@ impl ChatCommandError {
     fn busy() -> Self {
         Self::new(
             "busy",
-            "通話の音声を書込み待ちが多いため捨てました（送っていません）",
+            "通話の送信は、書込み待ちが多いため捨てました（送っていません）",
         )
     }
 }
@@ -279,23 +279,30 @@ impl ChatCommandError {
 /// 書込みが止まっても待ち行列を伸ばさない（超えた分は捨てる。遅れて一度に流すより良い）。
 pub const MAX_AUDIO_IN_FLIGHT: usize = 16;
 
-/// 音声の書込み枠。書き終える（戻る）まで持つ。Drop で枠を返す。
-struct AudioSlot(Arc<std::sync::atomic::AtomicUsize>);
+/// Call events other than audio (screen sharing) waiting to be written. A video frame is at most 24 chunks
+/// (`VIDEO_MAX_CHUNKS` in app/src/lib/call/screen/video.ts) and the sender makes no next one while more than
+/// 192 KB wait, so screen sharing does not reach this: none of its chunks are refused
+pub const MAX_CALL_EVENTS_IN_FLIGHT: usize = 128;
 
-impl Drop for AudioSlot {
+const AUDIO_EVENT: &str = "audio";
+
+/// 書込みの枠。書き終える（戻る）まで持つ。Drop で枠を返す。
+struct Slot(Arc<std::sync::atomic::AtomicUsize>);
+
+impl Drop for Slot {
     fn drop(&mut self) {
         self.0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
 /// 枠を取る。上限に達していれば `None`（書かない）。
-fn take_audio_slot(in_flight: &Arc<std::sync::atomic::AtomicUsize>) -> Option<AudioSlot> {
+fn take_slot(in_flight: &Arc<std::sync::atomic::AtomicUsize>, limit: usize) -> Option<Slot> {
     use std::sync::atomic::Ordering::SeqCst;
-    if in_flight.fetch_add(1, SeqCst) >= MAX_AUDIO_IN_FLIGHT {
+    if in_flight.fetch_add(1, SeqCst) >= limit {
         in_flight.fetch_sub(1, SeqCst);
         return None;
     }
-    Some(AudioSlot(in_flight.clone()))
+    Some(Slot(in_flight.clone()))
 }
 
 impl From<EmitError> for ChatCommandError {
@@ -481,8 +488,12 @@ pub struct ChatHub {
     lifecycle: Mutex<()>,
     /// 送信・再接続・pump が参照する。短時間だけ保持し、await をまたがない。
     state: Arc<StdMutex<HubState>>,
-    /// 書込み中の `call.emit` の数（上限 `MAX_AUDIO_IN_FLIGHT`）。
+    /// 書込み中の音声の `call.emit` の数（上限 `MAX_AUDIO_IN_FLIGHT`）。
     audio_in_flight: Arc<std::sync::atomic::AtomicUsize>,
+    /// Other `call.emit` waiting (at most `MAX_CALL_EVENTS_IN_FLIGHT`)
+    events_in_flight: Arc<std::sync::atomic::AtomicUsize>,
+    /// Those are written one at a time, in the order they came, so that audio gets in between
+    event_turn: Arc<Mutex<()>>,
 }
 
 impl ChatHub {
@@ -573,12 +584,26 @@ impl ChatHub {
         let Some(sender) = sender else {
             return Err(ChatCommandError::from(EmitError::NotConnected));
         };
-        // 音声だけ枠で絞る（制御のイベントは絞らない。落とすと通話の状態がずれる）
-        let _slot = if matches!(event, ClientEvent::CallEmit { .. }) {
-            match take_audio_slot(&self.audio_in_flight) {
-                Some(slot) => Some(slot),
-                None => return Err(ChatCommandError::busy()),
-            }
+        // 音声とそれ以外の call.emit は別の枠（制御のイベントは絞らない。落とすと通話の状態がずれる）
+        let (audio, other) = match &event {
+            ClientEvent::CallEmit { name, .. } => (name == AUDIO_EVENT, name != AUDIO_EVENT),
+            _ => (false, false),
+        };
+        let _slot = if audio {
+            Some(
+                take_slot(&self.audio_in_flight, MAX_AUDIO_IN_FLIGHT)
+                    .ok_or_else(ChatCommandError::busy)?,
+            )
+        } else if other {
+            Some(
+                take_slot(&self.events_in_flight, MAX_CALL_EVENTS_IN_FLIGHT)
+                    .ok_or_else(ChatCommandError::busy)?,
+            )
+        } else {
+            None
+        };
+        let _turn = if other {
+            Some(self.event_turn.lock().await)
         } else {
             None
         };

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 設定の「通話」の画面共有の行: FPS・画質・色数（次に共有を始めたときから）と、プレビュー（押したときだけ撮り、今の設定で符号化して見せる）
+// 設定の「通話」の画面共有の行: FPS・画質（次に共有を始めたときから）と、プレビュー（押したときだけ撮り、今の設定で符号化して見せる）
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount, type Component } from 'svelte';
 import ScreenShareSettings from './ScreenShareSettings.svelte';
@@ -17,7 +17,7 @@ vi.mock('../lib/call/screen/preview', async (orig) => {
       return {
         width: 0,
         height: 0,
-        getContext: () => ({ drawImage() {}, getImageData: () => ({ data: new Uint8ClampedArray(4) }), putImageData() {} }),
+        getContext: () => ({ drawImage() {} }),
         toDataURL: (type: string, quality = 1) => `data:${type};base64,/9j/${'QUJD'.repeat(Math.round(quality * 1000))}`,
       };
     },
@@ -29,7 +29,7 @@ let target: HTMLElement | undefined;
 
 function port(init: Partial<ScreenSettingsValue> = {}) {
   // 変えるたびに新しい値の物を作る（本物の設定と同じ。同じ物だと画面は変わったと気づかない）
-  let current: ScreenSettingsValue = { fps: 5, quality: 'p720', color: 'full', ...init };
+  let current: ScreenSettingsValue = { fps: 5, quality: 'p720', ...init };
   const listeners = new Set<() => void>();
   const patch = vi.fn((p: Partial<ScreenSettingsValue>) => {
     current = { ...current, ...p };
@@ -71,15 +71,13 @@ afterEach(async () => {
 });
 
 describe('画面共有の設定', () => {
-  it('FPS・画質・色数の選択は、設定へ渡す（数の値は数に戻す）', () => {
+  it('FPS・画質の選択は、設定へ渡す（数の値は数に戻す）', () => {
     const p = port();
     const el = render({ settings: p, snapshot: null });
     segment(el, '画面共有のフレームレート', '20 fps')!.click();
     expect(p.patch).toHaveBeenLastCalledWith({ fps: 20 });
     segment(el, '画面共有の画質', '1080p')!.click();
     expect(p.patch).toHaveBeenLastCalledWith({ quality: 'p1080' });
-    segment(el, '画面共有の色数', '256 色')!.click();
-    expect(p.patch).toHaveBeenLastCalledWith({ color: 'c256' });
   });
 
   it('今の値を選んだままのときは、設定へ渡さない', () => {
@@ -102,7 +100,7 @@ describe('プレビュー', () => {
     expect(el.querySelector<HTMLImageElement>('figure img')!.src).toContain('data:image/jpeg;base64,');
     const text = el.querySelector('figcaption')!.textContent ?? '';
     expect(text).toContain('1280×720');
-    expect(text).toMatch(/1 枚 約 .+ KB・動き続けると約 .+\/秒/);
+    expect(text).toMatch(/1 枚 約 .+ KB・画像で送る場合、動き続けると約 .+\/秒/);
   });
 
   it('設定を変えると、撮ってある 1 枚を符号化し直す（撮り直さない）。画質で大きさが変わり、FPS で帯域が変わる', async () => {
@@ -184,10 +182,10 @@ describe('設定の見た目の構成（見出し・共通の一文・説明な�
   it('行の名前は短い名前（画面共有の接頭辞なし）', () => {
     const el = render({ settings: port(), snapshot: vi.fn() });
     const names = [...el.querySelectorAll('.setting-row-name')].map((n) => n.textContent);
-    expect(names).toEqual(['フレームレート', '画質', '色数', 'プレビュー']);
+    expect(names).toEqual(['フレームレート', '画質', 'プレビュー']);
   });
   it('選択の読み上げの名前は、画面共有の名前のまま', () => {
     const el = render({ settings: port(), snapshot: null });
-    expect(el.querySelector('[role="radiogroup"][aria-label="画面共有の色数"]')).not.toBeNull();
+    expect(el.querySelector('[role="radiogroup"][aria-label="画面共有の画質"]')).not.toBeNull();
   });
 });

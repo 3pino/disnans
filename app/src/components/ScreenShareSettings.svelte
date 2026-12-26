@@ -1,19 +1,18 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
   import Monitor from '@lucide/svelte/icons/monitor';
-  import Camera from '@lucide/svelte/icons/camera';
   import Image from '@lucide/svelte/icons/image';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
   import SegmentedButton from '@3pino/ui-kit-web/SegmentedButton.svelte';
   import Button from '@3pino/ui-kit-web/Button.svelte';
   import Section from '@3pino/ui-kit-web/Section.svelte';
-  import { FPS_OPTIONS, COLOR_MODES, formatBytes } from '../lib/call/screen/codec';
+  import { FPS_OPTIONS, formatBytes } from '../lib/call/screen/codec';
   import { encodePreview, loadSnapshotCanvas, newCanvas, type PreviewResult } from '../lib/call/screen/preview';
   import type { ScreenSettingsPort, ScreenSettingsValue, ScreenSnapshot } from '../lib/call/screen/types';
   import { commandErrorForLog } from '../lib/logSafe';
 
-  // 設定の「通話」の画面共有の行（FPS・画質・色数）。保存は設定の値（port）に渡す。
+  // 設定の「通話」の画面共有の行（FPS・画質）。保存は設定の値（port）に渡す。
   // 変えた設定は、次に共有を始めたときから使う（共有中の画面は変わらない。許可のダイアログも出し直さない）。
   // 「プレビュー」は、いまの画面を 1 枚だけ撮り（押したときだけ。開いただけでは撮らない・共有は始めない）、今の設定で符号化して見せる。
   // 設定を変えたら、撮ってある 1 枚を符号化し直す（撮り直さない）。1 フレームの大きさと、動き続けたときの帯域の見積もりを出す。
@@ -91,7 +90,6 @@
     { value: 'p720', label: '720p' },
     { value: 'p1080', label: '1080p' },
   ];
-  const colorOptions = Object.entries(COLOR_MODES).map(([value, label]) => ({ value, label }));
 
   function patch<K extends keyof ScreenSettingsValue>(key: K, v: ScreenSettingsValue[K]): void {
     settings.patch({ [key]: v } as Partial<ScreenSettingsValue>);
@@ -113,12 +111,6 @@
     {/snippet}
   </SettingRow>
 
-  <SettingRow name="色数" icon={Camera}>
-    {#snippet control()}
-      <SegmentedButton label="画面共有の色数" options={colorOptions} value={value.color} onchange={(v) => patch('color', v as ScreenSettingsValue['color'])} />
-    {/snippet}
-  </SettingRow>
-
   {#if snapshot}
     <SettingRow name="プレビュー">
       {#snippet control()}
@@ -131,7 +123,7 @@
       <figure class="screen-share-settings-preview">
         <img src={preview.src} alt="今の設定での見え方" draggable="false" />
         <figcaption class="muted screen-share-settings-size" role="status">
-          {preview.width}×{preview.height}・1 枚 約 {formatBytes(preview.imageBytes)}・動き続けると約 {formatBytes(preview.bytesPerSec)}/秒{preview.capped ? '（サーバーの上限まで。間隔が空きます）' : ''}
+          {preview.width}×{preview.height}・1 枚 約 {formatBytes(preview.imageBytes)}・画像で送る場合、動き続けると約 {formatBytes(preview.bytesPerSec)}/秒{preview.capped ? '（サーバーの上限まで。間隔が空きます）' : ''}
         </figcaption>
       </figure>
     {/if}

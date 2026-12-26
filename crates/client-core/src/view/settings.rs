@@ -54,7 +54,7 @@ pub enum Kind {
     NavLabels,
     /// 通話の出力先（`{id, kind, label}` の文字列の 3 つがそろったものだけ。それ以外は null）
     AudioOutput,
-    /// 画面共有の設定（`{fps, quality, color}`）。null は「未設定」。オブジェクトなら、外れた項目だけ既定に直す
+    /// 画面共有の設定（`{fps, quality}`）。null は「未設定」。オブジェクトなら、外れた項目だけ既定に直す
     ScreenShare,
     /// フォルダごとの表示（`{ パス: {view, sortKey, sortOrder} }`）。件数と大きさに上限がある（`explorer_dirs`）
     ExplorerDirs,
@@ -409,12 +409,12 @@ fn nav_items(raw: &Value) -> Value {
     Value::Array(out)
 }
 
-/// 画面共有の FPS・画質・色数の一覧（`call/screen` の型と同じ）
+/// 画面共有の FPS・画質の一覧（`call/screen` の型と同じ）
 const SCREEN_FPS: [u64; 2] = [5, 20];
 const SCREEN_QUALITY: &[&str] = &["p480", "p720", "p1080"];
-const SCREEN_COLOR: &[&str] = &["full", "c256", "gray"];
 
-/// 画面共有の設定。オブジェクトでなければ null（未設定）。オブジェクトなら、外れた項目だけ既定（5・p720・full）に直す
+/// 画面共有の設定。オブジェクトでなければ null（未設定）。オブジェクトなら、外れた項目だけ既定（5・p720）に直し、
+/// 他の項目（以前の版が保存した色数など）は捨てる
 fn screen_share(raw: &Value) -> Value {
     let Value::Object(map) = raw else {
         return Value::Null;
@@ -427,11 +427,7 @@ fn screen_share(raw: &Value) -> Value {
         Some(q) if SCREEN_QUALITY.contains(&q) => q,
         _ => "p720",
     };
-    let color = match map.get("color").and_then(Value::as_str) {
-        Some(c) if SCREEN_COLOR.contains(&c) => c,
-        _ => "full",
-    };
-    serde_json::json!({"fps": fps, "quality": quality, "color": color})
+    serde_json::json!({"fps": fps, "quality": quality})
 }
 
 /// フォルダごとの表示の件数の上限と、JSON（コンパクトな書き方）の大きさの上限
@@ -716,24 +712,22 @@ mod tests {
         assert_eq!(normalize_value(def, Some(&Value::Null)), Value::Null);
         assert_eq!(normalize_value(def, Some(&json!("x"))), Value::Null);
         assert_eq!(normalize_value(def, Some(&json!([1]))), Value::Null);
+        // 以前の版が保存した色数は捨てる
         assert_eq!(
             normalize_value(
                 def,
                 Some(&json!({"fps": 20, "quality": "p1080", "color": "gray"}))
             ),
-            json!({"fps": 20, "quality": "p1080", "color": "gray"})
+            json!({"fps": 20, "quality": "p1080"})
         );
         // 外れた項目だけ既定に戻る（オブジェクトは「設定済み」のまま）
         assert_eq!(
-            normalize_value(
-                def,
-                Some(&json!({"fps": 7, "quality": "low", "color": "c256"}))
-            ),
-            json!({"fps": 5, "quality": "p720", "color": "c256"})
+            normalize_value(def, Some(&json!({"fps": 7, "quality": "low"}))),
+            json!({"fps": 5, "quality": "p720"})
         );
         assert_eq!(
             normalize_value(def, Some(&json!({}))),
-            json!({"fps": 5, "quality": "p720", "color": "full"})
+            json!({"fps": 5, "quality": "p720"})
         );
     }
 

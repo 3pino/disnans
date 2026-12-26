@@ -26,8 +26,8 @@ use tokio_tungstenite::{
 };
 
 use super::{
-    ChatHub, ChatItem, ItemSink, MAX_AUDIO_IN_FLIGHT, MessageDraft, SendResult, UnknownDto,
-    take_audio_slot,
+    ChatHub, ChatItem, ItemSink, MAX_AUDIO_IN_FLIGHT, MAX_CALL_EVENTS_IN_FLIGHT, MessageDraft,
+    SendResult, UnknownDto, take_slot,
 };
 
 // ----- 送信先 ---------------------------------------------------------------------------------
@@ -1232,10 +1232,13 @@ fn audio_slots_are_capped_and_returned_when_dropped() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     let counter = Arc::new(AtomicUsize::new(0));
     let held: Vec<_> = (0..MAX_AUDIO_IN_FLIGHT)
-        .map(|_| take_audio_slot(&counter).expect("under the cap"))
+        .map(|_| take_slot(&counter, MAX_AUDIO_IN_FLIGHT).expect("under the cap"))
         .collect();
     assert_eq!(counter.load(Ordering::SeqCst), MAX_AUDIO_IN_FLIGHT);
-    assert!(take_audio_slot(&counter).is_none(), "over the cap");
+    assert!(
+        take_slot(&counter, MAX_AUDIO_IN_FLIGHT).is_none(),
+        "over the cap"
+    );
     assert_eq!(
         counter.load(Ordering::SeqCst),
         MAX_AUDIO_IN_FLIGHT,
@@ -1243,7 +1246,84 @@ fn audio_slots_are_capped_and_returned_when_dropped() {
     );
     drop(held);
     assert_eq!(counter.load(Ordering::SeqCst), 0);
-    assert!(take_audio_slot(&counter).is_some());
+    assert!(take_slot(&counter, MAX_AUDIO_IN_FLIGHT).is_some());
+}
+
+fn call_event(name: &str, seq: u64, chars: usize) -> Value {
+    serde_json::json!({"type": "call.emit", "name": name, "payload": {"seq": seq, "d": "A".repeat(chars)}})
+}
+
+fn emit_later(hub: &Arc<ChatHub>, event: Value) -> JoinHandle<Result<(), super::ChatCommandError>> {
+    let hub = hub.clone();
+    async_runtime::spawn(async move { hub.emit_json(event).await })
+}
+
+/// A large video frame is many `call.emit` at once: none may be refused
+#[test]
+fn every_chunk_of_a_large_video_frame_sent_at_once_is_written() {
+    let fake = Fake::start(echo_everything());
+    let hub = Arc::new(ChatHub::default());
+    let sink = Collect::new();
+    start(&hub, &fake.url, Some("alice"), sink.clone()).unwrap();
+    wait_until("connected", || sink.len() >= 1);
+
+    // The most chunks a receiver takes in one frame (MAX_CHUNKS), far above what a sender makes
+    let sent: Vec<_> = (0..64)
+        .map(|i| emit_later(&hub, call_event("screen.video", i, 40 * 1024)))
+        .collect();
+    for one in sent {
+        async_runtime::block_on(one).unwrap().unwrap();
+    }
+    wait_until("all chunks", || fake.frames().len() == 64);
+    let mut seqs: Vec<u64> = fake
+        .frames()
+        .iter()
+        .map(|f| f["payload"]["seq"].as_u64().unwrap())
+        .collect();
+    seqs.sort_unstable();
+    assert_eq!(seqs, (0..64).collect::<Vec<_>>());
+    assert_eq!(hub.events_in_flight.load(Ordering::SeqCst), 0);
+
+    async_runtime::block_on(hub.stop());
+}
+
+#[test]
+fn audio_is_written_while_screen_chunks_wait_their_turn() {
+    let fake = Fake::start(echo_everything());
+    let hub = Arc::new(ChatHub::default());
+    let sink = Collect::new();
+    start(&hub, &fake.url, Some("alice"), sink.clone()).unwrap();
+    wait_until("connected", || sink.len() >= 1);
+
+    // A chunk that is being written slowly holds the turn
+    let turn = async_runtime::block_on(hub.event_turn.clone().lock_owned());
+    let video: Vec<_> = (0..3)
+        .map(|i| emit_later(&hub, call_event("screen.video", i, 100)))
+        .collect();
+    wait_until("the chunks are waiting", || {
+        hub.events_in_flight.load(Ordering::SeqCst) == 3
+    });
+    emit(&hub, call_event("audio", 100, 100)).unwrap();
+    wait_until("the audio", || fake.frames().len() == 1);
+    assert_eq!(fake.frames()[0]["name"], "audio");
+
+    drop(turn);
+    for one in video {
+        async_runtime::block_on(one).unwrap().unwrap();
+    }
+    wait_until("the chunks", || fake.frames().len() == 4);
+
+    // Beyond the cap (not reachable by screen sharing) they are refused, audio is not
+    hub.events_in_flight
+        .store(MAX_CALL_EVENTS_IN_FLIGHT, Ordering::SeqCst);
+    assert_eq!(
+        emit_error_code(&hub, call_event("screen.video", 4, 100)),
+        "busy"
+    );
+    emit(&hub, call_event("audio", 101, 100)).unwrap();
+    hub.events_in_flight.store(0, Ordering::SeqCst);
+
+    async_runtime::block_on(hub.stop());
 }
 
 #[test]
