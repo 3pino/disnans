@@ -47,6 +47,8 @@ let lastFrameId = Date.now();
 function nextFrameId(): number { return (lastFrameId = Math.max(lastFrameId + 1, Date.now())); }
 // Video frames count from one sender to the next without holes (a receiver reads a hole as a lost frame)
 let lastVideoSeq = -1;
+/** Video that stops for this long has its last frame number told at once, so that a viewer who missed it asks again */
+const TAIL_ANNOUNCE_MS = 400;
 
 function toBase64(data: Uint8Array): string {
   let s = '';
@@ -71,6 +73,8 @@ export type ScreenSenderDeps = {
   encodeEnv?: EncodeEnv | null;
   /** The encoder of the web capture does not work */
   onVideoFail?: (reason: string) => void;
+  /** No video frame for a moment after some were sent: tell the newest number */
+  onVideoQuiet?: () => void;
   /** A capture that encodes (Linux): ask it for a key frame, or tell it to wait */
   keyframe?: () => void;
   hold?: (on: boolean) => void;
@@ -133,6 +137,7 @@ export class ScreenSender {
   #sentSeq: number | null = null;
   #keyTimer: ReturnType<typeof setTimeout> | null = null;
   #holdTimer: ReturnType<typeof setTimeout> | null = null;
+  #tailTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(deps: ScreenSenderDeps) {
     this.#deps = deps;
@@ -313,6 +318,8 @@ export class ScreenSender {
     this.#sentSeq = null;
     if (this.#keyTimer !== null) clearTimeout(this.#keyTimer);
     this.#keyTimer = null;
+    if (this.#tailTimer !== null) clearTimeout(this.#tailTimer);
+    this.#tailTimer = null;
     this.#releaseCapture();
     this.#imageCapture = null;
     this.#stream = null;
@@ -346,6 +353,8 @@ export class ScreenSender {
     lastVideoSeq = q;
     this.#sentSeq = q;
     if (key) this.#broken = false;
+    if (this.#tailTimer !== null) clearTimeout(this.#tailTimer);
+    this.#tailTimer = setTimeout(() => { this.#tailTimer = null; this.#deps.onVideoQuiet?.(); }, TAIL_ANNOUNCE_MS);
   }
 
   #askCaptureForKey(): void {

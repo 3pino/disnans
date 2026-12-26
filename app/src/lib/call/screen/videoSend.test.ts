@@ -71,6 +71,8 @@ type Peer = {
 let peers: Peer[] = [];
 /** A participant that sends nothing (a version without screen.watch) */
 let oldPeers: string[] = [];
+/** What the relay drops on the way */
+let lose: (name: string, payload: unknown) => boolean = () => false;
 
 function join(id: string, deps: Partial<ScreenShareDeps> = {}): Peer {
   const emitted: Peer['emitted'] = [];
@@ -81,6 +83,7 @@ function join(id: string, deps: Partial<ScreenShareDeps> = {}): Peer {
     },
     emit: (name: string, payload: unknown) => {
       emitted.push({ name, payload });
+      if (lose(name, payload)) return;
       const copy = JSON.parse(JSON.stringify(payload));
       setTimeout(() => {
         for (const other of peers) if (other.id !== id) other.store.onEvent(name, { peer: id, userId: `u-${id}`, payload: copy });
@@ -116,6 +119,7 @@ beforeEach(() => {
   pixel = 100;
   peers = [];
   oldPeers = [];
+  lose = () => false;
 });
 afterEach(() => {
   for (const p of peers) p.store.dispose();
@@ -216,6 +220,30 @@ describe('Linux screen share', () => {
     await run(100);
     expect(capture.updates.at(-1)).toEqual({ keyframe: true });
     expect(videos(sharer, from).map((v) => v.k)).toEqual([1]);
+  });
+
+  it.each(['more frames follow', 'the screen stays still'])('shows the picture again within 2 seconds of a lost frame (%s)', async (after) => {
+    const { sharer, capture, viewers } = await sharing();
+    await run(2000);
+    let lost: number | null = null;
+    // Every chunk of the next video frame
+    lose = (name, payload) => {
+      if (name !== 'screen.video') return false;
+      const q = (payload as VideoChunk).q;
+      lost ??= q;
+      return q === lost;
+    };
+    const painted = viewers[0].decoding.frames;
+    capture.change();
+    expect(lost).not.toBeNull();
+    for (let ms = 0; ms < 2000; ms += 200) {
+      await run(200);
+      if (after === 'more frames follow') capture.change();
+    }
+    expect(viewers[0].decoding.frames).toBeGreaterThan(painted);
+    expect(named(viewers[0], 'screen.key')).not.toHaveLength(0);
+    expect(viewers[0].store.sharers[0].video).toBeTruthy();
+    expect(images(sharer, sharer.emitted.length - 1)).toEqual([]);
   });
 
   it('ignores a key frame request for someone else', async () => {

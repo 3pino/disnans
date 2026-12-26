@@ -164,6 +164,7 @@ export class ScreenShareStore {
       video: () => this.videoTarget(),
       encodeEnv: this.encodeEnv,
       onVideoFail: (reason) => { if (this.current(epoch)) this.videoFailure(reason); },
+      onVideoQuiet: () => { if (this.current(epoch) && this.sharing) this.sendState(true); },
       keyframe: () => this.run?.keyframe?.(),
       hold: (on) => this.run?.hold?.(on),
     });

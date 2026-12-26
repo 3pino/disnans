@@ -134,7 +134,8 @@ impl Encoder {
             // Key frames only when asked for. Limit their size so they do not hold up the call audio
             .property_from_str("keyframe-max-dist", "2147483647")
             .property_from_str("max-intra-bitrate", "400")
-            .property_from_str("threads", "4");
+            // Two are enough for 1080p at 20 fps. With four on a four-core machine the threads busy-wait for each other
+            .property_from_str("threads", "2");
         if codec == Codec::Vp9 {
             builder = builder.property_from_str("row-mt", "true");
         }
