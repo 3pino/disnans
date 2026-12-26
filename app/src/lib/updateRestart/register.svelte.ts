@@ -111,10 +111,9 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
   /** Held entries of which some file could not be read in this run */
   const unread = new WeakSet<Held>();
 
-  /** `wait` for the sends in progress; not for what is handed over while the app is in the background */
-  async function saveMessages(wait = true): Promise<Owned<KeptMessage[]> | null> {
+  async function saveMessages(): Promise<Owned<KeptMessage[]> | null> {
     const pending = () => client.timeline().pending;
-    if (wait) await waitUntil(() => !pending().some(sending), SEND_WAIT_MS);
+    await waitUntil(() => !pending().some(sending), SEND_WAIT_MS);
     const messages = keptMessages(pending());
     // This save can still fail, and the data of an earlier one then stays: what was noted for that one stays too
     kept = [...new Set([...kept, ...messages.map((m) => m.client_id)])];
@@ -225,9 +224,10 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
     registry.screen<ScreenKeep>('screen', saveScreen, restoreScreen, saveScreen),
     registry.keep<Owned<KeptMessage[]>>(
       'messages',
-      () => saveMessages(),
+      saveMessages,
       ({ server, user, value }) => held.add({ server, user, kind: 'messages', value: sinceKept(value) }),
-      () => saveMessages(false),
+      // Nothing of it in the background: unsent messages are on the device already
+      () => null,
     ),
     registry.keep<Owned<ComposerKeep>>('composer', () => saveComposer(), restoreComposer, () => saveComposer(true)),
     registry.keep<OwnedSince<Message>>('reply', saveReply, restoreReply, saveReply),
@@ -238,12 +238,6 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
       const calling = $derived(call.joined || call.joining || !!call.screen?.sharing || !!call.screen?.starting);
       $effect(() => registry.work('send', sends));
       $effect(() => registry.work('call', calling));
-      // What can change what is kept while the app is in the background: what arrives, and what is sent or uploaded
-      $effect(() => {
-        keptMessages(client.timeline().pending);
-        void [reply.get()?.id, ui.editing, composerHandoff.source?.files];
-        untrack(() => registry.changed());
-      });
       $effect(() => {
         const who = owner();
         void held.items;
@@ -265,6 +259,12 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
       // The restored text of an edit is for that edit only
       $effect(() => {
         if (editHandoff.restored && ui.editing !== editHandoff.restored.id) editHandoff.restored = null;
+      });
+      // What can change what is kept while the app is in the background. After the effects that note a closed reply
+      // and edit: `changed()` saves them there and then, and they would no longer see that one was closed
+      $effect(() => {
+        void [reply.get()?.id, ui.editing, composerHandoff.source?.files];
+        untrack(() => registry.changed());
       });
     }),
   ];

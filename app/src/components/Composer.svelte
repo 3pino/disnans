@@ -166,10 +166,10 @@
     if (!target || !input) return null;
     const body = input.getRawBody();
     if (body.trim() === '') return null;
-    const stored = desktopShared
-      ? await desktopShared.getDraft(target.serverUrl, target.userId, target.place)
-      : loadDraft(target.legacyKey);
-    return body === stored ? null : body;
+    if (!desktopShared) return body === loadDraft(target.legacyKey) ? null : body;
+    // The copy on the device answers when the shared file cannot be read, and does not tell that the text is stored
+    const read = await desktopShared.getDraftWithStatus?.(target.serverUrl, target.userId, target.place);
+    return read?.status === 'shared' && read.value === body ? null : body;
   }
 
   /** Quitting fires no event that would wait for the autosave. The text when saving failed, for the update to carry */

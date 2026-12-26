@@ -260,7 +260,6 @@ describe('saving and restoring', () => {
     first.goBackground();
     await settle();
     const kept = first.snapshot()!.keep!;
-    expect(kept.messages).toMatchObject({ value: [{ client_id: 'going', unknown: true }] });
     expect(kept.reply).toMatchObject({ value: { id: 'm1' } });
 
     // Posted while in the background
@@ -333,6 +332,27 @@ describe('saving and restoring', () => {
     await settle();
     expect(reply.get()).toBeNull();
     expect(ui.editing).toBeNull();
+  });
+
+  it('does not bring back a reply to a message deleted while in the background, after a save (Android)', async () => {
+    const first = start();
+    await settle();
+    client.timeline().messages = [posted];
+    reply.set(posted);
+    flushSync();
+    first.goBackground();
+    await settle();
+    const saved = await first.save();
+    flushSync();
+    reply.drop('m1');
+    flushSync();
+    await settle();
+    stop();
+    freshApp();
+
+    start(saved);
+    await settle();
+    expect(reply.get()).toBeNull();
   });
 
   it('keeps what was noted since a save when a later one fails and leaves its data (Android)', async () => {
