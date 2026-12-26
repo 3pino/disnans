@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { textLightboxItem, viewerKind } from './viewers';
+import { textLightboxItem, videoLightboxItem, viewerKind } from './viewers';
 
 describe('拡大表示の種類', () => {
   it('画像・PDF・文字を見分ける。他は null', () => {
@@ -9,6 +9,16 @@ describe('拡大表示の種類', () => {
     expect(viewerKind('notes.md', 'text/markdown')).toBe('text');
     expect(viewerKind('data.zip', 'application/zip')).toBeNull();
     expect(viewerKind('data.bin', 'application/octet-stream')).toBeNull();
+  });
+
+  it('動画は、WebView で再生できる形式だけ。mime が無い・汎用なら拡張子で見る', () => {
+    for (const name of ['a.mp4', 'a.M4V', 'a.webm', 'a.mov', 'a.mkv', 'a.ogv']) expect(viewerKind(name, 'application/octet-stream')).toBe('video');
+    expect(viewerKind('noext', 'video/quicktime')).toBe('video');
+    expect(viewerKind('a.avi', 'video/x-msvideo')).toBeNull();
+    expect(viewerKind('a.wmv', 'application/octet-stream')).toBeNull();
+    expect(viewerKind('sound.mp4', 'audio/mp4')).toBeNull();
+    expect(viewerKind('seg.ts', 'video/mp2t')).not.toBe('video');
+    expect(videoLightboxItem('a.mp4', '/api/files/1')).toEqual({ src: '/api/files/1', alt: 'a.mp4', downloadUrl: '/api/files/1', kind: 'video' });
   });
 
   it('知らない拡張子は、中身を読まないと分からないので、開かない（ダウンロードのまま）', () => {

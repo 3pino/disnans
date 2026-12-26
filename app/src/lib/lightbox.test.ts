@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Attachment } from './protocol/Attachment';
 import type { Message } from './protocol/Message';
-import { adjacentItem, chatImageItems, type LightboxItem } from './lightbox';
+import { adjacentItem, chatMediaItems, type LightboxItem } from './lightbox';
 import { fileUrl } from './config';
 import { attachmentRefs } from './fileLink';
 
@@ -38,28 +38,42 @@ function bodyImage(ref: { name: string; alias: string | null }): LightboxItem | 
   return { src, alt: ref.alias ?? ref.name, downloadUrl: src };
 }
 
-describe('チャットの画像の一覧（順序・本文と添付・画像以外を除く）', () => {
+describe('チャットの画像と動画の一覧（順序・本文と添付・その他を除く）', () => {
   it('メッセージの並び順（古い→新しい）。1 メッセージの中は、本文の出現順のあとに本文に無い添付', () => {
     const messages = [
       msg('m1', '![[attachments/a.png]] と ![[attachments/b.png]]'),
       msg('m2', '', [{ file_name: 'c.png' }]),
       msg('m3', '[[attachments/d.jpg]]'),
     ];
-    const items = chatImageItems(messages, bodyImage);
+    const items = chatMediaItems(messages, bodyImage);
     expect(items.map((i) => i.alt)).toEqual(['a.png', 'b.png', 'c.png', 'd.jpg']);
   });
 
   it('1 メッセージの中: 本文の画像（出現順）→ 本文に無い添付の画像（一覧の順）', () => {
     const messages = [msg('m1', '![[attachments/z.png]]', [{ file_name: 'free1.png' }, { file_name: 'free2.png' }])];
-    expect(chatImageItems(messages, bodyImage).map((i) => i.alt)).toEqual(['z.png', 'free1.png', 'free2.png']);
+    expect(chatMediaItems(messages, bodyImage).map((i) => i.alt)).toEqual(['z.png', 'free1.png', 'free2.png']);
   });
 
   it('本文に入っている添付は、本文の側で数える（二重に数えない）', () => {
     const messages = [msg('m1', '![[attachments/a.png]]', [{ file_name: 'a.png' }])];
-    expect(chatImageItems(messages, bodyImage)).toHaveLength(1);
+    expect(chatMediaItems(messages, bodyImage)).toHaveLength(1);
   });
 
-  it('削除された添付と、画像でない添付（ファイル・PDF）は含めない', () => {
+  it('本文に無い添付の動画も、画像と同じ一覧に入る（再生できない形式は除く）', () => {
+    const messages = [
+      msg('m1', '', [
+        { id: 'v1', file_name: 'v.mp4', mime: 'video/mp4' },
+        { file_name: 'old.avi', mime: 'video/x-msvideo' },
+        { id: 'i1', file_name: 'p.png' },
+      ]),
+    ];
+    expect(chatMediaItems(messages, bodyImage)).toEqual([
+      { src: fileUrl('v1'), alt: 'v.mp4', downloadUrl: fileUrl('v1'), kind: 'video' },
+      { src: fileUrl('i1'), alt: 'p.png', downloadUrl: fileUrl('i1') },
+    ]);
+  });
+
+  it('削除された添付と、画像でも動画でもない添付（ファイル・PDF）は含めない', () => {
     const messages = [
       msg('m1', '', [
         { file_name: 'gone.png', deleted: true },
@@ -67,17 +81,17 @@ describe('チャットの画像の一覧（順序・本文と添付・画像以�
         { file_name: 'ok.png' },
       ]),
     ];
-    expect(chatImageItems(messages, bodyImage).map((i) => i.alt)).toEqual(['ok.png']);
+    expect(chatMediaItems(messages, bodyImage).map((i) => i.alt)).toEqual(['ok.png']);
   });
 
   it('本文の画像は bodyImage が決める（null の参照は含めない。PDF や未解決のもの）', () => {
     const messages = [msg('m1', '[[attachments/a.pdf]] [[attachments/b.png]]')];
-    expect(chatImageItems(messages, bodyImage).map((i) => i.alt)).toEqual(['b.png']);
+    expect(chatMediaItems(messages, bodyImage).map((i) => i.alt)).toEqual(['b.png']);
   });
 
   it('添付の画像の src は、ファイルの URL（fileUrl）と同じ', () => {
     const messages = [msg('m1', '', [{ id: 'file-9', file_name: 'p.png' }])];
-    expect(chatImageItems(messages, bodyImage)[0]).toEqual({ src: fileUrl('file-9'), alt: 'p.png', downloadUrl: fileUrl('file-9') });
+    expect(chatMediaItems(messages, bodyImage)[0]).toEqual({ src: fileUrl('file-9'), alt: 'p.png', downloadUrl: fileUrl('file-9') });
   });
 
   it('本文の参照の解析は attachmentRefs の結果（埋め込みとリンクの両方、出現順）', () => {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import FileIcon from '@lucide/svelte/icons/file';
+  import FilePlay from '@lucide/svelte/icons/file-play';
   import FileX from '@lucide/svelte/icons/file-x';
   import Folder from '@lucide/svelte/icons/folder';
   import Download from '@lucide/svelte/icons/download';
@@ -15,7 +16,7 @@
   import { parentOf } from '../lib/sharedPath';
   import { chatGallery } from '../lib/chatGallery';
   import { linkOpener } from '../lib/linkOpener.svelte';
-  import { textLightboxItem } from '../lib/viewers';
+  import { textLightboxItem, videoLightboxItem } from '../lib/viewers';
 
   // 本文のファイルリンク（`[別名](パス)`）と埋め込み（`![…](パス)`）。どちらも共有フォルダのパスを今の一覧と突き合わせて表す。
   // 見た目は仮（利用者の確認を取る）。判断の仕様は lib/fileLink.ts
@@ -45,6 +46,11 @@
 
   /** 埋め込みの画像が読めなかった（消えた・取れない） */
   let broken = $state(false);
+
+  /** 動画は、画像と同じ拡大表示で再生する（前後は、チャットの画像と動画） */
+  function openVideo(name: string, src: string): void {
+    ui.openLightbox(videoLightboxItem(name, src), chatGallery);
+  }
 </script>
 
 {#snippet content()}
@@ -86,6 +92,8 @@
   >
 {:else if view.kind === 'image'}
   <button type="button" class="file-link file-link-button" onclick={() => ui.openLightbox({ src: view.src, alt: view.alt, downloadUrl: view.src }, chatGallery)}>{view.text}</button>
+{:else if view.kind === 'video'}
+  <button type="button" class="file-link file-link-button file-link-video" onclick={() => openVideo(view.name, view.src)}>{view.text}</button>
 {:else if view.kind === 'embedImage'}
   <button
     type="button"
@@ -97,6 +105,26 @@
   >
     <img class="file-link-embed-image-img" src={view.src} alt={view.alt} loading="lazy" decoding="async" onerror={() => (broken = true)} />
   </button>
+{:else if view.kind === 'embedVideo'}
+  <!-- サムネイルは出さない（動画を読まないと作れない）。押すまで、動画は読まない -->
+  <a
+    class="file-link-card"
+    href={view.href}
+    download={view.name}
+    target="_blank"
+    rel="noopener"
+    data-drag-url={view.href}
+    data-drag-name={view.name}
+    data-drag-size={view.size}
+    onclick={(ev) => {
+      ev.preventDefault();
+      openVideo(view.name, view.src);
+    }}
+  >
+    <FilePlay size={18} />
+    <span class="file-link-card-name">{view.name}</span>
+    <span class="file-link-card-size">{formatSize(view.size)}</span>
+  </a>
 {:else if view.kind === 'embedFile'}
   <a
     class="file-link-card"
@@ -152,6 +180,9 @@
     font: inherit;
     text-decoration: underline;
     cursor: zoom-in;
+  }
+  .file-link-video {
+    cursor: pointer;
   }
   .file-link-embed-image {
     display: inline-block;
