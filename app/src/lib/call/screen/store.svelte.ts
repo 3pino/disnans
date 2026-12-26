@@ -416,8 +416,9 @@ export class ScreenShareStore {
       this.knownSharers.clear();
       this.audience.reset();
       this.stopWatch();
-      // The probe can fail on a busy device, so the next call tries again
+      // The probes can fail on a busy device, so the next call tries again
       if (this.probedNothing) { this.probedNothing = false; this.decodable = null; }
+      if (this.webCodecs.length === 0) this.encodersProbed = null;
       return;
     }
     this.probe();
