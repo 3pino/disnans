@@ -276,8 +276,6 @@ pub struct App {
     pub settings_rows_at: Vec<Option<usize>>,
     /// 設定（読み込めるまで `None`）。
     pub settings: Option<Loaded>,
-    /// 接続先（設定画面に出す）。
-    pub server: String,
     /// 入力欄の補完（`@` `:` `/`）。
     pub suggest: Option<Suggest>,
     /// 補完で入れた `@表示名` と利用者 ID（送るとき `<@id>` に直す）。
@@ -346,7 +344,6 @@ impl App {
             settings_area: None,
             settings_rows_at: Vec::new(),
             settings: None,
-            server: String::new(),
             suggest: None,
             mentions: Vec::new(),
             send_button: None,
@@ -1131,7 +1128,6 @@ impl App {
                 &self.bindings,
                 self.settings_view.page,
                 settings::Info {
-                    server: &self.server,
                     version: env!("CARGO_PKG_VERSION"),
                 },
             )

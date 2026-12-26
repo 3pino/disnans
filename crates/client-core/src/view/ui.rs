@@ -25,8 +25,6 @@ pub enum Gui {
     NotAndroid,
     /// Tauri だけ（開発用ブラウザでは出さない）
     Tauri,
-    /// Tauri か、開発ユーザーのとき
-    TauriOrDev,
 }
 
 /// どの UI に出すか
@@ -344,27 +342,18 @@ pub const SETTINGS_PAGES: &[Page] = &[
                 id: "connection",
                 title: "接続",
                 show: Show {
-                    gui: Gui::TauriOrDev,
+                    gui: Gui::Tauri,
                     tui: true,
                 },
-                items: &[
-                    slot(
-                        "server",
-                        Show {
-                            gui: Gui::TauriOrDev,
-                            tui: true,
-                        },
-                    ),
-                    link(
-                        "devices",
-                        "デバイス",
-                        "devices",
-                        Show {
-                            gui: Gui::Tauri,
-                            tui: true,
-                        },
-                    ),
-                ],
+                items: &[link(
+                    "devices",
+                    "デバイス",
+                    "devices",
+                    Show {
+                        gui: Gui::Tauri,
+                        tui: true,
+                    },
+                )],
             },
             Section {
                 id: "app",

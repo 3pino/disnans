@@ -32,7 +32,7 @@ const fake = http.createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Methods', '*');
   if (req.method === 'OPTIONS') return void res.writeHead(204).end();
   for await (const _ of req) void _;
-  const path = new URL(req.url, 'http://x').pathname;
+  const path = new URL(req.url, 'http://x').pathname.replace(/^\/disnans(?=\/)/, '');
   const body = (o) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(o));
   if (path === '/api/shared') return body(items);
   if (path === '/api/shared-trash') return body([]);

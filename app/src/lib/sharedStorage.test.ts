@@ -48,41 +48,41 @@ function fileStore(): SharedFilePort & {
   };
 }
 
-const SERVER_KEY = 'disnans.server';
 const OLD_DRAFT = 'disnans.draft.u1.main';
-const SERVER = 'http://example.test:8080';
+const SERVER = 'http://example.test:8100/disnans';
+const OLD_SERVER = 'http://100.64.0.1:8100/disnans';
+
+const draftKey = (serverUrl: string, userId = 'u1'): SharedKey => ({ kind: 'draft', serverUrl, userId, place: 'main' });
+const id = (serverUrl: string, userId = 'u1') => JSON.stringify(draftKey(serverUrl, userId));
 
 describe('createSharedStorage', () => {
-  it('browser/Android fallback stays on localStorage and never calls files', async () => {
-    const legacy = legacyStore({ [SERVER_KEY]: SERVER, [OLD_DRAFT]: 'old draft' });
+  it('browser fallback stays on localStorage and never calls files', async () => {
+    const legacy = legacyStore({ [OLD_DRAFT]: 'old draft' });
     const files = fileStore();
     let imported = false;
     files.onImport = () => (imported = true);
     const shared = createSharedStorage({ enabled: false, files, legacy });
 
-    expect(await shared.getServer()).toBe(SERVER);
     expect(await shared.getDraft(SERVER, 'u1', 'main')).toBe('old draft');
     expect(await shared.setDraft(SERVER, 'u1', 'main', 'new draft')).toEqual({ status: 'legacy-fallback' });
     expect(legacy.values.get(OLD_DRAFT)).toBe('new draft');
     expect(imported).toBe(false);
   });
 
-  it('imports server and an unambiguously-associated legacy draft, verifies, then clears draft legacy value', async () => {
-    const legacy = legacyStore({ [SERVER_KEY]: SERVER, [OLD_DRAFT]: 'local draft' });
+  it('imports a legacy draft, verifies, then clears the legacy value', async () => {
+    const legacy = legacyStore({ [OLD_DRAFT]: 'local draft' });
     const files = fileStore();
     const shared = createSharedStorage({ enabled: true, files, legacy });
 
-    expect(await shared.getServer()).toBe(SERVER);
     expect(await shared.getDraft(SERVER, 'u1', 'main')).toBe('local draft');
     expect(legacy.values.has(OLD_DRAFT)).toBe(false);
-    expect(files.values.get(JSON.stringify({ kind: 'draft', serverUrl: SERVER, userId: 'u1', place: 'main' }))).toBe('local draft');
+    expect(files.values.get(id(SERVER))).toBe('local draft');
   });
 
   it('existing file value takes precedence over localStorage', async () => {
-    const legacy = legacyStore({ [SERVER_KEY]: SERVER, [OLD_DRAFT]: 'stale' });
+    const legacy = legacyStore({ [OLD_DRAFT]: 'stale' });
     const files = fileStore();
-    const key: SharedKey = { kind: 'draft', serverUrl: SERVER, userId: 'u1', place: 'main' };
-    files.values.set(JSON.stringify(key), 'from CLI');
+    files.values.set(id(SERVER), 'from CLI');
     const shared = createSharedStorage({ enabled: true, files, legacy });
 
     expect(await shared.getDraft(SERVER, 'u1', 'main')).toBe('from CLI');
@@ -90,10 +90,9 @@ describe('createSharedStorage', () => {
   });
 
   it('explicit file tombstone wins over legacy value and is not resurrected', async () => {
-    const legacy = legacyStore({ [SERVER_KEY]: SERVER, [OLD_DRAFT]: 'must not return' });
+    const legacy = legacyStore({ [OLD_DRAFT]: 'must not return' });
     const files = fileStore();
-    const key: SharedKey = { kind: 'draft', serverUrl: SERVER, userId: 'u1', place: 'main' };
-    files.values.set(JSON.stringify(key), null);
+    files.values.set(id(SERVER), null);
     const shared = createSharedStorage({ enabled: true, files, legacy });
 
     expect(await shared.getDraft(SERVER, 'u1', 'main')).toBeNull();
@@ -101,106 +100,73 @@ describe('createSharedStorage', () => {
   });
 
   it('a concurrent file save that wins import-if-missing is returned, never overwritten by legacy', async () => {
-    const legacy = legacyStore({ [SERVER_KEY]: SERVER, [OLD_DRAFT]: 'legacy' });
+    const legacy = legacyStore({ [OLD_DRAFT]: 'legacy' });
     const files = fileStore();
-    const key: SharedKey = { kind: 'draft', serverUrl: SERVER, userId: 'u1', place: 'main' };
-    files.onImport = () => files.values.set(JSON.stringify(key), 'newer CLI save');
+    files.onImport = () => files.values.set(id(SERVER), 'newer CLI save');
     const shared = createSharedStorage({ enabled: true, files, legacy });
 
     expect(await shared.getDraft(SERVER, 'u1', 'main')).toBe('newer CLI save');
-    expect(files.values.get(JSON.stringify(key))).toBe('newer CLI save');
+    expect(files.values.get(id(SERVER))).toBe('newer CLI save');
     expect(legacy.values.get(OLD_DRAFT)).toBe('legacy');
   });
 
-  it('never imports a legacy draft for a different server', async () => {
-    const legacy = legacyStore({ [SERVER_KEY]: 'http://old.test:8080', [OLD_DRAFT]: 'old server draft' });
+  it.each([
+    ['the address used before', { previousServer: () => OLD_SERVER }, {}, {}],
+    ['the address an earlier version saved in the shared file', {}, { [JSON.stringify({ kind: 'server' })]: OLD_SERVER }, {}],
+    ['the address an earlier version saved in the WebView', {}, {}, { 'disnans.server': OLD_SERVER }],
+  ])('carries the draft of %s over to the current address, once', async (_name, options, shared_, local) => {
     const files = fileStore();
-    const shared = createSharedStorage({ enabled: true, files, legacy });
+    for (const [key, value] of Object.entries(shared_)) files.values.set(key, value as string);
+    files.values.set(id(OLD_SERVER), 'typed before');
+    const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore(local), ...options });
 
+    expect(await shared.getDraft(SERVER, 'u1', 'main')).toBe('typed before');
+    expect(files.values.get(id(SERVER))).toBe('typed before');
+    expect(files.values.get(id(OLD_SERVER))).toBe('typed before');
+    // A cleared draft of the current address stays cleared
+    await shared.setDraft(SERVER, 'u1', 'main', null);
     expect(await shared.getDraft(SERVER, 'u1', 'main')).toBeNull();
-    expect(files.values.size).toBe(0);
-    expect(legacy.values.get(OLD_DRAFT)).toBe('old server draft');
   });
 
-  it('canonicalizes an existing server value before returning it to the GUI', async () => {
+  it('does not bring back an older draft that a later address has cleared', async () => {
     const files = fileStore();
-    files.values.set(JSON.stringify({ kind: 'server' }), 'HTTP://HOST:80/');
+    files.values.set(JSON.stringify({ kind: 'server' }), 'http://oldest.test');
+    files.values.set(id('http://oldest.test'), 'sent long ago');
+    files.values.set(id(OLD_SERVER), null);
+    const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore(), previousServer: () => OLD_SERVER });
+
+    expect(await shared.getDraft(SERVER, 'u1', 'main')).toBeNull();
+  });
+
+  it('keeps reading when an old address cannot be read', async () => {
+    const files = fileStore();
+    const read = files.read.bind(files);
+    files.read = (key) => (key.kind === 'server' ? Promise.reject(new Error('broken settings')) : read(key));
+    const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore({ [OLD_DRAFT]: 'still here' }) });
+
+    expect(await shared.getDraft(SERVER, 'u1', 'main')).toBe('still here');
+  });
+
+  it('files the draft under the canonical address', async () => {
+    const files = fileStore();
     const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore() });
 
-    expect(await shared.getServer()).toBe('http://host');
-  });
-
-  it('canonicalizes legacy server provenance and desktop server writes', async () => {
-    const legacy = legacyStore({ [SERVER_KEY]: 'HTTP://HOST:80/', [OLD_DRAFT]: 'from canonical host' });
-    const files = fileStore();
-    const shared = createSharedStorage({ enabled: true, files, legacy });
-
-    expect(await shared.getServer()).toBe('http://host');
-    expect(await shared.getDraft('http://host', 'u1', 'main')).toBe('from canonical host');
-    expect(await shared.setServer('HTTP://HOST:80/')).toEqual({ status: 'shared' });
-    expect(files.values.get(JSON.stringify({ kind: 'server' }))).toBe('http://host');
-  });
-
-  it('legacy draft provenance is captured before the active server changes', async () => {
-    const legacy = legacyStore({ [SERVER_KEY]: 'http://old.test:8080', [OLD_DRAFT]: 'belongs to old' });
-    const files = fileStore();
-    const shared = createSharedStorage({ enabled: true, files, legacy });
-    expect(await shared.setServer(SERVER)).toEqual({ status: 'shared' });
-
-    expect(await shared.getDraft(SERVER, 'u1', 'main')).toBeNull();
-    expect(await shared.getDraft('http://old.test:8080', 'u1', 'main')).toBe('belongs to old');
-  });
-
-  it('keeps an invalid legacy server as a visible fallback while passing its original text to core validation', async () => {
-    const legacy = legacyStore({ [SERVER_KEY]: 'ftp://legacy.example' });
-    const files = fileStore();
-    const imports: Array<{ key: SharedKey; value: string | null | undefined }> = [];
-    files.importIfMissing = async (key, value) => {
-      imports.push({ key, value });
-      throw new Error('invalid stored URL');
-    };
-    const shared = createSharedStorage({ enabled: true, files, legacy });
-
-    const result = await shared.getServerWithStatus();
-    expect(result).toEqual({ value: 'http://ftp//legacy.example', status: 'legacy-fallback' });
-    expect(imports).toEqual([{ key: { kind: 'server' }, value: 'ftp://legacy.example' }]);
-  });
-
-  it('reports server reads that fell back to localStorage', async () => {
-    const legacy = legacyStore({ [SERVER_KEY]: SERVER });
-    const files = fileStore();
-    files.failRead = true;
-    const shared = createSharedStorage({ enabled: true, files, legacy });
-
-    expect(await shared.getServerWithStatus()).toEqual({ value: SERVER, status: 'legacy-fallback' });
+    expect(await shared.setDraft('HTTP://HOST:80/disnans/', 'u1', 'main', 'body')).toEqual({ status: 'shared' });
+    expect(files.values.get(id('http://host/disnans'))).toBe('body');
   });
 
   it('retains legacy data and falls back if file import/readback fails', async () => {
-    const legacy = legacyStore({ [SERVER_KEY]: SERVER, [OLD_DRAFT]: 'safe copy' });
+    const legacy = legacyStore({ [OLD_DRAFT]: 'safe copy' });
     const files = fileStore();
     files.failRead = true;
     const shared = createSharedStorage({ enabled: true, files, legacy });
 
-    expect(await shared.getDraft(SERVER, 'u1', 'main')).toBe('safe copy');
+    expect(await shared.getDraftWithStatus!(SERVER, 'u1', 'main')).toEqual({ value: 'safe copy', status: 'legacy-fallback' });
     expect(legacy.values.get(OLD_DRAFT)).toBe('safe copy');
   });
 
-  it('does not change legacy server provenance when a desktop server write falls back', async () => {
-    const oldServer = 'http://old.test:8080';
-    const legacy = legacyStore({ [SERVER_KEY]: oldServer, [OLD_DRAFT]: 'belongs to old server' });
-    const files = fileStore();
-    files.failWrite = true;
-    const shared = createSharedStorage({ enabled: true, files, legacy });
-
-    expect(await shared.setServer(SERVER)).toEqual({ status: 'legacy-fallback' });
-    expect(legacy.values.get(SERVER_KEY)).toBe(oldServer);
-    const afterRestart = createSharedStorage({ enabled: true, files: fileStore(), legacy });
-    expect(await afterRestart.getDraft(oldServer, 'u1', 'main')).toBe('belongs to old server');
-    expect(await afterRestart.getDraft(SERVER, 'u1', 'main')).toBeNull();
-  });
-
   it('does not clear legacy data after write/readback failure', async () => {
-    const legacy = legacyStore({ [SERVER_KEY]: SERVER, [OLD_DRAFT]: 'backup' });
+    const legacy = legacyStore({ [OLD_DRAFT]: 'backup' });
     const files = fileStore();
     files.failWrite = true;
     const shared = createSharedStorage({ enabled: true, files, legacy });
@@ -209,34 +175,22 @@ describe('createSharedStorage', () => {
   });
 
   it('does not overwrite a later external save when write readback differs', async () => {
-    const legacy = legacyStore({ [SERVER_KEY]: SERVER, [OLD_DRAFT]: 'legacy backup' });
+    const legacy = legacyStore({ [OLD_DRAFT]: 'legacy backup' });
     const files = fileStore();
-    const key: SharedKey = { kind: 'draft', serverUrl: SERVER, userId: 'u1', place: 'main' };
     const originalRead = files.read.bind(files);
     files.read = async (k) => {
       const value = await originalRead(k);
-      if (k.kind === 'draft' && value === 'mine') files.values.set(JSON.stringify(key), 'later external save');
+      if (k.kind === 'draft' && value === 'mine') files.values.set(id(SERVER), 'later external save');
       return k.kind === 'draft' ? originalRead(k) : value;
     };
     const shared = createSharedStorage({ enabled: true, files, legacy });
     expect(await shared.setDraft(SERVER, 'u1', 'main', 'mine')).toEqual({ status: 'superseded', value: 'later external save' });
 
-    expect(files.values.get(JSON.stringify(key))).toBe('later external save');
+    expect(files.values.get(id(SERVER))).toBe('later external save');
     expect(legacy.values.get(OLD_DRAFT)).toBe('legacy backup');
   });
 
-  it('does not write a failed save to an ambiguous legacy draft key for another server', async () => {
-    const legacy = legacyStore({ [SERVER_KEY]: 'http://old.test:8080', [OLD_DRAFT]: 'old server draft' });
-    const files = fileStore();
-    files.failWrite = true;
-    const shared = createSharedStorage({ enabled: true, files, legacy });
-
-    await expect(shared.setDraft(SERVER, 'u1', 'main', 'new server draft')).rejects.toThrow('write failed');
-    expect(legacy.values.get(OLD_DRAFT)).toBe('old server draft');
-  });
-
   it('serializes same-key saves so the later call wins', async () => {
-    const legacy = legacyStore({ [SERVER_KEY]: SERVER });
     const files = fileStore();
     let releaseFirst!: () => void;
     const firstWrite = new Promise<void>((resolve) => (releaseFirst = resolve));
@@ -249,7 +203,7 @@ describe('createSharedStorage', () => {
       }
       await write(key, value);
     };
-    const shared = createSharedStorage({ enabled: true, files, legacy });
+    const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore() });
 
     const firstSave = shared.setDraft(SERVER, 'u1', 'main', 'first');
     const secondSave = shared.setDraft(SERVER, 'u1', 'main', 'second');
@@ -271,41 +225,11 @@ describe('createSharedStorage', () => {
     expect(await shared.getDraft(SERVER, 'u2', 'main')).toBe('other user');
   });
 
-  it('canonicalizes hosts, default ports, IDNs, and base paths before shared writes', async () => {
-    const files = fileStore();
-    const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore() });
-
-    expect(await shared.setServer('https://Bücher.Example:443/Base Path/')).toEqual({ status: 'shared' });
-    expect(files.values.get(JSON.stringify({ kind: 'server' }))).toBe('https://xn--bcher-kva.example/Base%20Path');
-  });
-
-  it('normalizes server writes and stores empty URLs as tombstones', async () => {
-    const files = fileStore();
-    const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore() });
-    const serverKey = JSON.stringify({ kind: 'server' });
-
-    expect(await shared.setServer(' homeserver:8080/ ')).toEqual({ status: 'shared' });
-    expect(files.values.get(serverKey)).toBe('http://homeserver:8080');
-    expect(await shared.setServer('  ')).toEqual({ status: 'shared' });
-    expect(files.values.get(serverKey)).toBeNull();
-  });
-
   it('stores whitespace-only draft as an explicit tombstone', async () => {
     const files = fileStore();
     const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore() });
-    const key: SharedKey = { kind: 'draft', serverUrl: SERVER, userId: 'u1', place: 'main' };
 
     expect(await shared.setDraft(SERVER, 'u1', 'main', '  \n ')).toEqual({ status: 'shared' });
-    expect(files.values.get(JSON.stringify(key))).toBeNull();
-  });
-
-  it('keeps server tombstone from reviving the old local endpoint', async () => {
-    const legacy = legacyStore({ [SERVER_KEY]: SERVER });
-    const files = fileStore();
-    files.values.set(JSON.stringify({ kind: 'server' }), null);
-    const shared = createSharedStorage({ enabled: true, files, legacy });
-
-    expect(await shared.getServer()).toBeNull();
-    expect(legacy.values.get(SERVER_KEY)).toBe(SERVER);
+    expect(files.values.get(id(SERVER))).toBeNull();
   });
 });

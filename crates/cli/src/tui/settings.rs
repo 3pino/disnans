@@ -1,6 +1,6 @@
 //! 設定画面の行と、入力された値を保存する値にする規則。ページ・節・項目の並びは GUI と共通の木
 //! （core の `view::ui::SETTINGS_PAGES`）から作り、TUI に出さない項目（`show.tui == false`）は飛ばす。
-//! 木の `Slot` のうち TUI が描くもの（キー割り当て・このデバイス・サーバー・バージョン）は、ここで行にする。
+//! 木の `Slot` のうち TUI が描くもの（キー割り当て・このデバイス・バージョン）は、ここで行にする。
 //! 通信は `device.rs`、描画は view.rs、モーダルの操作は `ui/modal.rs`。
 
 use disnans_client_core::view::settings::{Scope, default_of};
@@ -124,7 +124,6 @@ impl Row {
 /// prefs の他に画面に出す情報。
 #[derive(Debug, Clone, Copy)]
 pub struct Info<'a> {
-    pub server: &'a str,
     pub version: &'a str,
 }
 
@@ -253,13 +252,6 @@ fn slot_rows(
             loaded.device_name.clone(),
             Target::DeviceName,
             Editor::Name,
-        )],
-        "server" => vec![Row::new(
-            section,
-            "サーバー",
-            info.server.to_owned(),
-            Target::None,
-            Editor::Static,
         )],
         "version" => vec![Row::new(
             section,
@@ -425,10 +417,7 @@ pub fn bindings_from(device: &Value) -> (Bindings, Vec<String>) {
 mod tests {
     use super::*;
 
-    const INFO: Info<'static> = Info {
-        server: "http://100.1.2.3:8080",
-        version: "0.2.40",
-    };
+    const INFO: Info<'static> = Info { version: "0.2.40" };
 
     fn loaded() -> Loaded {
         Loaded {
@@ -462,11 +451,7 @@ mod tests {
         let labels: Vec<&str> = top.iter().map(|r| r.label.as_str()).collect();
         assert!(labels.contains(&"入力欄のキー") && labels.contains(&"キー割り当て"));
         assert!(!labels.contains(&"ホットキー") && !labels.contains(&"通話"));
-        let server = top.iter().find(|r| r.label == "サーバー").unwrap();
-        assert_eq!(
-            (server.value.as_str(), &server.editor),
-            (INFO.server, &Editor::Static)
-        );
+        assert!(!labels.contains(&"サーバー"));
         assert_eq!(top.last().unwrap().value, "v0.2.40");
     }
 

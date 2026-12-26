@@ -17,7 +17,6 @@ vi.mock('@tauri-apps/plugin-notification', () => ({
 }));
 vi.mock('../platform', () => ({ capabilities: () => ({ notifyBackend: h.backend }) }));
 vi.mock('../api', () => ({ api: {} }));
-vi.mock('../config', () => ({ getServerUrl: () => 'http://127.0.0.1:8080' }));
 vi.mock('./ui.svelte', () => ({ ui: { showMain: h.showMain, toast: vi.fn(), isMobile: false, tab: 'chat' } }));
 
 /** 試験ごとに新しい store を読む（store は 1 つだけのシングルトンで、init の 1 回だけの購読を確かめるため） */

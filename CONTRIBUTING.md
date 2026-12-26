@@ -1,6 +1,6 @@
 # 開発の手引き
 
-最終更新: v0.2.96
+最終更新: v0.2.99-beta.1
 
 Disnans の開発・リリースの手順です。利用・運用の説明は [README.md](README.md) にあります。
 
@@ -18,7 +18,7 @@ cd app && npm install && npm run tauri:dev # クライアント（Tauri のウ�
 
 ## CLI
 
-CLI・TUI と GUI は Rust のクライアント基盤を共有します。CLI は履歴の取得・送信・共有フォルダの操作などに対応し、Windows の `.exe` と Linux の `.deb` に同梱されます（[インストール](README.md#2-アプリを入れる)）。デスクトップ GUI は接続先と下書きも共有します。
+CLI・TUI と GUI は Rust のクライアント基盤を共有します。CLI は履歴の取得・送信・共有フォルダの操作などに対応し、Windows の `.exe` と Linux の `.deb` に同梱されます（[インストール](README.md#2-アプリを入れる)）。デスクトップ GUI は下書きも共有します。
 
 別ターミナルで開発サーバーを起動したうえで、次を実行します。
 
@@ -36,7 +36,7 @@ node scripts/prepare-cli.mjs          # 本物の CLI を release で作って�
 
 `npm run tauri:dev` と `npm run tauri:build` は、デスクトップ用の CLI を自動で用意します。
 
-`--dev-user` は開発サーバー専用です。本番では省略し、GUI と同じ Tailscale のサーバーへ接続します。接続先は `config set-server <URL>` で保存でき、`--server` は一時指定です。GUI で接続先の外部変更を検出しても、確認なしに別サーバーへ接続しません。JSON 出力には個人データが含まれるため、共有時は内容を確認してください。
+`--dev-user` は開発サーバー専用です。本番では省略します。接続先は Pinohub のサーバーで、Disnans に接続先の設定はありません。開発サーバーには、CLI・TUI は `--server <URL>`、PC の GUI と CLI は環境変数 `PINOHUB_SERVER_URL`（例: `http://127.0.0.1:8100`。`/disnans` は付けません）で接続します。Android は、Pinohub のサーバーを切り替えます。JSON 出力には個人データが含まれるため、共有時は内容を確認してください。
 
 詳しくは [CLI の説明](crates/cli/README.md)、[共通基盤の境界](crates/client-core/README.md) を参照してください。
 

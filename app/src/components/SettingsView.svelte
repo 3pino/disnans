@@ -2,7 +2,6 @@
   import { onMount, tick } from 'svelte';
   import Bell from '@lucide/svelte/icons/bell';
   import Send from '@lucide/svelte/icons/send';
-  import Server from '@lucide/svelte/icons/server';
   import Camera from '@lucide/svelte/icons/camera';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Check from '@lucide/svelte/icons/check';
@@ -39,8 +38,7 @@
   import { ui } from '../lib/stores/ui.svelte';
   import { SETTINGS_TOP, settingsPage, type UiSlot } from '../lib/uiTree';
   import type { Updater } from '@3pino/app-kit-web/updater';
-  import { applyServerUrl, devUser, getServerUrl, isCustomAvatar } from '../lib/config';
-  import { saveServerUrl } from '../lib/desktopStorage';
+  import { isCustomAvatar } from '../lib/config';
   import { notifications, type Delivery } from '../lib/stores/notifications.svelte';
   import { openPinohub } from '../lib/connection';
   import { deviceSettings } from '../lib/stores/deviceSettings.svelte';
@@ -92,9 +90,9 @@
     absent: '通知には Pinohub が必要',
     denied: 'Pinohub の利用不可',
     no_server: 'Pinohub のサーバーが未設定',
-    other_server: 'Pinohub が別のサーバーに接続中',
     stopped: 'Pinohub 停止中',
     connecting: 'Pinohub 接続中',
+    unreachable: 'Pinohub 未接続',
   };
 
   const changed = $derived(name.trim() !== '' && name.trim() !== client.me?.display_name);
@@ -182,30 +180,6 @@
       avatarBusy = false;
     }
   }
-
-  async function changeServer() {
-    const ok = await ui.confirm({
-      title: 'サーバーを変更しますか？',
-      body: `現在: ${getServerUrl() || '未設定'}\nアプリを再読み込みして、接続先の設定画面に戻ります。`,
-      okLabel: '変更する',
-    });
-    if (!ok) return;
-    try {
-      const result = await saveServerUrl(null);
-      if (result.status === 'legacy-fallback') {
-        ui.toast('共有ファイルへ保存できませんでした。接続先は変更されていません。', 'error');
-        return;
-      }
-      if (result.status === 'superseded') {
-        ui.toast(`別の接続先が保存されました: ${result.value ?? '未設定'}`, 'error');
-        return;
-      }
-      if (result.status === 'shared') applyServerUrl(null);
-      location.reload();
-    } catch (err) {
-      ui.toast(`接続先を保存できませんでした: ${err instanceof Error ? err.message : String(err)}`, 'error');
-    }
-  }
 </script>
 
 {#snippet slot(item: UiSlot)}
@@ -290,15 +264,6 @@
     </Button>
   {:else if item.id === 'plugins'}
     <PluginSettings />
-  {:else if item.id === 'server'}
-    <div class="settings-server">
-      <p class="muted settings-small-text settings-server-line">
-        <Server size={13} />
-        <span class="settings-server-url selectable">{getServerUrl() || '未設定'}</span>
-      </p>
-      <Button class="settings-change-server" onclick={changeServer}>サーバーを変更</Button>
-    </div>
-    {#if devUser}<p class="muted settings-small-text">開発ユーザー: {devUser}</p>{/if}
   {:else if item.id === 'version'}
     <UpdateSettings {updater} appName="Disnans" notify={(text) => ui.toast(text)} />
   {:else if item.id === 'hotkeys'}
@@ -472,24 +437,6 @@
   .settings-small-text {
     font-size: var(--fs-sm);
     margin: 0;
-  }
-  /* サーバーの表示と「サーバーを変更」を横に並べる。狭いときは折り返す */
-  .settings-server {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3) var(--space-6);
-  }
-  .settings-server-line {
-    flex: 1 1 12em;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-  .settings-server-url {
-    overflow-wrap: anywhere;
   }
   .settings-display-name-error {
     color: var(--danger);

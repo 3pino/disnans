@@ -11,7 +11,6 @@ internal object DiagState {
       val text = runCatching { value() }.getOrElse { "unavailable (${it.javaClass.simpleName})" }
       lines.add("$name: $text")
     }
-    add("notify_server") { Prefs(context).serverUrl?.let { DiagLog.safeUrl(it) } ?: "(none)" }
     add("notify_pinohub") {
       val s = PinohubLink.server(context)
       val url = if (s.url.isEmpty()) "(none)" else DiagLog.safeUrl(s.url)

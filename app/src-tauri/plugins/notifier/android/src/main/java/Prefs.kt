@@ -7,10 +7,6 @@ import android.content.pm.ActivityInfo
 internal class Prefs(context: Context) {
   private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-  var serverUrl: String?
-    get() = prefs.getString("server_url", null)
-    set(v) = prefs.edit().putString("server_url", v).apply()
-
   /** 起動の直後の画面の向き（`portrait` / `user` / `sensor`）。未設定なら manifest のまま（MainActivity と同じキー） */
   var orientation: String?
     get() = prefs.getString(ORIENTATION_KEY, null)
