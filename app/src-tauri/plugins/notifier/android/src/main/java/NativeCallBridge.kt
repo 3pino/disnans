@@ -165,7 +165,7 @@ internal class NativeCallBridge(
     val message = when (code) {
       "permission_denied", "permission_failed" -> "マイクの許可を確認できませんでした"
       "stop_failed" -> "通話の停止を確認できませんでした"
-      "state_unknown" -> "通話の状態を確認できませんでした"
+      "state_unknown" -> "通話の状態を確認できません"
       "busy" -> "別の通話を処理しています"
       else -> "通話の操作を完了できませんでした"
     }

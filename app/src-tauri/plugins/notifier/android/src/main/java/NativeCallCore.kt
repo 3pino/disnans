@@ -753,7 +753,7 @@ class NativeCallCore(private val newPeer: () -> String, initialGeneration: Long 
 object NativeCallMessages {
   fun japanese(code: String): String = when {
     code == "identity_mismatch" -> "このデバイスのアカウントと通話のアカウントが一致しません"
-    code == "join_timeout" -> "サーバーから参加の返事がありませんでした"
+    code == "join_timeout" -> "通話に参加できませんでした"
     code == "connect_timeout" -> "サーバーに接続できませんでした"
     code == "auth_rejected" -> "認証できないため、通話に参加できませんでした"
     code == "bad_server_url" -> "サーバーの URL が正しくありません"
