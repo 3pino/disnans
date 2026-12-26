@@ -223,7 +223,7 @@ export class WebAudio {
   }
 
   /**
-   * 無音が続くと、WebView は出力の経路を閉じる（音が来ると開き直すが、そのあいだ数秒は無音になる）。
+   * 無音が続くと、WebView は出力の経路を閉じる（音が来るともう一度開くが、そのあいだ数秒は無音になる）。
    * 聞こえない程度の信号を流し続けて、無音にしない。
    */
   private startKeepAlive(ctx: AudioContext): void {
@@ -300,7 +300,7 @@ export class WebAudio {
     };
   }
 
-  /** マイクを開く。選んだ機器が使えなければ既定の機器で開き直す */
+  /** マイクを開く。選んだ機器が使えなければ、既定の機器を開く */
   private async openMic(): Promise<MediaStream> {
 
     const base = micConstraints();

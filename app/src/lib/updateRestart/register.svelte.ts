@@ -121,8 +121,9 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
     return owned(messages.length > 0 ? messages : null);
   }
 
-  async function saveComposer(): Promise<Owned<ComposerKeep> | null> {
-    const now = (await composerHandoff.source?.save()) ?? {};
+  async function saveComposer(inBackground = false): Promise<Owned<ComposerKeep> | null> {
+    const source = composerHandoff.source;
+    const now = (await (inBackground ? source?.snapshot() : source?.save())) ?? {};
     noteFiles((now.files ?? []).map((f) => f.id));
     return owned(now.draft === undefined && !now.files?.length ? null : now);
   }
@@ -219,13 +220,18 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
   }
 
   const removers = [
-    registry.screen<ScreenKeep>('screen', saveScreen, restoreScreen),
-    registry.keep<Owned<KeptMessage[]>>('messages', saveMessages, ({ server, user, value }) =>
-      held.add({ server, user, kind: 'messages', value: sinceKept(value) }),
+    // The last argument of `screen` and `keep`: for while the app is in the background, where its WebView may not run
+    registry.screen<ScreenKeep>('screen', saveScreen, restoreScreen, saveScreen),
+    registry.keep<Owned<KeptMessage[]>>(
+      'messages',
+      saveMessages,
+      ({ server, user, value }) => held.add({ server, user, kind: 'messages', value: sinceKept(value) }),
+      // Nothing of it in the background: unsent messages are on the device already
+      () => null,
     ),
-    registry.keep<Owned<ComposerKeep>>('composer', saveComposer, restoreComposer),
-    registry.keep<OwnedSince<Message>>('reply', saveReply, restoreReply),
-    registry.keep<OwnedSince<EditKeep>>('edit', saveEdit, restoreEdit),
+    registry.keep<Owned<ComposerKeep>>('composer', () => saveComposer(), restoreComposer, () => saveComposer(true)),
+    registry.keep<OwnedSince<Message>>('reply', saveReply, restoreReply, saveReply),
+    registry.keep<OwnedSince<EditKeep>>('edit', saveEdit, restoreEdit, saveEdit),
     registry.interrupt(interrupt),
     $effect.root(() => {
       const sends = $derived(client.timeline().pending.some(sending) || !!composerHandoff.source?.busy || pluginUploads.active);
@@ -253,6 +259,12 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
       // The restored text of an edit is for that edit only
       $effect(() => {
         if (editHandoff.restored && ui.editing !== editHandoff.restored.id) editHandoff.restored = null;
+      });
+      // What can change what is kept while the app is in the background. After the effects that note a closed reply
+      // and edit: `changed()` saves them there and then, and they would no longer see that one was closed
+      $effect(() => {
+        void [reply.get()?.id, ui.editing, composerHandoff.source?.files];
+        untrack(() => registry.changed());
       });
     }),
   ];

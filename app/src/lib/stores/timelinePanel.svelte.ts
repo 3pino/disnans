@@ -61,7 +61,7 @@ class TimelinePanels {
 
   /**
    * パネルを片付ける（TimelinePanel が外れたとき）。onClose を1回だけ呼ぶ。
-   * 中身はもう引けないので、遷移の履歴からも外す（戻る操作で空のパネルを開き直さない）
+   * 中身はもう引けないので、遷移の履歴からも外す（戻る操作で空のパネルを再表示しない）
    */
   release(id: number): void {
     const spec = this.specs.get(id);
@@ -77,7 +77,7 @@ class TimelinePanels {
 
   /**
    * メッセージを起点にした返信のツリーを開く。
-   * パネルは { kind: 'replyTree' } で、中身（replyTreeSpec）はその場で作る。戻る操作で開き直せるよう、ID の発行や後片付けは要らない
+   * パネルは { kind: 'replyTree' } で、中身（replyTreeSpec）はその場で作る。戻る操作で再表示できるよう、ID の発行や後片付けは要らない
    */
   openReplyTree(message: Pick<Message, 'id'>): void {
     ui.openReplyTree(message.id);

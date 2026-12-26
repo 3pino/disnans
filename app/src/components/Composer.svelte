@@ -32,7 +32,7 @@
   import { uploadFile } from '../lib/api';
   import { discardUpload } from '../lib/transport/files';
   import { ComposerAttachments, type StagedItem } from '../lib/composerAttachments.svelte';
-  import { composerHandoff } from '../lib/updateRestart/handoff.svelte';
+  import { composerHandoff, type ComposerKeep, type StashedFile } from '../lib/updateRestart/handoff.svelte';
   import { fileStash } from '../lib/updateRestart/stash';
   import { sharedIndex } from '../lib/stores/sharedIndex.svelte';
   import { shareInbox } from '../lib/stores/shareInbox.svelte';
@@ -136,17 +136,41 @@
     get busy() {
       return attach.uploading || running;
     },
+    get files() {
+      return attach.items.map((s) => `${s.key} ${s.stashed} ${!!s.attachment}`).join();
+    },
     async save() {
       const files = await attach.putAside(UPLOAD_WAIT_MS, STASH_WAIT_MS).catch((e: unknown) => {
         // The update is called off: say what stands in its way
         ui.toast('添付できていないファイルがあるため更新できません', 'error');
         throw e;
       });
-      const draft = await saveDraftNow();
-      return { ...(draft === null ? {} : { draft }), ...(files.length > 0 ? { files } : {}) };
+      return composerKeep(await saveDraftNow(), files);
     },
+    snapshot: async () => composerKeep(await draftNotStored(), attach.written()),
     interrupt: () => attach.interrupt(),
   }));
+
+  const composerKeep = (draft: string | null, files: StashedFile[]): ComposerKeep => ({
+    ...(draft === null ? {} : { draft }),
+    ...(files.length > 0 ? { files } : {}),
+  });
+
+  /**
+   * For while the app is in the background: the draft is saved as it is typed, and is not written then, when this
+   * window's text may be the older one (another client can share the draft). The text only when what is stored differs
+   */
+  async function draftNotStored(): Promise<string | null> {
+    await draftLoadPromise;
+    const target = draftTarget;
+    if (!target || !input) return null;
+    const body = input.getRawBody();
+    if (body.trim() === '') return null;
+    if (!desktopShared) return body === loadDraft(target.legacyKey) ? null : body;
+    // The copy on the device answers when the shared file cannot be read, and does not tell that the text is stored
+    const read = await desktopShared.getDraftWithStatus?.(target.serverUrl, target.userId, target.place);
+    return read?.status === 'shared' && read.value === body ? null : body;
+  }
 
   /** Quitting fires no event that would wait for the autosave. The text when saving failed, for the update to carry */
   async function saveDraftNow(): Promise<string | null> {

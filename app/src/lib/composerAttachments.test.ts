@@ -762,6 +762,21 @@ describe('before the app quits for an update', () => {
     expect(copies.delete).toHaveBeenCalledWith('s2');
   });
 
+  it('tells what is written without stopping an upload (while the app is in the background)', async () => {
+    const copies = stash();
+    let written!: (id: string) => void;
+    copies.put.mockReturnValueOnce(new Promise((resolve) => (written = resolve)));
+    const { store, net } = setup({ stash: copies });
+    store.add([file('a.png')]);
+    await flush();
+    expect(() => store.written()).toThrow('not put aside');
+    written('s9');
+    await flush();
+    expect(store.written().map((f) => f.id)).toEqual(['s9']);
+    expect(net.handles[0].abort).not.toHaveBeenCalled();
+    expect(store.items[0].status).toBe('uploading');
+  });
+
   it('saves a written file again without writing it twice (Android saves twice)', async () => {
     const copies = stash();
     const { store } = setup({ stash: copies });

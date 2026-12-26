@@ -135,7 +135,7 @@
     }
     const timeline = client.timeline();
     await until(() => timeline.loaded || !!timeline.error);
-    // 開き直した一覧の最初の描画（下へのスクロール・大きさの測り直し）が終わってから動かす。先に動かすと、下へ戻される
+    // 再表示した一覧の最初の描画（下へのスクロール・大きさの測り直し）が終わってから動かす。先に動かすと、下へ戻される
     await tick();
     await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
     await jumpToMessage(target, timeline, hit.id);

@@ -28,10 +28,17 @@ function plugin(restore: Saved = { state: null, keep: null }) {
   const answers = new Map<number, (saved: Saved | undefined) => void>();
   const works: Record<string, boolean> = {};
   let id = 0;
+  let hidden = false;
+  let watcher = () => {};
+  /** What was handed over while in the background; null when withdrawn */
+  let snapshot: Saved | null = null;
   const registry = createUpdateRestart({
     available: () => true,
+    hidden: () => hidden,
+    watch: (listener) => void (watcher = listener),
     async invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
       if (command === 'set_work') works[args!.kind as string] = args!.active as boolean;
+      if (command === 'set_snapshot') snapshot = args!.saved as Saved | null;
       if (command === 'finish_hook') answers.get(args!.id as number)?.(args!.saved as Saved | undefined);
       return (command === 'set_hooks' ? { restored: true, ...restore } : undefined) as T;
     },
@@ -48,6 +55,11 @@ function plugin(restore: Saved = { state: null, keep: null }) {
   return {
     registry,
     works,
+    goBackground: () => {
+      hidden = true;
+      watcher();
+    },
+    snapshot: () => snapshot,
     save: async () => (await request('save'))!,
     interrupt: async () => void (await request('interrupt')),
   };
@@ -140,14 +152,11 @@ function start(restore?: Saved, stash = memoryStash()) {
 
 /** A composer that holds one file which is not attached */
 function composerWithFile(stash: FileStash) {
-  composerHandoff.connect({
-    busy: false,
-    interrupt: () => {},
-    async save() {
-      const id = (await stash.put(picture()))!;
-      return { files: [{ id, name: 'a.png', type: 'image/png', lastModified: 5 }] };
-    },
-  });
+  const save = async () => {
+    const id = (await stash.put(picture()))!;
+    return { files: [{ id, name: 'a.png', type: 'image/png', lastModified: 5 }] };
+  };
+  composerHandoff.connect({ busy: false, files: '', interrupt: () => {}, save, snapshot: save });
 }
 
 beforeEach(() => {
@@ -242,6 +251,25 @@ describe('saving and restoring', () => {
     send.mockRestore();
   });
 
+  it('hands over what it holds in the background without waiting for sends, and again as that changes', async () => {
+    const first = start();
+    await settle();
+    pending().push(message('going', { sent: true, failed: false, busy: true }));
+    reply.set(posted);
+    flushSync();
+    first.goBackground();
+    await settle();
+    const kept = first.snapshot()!.keep!;
+    expect(kept.reply).toMatchObject({ value: { id: 'm1' } });
+
+    // Posted while in the background
+    client.timeline().discardPending('going');
+    reply.clear();
+    flushSync();
+    await settle();
+    expect(first.snapshot()).toEqual({ state: null, keep: null });
+  });
+
   it('waits for a send in progress, and does not keep it once posted', async () => {
     const first = start();
     await settle();
@@ -306,6 +334,27 @@ describe('saving and restoring', () => {
     expect(ui.editing).toBeNull();
   });
 
+  it('does not bring back a reply to a message deleted while in the background, after a save (Android)', async () => {
+    const first = start();
+    await settle();
+    client.timeline().messages = [posted];
+    reply.set(posted);
+    flushSync();
+    first.goBackground();
+    await settle();
+    const saved = await first.save();
+    flushSync();
+    reply.drop('m1');
+    flushSync();
+    await settle();
+    stop();
+    freshApp();
+
+    start(saved);
+    await settle();
+    expect(reply.get()).toBeNull();
+  });
+
   it('keeps what was noted since a save when a later one fails and leaves its data (Android)', async () => {
     const first = start();
     await settle();
@@ -320,7 +369,8 @@ describe('saving and restoring', () => {
     ui.editing = null;
     flushSync();
     // The next update cannot save what is in the composer, so the data of the first save stays
-    composerHandoff.connect({ busy: false, interrupt: () => {}, save: () => Promise.reject(new Error('not put aside')) });
+    const save = () => Promise.reject(new Error('not put aside'));
+    composerHandoff.connect({ busy: false, files: '', interrupt: () => {}, save, snapshot: save });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await first.save();
     flushSync();
@@ -542,7 +592,7 @@ describe('work in progress', () => {
     const app = start();
     await settle();
     const interrupt = vi.fn();
-    composerHandoff.connect({ busy: true, interrupt, save: async () => ({}) });
+    composerHandoff.connect({ busy: true, files: '', interrupt, save: async () => ({}), snapshot: async () => ({}) });
     flushSync();
     expect(app.works.send).toBe(true);
     await app.interrupt();
