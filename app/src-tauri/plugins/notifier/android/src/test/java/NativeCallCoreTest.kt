@@ -226,6 +226,8 @@ object NativeCallCoreTest {
         token = t.token
       }
       Check.eq(listOf(1000L, 2000L, 4000L, 8000L, 16000L, 30000L, 30000L), delays, "backoff")
+      h.step(Input.Stop(SESSION, "user"))
+      Check.eq(null, h.core.snapshot().error?.code, "a stop by the user drops the error of the retries")
     }
 
     // 11. キック: 再参加しない。wanted を消す
@@ -580,7 +582,7 @@ object NativeCallCoreTest {
       Check.eq("persist_failed", e?.code, "code kept for logs")
       Check.that(e != null && e.message.contains("保存")) { "message is Japanese" }
       val j = NativeCallMessages.japanese("join_timeout")
-      Check.that(j.contains("返事")) { "timeout message in Japanese" }
+      Check.that(j.contains("参加できません")) { "timeout message in Japanese" }
     }
 
     // 28. 停止は、いつでも効く（いまの通話の ID が無いと効かない）

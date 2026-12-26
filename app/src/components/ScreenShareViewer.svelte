@@ -5,6 +5,7 @@
   import PictureInPicture from '@lucide/svelte/icons/picture-in-picture';
   import SwitchCamera from '@lucide/svelte/icons/switch-camera';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
+  import Loader from '@3pino/ui-kit-web/Loader.svelte';
   import LightboxView from '@3pino/viewer-kit-web/viewers/LightboxView.svelte';
   import { defaultViewers } from '@3pino/viewer-kit-web/viewers';
   import { ui } from '../lib/stores/ui.svelte';
@@ -287,7 +288,7 @@
           <video class="screen-viewer-camera-video" use:videoStream={screen.localStream} muted playsinline aria-label="自分のカメラ"></video>
         </div>
       {:else}
-        <p class="muted screen-viewer-wait">映像の受信待ち</p>
+        <div class="screen-viewer-wait"><Loader center label="映像の受信待ち" /></div>
       {/if}
     {/snippet}
   </LightboxView>

@@ -301,7 +301,7 @@ internal class NotifierDnd(
       null
     }
     if (perms == null) {
-      errors.put("この項目は受け取れません")
+      errors.put("この項目は読み込めません")
       share.enqueue(dropPayload(files, errors, cssX, cssY))
       return true
     }

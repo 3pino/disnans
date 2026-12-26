@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PinohubServer, PinohubWatch, watchPinohubServer } from '@3pino/app-kit-web/pinohub';
 import { applyServerUrl, getServerUrl } from '../config';
-import { disnansAddress, FIRST_ANSWER_MS, PinohubConnection, previousServerAddress } from './pinohubServer.svelte';
+import { disnansAddress, FIRST_ANSWER_MS, PinohubConnection, previousServer } from './pinohubServer.svelte';
 
 const ADDRESS = 'http://100.64.0.1:8100';
 const API = 'http://100.64.0.1:8100/disnans';
@@ -110,7 +110,28 @@ describe('the server address from pinohub', () => {
     // What was started with is kept until the app is read again
     expect(t.connection.url).toBe(API);
     expect(localStorage.getItem('disnans.pinohubServer')).toBe('http://other.test:8100/disnans');
-    expect(previousServerAddress()).toBe(API);
+    expect(previousServer.address()).toBe(API);
+    previousServer.taken();
+    expect(previousServer.address()).toBeNull();
+  });
+
+  it('carries nothing over from another address it never started with', () => {
+    const t = start();
+    t.tell(answer('connected'));
+    t.tell(answer('connected', 'http://100.64.0.2:8100'));
+    t.tell(answer('connected'));
+    expect(previousServer.address()).toBeNull();
+    expect(t.connection.latest).toBe(API);
+  });
+
+  it('remembers the address before when the server was removed and another one is set', () => {
+    const t = start();
+    t.tell(answer('connected'));
+    t.tell(answer('unset', ''));
+    expect(t.connection.latest).toBeNull();
+    t.tell(answer('connected', 'http://other.test:8100'));
+    expect(t.connection.latest).toBe('http://other.test:8100/disnans');
+    expect(previousServer.address()).toBe(API);
   });
 
   it('starts over when the first answer is another address than the one it started with', () => {

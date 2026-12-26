@@ -9,7 +9,7 @@ use disnans_client_core::dev_ipc::{
 #[derive(Debug, Parser)]
 #[command(name = "disnans", version, about, arg_required_else_help = true)]
 pub struct Cli {
-    /// 開発・検証用の接続先（指定しなければ Pinohub のサーバー）。
+    /// 開発・検証用の接続先。既定は Pinohub のサーバー。
     #[arg(long, global = true, value_name = "URL")]
     pub server: Option<String>,
 

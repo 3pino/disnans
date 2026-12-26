@@ -1,6 +1,6 @@
 <script lang="ts">
   import { viewTexts } from '../lib/viewTexts';
-  import AudioLines from '@lucide/svelte/icons/audio-lines';
+  import CallStatus from './CallStatus.svelte';
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import Tablet from '@lucide/svelte/icons/tablet';
   import Laptop from '@lucide/svelte/icons/laptop';
@@ -50,8 +50,8 @@
 </script>
 
 <div class="call-bar" class:call-bar-live={call.joined} role="group" aria-label="通話">
-  <span class="call-label" class:call-label-live={call.joined}>
-    <AudioLines size={16} />{call.pending ? '参加中…' : call.joined ? '通話中' : '通話'}
+  <span class="call-label" class:call-label-live={call.joined} class:call-label-wait={call.joined && call.linkDown}>
+    <CallStatus size={16} />
   </span>
 
   <div class="call-people scroll-x">
@@ -148,6 +148,9 @@
   }
   .call-label-live {
     color: var(--success);
+  }
+  .call-label-wait {
+    color: var(--warning);
   }
   /* 人が多いときは横にスクロールする（ボタンは動かさない） */
   .call-people {

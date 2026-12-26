@@ -3,6 +3,7 @@
   import Section from '@3pino/ui-kit-web/Section.svelte';
   import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
   import SettingsField from './SettingsField.svelte';
+  import ConnectionCard from './ConnectionCard.svelte';
   import { guiEnv } from '../lib/settingsBindings.svelte';
   import { guiSections, type UiPage, type UiSlot } from '../lib/uiTree';
   import { ui, type SettingsSubpage } from '../lib/stores/ui.svelte';
@@ -34,6 +35,9 @@
 
 {#each sections as s (s.id)}
   <Section title={s.title} class={SECTION_CLASS[s.id] ?? `settings-section-${s.id}`}>
+    {#if s.id === 'connection'}
+      <ConnectionCard />
+    {/if}
     {#each s.items as item (item.id)}
       {#if item.type === 'field'}
         <SettingsField field={item} />

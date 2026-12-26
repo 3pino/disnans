@@ -110,15 +110,21 @@ describe('createSharedStorage', () => {
     expect(legacy.values.get(OLD_DRAFT)).toBe('legacy');
   });
 
+  /** The address this app used just before, until its draft is taken over */
+  const usedBefore = (first: string | null) => {
+    let address = first;
+    return { address: () => address, taken: () => void (address = null), use: (value: string) => void (address = value) };
+  };
+
   it.each([
-    ['the address used before', { previousServer: () => OLD_SERVER }, {}, {}],
-    ['the address an earlier version saved in the shared file', {}, { [JSON.stringify({ kind: 'server' })]: OLD_SERVER }, {}],
-    ['the address an earlier version saved in the WebView', {}, {}, { 'disnans.server': OLD_SERVER }],
-  ])('carries the draft of %s over to the current address, once', async (_name, options, shared_, local) => {
+    ['the address used before', OLD_SERVER, {}, {}],
+    ['the address an earlier version saved in the shared file', null, { [JSON.stringify({ kind: 'server' })]: OLD_SERVER }, {}],
+    ['the address an earlier version saved in the WebView', null, {}, { 'disnans.server': OLD_SERVER }],
+  ])('carries the draft of %s over to the current address, once', async (_name, before, shared_, local) => {
     const files = fileStore();
     for (const [key, value] of Object.entries(shared_)) files.values.set(key, value as string);
     files.values.set(id(OLD_SERVER), 'typed before');
-    const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore(local), ...options });
+    const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore(local), previousServer: usedBefore(before) });
 
     expect(await shared.getDraft(SERVER, 'u1', 'main')).toBe('typed before');
     expect(files.values.get(id(SERVER))).toBe('typed before');
@@ -133,9 +139,25 @@ describe('createSharedStorage', () => {
     files.values.set(JSON.stringify({ kind: 'server' }), 'http://oldest.test');
     files.values.set(id('http://oldest.test'), 'sent long ago');
     files.values.set(id(OLD_SERVER), null);
-    const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore(), previousServer: () => OLD_SERVER });
+    const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore(), previousServer: usedBefore(OLD_SERVER) });
 
     expect(await shared.getDraft(SERVER, 'u1', 'main')).toBeNull();
+  });
+
+  it('does not show a draft again that was sent from another address in between', async () => {
+    const files = fileStore();
+    const before = usedBefore(null);
+    const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore(), previousServer: before });
+    await shared.setDraft(OLD_SERVER, 'u1', 'main', 'typed on A');
+    before.use(OLD_SERVER);
+    expect(await shared.getDraft(SERVER, 'u1', 'main')).toBe('typed on A');
+    // Sent from B, then back to A
+    await shared.setDraft(SERVER, 'u1', 'main', null);
+    before.use(SERVER);
+    expect(await shared.getDraft(OLD_SERVER, 'u1', 'main')).toBeNull();
+    // What is typed after the move is kept
+    await shared.setDraft(OLD_SERVER, 'u1', 'main', 'typed on A again');
+    expect(await shared.getDraft(OLD_SERVER, 'u1', 'main')).toBe('typed on A again');
   });
 
   it('keeps reading when an old address cannot be read', async () => {

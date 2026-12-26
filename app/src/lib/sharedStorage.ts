@@ -35,7 +35,7 @@ export type SharedStorageOptions = {
   files: SharedFilePort;
   legacy?: LegacyStoragePort;
   /** The server address used before the current one (null: none) */
-  previousServer?: () => string | null;
+  previousServer?: { address: () => string | null; taken: () => void };
 };
 
 /** `legacy-fallback` is not shared success: the value is only kept in this WebView. */
@@ -126,12 +126,31 @@ export function createSharedStorage(options: SharedStorageOptions): SharedStorag
   }
 
   /**
-   * Drafts are filed by server address. The one of an address used before (the server written another way, or typed
-   * into an earlier version) is copied to the current address, once: the current one then has a record of its own.
+   * Drafts are filed by server address. When the address has changed since this app last used it, the record of the
+   * address used just before is the newest one: it replaces the one here, a clear included. An older record here (of
+   * a time this address was used before) may hold a draft that has since been sent.
+   */
+  async function followMove(key: DraftKey): Promise<void> {
+    const before = options.previousServer?.address();
+    if (!before) return;
+    const serverUrl = canonicalServer(before);
+    if (serverUrl === key.serverUrl) return;
+    // Once only: a later try would replace what has been typed here since
+    options.previousServer?.taken();
+    try {
+      const old = await options.files.read({ ...key, serverUrl });
+      if (old !== undefined) await options.files.write(key, old);
+    } catch {
+      // The old record stays where it is, and nothing is carried over
+    }
+  }
+
+  /**
+   * The draft of an address typed into an earlier version is copied to the current address, once: the current one
+   * then has a record of its own.
    */
   async function carriedOver(key: DraftKey): Promise<SharedValue> {
     const addresses = [
-      async () => options.previousServer?.(),
       () => options.files.read({ kind: 'server' }),
       async () => legacy.get(SERVER_LEGACY_KEY),
     ];
@@ -154,6 +173,7 @@ export function createSharedStorage(options: SharedStorageOptions): SharedStorag
 
   async function readSharedWithStatus(key: DraftKey): Promise<SharedReadResult> {
     try {
+      await followMove(key);
       const current = await options.files.read(key);
       if (current !== undefined) return { value: current, status: 'shared' };
       const carried = await carriedOver(key);

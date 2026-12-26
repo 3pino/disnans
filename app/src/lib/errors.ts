@@ -8,7 +8,7 @@ export class AppError extends Error {
 
 // サーバーのエラーコード → 表示用の文言
 const MESSAGES: Record<string, string> = {
-  unauthorized: '認証できませんでした。Tailscale に接続しているか確認してください',
+  unauthorized: 'サーバーの認証に失敗',
   not_found: '見つかりませんでした',
   internal: 'サーバーでエラーが発生しました',
   invalid_event: '不正な操作です',

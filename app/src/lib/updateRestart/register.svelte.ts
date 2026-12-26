@@ -7,6 +7,8 @@ import { untrack } from 'svelte';
 import { updateRestart, type UpdateRestart } from '@3pino/app-kit-web/core/updateRestart';
 import { call } from '../call/instance.svelte';
 import { getServerUrl } from '../config';
+import { AppError } from '../errors';
+import { errorForLog } from '../logSafe';
 import { markdownTreeOf } from '../transport/markdownTree';
 import type { NavState, Panel } from '../navHistory';
 import { HOME, sameNav } from '../navHistory';
@@ -16,7 +18,7 @@ import { client } from '../stores/client.svelte';
 import { reply } from '../stores/reply.svelte';
 import { ui } from '../stores/ui.svelte';
 import { composerHandoff, editHandoff, type ComposerKeep, type EditKeep, type StashedFile } from './handoff.svelte';
-import { awaitedFiles, HeldStore, noteClosed, noteFiles, noteSave, takeClosed, type Held, type Owned, type OwnedSince, type Owner } from './held.svelte';
+import { awaitedFiles, holdForNextStart, HeldStore, noteClosed, noteFiles, noteSave, takeClosed, type Held, type Owned, type OwnedSince, type Owner } from './held.svelte';
 import { keptMessages, noteChanged, restoredMessages, sending, sinceKept, type KeptMessage } from './messages';
 import { fileStash, type FileStash } from './stash';
 import { pluginUploads } from './uploads.svelte';
@@ -84,6 +86,29 @@ function ownedSince<T>(value: T | null): OwnedSince<T> | null {
   const save = noteSave();
   const kept = owned(value);
   return kept && { ...kept, save };
+}
+
+/**
+ * Before the app loads itself again (the server's address changed): what only the page holds (the files not attached
+ * yet, the reply, the edit) is held as an update holds it, and comes back for the same user. Unsent messages and the
+ * draft are on the device already. Rejects when a file is not written; the returned function is to be called right
+ * before the reload
+ */
+export async function holdForReload(): Promise<() => void> {
+  const who = owner();
+  if (!who) return () => {};
+  const composer = await composerHandoff.source?.snapshot().catch((e: unknown) => {
+    console.warn('could not put the files aside', errorForLog(e));
+    throw new AppError('添付の未保存');
+  });
+  const entries: Held[] = [];
+  if (composer?.files?.length) entries.push({ ...who, kind: 'composer', value: { files: composer.files } });
+  const message = reply.get();
+  if (message) entries.push({ ...who, kind: 'reply', value: message });
+  const id = ui.editing;
+  const body = id ? editHandoff.body(id) : null;
+  if (id && body !== null && body !== client.findMessage(id)?.body) entries.push({ ...who, kind: 'edit', value: { id, body } });
+  return () => holdForNextStart(entries);
 }
 
 function addMessages(messages: KeptMessage[]): void {

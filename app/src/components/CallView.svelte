@@ -1,7 +1,7 @@
 <script lang="ts">
   import { viewTexts } from '../lib/viewTexts';
   import { onMount } from 'svelte';
-  import AudioLines from '@lucide/svelte/icons/audio-lines';
+  import CallStatus from './CallStatus.svelte';
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import Tablet from '@lucide/svelte/icons/tablet';
   import Laptop from '@lucide/svelte/icons/laptop';
@@ -95,8 +95,8 @@
 
 <section class="call-view" aria-label="通話">
   <PanelBar>
-    <h1 class="call-view-title" class:call-view-title-live={call.joined}>
-      <AudioLines size={18} />{call.pending ? '参加中…' : call.joined ? '通話中' : '通話'}
+    <h1 class="call-view-title" class:call-view-title-live={call.joined} class:call-view-title-wait={call.joined && call.linkDown}>
+      <CallStatus size={18} />
     </h1>
   </PanelBar>
 
@@ -186,7 +186,7 @@
       <IconButton class="call-leave" label="通話から退出" title="通話から退出" icon={PhoneOff} iconSize={22} onclick={() => call.leave()} />
     {:else}
       <IconButton label="通話の設定" title="通話の設定" icon={Settings} iconSize={22} onclick={() => ui.openSettingsSub('call')} />
-      <Button variant="primary" icon={Phone} disabled={call.joining} onclick={() => void call.join()}>{call.joining ? '接続中…' : '参加'}</Button>
+      <Button variant="primary" icon={Phone} busy={call.joining} onclick={() => void call.join()}>参加</Button>
     {/if}
   </div>
 </section>
@@ -208,6 +208,9 @@
     font-size: var(--fs-body);
     font-weight: var(--fw-bold);
     color: var(--text-muted);
+  }
+  .call-view-title-wait.call-view-title-live {
+    color: var(--warning);
   }
   .call-view-title-live {
     color: var(--success);

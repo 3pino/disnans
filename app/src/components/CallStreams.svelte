@@ -3,6 +3,7 @@
   import { videoStream } from '../lib/call/screen/videoStream';
   import { shownVideo } from '../lib/call/screen/shownVideo';
   import { ui } from '../lib/stores/ui.svelte';
+  import Loader from '@3pino/ui-kit-web/Loader.svelte';
   import type { ScreenShareView } from '../lib/call/screen/view';
 
   // 通話の画面の下半分に並べる、共有されている映像（カメラも画面も）。Zoom のように、上は参加者、下は映像。
@@ -31,7 +32,7 @@
         {:else if v.dataUrl}
           <img class="screen-stage-media" src={v.dataUrl} alt="" draggable="false" />
         {:else}
-          <span class="muted screen-stage-wait">映像の受信待ち</span>
+          <span class="screen-stage-wait"><Loader center label="映像の受信待ち" /></span>
         {/if}
         <span class="screen-stage-name">{labelOf(v)}</span>
       </button>

@@ -163,7 +163,7 @@ describe('desktop shared storage integration', () => {
 
     expect(await saveDraftAt(location, 'keep this body', shared)).toEqual({ status: 'legacy-fallback' });
     expect(await loadDraftAt(location, shared)).toBe('keep this body');
-    await expect(flushDraftSaves()).rejects.toThrow('not saved to shared storage');
+    await expect(flushDraftSaves()).rejects.toThrow('下書きを保存できません');
 
     const retryStorage = createDesktopSharedStorage(invokeMock, legacy);
     expect(await saveDraftAt(location, 'keep this body', retryStorage)).toEqual({ status: 'shared' });
@@ -197,7 +197,7 @@ describe('desktop shared storage integration', () => {
 
     expect(await drafts.saveDraftAt(location, 'local edit', shared)).toEqual({ status: 'superseded', value: 'newer external edit' });
     expect(await drafts.loadDraftAt(location, shared)).toBe('local edit');
-    await expect(drafts.flushDraftSaves()).rejects.toThrow('not saved to shared storage');
+    await expect(drafts.flushDraftSaves()).rejects.toThrow('下書きを保存できません');
 
     expect(await drafts.saveDraftAt(location, 'local edit', shared)).toEqual({ status: 'shared' });
     await expect(drafts.flushDraftSaves()).resolves.toBeUndefined();

@@ -237,6 +237,7 @@ macro_rules! shared_handler {
         tauri::generate_handler![
             $($extra)*
             api_bridge::api_me,
+            api_bridge::api_probe,
             api_bridge::api_users,
             api_bridge::api_prefs,
             api_bridge::api_messages,

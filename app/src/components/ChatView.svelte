@@ -3,10 +3,12 @@
   import Paperclip from '@lucide/svelte/icons/paperclip';
   import { SHARED_DRAG_TYPE } from '../lib/sharedDrag';
   import MessageList from './MessageList.svelte';
+  import ServerState from './ServerState.svelte';
   import SearchResults from './SearchResults.svelte';
   import Composer from './Composer.svelte';
   import { client } from '../lib/stores/client.svelte';
   import { ui } from '../lib/stores/ui.svelte';
+  import { outage } from '../lib/stores/outage.svelte';
   import { needsFirstLoad } from '../lib/stores/timeline.svelte';
   import { isAndroid, isLinuxDesktop } from '../lib/platform';
   import { listenNativeDrop, pointInRect, readDroppedFiles } from '../lib/dropFiles';
@@ -201,6 +203,9 @@
   <!-- 検索中は、メインのタイムラインを検索に当たったメッセージだけに絞り込む（入力欄は Composer が検索モードになる） -->
   {#if ui.searchOpen}
     <SearchResults />
+  {:else if !client.ready && outage.stage !== null}
+    <!-- 開いたときに接続できない: 会話の位置に、原因・経路・操作 -->
+    <div class="chat-view-state"><ServerState /></div>
   {:else}
     <MessageList {timeline} {header} {empty} {active} />
   {/if}
@@ -222,6 +227,12 @@
     flex: 1;
     min-height: 0;
     min-width: 0;
+  }
+  .chat-view-state {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
   /* ドラッグ中の受け入れ先。チャット領域の真ん中に、半透明の幕と大きめのアイコン・文字を出す */
   .chat-view-drop-overlay {
