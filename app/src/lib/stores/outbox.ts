@@ -163,7 +163,7 @@ export class Outbox {
     else void this.deliver(pending[at]);
   }
 
-  /** A connection is up (`hello`). `owner` names its server and user, whose is kept on the device */
+  /** A connection is up (`hello`). `owner` is the user whose sends are kept on the device */
   async connected(dedupes: boolean, owner?: string): Promise<void> {
     this.dedupesNow = dedupes;
     if (owner !== undefined) {

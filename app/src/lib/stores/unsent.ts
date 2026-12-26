@@ -26,7 +26,7 @@ export type UnsentOp = {
 export type Unsent = { messages: UnsentMessage[]; ops: UnsentOp[] };
 
 export type UnsentStore = {
-  /** What is kept for `owner` (a server and a user). Rejects when it cannot be read: it is not to be replaced then */
+  /** What is kept for `owner` (a user's ID). Rejects when it cannot be read: it is not to be replaced then */
   load(owner: string): Promise<Unsent>;
   /** Replaces it. Writes happen in the order of the calls */
   save(owner: string, value: Unsent): void;

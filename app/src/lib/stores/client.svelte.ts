@@ -15,7 +15,6 @@ import { page, unread } from './unread.svelte';
 import { CALL_ERROR_CODES, errorText } from '../errors';
 import { SEND_TEXT, describeEmitError, emitFailureText } from '../sendOutcome';
 import { bootChatTransport } from '../transport/boot';
-import { getServerUrl } from '../config';
 import { failureReason } from '../connection';
 import { CALL_CONTROL_TYPES, CHAT_EVENT_TYPES, isChatEmit, type ChatEmitEvent, type ChatItem, type ChatSendEvent, type ChatTransport } from '../transport/chat';
 import { replyPreviewOf } from '../reply';
@@ -454,7 +453,8 @@ class Client {
         // 接続ごとの hello と同じ扱い（読み込み直し・購読者への通知）
         this.dispatch({ type: 'hello', me: item.me, users: item.users });
         // After hello, so that the history is being read: what arrived is not written again
-        void this.outbox.connected(item.dedupesClientId === true, this.me ? JSON.stringify([getServerUrl(), this.me.id]) : undefined);
+        // Kept on the device by the user's ID: each server issues its own, and the address may change
+        void this.outbox.connected(item.dedupesClientId === true, this.me?.id);
         break;
       case 'event': {
         if (item.generation < this.chatGeneration) return;
