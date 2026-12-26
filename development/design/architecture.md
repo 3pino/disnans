@@ -53,7 +53,8 @@
 
 - 形式: mp4・m4v・webm・mov・mkv・ogv（`lib/fileLink.ts` の `isVideo`）。他は、これまでどおり保存になる。
 - 読み込み: サーバーの `/api/files/{id}`・`/api/shared/{パス}` を、そのまま `<video>` の `src` にする。サーバーは Range に対応し、利用者は接続元の Tailscale で分かるので、ヘッダーは要らない。
-- タイムライン: サムネイルは無く、動画のアイコンの行で出し、押すまで読まない。
+- タイムライン: 画像と同じ列に、動画の最初のフレームと動画の印を出す（`components/VideoCard.svelte`）。枠は 4:3 で、読む前から大きさが決まる。0.2 秒で出ないときと、作れないときは、枠の中に動画のアイコン・名前・大きさを出す。動画の全体は、押すまで読まない。
+- サムネイル（`lib/videoThumb.ts`・`lib/videoParts.ts`・`lib/videoThumbStore.ts`）: 受信の側で作るので、サーバーは関わらず、投稿済みの動画にも出る。MP4・MOV は索引（`moov`。末尾にあってもよい）から位置を調べ、最初の 6 フレームまで（描けなければ 60 フレームまで）を Range で読む。索引の無い形式は、先頭の 256 KiB・1 MiB・4 MiB の順に読む。1 本で読むのは 8 MiB まで（Android は 3 MiB まで）。`blob:` の `<video>` の最初のフレームをキャンバスに描く。作るのは画面の近くの動画のみで、同時に 2 本まで。できた画像は IndexedDB `disnans-video-thumbs` に残す（500 件まで）。作れなかった動画も覚えて、7 日は読まない。Linux では、GPU で読んだフレームがキャンバスに正しく描けないので、WebKitGTK の GL の映像出力を使わない（`lib.rs` の `WEBKIT_GST_DISABLE_GL_SINK=1`）。
 - ウィンドウを閉じたとき: デスクトップは隠すのみで画面が動き続けるので、Rust のイベント `disnans:window-closed` で拡大表示を閉じる。
 - Android の全画面: `FullscreenVideoClient.kt`。wry の WebChromeClient は全画面をすぐ終えるので、これで包む。wry を上げるときは、上書きする処理が増えていないかを確認する。
 
