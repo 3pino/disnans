@@ -192,9 +192,6 @@ jobs:
       - name: テスト（画面共有の計算を含む）
         working-directory: app/src-tauri
         run: cargo test --locked
-      - name: TEMPORARY screen encoder measurement
-        working-directory: app/src-tauri
-        run: cargo test --locked --release measure_screen -- --ignored --nocapture
 
   # wip の CI がすべて通ったら、master をその commit まで進める（早送りだけ。master が先にあれば何もしない）。
   # GITHUB_TOKEN での更新はワークフローを起動しないので、master で CI は二重に動かない。
