@@ -47,6 +47,9 @@ const stageOf = (el: HTMLElement) => el.querySelector<HTMLElement>('.lightbox-sl
 /** 映像（画像）の表示矩形と外。jsdom には配置が無いので、画像の矩形だけを決めて測る */
 const IMG_BOX = { left: 100, top: 200, right: 300, bottom: 400, width: 200, height: 200, x: 100, y: 200, toJSON() {} };
 const ON_IMAGE = { x: 200, y: 300 };
+// Another place on the image: a second tap at the same place within 300 ms is a double tap (zoom), and the first tap
+// takes 300 ms to act, so whether the next one counts as double would depend on the timing
+const ELSEWHERE_ON_IMAGE = { x: 150, y: 250 };
 const OUTSIDE = { x: 10, y: 10 };
 function touchEv(type: string, touches: { x: number; y: number }[], changed: { x: number; y: number }[]): Event {
   const ev = new Event(type, { bubbles: true, cancelable: true });
@@ -342,7 +345,7 @@ describe('全画面（Android は没入モード）の後片付け', () => {
     await vi.waitFor(() => expect(toolbar(el)).toBeNull());
     expect(immersive.set).toHaveBeenLastCalledWith(true);
     expect(s.closeViewer).not.toHaveBeenCalled();
-    tapAt(el, ON_IMAGE);
+    tapAt(el, ELSEWHERE_ON_IMAGE);
     await vi.waitFor(() => expect(toolbar(el)).not.toBeNull());
     expect(immersive.set).toHaveBeenLastCalledWith(false);
     expect(s.closeViewer).not.toHaveBeenCalled();
