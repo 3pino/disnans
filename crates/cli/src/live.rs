@@ -115,7 +115,13 @@ pub async fn send(
     let outcome = tokio::select! {
         outcome = connection.send_request_with_id(
             &client_id,
-            SendRequest { body, attachment_ids, silent, reply_to },
+            SendRequest {
+                body,
+                attachment_ids,
+                silent,
+                reply_to,
+                resend: false,
+            },
             ack_timeout,
         ) => outcome,
         _ = &mut interrupt => {
