@@ -46,6 +46,24 @@ describe('共有されている映像の並び', () => {
     second.click();
     expect(s.openViewer).toHaveBeenCalledWith('o2');
   });
+  it('表示している映像（相手・自分）を伝え、画面の外に出たり消えたりしたら伝え直す', async () => {
+    let intersect!: (visible: boolean) => void;
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(cb: IntersectionObserverCallback) { intersect = (visible) => cb([{ isIntersecting: visible } as IntersectionObserverEntry], this as never); }
+      observe() {}
+      disconnect() {}
+    });
+    const handle = { update: vi.fn(), remove: vi.fn() };
+    const s = fakeScreen({ sharers: [sharer('o1')], showVideo: vi.fn(() => handle) });
+    render(s);
+    expect(s.showVideo).toHaveBeenCalledWith({ remote: true, local: false, visible: true });
+    intersect(false);
+    expect(handle.update).toHaveBeenLastCalledWith({ remote: true, local: false, visible: false });
+    await unmount(instance!);
+    instance = undefined;
+    expect(handle.remove).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
   it('ここでは拡大・移動の操作を持たない（ホイール・ダブルタップを受けない）', () => {
     const el = render(fakeScreen({ sharers: [sharer('o1')] }));
     const wheel = new WheelEvent('wheel', { deltaY: -40, ctrlKey: true, bubbles: true, cancelable: true });

@@ -29,6 +29,7 @@ export function fakeScreen(over: Partial<ScreenShareView> = {}): ScreenShareView
     openViewer: vi.fn(),
     closeViewer: vi.fn(),
     selectPeer: vi.fn(),
+    showVideo: vi.fn(() => ({ update: vi.fn(), remove: vi.fn() })),
     ...over,
   } as ScreenShareView & Record<string, ReturnType<typeof vi.fn>>;
 }

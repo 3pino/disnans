@@ -10,6 +10,7 @@ vi.mock('./codec', () => ({
 }));
 
 import { ScreenSender, EVENT_FRAME } from './sender';
+import { encodeFrame } from './codec';
 
 // ---- 偽の DOM（document・video・canvas）----
 type FakeCanvas = { width: number; height: number; getContext(): { drawImage(): void; getImageData(): { data: Uint8ClampedArray } } };
@@ -354,5 +355,107 @@ describe('ネイティブの取得のフレーム', () => {
     s.offerNative(frame('E'.repeat(50)));
     await vi.advanceTimersByTimeAsync(2000);
     expect(frameEmits(emitted).length).toBe(before);
+  });
+});
+
+describe('見ている人に合わせた送り', () => {
+  const frame = (data: string) => ({ data, mime: 'image/jpeg', width: 10, height: 10 });
+  const audience = { wanted: true, supported: true };
+  beforeEach(() => { audience.wanted = true; audience.supported = true; vi.mocked(encodeFrame).mockClear(); });
+
+  /** 送った時刻（開始からのミリ秒）を記録する送り手 */
+  function watched() {
+    const start = Date.now();
+    const sentAt: number[] = [];
+    const { call, emitted } = fakeCall();
+    vi.mocked(call.emit).mockImplementation((name: string, payload: unknown) => {
+      emitted.push({ name, payload });
+      sentAt.push(Date.now() - start);
+    });
+    return { s: new ScreenSender({ call, settings, onStall: (r) => stalls.push(r), audience: () => ({ ...audience }) }), emitted, sentAt };
+  }
+
+  it('だれも見ていない間は、取り込みを画像にしない。見始めたら、画面が同じでもすぐ 1 枚送る', async () => {
+    const { s, emitted } = watched();
+    s.startWeb(fakeStream() as unknown as MediaStream);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(frameEmits(emitted)).toHaveLength(1);
+    audience.wanted = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    const encoded = vi.mocked(encodeFrame).mock.calls.length;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(frameEmits(emitted)).toHaveLength(1);
+    expect(vi.mocked(encodeFrame).mock.calls.length).toBe(encoded);
+    audience.wanted = true;
+    s.announce();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(frameEmits(emitted)).toHaveLength(2);
+    expect(stalls).toEqual([]);
+    s.stop();
+  });
+
+  it('合図が途切れて送る側に戻ったときも、1 秒で送る', async () => {
+    audience.wanted = false;
+    const { s, emitted } = watched();
+    s.startWeb(fakeStream() as unknown as MediaStream);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(frameEmits(emitted)).toHaveLength(0);
+    audience.wanted = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(frameEmits(emitted)).toHaveLength(1);
+    s.stop();
+  });
+
+  it('静止した画面は、変化の 2 秒後に 1 回、その後は 30 秒ごとに送る', async () => {
+    const { s, sentAt } = watched();
+    s.startWeb(fakeStream() as unknown as MediaStream);
+    await vi.advanceTimersByTimeAsync(63_000);
+    expect(sentAt).toEqual([0, 2000, 32_000, 62_000]);
+    pixel = 200;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(sentAt.slice(4)).toEqual([63_200, 65_200]);
+    s.stop();
+  });
+
+  it('古い版の相手がいれば、今までどおり 5 秒ごとに送る', async () => {
+    audience.supported = false;
+    const { s, sentAt } = watched();
+    s.startWeb(fakeStream() as unknown as MediaStream);
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(sentAt).toEqual([0, 5000, 10_000, 15_000]);
+    s.stop();
+  });
+
+  it('ネイティブの取得: 同じ画像は数えず、最後の 1 枚を同じ間隔で送り直す', async () => {
+    const { s, sentAt } = watched();
+    s.startNative();
+    s.offerNative(frame('A'.repeat(100)));
+    // 取得側は 5 秒ごとに同じ画像を渡す
+    for (let i = 0; i < 12; i++) {
+      await vi.advanceTimersByTimeAsync(5000);
+      s.offerNative(frame('A'.repeat(100)));
+    }
+    expect(sentAt).toEqual([0, 2000, 32_000]);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sentAt).toEqual([0, 2000, 32_000, 62_000]);
+    s.stop();
+  });
+
+  it('ネイティブの取得: 見ていない間は送らない。取得を止めた後は、古い 1 枚を送らない', async () => {
+    const { s, emitted } = watched();
+    s.startNative();
+    s.offerNative(frame('A'.repeat(100)));
+    audience.wanted = false;
+    s.offerNative(frame('B'.repeat(100)));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(frameEmits(emitted)).toHaveLength(1);
+    s.dropNative();
+    audience.wanted = true;
+    s.announce();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(frameEmits(emitted)).toHaveLength(1);
+    s.offerNative(frame('B'.repeat(100)));
+    expect(frameEmits(emitted)).toHaveLength(2);
+    s.stop();
   });
 });

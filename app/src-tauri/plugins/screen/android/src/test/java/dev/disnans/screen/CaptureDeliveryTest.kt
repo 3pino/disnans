@@ -1,6 +1,8 @@
 package dev.disnans.screen
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** SDK 上で、実際の取得設定が使う配送を確認する（画像取得や Android の操作はしない）。 */
@@ -22,6 +24,40 @@ class CaptureDeliveryTest {
     assertEquals(0, freshCount)
     fresh.deliver(frame(2))
     assertEquals(1, freshCount)
+  }
+
+  @Test fun framesAreMadeOnlyForAViewerOrAShownPreview() {
+    val c = config(1)
+    var relayed = 0
+    var previewed = 0
+    c.relaySink = { relayed++ }
+    c.previewSink = { previewed++ }
+    assertTrue(c.needsFrames)
+    c.previewShown = false
+    c.deliver(frame(1))
+    assertEquals(1, relayed)
+    assertEquals(0, previewed)
+    assertTrue(c.needsFrames)
+    c.relayWanted = false
+    assertFalse(c.needsFrames)
+    c.previewShown = true
+    assertTrue(c.needsFrames)
+    c.deliver(frame(1))
+    assertEquals(1, relayed)
+    assertEquals(1, previewed)
+    c.previewVisible = false
+    assertFalse(c.needsFrames)
+  }
+
+  @Test fun withoutTheRelayTheFramesAreAlwaysDelivered() {
+    val c = config(1)
+    var previewed = 0
+    c.previewSink = { previewed++ }
+    c.previewShown = false
+    c.previewVisible = false
+    c.deliver(frame(1))
+    assertTrue(c.needsFrames)
+    assertEquals(1, previewed)
   }
 
   @Test fun previewFailureDoesNotInterruptNativeDelivery() {

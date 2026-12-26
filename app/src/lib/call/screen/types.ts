@@ -17,8 +17,11 @@ export type ScreenCaptureOptions = {
 export type ScreenCapturePort = {
   readonly supported: boolean;
   readonly supportsCallRelay?: boolean;
+  /** 他の人の映像を表示しているかを伝える（Android だけ。screen.watch はネイティブが送る） */
+  readonly setWatching?: (watching: boolean) => Promise<void>;
   start(opts: ScreenCaptureOptions, onFrame: (frame: ScreenFrame) => void): Promise<void>;
-  update(patch: { quality?: number; scale?: number }): Promise<void>;
+  /** paused（Linux）: 画像にしない。preview（Android）: 自分のプレビューを表示している */
+  update(patch: { quality?: number; scale?: number; paused?: boolean; preview?: boolean }): Promise<void>;
   stop(): Promise<void>;
   snapshot(): Promise<ScreenSnapshot>;
 };

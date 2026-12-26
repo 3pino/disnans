@@ -4,6 +4,7 @@ import type { ScreenCallPort, ScreenDataEvent, ScreenSharer, ScreenSource } from
 export const SCREEN_FRAME = 'screen.frame';
 export const SCREEN_STATE = 'screen.state';
 export const SCREEN_QUERY = 'screen.query';
+export const SCREEN_WATCH = 'screen.watch';
 export const SHARER_TIMEOUT_MS = 10_000;
 
 /** 通話の参加者だけから映像を受ける。組み立て中も送信者ごとに一枚まで。 */
