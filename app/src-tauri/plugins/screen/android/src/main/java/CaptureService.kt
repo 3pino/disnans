@@ -361,7 +361,12 @@ class CaptureService : Service() {
     if (!c.needsFrames) return
     held?.let {
       held = null
-      keep(it)
+      try {
+        keep(it)
+      } catch (_: IllegalStateException) {
+        // 停止と同時に閉じられた
+        return
+      }
     }
     val bmp = latest ?: return
     val now = SystemClock.elapsedRealtime()
