@@ -16,6 +16,12 @@ const ASK_AGAIN_MS = 3000;
 const MAX_ASKS = 5;
 /** After a failure to show video, images only for this long. After the last step, for the rest of the call */
 export const VIDEO_RETRY_AFTER_MS = [30_000, 120_000] as const;
+/**
+ * Failures of the way from the sharer (key frames that do not arrive) are counted apart, and are never for the rest
+ * of the call: after the steps above, video is tried again this often
+ */
+export const LINK_RETRY_MS = 300_000;
+const LINK_FAILURES: readonly string[] = ['no_key_frame', 'key_lost'];
 /** Failures older than this are forgotten */
 const VIDEO_FORGIVE_MS = 300_000;
 
@@ -43,6 +49,7 @@ export class ScreenReceiver {
   private imageF = new Map<string, number>();
   private supported: VideoCodec[] = [];
   private failures = 0;
+  private linkFailures = 0;
   private failedAt = 0;
   private blockedUntil = 0;
   /** This device is showing someone's video */
@@ -85,7 +92,9 @@ export class ScreenReceiver {
       if (!payload.on) { this.remove(e.peer); return; }
       const source: ScreenSource = 'source' in payload && payload.source === 'camera' ? 'camera' : 'screen';
       this.touch(e, source);
-      if ('vq' in payload && Number.isSafeInteger(payload.vq) && this.watching) this.streams.get(e.peer)?.noteSent(payload.vq as number);
+      const stream = this.watching ? this.streams.get(e.peer) : undefined;
+      stream?.heard();
+      if ('vq' in payload && Number.isSafeInteger(payload.vq)) stream?.noteSent(payload.vq as number);
     } else if (name === SCREEN_FRAME) {
       const chunk = parseChunk(e.payload);
       if (!chunk) return;
@@ -141,16 +150,18 @@ export class ScreenReceiver {
     const sharer = this.sharers.find((s) => s.peer === peer);
     if (!stream || !sharer) return;
     this.waiting.delete(peer);
-    if (this.failures > 0 && this.now() - this.failedAt > VIDEO_FORGIVE_MS) this.failures = 0;
+    if (this.now() - this.failedAt > VIDEO_FORGIVE_MS) this.failures = this.linkFailures = 0;
     if (sharer.video === stream.surface && sharer.dataUrl === null) return;
     this.sharers = this.sharers.map((s) => s.peer === peer ? { ...s, video: stream.surface, dataUrl: null, lastSeen: this.now() } : s);
   }
 
   private failed(peer: string, reason: string): void {
     console.warn(`[call] screen: cannot show the video, asking for images: ${reason}`);
-    this.failures++;
     this.failedAt = this.now();
-    this.blockedUntil = this.failedAt + (VIDEO_RETRY_AFTER_MS[this.failures - 1] ?? Infinity);
+    const link = LINK_FAILURES.includes(reason);
+    const count = link ? ++this.linkFailures : ++this.failures;
+    const until = this.failedAt + (VIDEO_RETRY_AFTER_MS[count - 1] ?? (link ? LINK_RETRY_MS : Infinity));
+    this.blockedUntil = Math.max(this.blockedUntil, until);
     // The codecs are withdrawn from every sharer, so every stream ends (the last pictures stay until images arrive)
     for (const p of new Set([peer, ...this.streams.keys()])) {
       this.closeStream(p);
@@ -226,6 +237,7 @@ export class ScreenReceiver {
     this.imageF.clear();
     // Another call gets a fresh chance at video
     this.failures = 0;
+    this.linkFailures = 0;
     this.blockedUntil = 0;
   }
 }

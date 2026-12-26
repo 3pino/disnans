@@ -58,6 +58,8 @@ export type ScreenShareDeps = {
   decoders?: () => Promise<VideoCodec[]>;
   /** WebCodecs for decoding (tests replace it; null means none) */
   decodeEnv?: DecodeEnv | null;
+  /** Android: the app is in its picture-in-picture window now */
+  pipActive?: () => boolean;
   /** デスクトップのウィンドウが見えているかを受ける（省くと Rust から）。戻り値で外す */
   watchWindow?: (run: (shown: boolean) => void) => () => void;
 };

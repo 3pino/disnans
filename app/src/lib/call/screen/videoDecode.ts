@@ -116,6 +116,10 @@ export const KEY_RETRY_MS = 1000;
 /** Gives up after this long and this many requests without a key frame */
 export const KEY_GIVE_UP_MS = 5000;
 export const KEY_GIVE_UP_ASKS = 5;
+/** Gives up after this many key frames in a row of which only a part arrived (something on the way drops them) */
+export const LOST_KEYS_GIVE_UP = 3;
+/** Nothing at all from the sharer this long (its state comes every 3 seconds): the link has stopped, not this device */
+export const SHARER_QUIET_MS = 4500;
 /** A decoder that gets frames and shows nothing this long is broken */
 export const OUTPUT_MS = 3000;
 /** Frames waiting in the decoder beyond this mean it cannot keep up */
@@ -138,8 +142,6 @@ export class VideoIncoming {
   readonly surface = new VideoSurface();
   #order = new VideoOrder();
   #decoder: DecoderLike | null = null;
-  #codec: VideoCodec | null = null;
-  #matrix: VideoMatrix | undefined;
   #timer: ReturnType<typeof setTimeout> | null = null;
   #needSince: number | null = null;
   #askedAt = 0;
@@ -149,8 +151,12 @@ export class VideoIncoming {
   #closed = false;
   /** Frames were skipped while nobody was looking */
   missed = false;
+  /** When something from the sharer arrived last */
+  #heardAt: number;
 
-  constructor(private readonly deps: IncomingDeps) {}
+  constructor(private readonly deps: IncomingDeps) {
+    this.#heardAt = deps.now();
+  }
 
   get lastF(): number {
     return this.#order.lastF;
@@ -158,6 +164,7 @@ export class VideoIncoming {
 
   push(chunk: VideoChunk): void {
     if (this.#closed) return;
+    this.#noteHeard();
     for (const frame of this.#order.push(chunk, this.deps.now())) {
       this.#decode(frame);
       if (this.#closed) return;
@@ -168,6 +175,24 @@ export class VideoIncoming {
   noteSent(q: number): void {
     this.#order.noteSent(q, this.deps.now());
     this.tick();
+  }
+
+  /** Something else from the sharer arrived: what it sent before has arrived, or is not coming */
+  heard(): void {
+    if (this.#closed) return;
+    this.#noteHeard();
+    this.#order.passed();
+    this.tick();
+  }
+
+  /** After the link has stopped, the wait for a key frame starts over */
+  #noteHeard(): void {
+    const now = this.deps.now();
+    if (now - this.#heardAt >= SHARER_QUIET_MS) {
+      this.#needSince = null;
+      this.#asks = 0;
+    }
+    this.#heardAt = now;
   }
 
   /** Stops decoding while nobody looks. The last picture stays */
@@ -190,6 +215,7 @@ export class VideoIncoming {
     let next = this.#order.check(now);
     const soon = (ms: number) => { next = next === null ? ms : Math.min(next, ms); };
     const hidden = this.deps.hidden?.() === true;
+    if (!hidden && this.#order.lostKeys >= LOST_KEYS_GIVE_UP) return this.#fail('key_lost');
     if (this.#silentSince !== null) {
       if (hidden) this.#silentSince = now;
       else if (now - this.#silentSince >= OUTPUT_MS) return this.#fail('no_output');
@@ -202,7 +228,8 @@ export class VideoIncoming {
       soon(KEY_RETRY_MS);
     } else if (this.#order.needKey) {
       this.#needSince ??= now;
-      if (!hidden && this.#asks >= KEY_GIVE_UP_ASKS && now - this.#needSince >= KEY_GIVE_UP_MS) return this.#fail('no_key_frame');
+      const quiet = now - this.#heardAt >= SHARER_QUIET_MS;
+      if (!hidden && !quiet && this.#asks >= KEY_GIVE_UP_ASKS && now - this.#needSince >= KEY_GIVE_UP_MS) return this.#fail('no_key_frame');
       const due = this.#asks === 0 ? this.#needSince + KEY_FIRST_MS : this.#askedAt + KEY_RETRY_MS;
       if (now >= due) {
         this.#ask();
@@ -237,7 +264,6 @@ export class VideoIncoming {
   #drop(): void {
     const decoder = this.#decoder;
     this.#decoder = null;
-    this.#codec = null;
     this.#silentSince = null;
     this.#needSince = null;
     this.#asks = 0;
@@ -252,11 +278,13 @@ export class VideoIncoming {
 
   #decode(frame: VideoFrameData): void {
     try {
-      if (this.#decoder && this.#decoder.decodeQueueSize > MAX_DECODE_QUEUE) {
+      if (!frame.key && this.#decoder && this.#decoder.decodeQueueSize > MAX_DECODE_QUEUE) {
         this.#drop();
         return;
       }
-      if (frame.key && (this.#codec !== frame.codec || this.#matrix !== frame.matrix)) {
+      // Every key frame gets a new decoder: WebKitGTK 2.52 keeps drawing at the size of the first key frame of a
+      // decoder, so a resized window would be stretched. Frames still waiting in the old one are out of date anyway
+      if (frame.key) {
         const old = this.#decoder;
         this.#decoder = null;
         try { old?.close(); } catch { /* already closed */ }
@@ -266,8 +294,6 @@ export class VideoIncoming {
         });
         made.configure(decoderSettings(frame.codec, frame.matrix));
         this.#decoder = made;
-        this.#codec = frame.codec;
-        this.#matrix = frame.matrix;
       }
       if (!this.#decoder) return;
       this.#silentSince ??= this.deps.now();

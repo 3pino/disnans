@@ -74,8 +74,11 @@ export const VIDEO_TAIL_MS = 1000;
 const MAX_HELD = 16;
 const MAX_PARTIALS = 16;
 
-/** `at` is when the last new chunk arrived */
-type Partial = { q: number; key: boolean; codec: VideoCodec; matrix?: VideoMatrix; parts: (string | undefined)[]; count: number; at: number };
+/**
+ * `at` is when the last new chunk arrived. `passed`: something the sender sent later has arrived since. A sender's
+ * messages keep their order, so a frame that stays incomplete then has had chunks dropped on the way
+ */
+type Partial = { q: number; key: boolean; codec: VideoCodec; matrix?: VideoMatrix; parts: (string | undefined)[]; count: number; at: number; passed: boolean };
 
 /**
  * Puts the chunks of one sender back together and gives out whole frames in sequence order, starting from a key frame.
@@ -88,6 +91,7 @@ export class VideoOrder {
   #lastF = -1;
   #gapSince: number | null = null;
   #tail: { q: number; since: number } | null = null;
+  #lostKeys = 0;
   /** A key frame is needed before anything can be decoded */
   needKey = true;
 
@@ -102,18 +106,30 @@ export class VideoOrder {
     return false;
   }
 
+  /** Key frames in a row of which only a part arrived */
+  get lostKeys(): number {
+    return this.#lostKeys;
+  }
+
+  /** Something the sender sent after the chunks of the frames before `f` has arrived */
+  passed(f = Infinity): void {
+    for (const [at, p] of this.#partials) if (at < f) p.passed = true;
+  }
+
   push(c: VideoChunk, now: number): VideoFrameData[] {
     if (c.f <= this.#lastF) return [];
+    this.passed(c.f);
     let p = this.#partials.get(c.f);
     if (!p || p.parts.length !== c.n) {
-      p = { q: c.q, key: c.k === 1, codec: c.c, matrix: c.m, parts: new Array(c.n), count: 0, at: now };
+      p = { q: c.q, key: c.k === 1, codec: c.c, matrix: c.m, parts: new Array(c.n), count: 0, at: now, passed: false };
       this.#partials.set(c.f, p);
-      if (this.#partials.size > MAX_PARTIALS) this.#partials.delete(Math.min(...this.#partials.keys()));
+      if (this.#partials.size > MAX_PARTIALS) this.#discard(Math.min(...this.#partials.keys()));
     }
     if (p.parts[c.i] === undefined) {
       p.parts[c.i] = c.d;
       p.count++;
       p.at = now;
+      p.passed = false;
     }
     if (p.count < p.parts.length) return [];
     this.#partials.delete(c.f);
@@ -126,6 +142,7 @@ export class VideoOrder {
     if (frame.key) {
       const out: VideoFrameData[] = [];
       this.needKey = false;
+      this.#lostKeys = 0;
       this.#gapSince = null;
       this.#take(frame, out);
       this.#drain(out);
@@ -174,27 +191,42 @@ export class VideoOrder {
 
   /** Gives up on a missing frame. Returns the time until the next check (null when nothing is being waited for) */
   check(now: number): number | null {
-    if (this.needKey) return null;
     let next: number | null = null;
+    const soon = (ms: number) => { next = next === null ? ms : Math.min(next, ms); };
+    // While nothing at all arrives (a stalled link), the rest of an incomplete frame may still come
+    for (const [f, p] of this.#partials) {
+      const left = p.at + VIDEO_PARTIAL_MS - now;
+      if (left > 0) soon(left);
+      else if (p.passed) {
+        this.#discard(f);
+        this.#requireKey();
+      }
+    }
+    if (this.needKey) return next;
     const wait = (since: number, limit: number) => {
       const left = since + limit - now;
-      if (left <= 0) this.needKey = true;
-      else next = next === null ? left : Math.min(next, left);
+      if (left <= 0) this.#requireKey();
+      else soon(left);
     };
     // A frame that is still arriving is not missing, so the other waits do not count while there is one
     if (this.#partials.size === 0) {
       if (this.#gapSince !== null) wait(this.#gapSince, VIDEO_GAP_MS);
       if (this.#tail) wait(this.#tail.since, VIDEO_TAIL_MS);
     }
-    for (const p of this.#partials.values()) wait(p.at, VIDEO_PARTIAL_MS);
-    if (this.needKey) {
-      this.#held.clear();
-      this.#partials.clear();
-      this.#gapSince = null;
-      this.#tail = null;
-      return null;
-    }
     return next;
+  }
+
+  /** Drops an incomplete frame */
+  #discard(f: number): void {
+    if (this.#partials.get(f)?.key) this.#lostKeys++;
+    this.#partials.delete(f);
+  }
+
+  /** Frames held for later stay: they may follow a key frame that is on its way */
+  #requireKey(): void {
+    this.needKey = true;
+    this.#gapSince = null;
+    this.#tail = null;
   }
 
   /** Forgets the stream and waits for a key frame. Older frames stay ignored */
@@ -204,6 +236,7 @@ export class VideoOrder {
     this.#lastQ = null;
     this.#gapSince = null;
     this.#tail = null;
+    this.#lostKeys = 0;
     this.needKey = true;
   }
 }
