@@ -8,9 +8,10 @@ REST と認証・エラーは [rest.md](rest.md)。型の定義は `crates/share
 
 `ClientEvent` / `ServerEvent` を JSON テキストフレームでやりとりする。
 
-- 接続直後にサーバーが `hello` を送る
+- 接続直後にサーバーが `hello` を送る。`dedupes_client_id: true` は、同じ `client_id` の `message.send` を1回だけ投稿するサーバーを示す
 - メッセージの作成・更新・削除、リアクションは**全員に**配信する
 - `message.created` の `client_id` は、送信者本人の接続にのみ入れる
+- `message.send` の `client_id` は、投稿ごとに、デバイスや起動をまたいで重ならない値にする。サーバーは利用者ごとに覚え、同じ `client_id` の再送は投稿せず、送った接続にのみ `message.created` を返し直す。投稿が削除された後の再送には、`code` が `message_deleted` の `error` を返す。空の `client_id` は覚えない
 - `notify` は対象者にのみ送る
   - メンションされた（`<@user_id>`。タイトルは `{名前} mentioned you`）
   - メインチャットの投稿は、**投稿者以外の全員**（タイトルは送信者の名前のみ。メンション・返信に当たる人には、それぞれの文言を優先して1回のみ送る）。ボットの投稿（`notify: true`）も同じく全員に送り、タイトルはボットの名前。投稿者本人にもボットの名前で1件のみ送る。この一般の通知は、接続し直したときの再送の対象にしない

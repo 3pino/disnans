@@ -511,7 +511,7 @@ pub async fn api_download_open(
     let target = found.ok_or_else(|| {
         fail(
             "not_found",
-            "ファイルが見つかりません（もう一度ダウンロードしてください）",
+            "ファイルが見つかりません",
         )
     })?;
     open_saved(&app, target).await

@@ -31,7 +31,7 @@
         {:else if v.dataUrl}
           <img class="screen-stage-media" src={v.dataUrl} alt="" draggable="false" />
         {:else}
-          <span class="muted screen-stage-wait">映像を待っています</span>
+          <span class="muted screen-stage-wait">映像の受信待ち</span>
         {/if}
         <span class="screen-stage-name">{labelOf(v)}</span>
       </button>

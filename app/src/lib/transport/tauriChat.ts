@@ -15,10 +15,10 @@ export async function defaultChannel<T>(): Promise<ChannelLike<T>> {
 /**
  * `chat_send` の reject を SendOutcome にする。
  * Rust の `ReadFailure`（{code, message}）で拒否されたのは、Rust が書込む前に止めたとき（引数不正など）だけなので notSent。
- * それ以外（IPC の失敗、コマンド不在など）は書込んだかどうか分からないので、安全側に unknown（再送しない）。
+ * それ以外（IPC の失敗、コマンド不在など）は書込んだかどうか分からないので unknown。
  */
 export function sendRejection(e: unknown, clientId: string): SendOutcome {
-  if (isBridgeError(e)) return { outcome: 'notSent', reason: e.message };
+  if (isBridgeError(e)) return { outcome: 'notSent', reason: e.message, offline: false };
   return { outcome: 'unknown', clientId, reason: { kind: 'serverError', code: 'bridge_error', message: SEND_TEXT.reasonBridge } };
 }
 

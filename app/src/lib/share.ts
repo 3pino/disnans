@@ -38,7 +38,7 @@ function dropHitsChat(share: Share): boolean {
 async function receive(share: Share): Promise<void> {
   const isDrop = share.source === 'drop';
   if (isDrop && routeAndroidDrop(share)) return;
-  const label = isDrop ? 'ドロップを受け取れませんでした' : '共有を受け取れませんでした';
+  const label = isDrop ? 'ドロップを読み込めませんでした' : '共有を読み込めませんでした';
   for (const err of share.errors ?? []) ui.toast(`${label}（${err}）`, 'error');
   if (isDrop && !dropHitsChat(share)) return;
   const files: File[] = [];

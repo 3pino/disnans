@@ -53,7 +53,8 @@
   /** 添付（アップロードの途中・できた・失敗）。できたものは本文に埋め込まれる（lib/composerAttachments） */
   const attach = new ComposerAttachments({
     prepare: prepareUpload,
-    upload: (file, onProgress) => uploadFile(file, onProgress),
+    upload: (file, onProgress, clientId) => uploadFile(file, onProgress, clientId),
+    repeatable: () => client.uploadsRepeatable,
     // 投稿前の添付を取り消す（本人の、本文に無いものだけ。消せなくても、24 時間後には掃除で消える）
     discard: (att) =>
       discardUpload(att.id).catch((e: unknown) => {
@@ -113,7 +114,7 @@
       if (shareInbox.files.length > 0 || shareInbox.text !== '') throw new Error('未処理の共有データがあります');
       const target = draftTarget;
       if (!target || !input) {
-        if (loadedDraft?.identity === draftIdentity && loadedDraft.failed) throw new Error('下書きを読み込めていません');
+        if (loadedDraft?.identity === draftIdentity && loadedDraft.failed) throw new Error('下書きを読み込めません');
         return;
       }
       const result = await saveDraftAt(target, input.getRawBody(), desktopShared);
@@ -370,7 +371,7 @@
       return;
     }
     if (attach.uploading) {
-      ui.toast('添付をアップロードしています。終わってから送ってください');
+      ui.toast('添付のアップロード中です。完了後に送信してください');
       return;
     }
     if (!canSend) return;
@@ -380,7 +381,7 @@
       ui.toast(`メッセージが長すぎます（${body.length} / ${MAX_BODY}文字）`, 'error');
       return;
     }
-    client.sendMessage({ body, replyTo: reply.get(), silent });
+    client.sendMessage({ body, replyTo: reply.get(), silent, attachmentIds: attach.attachedIn(body) });
     // 本文に残った添付は送られる。埋め込みを消した添付は消す
     attach.settle(body);
     reply.clear();

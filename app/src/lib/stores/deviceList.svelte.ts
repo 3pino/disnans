@@ -54,7 +54,7 @@ export class DeviceList {
   /** 名前変更・削除の前の確認。理由があれば文言を返す（null なら送ってよい） */
   private refusal(): string | null {
     if (this.loading) return '一覧を読み込み中です。読み込みが終わってから操作してください';
-    if (this.busy !== null) return '他の操作が終わってから、もう一度操作してください';
+    if (this.busy !== null) return '他の操作の完了後に、再度操作してください';
     if (this.listedScope === null) return '一覧を更新してから操作してください';
     if (this.listedScope !== this.deps.scope()) {
       this.clear();
@@ -81,7 +81,7 @@ export class DeviceList {
       this.error = null;
     } catch (e) {
       if (seq !== this.loadSeq) return;
-      this.error = `デバイスの一覧を読めませんでした: ${errorText(e)}`;
+      this.error = `デバイスの一覧を読み込めませんでした: ${errorText(e)}`;
     } finally {
       if (seq === this.loadSeq) this.loading = false;
     }
@@ -111,7 +111,7 @@ export class DeviceList {
       if (this.isSelf(id)) await this.deps.renameSelf(trimmed);
       else await api.register(id, trimmed);
     } catch (e) {
-      failure = `名前を変えられませんでした: ${errorText(e)}`;
+      failure = `名前を変更できませんでした: ${errorText(e)}`;
     }
     this.busy = null;
     // 再読み込みのあとに置く（再読み込みは成功時にエラーを消すため）

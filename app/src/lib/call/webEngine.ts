@@ -87,18 +87,18 @@ export class WebCallEngine implements CallEngine {
     }
     // 一覧に載る前の not_in_call は、参加の失敗ではない（音声・状態の送信が先に着いた応答）。3 秒待って判定する
     if (!this.h.listed) {
-      if (code !== 'not_in_call') this.failJoin(message, CALL_ERROR_CODES.has(code) ? message : `code=${code}`);
+      if (code !== 'not_in_call') this.failJoin(CALL_ERROR_CODES.has(code) ? message : `code=${code}`);
       return;
     }
     // 載ってからの not_in_call: サーバーは自分を参加者と見ていない（見回りで外された）
     if (code === 'not_in_call') this.onRemoved();
   }
 
-  /** 参加が通らなかった（一覧に載らない・拒否された）。通話の表示を閉じて、理由を表示する */
-  private failJoin(reason: string, logged = reason): void {
+  /** 参加が通らなかった（一覧に載らない・拒否された）。通話の表示を閉じる。理由は診断の記録に残す */
+  private failJoin(logged: string): void {
     console.warn(`[call] could not join: ${logged} recent=${this.trailText()}`);
     this.leave(true, 'join-failed');
-    this.h.deps.toast(`通話に入れませんでした（${reason}）`, 'error');
+    this.h.deps.toast('通話に参加できませんでした', 'error');
   }
 
   /** 新しい接続 ID で入り直す（サーバーの通話の一覧に自分を入れ直す） */
@@ -152,7 +152,7 @@ export class WebCallEngine implements CallEngine {
     if (this.backgroundNoticed) return;
     this.backgroundNoticed = true;
     console.warn('[call] 前景サービスが動作していません（バックグラウンドでは通話が切れることがあります）');
-    this.h.deps.toast('バックグラウンドでは通話が切れることがあります', 'info');
+    this.h.deps.toast('バックグラウンドでは通話が切断される場合があります', 'info');
   }
 
   private onState(members: CallMember[]): void {
@@ -187,13 +187,14 @@ export class WebCallEngine implements CallEngine {
       console.warn(numbered('[call] left the server\'s list, so joining again'));
       this.h.listed = false;
       this.rejoin();
-      this.h.deps.toast('通話に再接続しました（サーバーの一覧から外れていたため）', 'info');
+      this.h.deps.toast('通話に再接続しました', 'info');
       return;
     }
     // 理由: 接続が切れていたなら ws_closed、切れていなかったのにサーバーが外したなら server_removed（サーバーの理由は見えない）
     const reason = this.h.linkDown ? 'ws_closed' : 'server_removed';
+    console.warn(`[call] disconnected from the call: ${reason}`);
     this.leave(false, reason);
-    this.h.deps.toast(`通話から外れました（理由: ${reason}）`, 'info');
+    this.h.deps.toast('通話が切断されました', 'info');
   }
 
   private onCallEvent(peer: string, name: string, payload: unknown): void {
@@ -276,7 +277,7 @@ export class WebCallEngine implements CallEngine {
       // WebKitGTK では、メディアストリームの設定が効いていない・安全なコンテキストでないと mediaDevices が無い
       const why = `mediaDevices なし（secureContext=${String(window.isSecureContext)}, origin=${location.origin}）`;
       console.error('[call] マイクを使えません:', why);
-      h.deps.toast(`この環境ではマイクを使えません（${why}）。アプリ版で使ってください`, 'error');
+      h.deps.toast('この環境ではマイクを使用できません', 'error');
       return;
     }
     h.joining = true;

@@ -370,6 +370,7 @@ fn upload_args(server: &str, upload_id: &str) -> UploadArgs {
         upload_id: upload_id.to_owned(),
         file_name: "a.txt".into(),
         mime: None,
+        client_id: None,
         on_progress: "__CHANNEL__:1".into(),
     }
 }

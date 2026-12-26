@@ -27,9 +27,11 @@ describe('Tauri write API: commands and arguments', () => {
     await api.clearAvatar();
     await api.markRead({ message_id: 'm1' } as never);
     await api.deletePlugin('p1');
+    await api.cancelSend('c-1');
     expect(r.calls.map((c) => c.command)).toEqual([
-      'api_update_me', 'api_set_prefs', 'api_clear_avatar', 'api_mark_read', 'api_delete_plugin',
+      'api_update_me', 'api_set_prefs', 'api_clear_avatar', 'api_mark_read', 'api_delete_plugin', 'api_cancel_send',
     ]);
+    expect(r.calls[5].args).toMatchObject({ args: { id: 'c-1' } });
     for (const c of r.calls) {
       expect(c.args).toMatchObject({ args: { server: 'http://127.0.0.1:8080', devUser: 'alice' } });
     }

@@ -52,7 +52,7 @@ pub async fn recent_images(limit: Option<usize>) -> Result<RecentImages, String>
     let limit = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     tauri::async_runtime::spawn_blocking(move || list(limit))
         .await
-        .map_err(|e| format!("一覧を作れませんでした: {e}"))
+        .map_err(|e| format!("一覧を作成できませんでした: {e}"))
 }
 
 fn list(limit: usize) -> RecentImages {

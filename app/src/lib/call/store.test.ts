@@ -737,7 +737,7 @@ describe('参加と音声', () => {
       await a.store.join();
       a.store.onServerEvent({ type: 'error', code: 'not_in_call', message: '通話に参加していません' } as never);
       expect(a.store.joined).toBe(true);
-      expect(a.toast).not.toHaveBeenCalledWith(expect.stringContaining('通話に入れませんでした'), 'error');
+      expect(a.toast).not.toHaveBeenCalledWith(expect.stringContaining('通話に参加できませんでした'), 'error');
       server.handle = realHandle;
     } finally {
       vi.useRealTimers();
@@ -810,7 +810,7 @@ describe('参加と音声', () => {
       await vi.advanceTimersByTimeAsync(3100);
       expect(a.store.joined).toBe(false);
       expect(a.store.pending).toBe(false);
-      expect(a.toast).toHaveBeenCalledWith(expect.stringContaining('通話に入れませんでした（サーバーから返事がありませんでした）'), 'error');
+      expect(a.toast).toHaveBeenCalledWith('通話に参加できませんでした', 'error');
       expect(a.toast).not.toHaveBeenCalledWith(expect.stringContaining('通話に参加していません'), 'error');
       server.handle = realHandle;
     } finally {
@@ -827,13 +827,13 @@ describe('参加と音声', () => {
     await flush();
     expect(a.store.joined).toBe(true);
     expect(a.store.listed).toBe(true);
-    expect(a.toast).not.toHaveBeenCalledWith('通話から外れました', 'info');
+    expect(a.toast).not.toHaveBeenCalledWith('通話が切断されました', 'info');
     expect(a.toast).not.toHaveBeenCalledWith(expect.stringContaining('通話に参加していません'), 'error');
 
     a.store.onServerEvent({ type: 'error', code: 'not_in_call', message: '通話に参加していません' } as never);
     await flush();
     expect(a.store.joined).toBe(false);
-    expect(a.toast).toHaveBeenCalledWith(expect.stringContaining('通話から外れました'), 'info');
+    expect(a.toast).toHaveBeenCalledWith('通話が切断されました', 'info');
   });
 
   it('一覧から自分が消えたら（サーバーが外した）、一度だけ入り直す。入り直しても外れたら通話から外れる', async () => {
@@ -848,12 +848,12 @@ describe('参加と音声', () => {
     await flush();
     expect(a.store.listed).toBe(true);
     expect(a.store.myPeer).not.toBe(firstPeer);
-    expect(a.toast).not.toHaveBeenCalledWith('通話から外れました', 'info');
+    expect(a.toast).not.toHaveBeenCalledWith('通話が切断されました', 'info');
 
     // 2 度目に外されたら、もう入り直さない
     a.store.onServerEvent({ type: 'call.state', members: [] } as never);
     expect(a.store.joined).toBe(false);
-    expect(a.toast).toHaveBeenCalledWith(expect.stringContaining('通話から外れました'), 'info');
+    expect(a.toast).toHaveBeenCalledWith('通話が切断されました', 'info');
   });
 
   it('静かに入り直したときは、再接続したことを 1 回知らせる（接続が戻ったため）', async () => {
@@ -868,18 +868,19 @@ describe('参加と音声', () => {
     expect(a.toast).toHaveBeenCalledTimes(1);
   });
 
-  it('一覧から外れて入り直したときも、再接続を知らせる（理由つき）。外れたときは理由を知らせる', async () => {
+  it('一覧から外れて入り直したときも、再接続を知らせる', async () => {
     const a = makeClient('u1');
     await a.store.join();
     await flush();
     a.toast.mockClear();
     a.store.onServerEvent({ type: 'call.state', members: [] } as never);
-    expect(a.toast).toHaveBeenCalledWith('通話に再接続しました（サーバーの一覧から外れていたため）', 'info');
+    expect(a.toast).toHaveBeenCalledWith('通話に再接続しました', 'info');
     await flush();
     expect(a.store.listed).toBe(true);
   });
 
-  it('接続が切れていたあとに外れたら、理由は ws_closed。切れていなければ server_removed', async () => {
+  it('接続が切れていたあとに外れたら、記録する理由は ws_closed。切れていなければ server_removed', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const a = makeClient('u1');
     await a.store.join();
     await flush();
@@ -889,7 +890,8 @@ describe('参加と音声', () => {
     a.toast.mockClear();
     a.store.onServerEvent({ type: 'call.state', members: [] } as never);
     expect(a.store.joined).toBe(false);
-    expect(a.toast).toHaveBeenCalledWith('通話から外れました（理由: ws_closed）', 'info');
+    expect(a.toast).toHaveBeenCalledWith('通話が切断されました', 'info');
+    expect(warn).toHaveBeenCalledWith('[call] disconnected from the call: ws_closed');
 
     const b = makeClient('u2');
     await b.store.join();
@@ -898,7 +900,9 @@ describe('参加と音声', () => {
     await flush();
     b.toast.mockClear();
     b.store.onServerEvent({ type: 'call.state', members: [] } as never);
-    expect(b.toast).toHaveBeenCalledWith('通話から外れました（理由: server_removed）', 'info');
+    expect(b.toast).toHaveBeenCalledWith('通話が切断されました', 'info');
+    expect(warn).toHaveBeenCalledWith('[call] disconnected from the call: server_removed');
+    warn.mockRestore();
   });
 
   it('自分で抜けたときは、理由の知らせは出さない', async () => {
@@ -916,7 +920,7 @@ describe('参加と音声', () => {
     await a.store.join();
     await flush();
     expect(a.store.joined).toBe(true);
-    expect(a.toast).toHaveBeenCalledWith('バックグラウンドでは通話が切れることがあります', 'info');
+    expect(a.toast).toHaveBeenCalledWith('バックグラウンドでは通話が切断される場合があります', 'info');
     expect(a.toast.mock.calls.filter((c) => String(c[0]).includes('バックグラウンド'))).toHaveLength(1);
     a.store.leave(true, 'user');
   });
@@ -944,7 +948,7 @@ describe('参加と音声', () => {
       a.store.onServerEvent({ type: 'call.state', members: [] } as never);
       await vi.advanceTimersByTimeAsync(3100);
       expect(a.store.joined).toBe(false);
-      expect(a.toast).toHaveBeenCalledWith(expect.stringContaining('通話に入れませんでした'), 'error');
+      expect(a.toast).toHaveBeenCalledWith('通話に参加できませんでした', 'error');
       server.handle = realHandle;
     } finally {
       vi.useRealTimers();
@@ -1022,7 +1026,7 @@ describe('参加と音声', () => {
     await a.store.join();
     await flush();
     expect(a.store.joined).toBe(false);
-    expect(a.toast).toHaveBeenCalledWith('通話に入れませんでした（デバイスの種類が長すぎます）', 'error');
+    expect(a.toast).toHaveBeenCalledWith('通話に参加できませんでした', 'error');
     server.handle = realHandle;
   });
 
@@ -1310,7 +1314,7 @@ describe('音声の診断（要約・即時・マイクの状態・送受信の�
     await a.store.join();
     micOf(a).fire('ended');
     expect(warn).toHaveBeenCalledWith('[call] マイクが止まりました');
-    expect(a.toast).toHaveBeenCalledWith('マイクが止まりました。通話し直してください', 'error');
+    expect(a.toast).toHaveBeenCalledWith('マイクが停止しました。通話に再参加してください', 'error');
     a.store.leave();
     warn.mockRestore();
   });

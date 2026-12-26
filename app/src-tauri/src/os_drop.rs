@@ -164,7 +164,7 @@ fn walk_message(e: WalkError) -> String {
         WalkError::TooManyEntries => "項目が多すぎます".into(),
         WalkError::TooDeep => "フォルダが深すぎます".into(),
         WalkError::Changed => "ドロップの後に、フォルダが変わりました".into(),
-        WalkError::Io(m) => format!("フォルダを読めません: {m}"),
+        WalkError::Io(m) => format!("フォルダを読み込めません: {m}"),
     }
 }
 
@@ -174,7 +174,7 @@ fn read_message(e: ReadError) -> String {
         ReadError::NotFound => "ファイルが見つかりません".into(),
         ReadError::NotAFile => "ファイルではありません".into(),
         ReadError::TooLarge => "ファイルが大きすぎます".into(),
-        ReadError::Io(m) => format!("ファイルを読めません: {m}"),
+        ReadError::Io(m) => format!("ファイルを読み込めません: {m}"),
     }
 }
 

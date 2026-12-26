@@ -37,7 +37,7 @@ const DRAFT_DEBOUNCE: Duration = Duration::from_millis(500);
 pub async fn run(server: ServerUrl, dev_user: Option<String>) -> Result<(), CliError> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(CliError::Usage(
-            "tui はターミナル（TTY）で実行してください。パイプやリダイレクトでは使えません".into(),
+            "tui はターミナル（TTY）で実行してください。パイプやリダイレクトでは使用できません".into(),
         ));
     }
     let ack_timeout = live::ack_timeout()?;
@@ -271,10 +271,10 @@ fn open_draft(
                 Some(Arc::new(store)),
                 key,
                 None,
-                Some(format!("下書きを読めませんでした: {e}")),
+                Some(format!("下書きを読み込めませんでした: {e}")),
             ),
         },
-        Err(e) => (None, key, None, Some(format!("下書きを使えません: {e}"))),
+        Err(e) => (None, key, None, Some(format!("下書きを読み込めませんでした: {e}"))),
     }
 }
 
@@ -550,7 +550,7 @@ fn spawn_send(
         let result = match outcome {
             SendOutcome::Confirmed { message, .. } => SendResult::Confirmed(Box::new(message)),
             SendOutcome::Rejected { code, message, .. } => SendResult::Rejected { code, message },
-            SendOutcome::NotSent { reason } => SendResult::NotSent { reason },
+            SendOutcome::NotSent { reason, .. } => SendResult::NotSent { reason },
             SendOutcome::Unknown { reason, .. } => SendResult::Unknown {
                 detail: live::unknown_reason(&reason),
             },
@@ -589,6 +589,7 @@ fn to_net_event(item: WatchItem) -> Option<NetEvent> {
             generation,
             me,
             users,
+            ..
         } => NetEvent::Connected {
             generation,
             me,

@@ -369,7 +369,7 @@ fn portal_error(e: ashpd::Error) -> CaptureError {
         ashpd::Error::PortalNotFound(_)
         | ashpd::Error::RequiresVersion(..)
         | ashpd::Error::Zbus(_) => {
-            CaptureError::unavailable(format!("画面共有（xdg-desktop-portal）を使えません: {e}"))
+            CaptureError::unavailable(format!("画面共有を使用できません: xdg-desktop-portal: {e}"))
         }
         other => CaptureError::failed(format!("画面の選択に失敗しました: {other}")),
     }
@@ -609,7 +609,7 @@ fn build_pipeline(
     tx: SyncSender<RawFrame>,
     settings: Arc<Mutex<Settings>>,
 ) -> Result<gst::Pipeline, CaptureError> {
-    gst::init().map_err(|e| CaptureError::unavailable(format!("GStreamer を使えません: {e}")))?;
+    gst::init().map_err(|e| CaptureError::unavailable(format!("GStreamer を使用できません: {e}")))?;
     for name in ["pipewiresrc", "videoconvert", "appsink"] {
         if gst::ElementFactory::find(name).is_none() {
             return Err(CaptureError::unavailable(format!(
@@ -624,11 +624,11 @@ fn build_pipeline(
         .property("path", node.to_string())
         .property("do-timestamp", true)
         .build()
-        .map_err(|e| fail("pipewiresrc を作れません", &e))?;
+        .map_err(|e| fail("pipewiresrc を作成できません", &e))?;
 
     let convert = gst::ElementFactory::make("videoconvert")
         .build()
-        .map_err(|e| fail("videoconvert を作れません", &e))?;
+        .map_err(|e| fail("videoconvert を作成できません", &e))?;
     // VideoFrame で実際の stride を読む（PipeWire / DMA-BUF の行の詰め物も扱う）
     let sink = gst_app::AppSink::builder()
         .caps(
@@ -683,7 +683,7 @@ fn build_pipeline(
         .add_many([&src, &convert, sink_el])
         .map_err(|e| fail("パイプラインを組めません", &e))?;
     gst::Element::link_many([&src, &convert, sink_el])
-        .map_err(|e| fail("パイプラインをつなげません", &e))?;
+        .map_err(|e| fail("パイプラインを接続できません", &e))?;
 
     if pipeline.set_state(gst::State::Playing).is_err() {
         let _ = pipeline.set_state(gst::State::Null);
@@ -730,7 +730,7 @@ fn wait_first_frame(
                 return Err(CaptureError::failed("画面の取得が終了しました"))
             }
             Err(RecvTimeoutError::Timeout) if started.elapsed() >= Duration::from_secs(8) => {
-                return Err(CaptureError::failed("画面の映像を受信できません（portal / PipeWire）。共有を停止して、もう一度試してください"));
+                return Err(CaptureError::failed("画面の映像を受信できません。共有を停止して、再試行してください"));
             }
             Err(RecvTimeoutError::Timeout) => {}
         }
@@ -1018,8 +1018,8 @@ async fn start_capture(
             .spawn(move || run_worker(window, rx, settings, stop, shared, id, capture_id))
     };
     if bus.is_err() || worker.is_err() {
-        finish(&shared, id, "error", Some("スレッドを作れません".into()));
-        return Err(CaptureError::failed("画面の取得のスレッドを作れません"));
+        finish(&shared, id, "error", Some("スレッドを作成できません".into()));
+        return Err(CaptureError::failed("画面の取得のスレッドを作成できません"));
     }
     Ok(())
 }

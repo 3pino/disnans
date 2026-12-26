@@ -31,6 +31,8 @@ export interface WriteApi {
   setPrefs(prefs: Record<string, unknown>): Promise<PrefsResult>;
   sampleNotification(): Promise<void>;
   markRead(body: MarkRead): Promise<ReadMarker>;
+  /** Takes back a send with no answer. `posted`: it had been posted. When not, the server never posts it */
+  cancelSend(clientId: string): Promise<{ posted: boolean }>;
   deletePlugin(id: string): Promise<void>;
   publishPlugin(files: { name: string; data: Blob }[], visibility: PluginVisibility): Promise<PluginInfo>;
   pluginPostMessage(id: string, body: PluginPostMessage): Promise<Message>;
@@ -57,7 +59,7 @@ const PRE_SEND_CODES = new Set(['network', 'timeout', 'invalid_request']);
 export function writeError(e: unknown, nonIdempotent: boolean): HttpError {
   const err = toBridgeError(e);
   if (nonIdempotent && err.status === 0 && !PRE_SEND_CODES.has(err.code)) {
-    return new HttpError(0, UNKNOWN_OUTCOME, '結果を確認できませんでした。二重投稿を防ぐため自動では再送していません');
+    return new HttpError(0, UNKNOWN_OUTCOME, 'サーバーから応答がありませんでした');
   }
   return err;
 }
@@ -88,6 +90,7 @@ export function createTauriWriteApi(invoke: Invoke, ctx: BridgeContext, bodyMode
     setPrefs: (prefs) => call<PrefsResult>('api_set_prefs', { body: prefs }, false),
     sampleNotification: () => call('api_sample_notification', {}, true),
     markRead: (body) => call('api_mark_read', { body }, false),
+    cancelSend: (clientId) => call('api_cancel_send', { id: clientId }, false),
     deletePlugin: (id) => call('api_delete_plugin', { id }, false),
     publishPlugin: async (files, visibility = 'public') => {
       // 各ファイルを parts の順に1つの raw body へ連結する（size 合計 = 本体の長さ）

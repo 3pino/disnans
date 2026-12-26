@@ -327,6 +327,7 @@ fn draft(client_id: &str, body: &str) -> MessageDraft {
         attachment_ids: vec![],
         reply_to: None,
         silent: false,
+        resend: false,
     }
 }
 

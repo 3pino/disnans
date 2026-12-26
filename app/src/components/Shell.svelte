@@ -108,7 +108,7 @@
 {#snippet mainEmpty()}
   <div class="shell-welcome">
     <p class="shell-welcome-title">ようこそ 👋</p>
-    <p class="muted shell-welcome-text">最初のメッセージを送ってみましょう。</p>
+    <p class="muted shell-welcome-text">メッセージはありません</p>
   </div>
 {/snippet}
 

@@ -65,14 +65,14 @@ pub async fn screen_snapshot(window: tauri::WebviewWindow) -> Result<tauri::ipc:
 #[cfg(not(any(windows, target_os = "linux")))]
 #[tauri::command]
 pub async fn screen_snapshot(_window: tauri::WebviewWindow) -> Result<tauri::ipc::Response, String> {
-    Err("この環境では画面を撮れません".into())
+    Err("この環境では画面を撮影できません".into())
 }
 
 #[cfg(windows)]
 async fn capture(_window: tauri::WebviewWindow) -> Result<Shot, String> {
     tauri::async_runtime::spawn_blocking(windows_gdi::capture_primary)
         .await
-        .map_err(|e| format!("画面を撮れませんでした: {e}"))?
+        .map_err(|e| format!("画面を撮影できませんでした: {e}"))?
 }
 
 #[cfg(target_os = "linux")]
@@ -81,8 +81,8 @@ async fn capture(window: tauri::WebviewWindow) -> Result<Shot, String> {
     // GTK はメインスレッドでしか触れないので、with_webview（メインスレッドで呼ばれる）の中で撮る
     window
         .with_webview(move |webview| linux::capture(webview.inner(), tx))
-        .map_err(|e| format!("画面を撮れませんでした: {e}"))?;
-    rx.recv().await.unwrap_or_else(|| Err("画面を撮れませんでした".into()))
+        .map_err(|e| format!("画面を撮影できませんでした: {e}"))?;
+    rx.recv().await.unwrap_or_else(|| Err("画面を撮影できませんでした".into()))
 }
 
 
@@ -104,7 +104,7 @@ mod linux {
         webview.snapshot(SnapshotRegion::Visible, SnapshotOptions::NONE, None::<&gdk::gio::Cancellable>, move |res| {
             let shot = match res {
                 Ok(surface) => surface_to_shot(&surface).ok_or_else(|| "画面を画像にできませんでした".to_string()),
-                Err(e) => Err(format!("画面を撮れませんでした: {e}")),
+                Err(e) => Err(format!("画面を撮影できませんでした: {e}")),
             };
             let _ = tx.try_send(shot);
         });
@@ -189,19 +189,19 @@ mod windows_gdi {
             let sw = GetSystemMetrics(SM_CXSCREEN);
             let sh = GetSystemMetrics(SM_CYSCREEN);
             if sw <= 0 || sh <= 0 {
-                return Err("画面の大きさが分かりません".into());
+                return Err("画面の大きさを取得できません".into());
             }
             let (w, h) = fit(sw as u32, sh as u32);
             let (w, h) = (w as i32, h as i32);
 
             let screen = GetDC(None);
             if screen.is_invalid() {
-                return Err("画面を撮れませんでした（GetDC）".into());
+                return Err("画面を撮影できませんでした: GetDC".into());
             }
             let mem = CreateCompatibleDC(Some(screen));
             let bmp = CreateCompatibleBitmap(screen, w, h);
             let result = if mem.is_invalid() || bmp.is_invalid() {
-                Err("画面を撮れませんでした（ビットマップを作れません）".to_string())
+                Err("画面を撮影できませんでした: ビットマップを作成できません".to_string())
             } else {
                 let old = SelectObject(mem, HGDIOBJ::from(bmp));
                 SetStretchBltMode(mem, HALFTONE);
@@ -209,7 +209,7 @@ mod windows_gdi {
                 let ok = StretchBlt(mem, 0, 0, w, h, Some(screen), 0, 0, sw, sh, ROP_CODE(SRCCOPY.0 | CAPTUREBLT.0)).as_bool();
                 SelectObject(mem, old);
                 if !ok {
-                    Err("画面を撮れませんでした（StretchBlt）".to_string())
+                    Err("画面を撮影できませんでした: StretchBlt".to_string())
                 } else {
                     let mut info = BITMAPINFO {
                         bmiHeader: BITMAPINFOHEADER {
@@ -227,7 +227,7 @@ mod windows_gdi {
                     let mut buf = vec![0u8; (w * h * 4) as usize];
                     let lines = GetDIBits(mem, bmp, 0, h as u32, Some(buf.as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS);
                     if lines <= 0 {
-                        Err("画面を撮れませんでした（GetDIBits）".to_string())
+                        Err("画面を撮影できませんでした: GetDIBits".to_string())
                     } else {
                         // BGRA → RGBA（GDI の α は意味を持たないので不透明にする）
                         for p in buf.as_chunks_mut::<4>().0 {

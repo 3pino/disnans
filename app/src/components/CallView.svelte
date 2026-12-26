@@ -103,7 +103,7 @@
   <div class="call-view-body" class:call-view-body-split={hasStreams}>
     <div class="call-view-people scroll">
     {#if people.length === 0}
-      <p class="muted call-view-empty">いま通話にいる人はいません</p>
+      <p class="muted call-view-empty">通話の参加者はいません</p>
     {:else}
       <ul class="call-grid">
         {#each people as p (p.peer)}
@@ -183,7 +183,7 @@
         </label>
       {/if}
       <IconButton label="通話の設定" title="通話の設定" icon={Settings} iconSize={22} onclick={() => ui.openSettingsSub('call')} />
-      <IconButton class="call-leave" label="通話から抜ける" title="通話から抜ける" icon={PhoneOff} iconSize={22} onclick={() => call.leave()} />
+      <IconButton class="call-leave" label="通話から退出" title="通話から退出" icon={PhoneOff} iconSize={22} onclick={() => call.leave()} />
     {:else}
       <IconButton label="通話の設定" title="通話の設定" icon={Settings} iconSize={22} onclick={() => ui.openSettingsSub('call')} />
       <Button variant="primary" icon={Phone} disabled={call.joining} onclick={() => void call.join()}>{call.joining ? '接続中…' : '参加'}</Button>

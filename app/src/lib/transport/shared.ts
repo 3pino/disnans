@@ -120,7 +120,7 @@ export function uploadShared(
         try {
           resolve(JSON.parse(xhr.responseText) as SharedEntry);
         } catch {
-          reject(new HttpError(xhr.status, 'bad_response', 'サーバーの応答を読めませんでした'));
+          reject(new HttpError(xhr.status, 'bad_response', 'サーバーの応答を読み込めませんでした'));
         }
         return;
       }

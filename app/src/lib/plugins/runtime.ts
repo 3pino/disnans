@@ -439,7 +439,7 @@ export class PluginRuntime {
     let slash = cmd.slash || undefined;
     if (slash && !SLASH_NAME_RE.test(slash)) {
       // スラッシュコマンドにはせずに登録する（パレット・ホットキーからは使える）
-      this.addError(`/${slash} を登録できません: コマンド名には英小文字・数字・ハイフンのみ使えます`);
+      this.addError(`/${slash} を登録できません: コマンド名には英小文字・数字・ハイフンのみ使用できます`);
       slash = undefined;
     }
     let off: Cleanup;

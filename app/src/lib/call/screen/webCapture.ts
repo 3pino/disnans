@@ -11,7 +11,7 @@ export function captureFailure(source: ScreenSource, error: unknown): string {
   if (source === 'camera') {
     if (name === 'NotAllowedError' || name === 'SecurityError') return 'カメラの使用が許可されていません。アプリの権限設定で許可してください';
     if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'カメラが見つかりません';
-    if (name === 'NotReadableError') return 'カメラを開けません（他のアプリが使っているかもしれません）';
+    if (name === 'NotReadableError') return 'カメラを起動できません';
   }
   return source === 'camera' ? 'カメラを取得できませんでした' : '画面を取得できませんでした';
 }
