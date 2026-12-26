@@ -719,6 +719,7 @@ mod tests {
             attachment_ids: vec![],
             reply_to: None,
             silent: false,
+            resend: false,
         }
     }
 
