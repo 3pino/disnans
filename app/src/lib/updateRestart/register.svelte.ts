@@ -6,6 +6,7 @@
 import { untrack } from 'svelte';
 import { updateRestart, type UpdateRestart } from '@3pino/app-kit-web/core/updateRestart';
 import { call } from '../call/instance.svelte';
+import { getServerUrl } from '../config';
 import { markdownTreeOf } from '../transport/markdownTree';
 import type { NavState, Panel } from '../navHistory';
 import { HOME, sameNav } from '../navHistory';
@@ -15,7 +16,8 @@ import { client } from '../stores/client.svelte';
 import { reply } from '../stores/reply.svelte';
 import { ui } from '../stores/ui.svelte';
 import { composerHandoff, editHandoff, type ComposerKeep, type EditKeep, type StashedFile } from './handoff.svelte';
-import { forgetChanged, keptMessages, noteChanged, restoredMessages, sending, type KeptMessage } from './messages';
+import { awaitedFiles, HeldStore, noteClosed, noteFiles, takeClosed, type Held, type Owned, type Owner } from './held.svelte';
+import { forgetChanged, keptMessages, noteChanged, restoredMessages, sending, sinceKept, type KeptMessage } from './messages';
 import { fileStash, type FileStash } from './stash';
 import { pluginUploads } from './uploads.svelte';
 import { waitUntil } from './wait';
@@ -67,69 +69,137 @@ function restoreScreen({ nav, stack }: ScreenKeep): void {
   reopenPluginView(nav.panel);
 }
 
+/** Who is connected; null until the chat has said */
+function owner(): Owner | null {
+  return client.me ? { server: getServerUrl(), user: client.me.id } : null;
+}
+
+function owned<T>(value: T | null): Owned<T> | null {
+  const who = owner();
+  return who && value !== null ? { ...who, value } : null;
+}
+
+function addMessages(messages: KeptMessage[]): void {
+  const timeline = client.timeline();
+  for (const message of restoredMessages(messages, timeline.pending)) {
+    timeline.addPending(message);
+    void markdownTreeOf(message.body).then((tree) => {
+      const p = timeline.pending.find((x) => x.client_id === message.client_id);
+      if (tree && p) p.markdown = tree;
+    });
+  }
+}
+
 /** Registers everything with `registry`. The returned function takes it all away (for tests) */
 export function startUpdateRestart(registry: UpdateRestart = updateRestart, stash: FileStash = fileStash): () => void {
+  /** What was restored and waits for its server and user (see held.svelte.ts) */
+  const held = new HeldStore();
   /** The messages that were saved last, followed until the app quits (see messages.ts) */
   let kept = $state.raw<string[]>([]);
-  /** What was restored for the composer and it has not taken yet: saved again until then */
-  let waiting: ComposerKeep | null = null;
+  /** The reply target and the edit that were saved last, followed until one is closed */
+  let keptReply = $state.raw<string | null>(null);
+  let keptEdit = $state.raw<string | null>(null);
+  /** The held draft and files being handed to the composer */
+  let giving: Held | null = null;
+  /** Held entries of which some file could not be read in this run */
+  const unread = new WeakSet<Held>();
 
-  async function saveMessages(): Promise<KeptMessage[] | null> {
+  async function saveMessages(): Promise<Owned<KeptMessage[]> | null> {
     const pending = () => client.timeline().pending;
     await waitUntil(() => !pending().some(sending), SEND_WAIT_MS);
     const messages = keptMessages(pending());
     forgetChanged();
     kept = messages.map((m) => m.client_id);
-    return messages.length > 0 ? messages : null;
+    return owned(messages.length > 0 ? messages : null);
   }
 
-  function restoreMessages(messages: KeptMessage[]): void {
-    const timeline = client.timeline();
-    for (const message of restoredMessages(messages, timeline.pending)) {
-      timeline.addPending(message);
-      void markdownTreeOf(message.body).then((tree) => {
-        const p = timeline.pending.find((x) => x.client_id === message.client_id);
-        if (tree && p) p.markdown = tree;
-      });
-    }
-  }
-
-  async function saveComposer(): Promise<ComposerKeep | null> {
+  async function saveComposer(): Promise<Owned<ComposerKeep> | null> {
     const now = (await composerHandoff.source?.save()) ?? {};
-    const draft = now.draft ?? waiting?.draft;
-    const files: StashedFile[] = [...(waiting?.files ?? []), ...(now.files ?? [])];
-    await stash.prune(files.map((f) => f.id));
-    if (draft === undefined && files.length === 0) return null;
-    return { ...(draft === undefined ? {} : { draft }), ...(files.length > 0 ? { files } : {}) };
+    noteFiles((now.files ?? []).map((f) => f.id));
+    return owned(now.draft === undefined && !now.files?.length ? null : now);
   }
 
-  async function restoreComposer(keep: ComposerKeep): Promise<void> {
-    waiting = keep;
+  function restoreComposer({ server, user, value }: Owned<ComposerKeep>): void {
+    for (const f of value.files ?? []) stash.claim(f.id);
+    held.add({ server, user, kind: 'composer', value });
+    noteFiles([]);
+  }
+
+  async function giveComposer(entry: Held & { kind: 'composer' }): Promise<void> {
+    giving = entry;
     const files: File[] = [];
-    for (const f of keep.files ?? []) {
+    const copies: string[] = [];
+    const missing: StashedFile[] = [];
+    for (const f of entry.value.files ?? []) {
       const data = await stash.get(f.id);
-      if (data) files.push(new File([data], f.name, { type: f.type, lastModified: f.lastModified }));
+      if (!data) {
+        missing.push(f);
+        continue;
+      }
+      files.push(new File([data], f.name, { type: f.type, lastModified: f.lastModified }));
+      copies.push(f.id);
     }
+    if (giving !== entry) return;
     composerHandoff.restored = {
-      draft: keep.draft ?? null,
+      draft: entry.value.draft ?? null,
       files,
+      copies,
       taken: () => {
-        waiting = null;
-        for (const f of keep.files ?? []) void stash.delete(f.id);
+        giving = null;
+        // What could not be read is tried again by a later start
+        const rest = missing.length > 0 ? { ...entry, value: { files: missing } } : null;
+        if (rest) unread.add(rest);
+        held.replace(entry, rest);
       },
     };
   }
 
-  function saveEdit(): EditKeep | null {
-    const id = ui.editing;
-    if (!id) return null;
-    const body = editHandoff.body(id);
-    return body === null || body === client.findMessage(id)?.body ? null : { id, body };
+  function saveReply(): Owned<Message> | null {
+    const message = reply.get();
+    noteClosed('reply', null);
+    keptReply = message?.id ?? null;
+    return owned(message);
   }
 
-  function restoreEdit(edit: EditKeep): void {
-    editHandoff.restored = edit;
-    ui.editing = edit.id;
+  function restoreReply({ server, user, value }: Owned<Message>): void {
+    if (!takeClosed('reply', value.id)) held.add({ server, user, kind: 'reply', value });
+  }
+
+  function saveEdit(): Owned<EditKeep> | null {
+    const id = ui.editing;
+    noteClosed('edit', null);
+    keptEdit = id;
+    if (!id) return null;
+    const body = editHandoff.body(id);
+    return owned(body === null || body === client.findMessage(id)?.body ? null : { id, body });
+  }
+
+  function restoreEdit({ server, user, value }: Owned<EditKeep>): void {
+    if (!takeClosed('edit', value.id)) held.add({ server, user, kind: 'edit', value });
+  }
+
+  /** Puts what is held for `who` back where it was; the rest stays held */
+  function putBack(who: Owner): void {
+    const mine = (x: Owner) => x.server === who.server && x.user === who.user;
+    // The connection changed before the composer took it
+    if (giving && !mine(giving)) {
+      giving = null;
+      composerHandoff.restored = null;
+    }
+    for (const entry of held.items.filter(mine)) {
+      if (entry.kind === 'composer') {
+        if (!giving && !unread.has(entry)) void giveComposer(entry);
+        continue;
+      }
+      if (entry.kind === 'messages') addMessages(entry.value);
+      else if (entry.kind === 'reply') {
+        if (!reply.get()) reply.set(entry.value);
+      } else if (!ui.editing) {
+        editHandoff.restored = entry.value;
+        ui.editing = entry.value.id;
+      }
+      held.replace(entry, null);
+    }
   }
 
   /** Ends the work that quitting cuts off. On Android the app goes on until the install: also called twice there */
@@ -145,18 +215,35 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
 
   const removers = [
     registry.screen<ScreenKeep>('screen', saveScreen, restoreScreen),
-    registry.keep<KeptMessage[]>('messages', saveMessages, restoreMessages),
-    registry.keep<ComposerKeep>('composer', saveComposer, restoreComposer),
-    registry.keep<Message>('reply', () => reply.get(), (message) => reply.set(message)),
-    registry.keep<EditKeep>('edit', saveEdit, restoreEdit),
+    registry.keep<Owned<KeptMessage[]>>('messages', saveMessages, ({ server, user, value }) =>
+      held.add({ server, user, kind: 'messages', value: sinceKept(value) }),
+    ),
+    registry.keep<Owned<ComposerKeep>>('composer', saveComposer, restoreComposer),
+    registry.keep<Owned<Message>>('reply', saveReply, restoreReply),
+    registry.keep<Owned<EditKeep>>('edit', saveEdit, restoreEdit),
     registry.interrupt(interrupt),
     $effect.root(() => {
-      const sends = $derived(client.timeline().pending.some(sending) || !!composerHandoff.source?.uploading || pluginUploads.active);
+      const sends = $derived(client.timeline().pending.some(sending) || !!composerHandoff.source?.busy || pluginUploads.active);
       const calling = $derived(call.joined || call.joining || !!call.screen?.sharing || !!call.screen?.starting);
       $effect(() => registry.work('send', sends));
       $effect(() => registry.work('call', calling));
       $effect(() => {
+        const who = owner();
+        void held.items;
+        if (who) untrack(() => putBack(who));
+      });
+      $effect(() => {
         if (kept.length > 0) noteChanged(kept, client.timeline().pending);
+      });
+      $effect(() => {
+        if (keptReply === null || reply.get()?.id === keptReply) return;
+        noteClosed('reply', keptReply);
+        keptReply = null;
+      });
+      $effect(() => {
+        if (keptEdit === null || ui.editing === keptEdit) return;
+        noteClosed('edit', keptEdit);
+        keptEdit = null;
       });
       // The restored text of an edit is for that edit only
       $effect(() => {
@@ -164,6 +251,9 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
       });
     }),
   ];
+
+  // Drops the files nothing will ask for, once what this start restores is known
+  void registry.start().then(() => stash.prune([...held.files(), ...awaitedFiles()]));
 
   return () => {
     for (const remove of removers) remove();

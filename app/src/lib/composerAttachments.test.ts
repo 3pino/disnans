@@ -493,20 +493,62 @@ describe('入力欄の添付', () => {
 describe('before the app quits for an update', () => {
   const stash = () => {
     let n = 0;
-    return { put: vi.fn(async (_file: File): Promise<string | null> => `s${++n}`) };
+    return {
+      put: vi.fn(async (_file: File): Promise<string | null> => `s${++n}`),
+      delete: vi.fn(async (_id: string) => {}),
+      claim: vi.fn((_id: string) => {}),
+    };
   };
 
+  it('writes a file as it is added, and drops the copy once it is attached or removed', async () => {
+    const copies = stash();
+    const { store, net } = setup({ stash: copies });
+    store.add([file('a.png'), file('b.png')]);
+    expect(copies.put).toHaveBeenCalledTimes(2);
+    await flush();
+    expect(store.items.map((x) => x.stashed)).toEqual(['s1', 's2']);
+    net.handles[0].resolve(att('a.png'));
+    await flush();
+    expect(copies.delete).toHaveBeenCalledWith('s1');
+    store.cancel(store.items[1].key);
+    expect(copies.delete).toHaveBeenCalledWith('s2');
+  });
+
+  it('drops a copy that is written only after its file was attached', async () => {
+    const copies = stash();
+    let written!: (id: string) => void;
+    copies.put.mockReturnValueOnce(new Promise((resolve) => (written = resolve)));
+    const { store, net } = setup({ stash: copies });
+    store.add([file('a.png')]);
+    await flush();
+    net.handles[0].resolve(att('a.png'));
+    await flush();
+    written('late');
+    await flush();
+    expect(copies.delete).toHaveBeenCalledWith('late');
+  });
+
+  it('takes over the copy of a restored file instead of writing it again', async () => {
+    const copies = stash();
+    const { store } = setup({ stash: copies });
+    store.add([file('a.png')], ['kept']);
+    await flush();
+    expect(copies.claim).toHaveBeenCalledWith('kept');
+    expect(copies.put).not.toHaveBeenCalled();
+    expect((await store.putAside(0, 0)).map((f) => f.id)).toEqual(['kept']);
+  });
+
   it('puts aside only the files that are not attached, and never attaches those after that', async () => {
-    const { store, deps, net } = setup();
+    const { store, deps, net } = setup({ stash: stash() });
     store.add([file('done.png'), file('failed.png'), file('going.png')]);
     await flush();
     net.handles[0].resolve(att('done.png'));
     net.handles[1].reject(new Error('network'));
     await flush();
-    const out = await store.putAside(stash(), 0, 100);
+    const out = await store.putAside(0, 100);
     expect(out.map((f) => [f.id, f.name, f.type])).toEqual([
-      ['s1', 'failed.png', 'image/png'],
-      ['s2', 'going.png', 'image/png'],
+      ['s2', 'failed.png', 'image/png'],
+      ['s3', 'going.png', 'image/png'],
     ]);
     expect(net.handles[2].abort).toHaveBeenCalled();
     // The server had it already when the upload was stopped
@@ -514,47 +556,52 @@ describe('before the app quits for an update', () => {
     await flush();
     expect(deps.insert).toHaveBeenCalledTimes(1);
     expect(deps.discard).toHaveBeenCalledWith(expect.objectContaining({ file_name: 'going.png' }));
-    expect(store.items[2]).toMatchObject({ status: 'failed', error: '中断しました' });
+    expect(store.items[2]).toMatchObject({ status: 'failed', error: '中断' });
   });
 
   it('gives uploads a moment to finish, so that they are in the draft', async () => {
-    const { store, deps, net } = setup();
+    const { store, deps, net } = setup({ stash: stash() });
     store.add([file('a.png')]);
     await flush();
-    const putting = store.putAside(stash(), 1000, 100);
+    const putting = store.putAside(1000, 100);
     net.handles[0].resolve(att('a.png'));
     expect(await putting).toEqual([]);
     expect(deps.insert).toHaveBeenCalledWith('![[a.png]]');
   });
 
-  it('leaves an upload going when its file cannot be put aside', async () => {
-    const { store, net } = setup();
-    store.add([file('a.png')]);
-    await flush();
-    expect(await store.putAside({ put: async () => null }, 0, 100)).toEqual([]);
-    expect(net.handles[0].abort).not.toHaveBeenCalled();
-    expect(store.items[0].status).toBe('uploading');
-  });
-
-  it('does not wait for a file that takes too long to write, and keeps its upload going', async () => {
-    const { store, net } = setup();
+  it('fails, and stops no upload, when a file cannot be written', async () => {
+    const copies = stash();
+    copies.put.mockImplementation(async (f) => (f.name === 'small.png' ? 's1' : null));
+    const { store, net } = setup({ stash: copies });
     store.add([file('small.png'), file('huge.png')]);
     await flush();
-    let finish!: (id: string) => void;
-    const put = (f: File) => (f.name === 'small.png' ? Promise.resolve('s1') : new Promise<string>((r) => (finish = r)));
-    expect((await store.putAside({ put }, 0, 50)).map((f) => f.name)).toEqual(['small.png']);
-    finish('s2');
-    await flush();
-    expect(net.handles[1].abort).not.toHaveBeenCalled();
-    expect(store.items[1].status).toBe('uploading');
+    await expect(store.putAside(0, 100)).rejects.toThrow('not put aside');
+    // Tried once more
+    expect(copies.put).toHaveBeenCalledTimes(3);
+    for (const handle of net.handles) expect(handle.abort).not.toHaveBeenCalled();
+    expect(store.items.map((x) => x.status)).toEqual(['uploading', 'uploading']);
   });
 
-  it('can retry a stopped upload, and drops the file put aside once attached or cancelled', async () => {
-    const unstash = vi.fn();
-    const { store, deps, net } = setup({ unstash });
+  it('fails, and stops no upload, when a file is not written in time', async () => {
+    const copies = stash();
+    let written!: (id: string) => void;
+    copies.put.mockReturnValueOnce(new Promise((resolve) => (written = resolve)));
+    const { store, net } = setup({ stash: copies });
+    store.add([file('huge.png')]);
+    await flush();
+    await expect(store.putAside(0, 50)).rejects.toThrow('not put aside');
+    expect(net.handles[0].abort).not.toHaveBeenCalled();
+    // The next try finds it written
+    written('s9');
+    expect((await store.putAside(0, 50)).map((f) => f.id)).toEqual(['s9']);
+  });
+
+  it('can retry a stopped upload, and drops the copy once attached or cancelled', async () => {
+    const copies = stash();
+    const { store, deps, net } = setup({ stash: copies });
     store.add([file('a.png'), file('b.png')]);
     await flush();
-    await store.putAside(stash(), 0, 100);
+    await store.putAside(0, 100);
     store.retry(store.items[0].key);
     await flush();
     // The stopped upload fails late: the retry is not touched
@@ -564,19 +611,19 @@ describe('before the app quits for an update', () => {
     net.handles[2].resolve(att('a.png'));
     await flush();
     expect(deps.insert).toHaveBeenCalledWith('![[a.png]]');
-    expect(unstash).toHaveBeenCalledWith('s1');
+    expect(copies.delete).toHaveBeenCalledWith('s1');
     store.cancel(store.items[1].key);
-    expect(unstash).toHaveBeenCalledWith('s2');
+    expect(copies.delete).toHaveBeenCalledWith('s2');
   });
 
-  it('saves a file put aside before without writing it again (Android saves twice)', async () => {
-    const { store } = setup();
+  it('saves a written file again without writing it twice (Android saves twice)', async () => {
+    const copies = stash();
+    const { store } = setup({ stash: copies });
     store.add([file('a.png')]);
     await flush();
-    const s = stash();
-    const first = await store.putAside(s, 0, 100);
-    expect(await store.putAside(s, 0, 0)).toEqual(first);
-    expect(s.put).toHaveBeenCalledOnce();
+    const first = await store.putAside(0, 100);
+    expect(await store.putAside(0, 0)).toEqual(first);
+    expect(copies.put).toHaveBeenCalledOnce();
   });
 
   it('interrupt stops the uploads and keeps their files to be retried (the app goes on, on Android)', async () => {
@@ -586,6 +633,6 @@ describe('before the app quits for an update', () => {
     store.interrupt();
     store.interrupt();
     expect(net.handles[0].abort).toHaveBeenCalledTimes(1);
-    expect(store.items[0]).toMatchObject({ status: 'failed', error: '中断しました' });
+    expect(store.items[0]).toMatchObject({ status: 'failed', error: '中断' });
   });
 });

@@ -35,7 +35,7 @@ export type StagedItem = {
   /** 本文に入れた埋め込み（ready のとき。入れ替え・取り消しの途中は null） */
   embed: string | null;
   error: string | null;
-  /** Its file is put aside for an update (dropped once attached or removed) */
+  /** Where its file is written for an update (dropped once attached or removed) */
   stashed: string | null;
 };
 
@@ -62,8 +62,8 @@ export type AttachDeps = {
   preview: (file: File) => string | null;
   revoke: (url: string) => void;
   toast: (text: string) => void;
-  /** Drops a file that was put aside (`putAside`) */
-  unstash?: (id: string) => void;
+  /** Where files that are not attached yet are written, for an update to carry them */
+  stash?: Pick<FileStash, 'put' | 'delete' | 'claim'>;
   /** 猶予の計時（省略時は setTimeout）。テストで進める */
   timers?: { set: (fn: () => void, ms: number) => unknown; clear: (handle: unknown) => void };
 };
@@ -76,6 +76,8 @@ export class ComposerAttachments {
   private aborts = new Map<number, () => void>();
   /** The upload of an item that counts; a newer one, or `suspend`, leaves the older without effect */
   private attempts = new Map<number, number>();
+  /** The items whose file is being written */
+  private writing = new Set<number>();
   /** 本文から消された埋め込みの、消す時刻までのタイマー（キーは項目） */
   private orphans = new Map<number, unknown>();
   private timers: NonNullable<AttachDeps['timers']>;
@@ -98,9 +100,9 @@ export class ComposerAttachments {
     return this.items.find((x) => x.key === key);
   }
 
-  /** 添付に加える。すぐアップロードする */
-  add(files: File[]): void {
-    for (const file of files) {
+  /** 添付に加える。すぐアップロードする。`copies` are where files restored after an update are written already */
+  add(files: File[], copies: readonly string[] = []): void {
+    for (const [index, file] of files.entries()) {
       // 名前が使えないものは上げずに、理由を出す（サーバーも同じ規則で断る）
       const problem = attachmentNameProblem(file.name);
       if (problem) {
@@ -119,8 +121,10 @@ export class ComposerAttachments {
         attachment: null,
         embed: null,
         error: null,
-        stashed: null,
+        stashed: copies[index] ?? null,
       });
+      if (copies[index]) this.deps.stash?.claim(copies[index]);
+      else this.writeCopy(key);
       void this.deps.readInfo(file).then((info) => {
         const s = this.find(key);
         if (s) s.info = info;
@@ -135,31 +139,37 @@ export class ComposerAttachments {
   }
 
   /**
-   * Before the app quits for an update: gives the uploads `waitMs` to finish, then puts aside the files that have no
-   * attachment yet (only their File holds them) and stops their uploads, so that none is attached after this.
-   * Returns those written within `writeMs`; the uploads of the others go on
+   * Before the app quits for an update: gives the uploads `waitMs` to finish, and the files that have no attachment
+   * yet (only their File holds them) `writeMs` to be written, then stops their uploads, so that none is attached after
+   * this. Throws, and stops nothing, when one of them is not written: quitting would lose it
    */
-  async putAside(stash: Pick<FileStash, 'put'>, waitMs: number, writeMs: number): Promise<StashedFile[]> {
+  async putAside(waitMs: number, writeMs: number): Promise<StashedFile[]> {
     await waitUntil(() => !this.uploading, waitMs);
-    const rest = this.items.filter((x) => !x.attachment);
-    const out = rest.map((): StashedFile | null => null);
-    let late = false;
-    let written = 0;
-    void Promise.all(
-      rest.map(async (s, i) => {
-        // Put aside once: saving again (Android) must not depend on writing it in time again
-        const id = s.stashed ?? (await stash.put(s.file));
-        written++;
-        // Too late, or attached or removed while it was written
-        if (late || id === null || !this.find(s.key) || s.attachment) return;
-        this.suspend(s.key);
-        s.stashed = id;
-        out[i] = { id, name: s.file.name, type: s.file.type, lastModified: s.file.lastModified };
-      }),
-    );
-    await waitUntil(() => written === rest.length, writeMs);
-    late = true;
-    return out.filter((x) => x !== null);
+    const unattached = () => this.items.filter((x) => !x.attachment);
+    // One that could not be written is tried once more
+    for (const s of unattached()) this.writeCopy(s.key);
+    await waitUntil(() => unattached().every((s) => !this.writing.has(s.key)), writeMs);
+    const rest = unattached();
+    if (rest.some((s) => s.stashed === null)) throw new Error('a file that is not attached yet is not put aside');
+    return rest.map((s) => {
+      this.suspend(s.key);
+      return { id: s.stashed!, name: s.file.name, type: s.file.type, lastModified: s.file.lastModified };
+    });
+  }
+
+  private writeCopy(key: number): void {
+    const s = this.find(key);
+    const stash = this.deps.stash;
+    if (!s || !stash || s.stashed !== null || this.writing.has(key)) return;
+    this.writing.add(key);
+    void stash.put(s.file).then((id) => {
+      this.writing.delete(key);
+      if (id === null) return;
+      const now = this.find(key);
+      // Attached or removed while it was written
+      if (!now || now.attachment) void stash.delete(id);
+      else now.stashed = id;
+    });
   }
 
   /** Stops the uploads in progress of new files; they can be retried */
@@ -173,12 +183,12 @@ export class ComposerAttachments {
     this.attempts.set(key, (this.attempts.get(key) ?? 0) + 1);
     this.abort(s);
     s.status = 'failed';
-    s.error = '中断しました';
+    s.error = '中断';
   }
 
-  private unstash(s: StagedItem): void {
+  private dropCopy(s: StagedItem): void {
     if (s.stashed === null) return;
-    this.deps.unstash?.(s.stashed);
+    void this.deps.stash?.delete(s.stashed);
     s.stashed = null;
   }
 
@@ -268,6 +278,7 @@ export class ComposerAttachments {
     for (const s of this.items) {
       this.abort(s);
       this.clearOrphan(s.key);
+      this.dropCopy(s);
       if (s.preview) this.deps.revoke(s.preview);
     }
     this.items = [];
@@ -288,7 +299,7 @@ export class ComposerAttachments {
   private purge(s: StagedItem): void {
     this.clearOrphan(s.key);
     this.abort(s);
-    this.unstash(s);
+    this.dropCopy(s);
     if (s.attachment) {
       this.deps.mark(s.attachment, false);
       void this.deps.discard(s.attachment);
@@ -375,7 +386,7 @@ export class ComposerAttachments {
         done.embed = embed;
         done.status = 'ready';
         done.progress = 1;
-        this.unstash(done);
+        this.dropCopy(done);
         this.deps.mark(att, true);
         if (replacing) {
           this.deps.mark(replacing.attachment, false);

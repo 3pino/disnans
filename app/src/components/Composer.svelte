@@ -73,7 +73,7 @@
     preview: (file) => (file.type.startsWith('image/') ? URL.createObjectURL(file) : null),
     revoke: (url) => URL.revokeObjectURL(url),
     toast: (text) => ui.toast(text, 'error'),
-    unstash: (id) => void fileStash.delete(id),
+    stash: fileStash,
   });
   /** 切り抜く範囲を選んでいる画像 */
   let cropping = $state<StagedItem | null>(null);
@@ -125,18 +125,18 @@
     draftLoadAttempt += 1;
   }
 
-  // A save has 3 seconds: uploads get this long to finish, then their files this long to be put aside, and the draft
-  // is saved in what is left
+  // A save has 3 seconds: uploads get this long to finish, then their files (written as they were added) this long,
+  // and the draft is saved in what is left
   const UPLOAD_WAIT_MS = 1200;
-  const STASH_WAIT_MS = 800;
+  const STASH_WAIT_MS = 1000;
 
   // What an update takes from here (lib/updateRestart)
   onMount(() => composerHandoff.connect({
-    get uploading() {
-      return attach.uploading;
+    get busy() {
+      return attach.uploading || running;
     },
     async save() {
-      const files = await attach.putAside(fileStash, UPLOAD_WAIT_MS, STASH_WAIT_MS);
+      const files = await attach.putAside(UPLOAD_WAIT_MS, STASH_WAIT_MS);
       const draft = await saveDraftNow();
       return { ...(draft === null ? {} : { draft }), ...(files.length > 0 ? { files } : {}) };
     },
@@ -293,7 +293,7 @@
       if (restored.draft && !editor.getRawBody().includes(restored.draft)) editor.appendText(restored.draft);
       if (restored.files.length > 0) {
         editor.caretToEnd();
-        attach.add(restored.files);
+        attach.add(restored.files, restored.copies);
       }
       restored.taken();
     });

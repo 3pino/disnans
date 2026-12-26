@@ -1,5 +1,7 @@
-// Files that are not attached yet, put aside in IndexedDB across an update: only their File holds them, and the restore
-// data is JSON. The bytes are stored (not the Blob), which every WebView can read back after a restart.
+// Files that are not attached yet, put aside in IndexedDB so that an update can bring them back: only their File holds
+// them, and the restore data is JSON. Written as a file is added, not while quitting, which has 3 seconds. The bytes are
+// stored (not the Blob), which every WebView can read back after a restart.
+import { isTauri } from '../platform';
 
 export type FileStash = {
   /** null: not stored */
@@ -7,8 +9,10 @@ export type FileStash = {
   /** null: not there */
   get(id: string): Promise<ArrayBuffer | null>;
   delete(id: string): Promise<void>;
-  /** Drops everything but `ids` (what an update that never came left behind) */
-  prune(ids: readonly string[]): Promise<void>;
+  /** `id`, put by an earlier run, is in use by this one */
+  claim(id: string): void;
+  /** Drops what this run does not use and `keep` does not name (left by earlier runs) */
+  prune(keep: readonly string[]): Promise<void>;
 };
 
 const DB = 'disnans-update';
@@ -44,19 +48,26 @@ async function run<T>(mode: IDBTransactionMode, ask: (store: IDBObjectStore) => 
   }
 }
 
-let latest = 0;
+/** What this run put or claimed: `prune` leaves it */
+const inUse = new Set<string>();
 
 export const fileStash: FileStash = {
   async put(file) {
+    // Only the apps are updated
+    if (!isTauri()) return null;
     try {
       const data = await file.arrayBuffer();
-      const id = `${Date.now().toString(36)}-${(++latest).toString(36)}`;
+      const id = crypto.randomUUID();
+      inUse.add(id);
       await run('readwrite', (store) => store.put(data, id));
       return id;
     } catch (e) {
       console.warn('update restart: cannot put a file aside', e);
       return null;
     }
+  },
+  claim(id) {
+    inUse.add(id);
   },
   async get(id) {
     try {
@@ -73,10 +84,14 @@ export const fileStash: FileStash = {
       console.warn('update restart: cannot drop a file that was put aside', e);
     }
   },
-  async prune(ids) {
+  async prune(keep) {
+    if (!isTauri()) return;
     try {
       const all = await run('readonly', (store) => store.getAllKeys());
-      for (const id of all) if (!ids.includes(String(id))) await this.delete(String(id));
+      for (const key of all) {
+        const id = String(key);
+        if (!keep.includes(id) && !inUse.has(id)) await this.delete(id);
+      }
     } catch (e) {
       console.warn('update restart: cannot drop old files', e);
     }

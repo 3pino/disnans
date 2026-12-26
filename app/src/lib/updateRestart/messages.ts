@@ -52,27 +52,30 @@ function changedSinceKept(): Changed {
   }
 }
 
-/** The pending messages to add for what was kept (not those already there) */
-export function restoredMessages(kept: readonly KeptMessage[], pending: readonly PendingMessage[]): PendingMessage[] {
+/** What was kept, as it stands after the changes noted since (to be called once, at the start) */
+export function sinceKept(kept: readonly KeptMessage[]): KeptMessage[] {
   const changed = changedSinceKept();
   forgetChanged();
   return kept
-    .filter((m) => changed[m.client_id] !== 'gone' && !pending.some((p) => p.client_id === m.client_id))
-    .map((m) => {
-      const unknown = changed[m.client_id] === undefined ? m.unknown : changed[m.client_id] === 'unknown';
-      return {
-        ...m,
-        id: m.client_id,
-        attachments: [],
-        reactions: [],
-        edited_at: null,
-        card: null,
-        bot: null,
-        attachment_ids: [],
-        sent: unknown,
-        failed: !unknown,
-        unknown,
-        busy: false,
-      };
-    });
+    .filter((m) => changed[m.client_id] !== 'gone')
+    .map((m) => (changed[m.client_id] === undefined ? m : { ...m, unknown: changed[m.client_id] === 'unknown' }));
+}
+
+/** The pending messages to add for what was kept (not those already there) */
+export function restoredMessages(kept: readonly KeptMessage[], pending: readonly PendingMessage[]): PendingMessage[] {
+  return kept
+    .filter((m) => !pending.some((p) => p.client_id === m.client_id))
+    .map((m) => ({
+      ...m,
+      id: m.client_id,
+      attachments: [],
+      reactions: [],
+      edited_at: null,
+      card: null,
+      bot: null,
+      attachment_ids: [],
+      sent: m.unknown,
+      failed: !m.unknown,
+      busy: false,
+    }));
 }

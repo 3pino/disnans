@@ -573,10 +573,14 @@
   });
 
   // An update keeps the text being edited
+  const messageId = $derived(message.id);
+  let editSource: ReturnType<typeof editHandoff.connect> | undefined;
   $effect(() => {
     const input = editor;
     if (!editing || !input) return;
-    return editHandoff.connect(message.id, () => input.getRawBody());
+    const source = editHandoff.connect(messageId, () => input.getRawBody());
+    editSource = source;
+    return source.remove;
   });
 </script>
 
@@ -671,6 +675,7 @@
             <MessageInput
               bind:this={editor}
               initial={editHandoff.restored?.id === message.id ? editHandoff.restored.body : message.body}
+              oninput={() => editSource?.typed()}
               onsubmit={saveEdit}
               oncancel={() => (ui.editing = null)}
             />

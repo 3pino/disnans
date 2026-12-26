@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync } from 'svelte';
 import { createUpdateRestart, type HookRequest } from '@3pino/app-kit-web/core/updateRestart';
 import type { Message } from '../protocol/Message';
+import type { User } from '../protocol/User';
 import type { PendingMessage } from '../stores/timeline.svelte';
 import type { FileStash } from './stash';
 
@@ -11,6 +12,7 @@ vi.mock('../plugins/host.svelte', async () => ({ pluginHost: (await import('../.
 
 const { pluginViews } = await import('../../test-support/pluginViews.svelte');
 const { call } = await import('../call/instance.svelte');
+const { setServerUrl } = await import('../config');
 const { client } = await import('../stores/client.svelte');
 const { reply } = await import('../stores/reply.svelte');
 const { ui } = await import('../stores/ui.svelte');
@@ -51,20 +53,25 @@ function plugin(restore: Saved = { state: null, keep: null }) {
   };
 }
 
-function memoryStash(): FileStash & { files: Map<string, ArrayBuffer> } {
+function memoryStash(): FileStash & { files: Map<string, ArrayBuffer>; restart(): void } {
   const files = new Map<string, ArrayBuffer>();
+  const inUse = new Set<string>();
   let n = 0;
   return {
     files,
+    /** A new run uses nothing yet */
+    restart: () => inUse.clear(),
     async put(file) {
       const id = `f${++n}`;
+      inUse.add(id);
       files.set(id, await file.arrayBuffer());
       return id;
     },
     get: async (id) => files.get(id) ?? null,
     delete: async (id) => void files.delete(id),
-    async prune(ids) {
-      for (const id of [...files.keys()]) if (!ids.includes(id)) files.delete(id);
+    claim: (id) => void inUse.add(id),
+    async prune(keep) {
+      for (const id of [...files.keys()]) if (!keep.includes(id) && !inUse.has(id)) files.delete(id);
     },
   };
 }
@@ -93,12 +100,15 @@ function message(client_id: string, over: Partial<PendingMessage> = {}): Pending
   };
 }
 
+const user = (id: string): User => ({ id, login_name: id, display_name: id, avatar_url: null, created_at: 0 });
 const posted: Message = { ...message('m1'), id: 'm1' };
 const pending = () => client.timeline().pending;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+const picture = () => new File(['picture'], 'a.png', { type: 'image/png' });
 
 /** What a new process has: nothing but what was saved */
 function freshApp() {
+  client.me = user('me');
   client.timeline().pending = [];
   client.timeline().messages = [];
   reply.clear();
@@ -112,9 +122,23 @@ function freshApp() {
 
 let stop = () => {};
 function start(restore?: Saved, stash = memoryStash()) {
+  stop();
+  stash.restart();
   const p = plugin(restore);
   stop = startUpdateRestart(p.registry, stash);
   return { ...p, stash };
+}
+
+/** A composer that holds one file which is not attached */
+function composerWithFile(stash: FileStash) {
+  composerHandoff.connect({
+    busy: false,
+    interrupt: () => {},
+    async save() {
+      const id = (await stash.put(picture()))!;
+      return { files: [{ id, name: 'a.png', type: 'image/png', lastModified: 5 }] };
+    },
+  });
 }
 
 beforeEach(() => {
@@ -124,6 +148,8 @@ beforeEach(() => {
 afterEach(() => {
   stop();
   call.joined = false;
+  client.me = null;
+  setServerUrl(null);
 });
 
 describe('saving and restoring', () => {
@@ -133,7 +159,6 @@ describe('saving and restoring', () => {
     ui.openReplyTree('m1');
     ui.openSettingsSub('call');
     const saved = await first.save();
-    stop();
     freshApp();
 
     start(saved);
@@ -154,7 +179,6 @@ describe('saving and restoring', () => {
     await settle();
     ui.openPluginView('files', 'explorer', null, true);
     const saved = await first.save();
-    stop();
     freshApp();
 
     start(saved);
@@ -171,7 +195,6 @@ describe('saving and restoring', () => {
     await settle();
     ui.openPluginView('files', 'explorer', null, true);
     const saved = await first.save();
-    stop();
     freshApp();
 
     start(saved);
@@ -192,7 +215,6 @@ describe('saving and restoring', () => {
       message('in-flight', { sent: true, failed: false, busy: true }),
     );
     const saved = await first.save();
-    stop();
     freshApp();
 
     const send = vi.spyOn(client, 'send');
@@ -261,7 +283,6 @@ describe('saving and restoring', () => {
     ui.editing = 'm1';
     editHandoff.connect('m1', () => 'changed but not saved');
     const saved = await first.save();
-    stop();
     freshApp();
 
     start(saved);
@@ -274,33 +295,171 @@ describe('saving and restoring', () => {
     expect(editHandoff.restored).toBeNull();
   });
 
-  it('keeps the files of the composer until it takes them, also across a second save', async () => {
-    const stash = memoryStash();
-    const first = start(undefined, stash);
+  it('does not bring back a reply or an edit that was closed after the save (Android goes on running)', async () => {
+    const first = start();
     await settle();
-    composerHandoff.connect({
-      uploading: false,
-      interrupt: () => {},
-      async save() {
-        const id = (await stash.put(new File(['picture'], 'a.png', { type: 'image/png' })))!;
-        return { files: [{ id, name: 'a.png', type: 'image/png', lastModified: 5 }] };
-      },
-    });
+    client.timeline().messages = [posted];
+    reply.set(posted);
+    ui.editing = 'm1';
+    editHandoff.connect('m1', () => 'the old text');
     const saved = await first.save();
+    flushSync();
+    // Sent, and saved: then the same message is opened once more
+    reply.clear();
+    ui.editing = null;
+    flushSync();
+    ui.editing = 'm1';
+    flushSync();
     stop();
     freshApp();
 
-    // The composer is not there yet: what was restored is saved again
-    const second = start(saved, stash);
+    start(saved);
     await settle();
-    const again = await second.save();
-    expect(again.keep?.composer).toEqual(saved.keep?.composer);
+    expect(reply.get()).toBeNull();
+    expect(ui.editing).toBeNull();
+  });
+
+  it('saves the text of the editor typed in last, when a message is being edited in two places', async () => {
+    const first = start();
+    await settle();
+    client.timeline().messages = [posted];
+    ui.editing = 'm1';
+    const texts = { chat: posted.body, panel: posted.body };
+    const chat = editHandoff.connect('m1', () => texts.chat);
+    // A reply tree opened and closed again, then typing in the chat
+    editHandoff.connect('m1', () => texts.panel).remove();
+    texts.chat = 'typed in the chat';
+    chat.typed();
+    expect((await first.save()).keep?.edit).toMatchObject({ value: { body: 'typed in the chat' } });
+
+    const panel = editHandoff.connect('m1', () => texts.panel);
+    expect((await first.save()).keep?.edit).toMatchObject({ value: { body: 'typed in the chat' } });
+    texts.panel = 'typed in the panel';
+    panel.typed();
+    expect((await first.save()).keep?.edit).toMatchObject({ value: { body: 'typed in the panel' } });
+    chat.remove();
+    panel.remove();
+  });
+
+  it('keeps the files of the composer until it takes them, also across a normal restart', async () => {
+    const stash = memoryStash();
+    const first = start(undefined, stash);
+    await settle();
+    composerWithFile(stash);
+    const saved = await first.save();
+    freshApp();
+
+    // The composer is not there yet, and the app is quit and started again: the plugin gives nothing this time
+    start(saved, stash);
+    await settle();
+    freshApp();
+    const third = start(undefined, stash);
+    await settle();
     const restored = composerHandoff.restored!;
     expect(restored.files.map((f) => [f.name, f.type, f.lastModified, f.size])).toEqual([['a.png', 'image/png', 5, 7]]);
+    expect(restored.copies).toEqual([...stash.files.keys()]);
     restored.taken();
     await settle();
+    // The composer drops each copy itself, once attached or removed
+    expect(stash.files.size).toBe(1);
+    expect((await third.save()).keep).toBeNull();
+    // Taken: not given again
+    freshApp();
+    start(undefined, stash);
+    await settle();
+    expect(composerHandoff.restored).toBeNull();
     expect(stash.files.size).toBe(0);
-    expect((await second.save()).keep).toBeNull();
+  });
+
+  it('keeps a file that cannot be read, to try again at a later start', async () => {
+    const stash = memoryStash();
+    const first = start(undefined, stash);
+    await settle();
+    composerWithFile(stash);
+    const saved = await first.save();
+    freshApp();
+
+    const get = stash.get;
+    stash.get = async () => null;
+    start(saved, stash);
+    await settle();
+    expect(composerHandoff.restored!.files).toEqual([]);
+    composerHandoff.restored!.taken();
+    composerHandoff.restored = null;
+    await settle();
+    expect(composerHandoff.restored).toBeNull();
+    expect(stash.files.size).toBe(1);
+
+    stash.get = get;
+    freshApp();
+    start(undefined, stash);
+    await settle();
+    expect(composerHandoff.restored!.files.map((f) => f.name)).toEqual(['a.png']);
+  });
+
+  it('keeps what was typed for another server or user until that one is connected', async () => {
+    const stash = memoryStash();
+    const first = start(undefined, stash);
+    await settle();
+    client.timeline().messages = [posted];
+    pending().push(message('a'));
+    reply.set(posted);
+    ui.editing = 'm1';
+    editHandoff.connect('m1', () => 'changed');
+    composerWithFile(stash);
+    const saved = await first.save();
+
+    for (const connect of [() => (client.me = user('other')), () => setServerUrl('http://other')]) {
+      freshApp();
+      connect();
+      const app = start(saved, stash);
+      await settle();
+      expect(pending()).toEqual([]);
+      expect(reply.get()).toBeNull();
+      expect(ui.editing).toBeNull();
+      expect(composerHandoff.restored).toBeNull();
+      expect((await app.save()).keep).toBeNull();
+      setServerUrl(null);
+      localStorage.removeItem('disnans.update.held');
+    }
+
+    freshApp();
+    client.me = null;
+    start(saved, stash);
+    await settle();
+    // Nobody is connected yet
+    expect(pending()).toEqual([]);
+    client.me = user('me');
+    flushSync();
+    await settle();
+    expect(pending().map((p) => p.client_id)).toEqual(['a']);
+    expect(reply.get()?.id).toBe('m1');
+    expect(ui.editing).toBe('m1');
+    expect(composerHandoff.restored!.files).toHaveLength(1);
+  });
+
+  it('drops the files nothing names any more, and keeps those of a save that is still to be restored', async () => {
+    const stash = memoryStash();
+    await stash.put(picture()); // left by an upload that was cut off
+    const first = start(undefined, stash);
+    await settle();
+    expect(stash.files.size).toBe(0);
+
+    composerWithFile(stash);
+    await first.save();
+    // Android: the screen is opened again before the install, and gets nothing
+    freshApp();
+    start(undefined, stash);
+    await settle();
+    expect(stash.files.size).toBe(1);
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+    freshApp();
+    start(undefined, stash);
+    await settle();
+    vi.useRealTimers();
+    expect(stash.files.size).toBe(0);
   });
 });
 
@@ -341,11 +500,11 @@ describe('work in progress', () => {
     expect(app.works.send).toBe(false);
   });
 
-  it('counts an upload of the composer as sending', async () => {
+  it('counts an upload or a command of the composer as sending', async () => {
     const app = start();
     await settle();
     const interrupt = vi.fn();
-    composerHandoff.connect({ uploading: true, interrupt, save: async () => ({}) });
+    composerHandoff.connect({ busy: true, interrupt, save: async () => ({}) });
     flushSync();
     expect(app.works.send).toBe(true);
     await app.interrupt();

@@ -27,6 +27,9 @@ export const LOCAL_KEYS: readonly LocalKey[] = [
   { key: 'disnans.cameraFacing', scope: 'local', owner: 'lib/call/screen/store.svelte.ts', purpose: '最後に使ったカメラの向き（user・environment。無ければ外カメラ）', kind: 'state' },
   { key: 'disnans.recentImages.asked', scope: 'local', owner: 'lib/recentImagesNative.ts', purpose: '写真の許可を一度尋ねたか', kind: 'flag' },
   { key: 'disnans.update.messages', scope: 'local', owner: 'lib/updateRestart/messages.ts', purpose: 'What became of the unsent messages that were saved for an update', kind: 'state' },
+  { key: 'disnans.update.held', scope: 'local', owner: 'lib/updateRestart/held.svelte.ts', purpose: 'What an update restored and waits for its server and user', kind: 'state' },
+  { key: 'disnans.update.closed', scope: 'local', owner: 'lib/updateRestart/held.svelte.ts', purpose: 'The saved reply target and edit that were closed since', kind: 'state' },
+  { key: 'disnans.update.files', scope: 'local', owner: 'lib/updateRestart/held.svelte.ts', purpose: 'The files the last save wrote into its restore data', kind: 'state' },
   { key: 'disnans.logSerial', scope: 'session', owner: 'lib/logSafe.ts', purpose: '診断ログの状態の行の連番（読み込み直しても続ける）', kind: 'state' },
 
   // ---- 再構成できるキャッシュ ----
