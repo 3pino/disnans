@@ -32,7 +32,7 @@
   import { uploadFile } from '../lib/api';
   import { discardUpload } from '../lib/transport/files';
   import { ComposerAttachments, type StagedItem } from '../lib/composerAttachments.svelte';
-  import { composerHandoff } from '../lib/updateRestart/handoff.svelte';
+  import { composerHandoff, type ComposerKeep, type StashedFile } from '../lib/updateRestart/handoff.svelte';
   import { fileStash } from '../lib/updateRestart/stash';
   import { sharedIndex } from '../lib/stores/sharedIndex.svelte';
   import { shareInbox } from '../lib/stores/shareInbox.svelte';
@@ -135,17 +135,25 @@
     get busy() {
       return attach.uploading || running;
     },
+    get files() {
+      return attach.items.map((s) => `${s.key} ${s.stashed} ${!!s.attachment}`).join();
+    },
     async save() {
       const files = await attach.putAside(UPLOAD_WAIT_MS, STASH_WAIT_MS).catch((e: unknown) => {
         // The update is called off: say what stands in its way
         ui.toast('添付できていないファイルがあるため更新できません', 'error');
         throw e;
       });
-      const draft = await saveDraftNow();
-      return { ...(draft === null ? {} : { draft }), ...(files.length > 0 ? { files } : {}) };
+      return keptFromHere(files);
     },
+    snapshot: async () => keptFromHere(attach.written()),
     interrupt: () => attach.interrupt(),
   }));
+
+  async function keptFromHere(files: StashedFile[]): Promise<ComposerKeep> {
+    const draft = await saveDraftNow();
+    return { ...(draft === null ? {} : { draft }), ...(files.length > 0 ? { files } : {}) };
+  }
 
   /** Quitting fires no event that would wait for the autosave. The text when saving failed, for the update to carry */
   async function saveDraftNow(): Promise<string | null> {

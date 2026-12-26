@@ -111,9 +111,10 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
   /** Held entries of which some file could not be read in this run */
   const unread = new WeakSet<Held>();
 
-  async function saveMessages(): Promise<Owned<KeptMessage[]> | null> {
+  /** `wait` for the sends in progress; not for what is handed over while the app is in the background */
+  async function saveMessages(wait = true): Promise<Owned<KeptMessage[]> | null> {
     const pending = () => client.timeline().pending;
-    await waitUntil(() => !pending().some(sending), SEND_WAIT_MS);
+    if (wait) await waitUntil(() => !pending().some(sending), SEND_WAIT_MS);
     const messages = keptMessages(pending());
     // This save can still fail, and the data of an earlier one then stays: what was noted for that one stays too
     kept = [...new Set([...kept, ...messages.map((m) => m.client_id)])];
@@ -121,8 +122,9 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
     return owned(messages.length > 0 ? messages : null);
   }
 
-  async function saveComposer(): Promise<Owned<ComposerKeep> | null> {
-    const now = (await composerHandoff.source?.save()) ?? {};
+  async function saveComposer(inBackground = false): Promise<Owned<ComposerKeep> | null> {
+    const source = composerHandoff.source;
+    const now = (await (inBackground ? source?.snapshot() : source?.save())) ?? {};
     noteFiles((now.files ?? []).map((f) => f.id));
     return owned(now.draft === undefined && !now.files?.length ? null : now);
   }
@@ -220,18 +222,28 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
 
   const removers = [
     registry.screen<ScreenKeep>('screen', saveScreen, restoreScreen),
-    registry.keep<Owned<KeptMessage[]>>('messages', saveMessages, ({ server, user, value }) =>
-      held.add({ server, user, kind: 'messages', value: sinceKept(value) }),
+    // The last argument of `keep`: for while the app is in the background, where its WebView may not run
+    registry.keep<Owned<KeptMessage[]>>(
+      'messages',
+      () => saveMessages(),
+      ({ server, user, value }) => held.add({ server, user, kind: 'messages', value: sinceKept(value) }),
+      () => saveMessages(false),
     ),
-    registry.keep<Owned<ComposerKeep>>('composer', saveComposer, restoreComposer),
-    registry.keep<OwnedSince<Message>>('reply', saveReply, restoreReply),
-    registry.keep<OwnedSince<EditKeep>>('edit', saveEdit, restoreEdit),
+    registry.keep<Owned<ComposerKeep>>('composer', () => saveComposer(), restoreComposer, () => saveComposer(true)),
+    registry.keep<OwnedSince<Message>>('reply', saveReply, restoreReply, saveReply),
+    registry.keep<OwnedSince<EditKeep>>('edit', saveEdit, restoreEdit, saveEdit),
     registry.interrupt(interrupt),
     $effect.root(() => {
       const sends = $derived(client.timeline().pending.some(sending) || !!composerHandoff.source?.busy || pluginUploads.active);
       const calling = $derived(call.joined || call.joining || !!call.screen?.sharing || !!call.screen?.starting);
       $effect(() => registry.work('send', sends));
       $effect(() => registry.work('call', calling));
+      // What can change what is kept while the app is in the background: what arrives, and what is sent or uploaded
+      $effect(() => {
+        keptMessages(client.timeline().pending);
+        void [reply.get()?.id, ui.editing, composerHandoff.source?.files];
+        untrack(() => registry.changed());
+      });
       $effect(() => {
         const who = owner();
         void held.items;

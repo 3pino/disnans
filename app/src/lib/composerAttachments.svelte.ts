@@ -149,12 +149,19 @@ export class ComposerAttachments {
     // One that could not be written is tried once more
     for (const s of unattached()) this.writeCopy(s.key);
     await waitUntil(() => unattached().every((s) => !this.writing.has(s.key)), writeMs);
-    const rest = unattached();
-    if (rest.some((s) => s.stashed === null)) throw new Error('a file that is not attached yet is not put aside');
-    return rest.map((s) => {
-      this.suspend(s.key);
-      return { id: s.stashed!, name: s.file.name, type: s.file.type, lastModified: s.file.lastModified };
-    });
+    const files = this.written();
+    for (const s of unattached()) this.suspend(s.key);
+    return files;
+  }
+
+  /** The files that have no attachment yet, as written for an update. Throws when one of them is not written */
+  written(): StashedFile[] {
+    const rest = this.items.filter((x) => !x.attachment);
+    if (rest.some((s) => s.stashed === null)) {
+      // The log of an update that is called off names the kind of the error only
+      throw Object.assign(new Error('a file that is not attached yet is not put aside'), { name: 'FileNotPutAside' });
+    }
+    return rest.map((s) => ({ id: s.stashed!, name: s.file.name, type: s.file.type, lastModified: s.file.lastModified }));
   }
 
   private writeCopy(key: number): void {

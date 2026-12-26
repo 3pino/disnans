@@ -58,6 +58,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "app-paths"
+version = "0.1.0"
+source = "git+https://github.com/3pino/tauri-kit?rev=3041c80ca57982ad6e486aabd12c1050a0a0f08d#3041c80ca57982ad6e486aabd12c1050a0a0f08d"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "arbitrary"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -873,7 +883,7 @@ dependencies = [
 [[package]]
 name = "dev-ipc"
 version = "0.1.0"
-source = "git+https://github.com/3pino/tauri-kit?tag=v0.15.0#2d25546764ff20915cf7041b9003d9db66de852c"
+source = "git+https://github.com/3pino/tauri-kit?rev=3041c80ca57982ad6e486aabd12c1050a0a0f08d#3041c80ca57982ad6e486aabd12c1050a0a0f08d"
 dependencies = [
  "libc",
  "serde",
@@ -887,7 +897,17 @@ name = "diag-log"
 version = "0.1.0"
 source = "git+https://github.com/3pino/tauri-kit?tag=v0.15.0#2d25546764ff20915cf7041b9003d9db66de852c"
 dependencies = [
- "app-paths",
+ "app-paths 0.1.0 (git+https://github.com/3pino/tauri-kit?tag=v0.15.0)",
+ "libc",
+ "serde",
+]
+
+[[package]]
+name = "diag-log"
+version = "0.1.0"
+source = "git+https://github.com/3pino/tauri-kit?rev=3041c80ca57982ad6e486aabd12c1050a0a0f08d#3041c80ca57982ad6e486aabd12c1050a0a0f08d"
+dependencies = [
+ "app-paths 0.1.0 (git+https://github.com/3pino/tauri-kit?rev=3041c80ca57982ad6e486aabd12c1050a0a0f08d)",
  "libc",
  "serde",
 ]
@@ -986,7 +1006,7 @@ dependencies = [
 name = "disnans-client-core"
 version = "0.2.98"
 dependencies = [
- "app-paths",
+ "app-paths 0.1.0 (git+https://github.com/3pino/tauri-kit?tag=v0.15.0)",
  "disnans-shared",
  "fastrand",
  "futures-util",
@@ -4803,7 +4823,7 @@ name = "tauri-kit"
 version = "0.1.0"
 source = "git+https://github.com/3pino/tauri-kit?tag=v0.15.0#2d25546764ff20915cf7041b9003d9db66de852c"
 dependencies = [
- "app-paths",
+ "app-paths 0.1.0 (git+https://github.com/3pino/tauri-kit?tag=v0.15.0)",
  "notify",
  "serde",
  "serde_json",
@@ -4876,7 +4896,7 @@ name = "tauri-plugin-diag"
 version = "0.1.0"
 source = "git+https://github.com/3pino/tauri-kit?tag=v0.15.0#2d25546764ff20915cf7041b9003d9db66de852c"
 dependencies = [
- "diag-log",
+ "diag-log 0.1.0 (git+https://github.com/3pino/tauri-kit?tag=v0.15.0)",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
@@ -4997,7 +5017,7 @@ name = "tauri-plugin-pinohub"
 version = "0.1.0"
 source = "git+https://github.com/3pino/tauri-kit?tag=v0.15.0#2d25546764ff20915cf7041b9003d9db66de852c"
 dependencies = [
- "app-paths",
+ "app-paths 0.1.0 (git+https://github.com/3pino/tauri-kit?tag=v0.15.0)",
  "dirs 6.0.0",
  "serde",
  "serde_json",
@@ -5061,11 +5081,11 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-update-restart"
 version = "0.1.0"
-source = "git+https://github.com/3pino/tauri-kit?tag=v0.15.0#2d25546764ff20915cf7041b9003d9db66de852c"
+source = "git+https://github.com/3pino/tauri-kit?rev=3041c80ca57982ad6e486aabd12c1050a0a0f08d#3041c80ca57982ad6e486aabd12c1050a0a0f08d"
 dependencies = [
- "app-paths",
+ "app-paths 0.1.0 (git+https://github.com/3pino/tauri-kit?rev=3041c80ca57982ad6e486aabd12c1050a0a0f08d)",
  "dev-ipc",
- "diag-log",
+ "diag-log 0.1.0 (git+https://github.com/3pino/tauri-kit?rev=3041c80ca57982ad6e486aabd12c1050a0a0f08d)",
  "jni 0.21.1",
  "serde",
  "serde_json",

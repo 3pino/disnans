@@ -14,11 +14,18 @@ export type ComposerKeep = {
 export type ComposerSource = {
   /** An upload or a command is in progress */
   readonly busy: boolean;
+  /** The files that are not attached yet, and which are written: changes with what `snapshot` returns */
+  readonly files: string;
   /**
    * Saves the draft and puts the files that are not attached yet aside. Rejects when a file cannot be put aside: the
    * app must not quit then
    */
   save(): Promise<ComposerKeep>;
+  /**
+   * What `save` would return, for while the app is in the background: waits for no upload and stops none, and shows
+   * nothing. Rejects when a file is not written yet
+   */
+  snapshot(): Promise<ComposerKeep>;
   /** Stops the uploads; their files stay, to be retried */
   interrupt(): void;
 };
