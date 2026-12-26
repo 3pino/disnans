@@ -125,9 +125,10 @@
     draftLoadAttempt += 1;
   }
 
-  // A save has 3 seconds: uploads get this long to finish, then their files this long to be put aside
-  const UPLOAD_WAIT_MS = 1500;
-  const STASH_WAIT_MS = 1000;
+  // A save has 3 seconds: uploads get this long to finish, then their files this long to be put aside, and the draft
+  // is saved in what is left
+  const UPLOAD_WAIT_MS = 1200;
+  const STASH_WAIT_MS = 800;
 
   // What an update takes from here (lib/updateRestart)
   onMount(() => composerHandoff.connect({

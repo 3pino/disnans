@@ -31,7 +31,8 @@ function open(): Promise<IDBDatabase> {
 async function run<T>(mode: IDBTransactionMode, ask: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await open();
   try {
-    const transaction = db.transaction(STORE, mode);
+    // The app quits right after: written out, not only handed to the system
+    const transaction = db.transaction(STORE, mode, { durability: 'strict' });
     const committed = new Promise<void>((resolve, reject) => {
       transaction.oncomplete = () => resolve();
       transaction.onabort = () => reject(transaction.error);
