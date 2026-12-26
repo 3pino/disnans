@@ -729,7 +729,7 @@
             <button
               type="button"
               class="message-link-button"
-              onclick={() => client.timeline().discardPending(pending.client_id)}><X size={13} />{SEND_TEXT.discard}</button
+              onclick={() => client.discard(pending.client_id)}><X size={13} />{SEND_TEXT.discard}</button
             >
           </div>
         {/if}

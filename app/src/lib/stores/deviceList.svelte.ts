@@ -54,7 +54,7 @@ export class DeviceList {
   /** 名前変更・削除の前の確認。理由があれば文言を返す（null なら送ってよい） */
   private refusal(): string | null {
     if (this.loading) return '一覧を読み込み中です。読み込みが終わってから操作してください';
-    if (this.busy !== null) return '他の操作が終わってから、もう一度操作してください';
+    if (this.busy !== null) return '他の操作の完了後に、再度操作してください';
     if (this.listedScope === null) return '一覧を更新してから操作してください';
     if (this.listedScope !== this.deps.scope()) {
       this.clear();

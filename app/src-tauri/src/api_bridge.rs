@@ -165,6 +165,9 @@ pub struct UploadArgs {
     pub file_name: String,
     #[serde(default)]
     pub mime: Option<String>,
+    /// The same for every try of one file, so that the server stores it once
+    #[serde(default)]
+    pub client_id: Option<String>,
     /// `Channel` の `toJSON()` の値（`__CHANNEL__:N`）。進捗の送信先。
     pub on_progress: String,
 }
@@ -265,7 +268,14 @@ pub async fn upload_file_raw(
     };
     let mime = args.mime.as_deref().unwrap_or("application/octet-stream");
     client
-        .upload_file(data, &args.file_name, mime, progress, abort)
+        .upload_file(
+            data,
+            &args.file_name,
+            mime,
+            args.client_id.as_deref(),
+            progress,
+            abort,
+        )
         .await
 }
 
@@ -368,6 +378,13 @@ pub async fn mark_read(args: &BodyArgs) -> Result<Value, ReadFailure> {
 pub async fn update_session(args: &IdBodyArgs) -> Result<Value, ReadFailure> {
     client(&args.server, args.dev_user.as_deref())?
         .update_session(&args.id, &args.body)
+        .await
+}
+
+/// Takes back the send whose `client_id` is `args.id`.
+pub async fn cancel_send(args: &IdArgs) -> Result<Value, ReadFailure> {
+    client(&args.server, args.dev_user.as_deref())?
+        .cancel_send(&args.id)
         .await
 }
 
@@ -543,6 +560,11 @@ pub async fn api_mark_read(args: BodyArgs) -> Result<Value, ReadFailure> {
 #[tauri::command]
 pub async fn api_update_session(args: IdBodyArgs) -> Result<Value, ReadFailure> {
     update_session(&args).await
+}
+
+#[tauri::command]
+pub async fn api_cancel_send(args: IdArgs) -> Result<Value, ReadFailure> {
+    cancel_send(&args).await
 }
 
 #[tauri::command]

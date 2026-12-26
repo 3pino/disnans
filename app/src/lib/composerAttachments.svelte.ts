@@ -19,6 +19,7 @@ const UNREACHABLE = '送信できません';
 import type { Attachment } from './protocol/Attachment';
 import type { CropRect, ImageInfo } from './imageCrop';
 import { isConnectionFailure } from './connection';
+import { HttpError } from './transport/httpError';
 import { attachmentNameProblem, embedFor } from './composerAttach';
 import type { StashedFile } from './updateRestart/handoff.svelte';
 import type { FileStash } from './updateRestart/stash';
@@ -28,6 +29,8 @@ import { waitUntil } from './updateRestart/wait';
 export type StagedItem = {
   key: number;
   file: File;
+  /** Names what is uploaded across tries, so that the server stores it once (a new crop is a new upload) */
+  uploadId: string;
   preview: string | null;
   /** 寸法など（画像のときだけ。読めなければ null） */
   info: ImageInfo | null;
@@ -51,7 +54,9 @@ export type AttachDeps = {
   /** 送る前の加工（切り抜き）。crop が null なら元のまま */
   prepare: (file: File, crop: CropRect | null) => Promise<File>;
   /** アップロード（進みと中止つき） */
-  upload: (file: File, onProgress: (ratio: number) => void) => UploadHandle;
+  upload: (file: File, onProgress: (ratio: number) => void, uploadId: string) => UploadHandle;
+  /** The server stores an upload once however often it arrives: one whose answer was lost can be sent again */
+  repeatable?: () => boolean;
   /** 投稿前の添付を取り消す（DELETE）。失敗は黙って進める（呼ぶ側で記録する） */
   discard: (att: Attachment) => Promise<void>;
   /** 自分が上げた投稿前の添付の印（本文の表示に使う）。on が false で外す */
@@ -121,6 +126,7 @@ export class ComposerAttachments {
       this.items.push({
         key,
         file,
+        uploadId: crypto.randomUUID(),
         preview: this.deps.preview(file),
         info: null,
         crop: null,
@@ -254,6 +260,7 @@ export class ComposerAttachments {
     if (!s) return;
     const prev = s.crop;
     s.crop = crop;
+    s.uploadId = crypto.randomUUID();
     if (s.status === 'ready' && s.attachment && s.embed) {
       this.start(key, { embed: s.embed, attachment: s.attachment, crop: prev });
     }
@@ -376,6 +383,7 @@ export class ComposerAttachments {
     first.status = 'uploading';
     first.progress = 0;
     first.error = null;
+    const uploadId = first.uploadId;
     void (async () => {
       try {
         const file = await this.deps.prepare(first.file, first.crop);
@@ -388,15 +396,21 @@ export class ComposerAttachments {
             c.preview = this.deps.preview(file);
           }
         }
-        const h = this.deps.upload(file, (r) => {
-          const c = this.find(key);
-          if (c) c.progress = r;
-        });
+        const h = this.deps.upload(
+          file,
+          (r) => {
+            const c = this.find(key);
+            if (c) c.progress = r;
+          },
+          uploadId,
+        );
         this.aborts.set(key, h.abort);
         const att = await h.promise;
         if (g !== this.gen) return; // 接続先が変わったあとにできたもの（入れない）
         if (stale()) {
-          void this.deps.discard(att);
+          // A newer try of the same upload gets this very attachment from the server: it is not to be removed
+          const now = this.find(key);
+          if (now?.uploadId !== uploadId || now.status === 'failed') void this.deps.discard(att);
           return;
         }
         this.aborts.delete(key);
@@ -444,7 +458,9 @@ export class ComposerAttachments {
         this.aborts.delete(key);
         const c = this.find(key);
         if (!c) return; // 取り消したときの中止は、失敗として扱わない
-        const unreachable = isConnectionFailure(e);
+        // Cut after it began, or the answer lost: it may be stored already
+        const unanswered = e instanceof HttpError && (e.code === 'unknown_outcome' || (e.status >= 200 && e.status < 300));
+        const unreachable = unanswered ? !!this.deps.repeatable?.() : isConnectionFailure(e);
         const message = e instanceof Error ? e.message : String(e);
         if (replacing) {
           // 切り抜きのやり直しが失敗したら、前のもの（本文の埋め込み）と前の切り抜きに戻す
@@ -456,7 +472,7 @@ export class ComposerAttachments {
           if (unreachable && this.tryLater(key)) return;
           this.settleWait(key);
           c.status = 'failed';
-          c.error = unreachable ? UNREACHABLE : message;
+          c.error = unreachable || unanswered ? UNREACHABLE : message;
         }
       }
     })();

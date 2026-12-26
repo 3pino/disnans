@@ -189,7 +189,7 @@ mod windows_gdi {
             let sw = GetSystemMetrics(SM_CXSCREEN);
             let sh = GetSystemMetrics(SM_CYSCREEN);
             if sw <= 0 || sh <= 0 {
-                return Err("画面の大きさが分かりません".into());
+                return Err("画面の大きさを取得できません".into());
             }
             let (w, h) = fit(sw as u32, sh as u32);
             let (w, h) = (w as i32, h as i32);

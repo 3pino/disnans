@@ -1,35 +1,32 @@
 // What was sent or done in the chat and is not confirmed yet. It is written again after a reconnect: a message under
 // the same client_id (the server posts it once), an edit, a delete and a reaction as they are (applying one twice
-// changes nothing). Without a confirmation in SEND_DEADLINE_MS it is given up.
+// changes nothing). Without a confirmation in SEND_DEADLINE_MS it is given up. All of it is kept on the device
+// (unsent.ts), and a later run takes it up again.
 import { api } from '../api';
 import { errorText } from '../errors';
-import type { ClientEvent } from '../protocol/ClientEvent';
 import type { Message } from '../protocol/Message';
 import type { Reaction } from '../protocol/Reaction';
 import type { ServerEvent } from '../protocol/ServerEvent';
 import { SEND_TEXT, describeEmitError, emitFailureText, isRejectedSendCode } from '../sendOutcome';
 import type { ChatTransport, SendOutcome } from '../transport/chat';
 import type { PendingMessage, Timeline } from './timeline.svelte';
+import { unsentStore, type OpEvent, type UnsentMessage, type UnsentOp, type UnsentStore } from './unsent';
 
 /** How long a send or an operation may go unconfirmed: longer than the wait for an answer and a reconnect */
 export const SEND_DEADLINE_MS = 60_000;
 /** The wait before writing again on a connection that stays up */
 export const RETRY_DELAY_MS = 5_000;
+/** A later run sends by itself only what the user asked for this recently */
+export const AUTO_RESEND_MS = 10 * 60_000;
 
 const PAGE = 50;
 
-type OpEvent = Extract<ClientEvent, { type: 'message.edit' | 'message.delete' | 'reaction.add' | 'reaction.remove' }>;
+type Op = UnsentOp & { timer: ReturnType<typeof setTimeout> };
 
-type Op = {
-  event: OpEvent;
-  /** Edit: the message before the first of the edits still unconfirmed, shown again if this one is given up */
-  original: { body: string; edited_at: number | null } | null;
-  /** Edit: the bodies of the edits this one replaced, which may have reached the server */
-  earlier: string[];
-  timer: ReturnType<typeof setTimeout>;
-};
-
-/** The codes the server answers an edit, a delete or a reaction with (they name no operation) */
+/**
+ * The codes the server answers an edit, a delete or a reaction with. They name no operation, and calls and sessions
+ * answer with some of them too
+ */
 const OP_ERRORS: ReadonlySet<string> = new Set([
   'not_found',
   'forbidden',
@@ -50,11 +47,53 @@ export type OutboxDeps = {
   toast: (text: string) => void;
   /** Shows `body` as the body of the message `id` */
   show: (id: string, body: string, editedAt: number | null) => void;
+  /** A message of an earlier run was added to the pending ones */
+  restored?: (p: PendingMessage) => void;
+  store?: UnsentStore;
 };
 
 /** A message that is still to be written */
 function waiting(p: PendingMessage): boolean {
   return !p.failed && !p.unknown && !p.busy;
+}
+
+function opKey(event: OpEvent): string {
+  switch (event.type) {
+    case 'message.edit':
+      return `e:${event.message_id}`;
+    case 'message.delete':
+      return `d:${event.message_id}`;
+    default:
+      return `r:${event.message_id}:${event.emoji}`;
+  }
+}
+
+function keptMessage(p: PendingMessage): UnsentMessage {
+  const { client_id, author_id, body, reply_to, reply_preview, created_at, silent, attachment_ids, sent, failed, unknown } = p;
+  return {
+    client_id, author_id, body, reply_to, reply_preview, created_at, silent, attachment_ids, sent, failed, unknown,
+    dedup: !!p.dedup,
+    asked_at: p.asked_at ?? created_at,
+  };
+}
+
+/** What was kept, as a pending message of this run. One asked for long ago is not sent by itself */
+function revived(m: UnsentMessage, now: number): PendingMessage {
+  const stale = !m.failed && !m.unknown && now - m.asked_at > AUTO_RESEND_MS;
+  // Written to a server that may post it twice: it cannot be sent again either
+  const unknown = m.unknown || (stale && m.sent && !m.dedup);
+  return {
+    ...m,
+    id: m.client_id,
+    attachments: [],
+    reactions: [],
+    edited_at: null,
+    card: null,
+    bot: null,
+    unknown,
+    failed: m.failed || (stale && !unknown),
+    busy: false,
+  };
 }
 
 function reacted(reactions: Reaction[], emoji: string, userId: string | null): boolean {
@@ -79,7 +118,12 @@ async function serverMessages(oldest: string): Promise<Map<string, Message> | nu
 
 export class Outbox {
   /** The server of this connection posts a client_id once (from `hello`) */
-  private dedupes = false;
+  private dedupesNow = false;
+  /** Whose is kept on the device; null until what an earlier run left has been read */
+  private owner: string | null = null;
+  private restoring: { owner: string; done: Promise<void> } | null = null;
+  private cancelling = new Set<string>();
+  private store: UnsentStore;
   private deadlines = new Map<string, ReturnType<typeof setTimeout>>();
   private retry: ReturnType<typeof setTimeout> | null = null;
   private pumping = false;
@@ -88,13 +132,24 @@ export class Outbox {
   /** The keys of the operation writes whose answer has not come, in the order written */
   private written: string[] = [];
 
-  constructor(private deps: OutboxDeps) {}
+  constructor(private deps: OutboxDeps) {
+    this.store = deps.store ?? unsentStore;
+    deps.timeline.onPending = () => this.save();
+  }
+
+  /** The server of this connection stores a message, and an upload, once however often it arrives */
+  get dedupes(): boolean {
+    return this.dedupesNow;
+  }
 
   // ---- messages ----
 
   /** Sends a pending message that was just added, or asked to be sent again */
   post(clientId: string): void {
     this.arm(clientId);
+    const asked = this.find(clientId);
+    if (asked) asked.asked_at = Date.now();
+    this.save();
     if (!this.deps.connected()) {
       this.deps.reconnect();
       return;
@@ -108,16 +163,79 @@ export class Outbox {
     else void this.deliver(pending[at]);
   }
 
-  /** A connection is up (`hello`) */
-  async connected(dedupes: boolean): Promise<void> {
-    this.dedupes = dedupes;
+  /** A connection is up (`hello`). `owner` names its server and user, whose is kept on the device */
+  async connected(dedupes: boolean, owner?: string): Promise<void> {
+    this.dedupesNow = dedupes;
+    if (owner !== undefined) {
+      if (this.restoring?.owner !== owner) this.restoring = { owner, done: this.restore(owner) };
+      await this.restoring.done;
+    }
     await this.lost();
+  }
+
+  /** Takes up what an earlier run of the app had not confirmed */
+  private async restore(owner: string): Promise<void> {
+    const saved = await this.store.load(owner);
+    const now = Date.now();
+    let expired = false;
+    for (const op of saved.ops) {
+      if (now - op.asked_at > AUTO_RESEND_MS) expired = true;
+      else if (!this.ops.has(opKey(op.event))) this.add(opKey(op.event), op);
+    }
+    // Too old to do by itself, and there is no button for it: only told
+    if (expired) this.deps.toast(SEND_TEXT.failed);
+    // From here on what is pending replaces what was kept
+    this.owner = owner;
+    const messages = saved.messages.map((m) => revived(m, now));
+    this.deps.timeline.restorePending(messages);
+    for (const p of messages) this.deps.restored?.(p);
+  }
+
+  private save(): void {
+    if (this.owner === null) return;
+    this.store.save(this.owner, {
+      messages: this.deps.timeline.pending.map(keptMessage),
+      ops: [...this.ops.values()].map(({ event, original, earlier, asked_at }) => ({ event, original, earlier, asked_at })),
+    });
   }
 
   /** Answers and events may have been lost: a new connection, or one that skipped some */
   async lost(): Promise<void> {
     this.written = [];
     await this.resume();
+  }
+
+  /**
+   * 「取り消す」: the message is as if it never was only when it is known not to have reached the server, and never
+   * will. Otherwise it is shown as what it is
+   */
+  async discard(clientId: string): Promise<void> {
+    const p = this.find(clientId);
+    if (!p || this.cancelling.has(clientId)) return;
+    if (!p.sent) {
+      this.drop(clientId);
+      return;
+    }
+    // Written to a server that may have posted it without remembering it: nothing can tell
+    if (!p.dedup) {
+      this.doubt(p);
+      return;
+    }
+    this.cancelling.add(clientId);
+    try {
+      // The server says whether it was posted, and if not, never posts it
+      const { posted } = await api.cancelSend(clientId);
+      this.drop(clientId);
+      if (posted) {
+        this.deps.toast(SEND_TEXT.wasSent);
+        void this.deps.timeline.reloadLoaded();
+      }
+    } catch (e) {
+      console.warn(`[chat] cannot take a send back: ${describeEmitError(e)}`);
+      this.deps.toast(SEND_TEXT.discardFailed);
+    } finally {
+      this.cancelling.delete(clientId);
+    }
   }
 
   /** Takes up what waits */
@@ -149,13 +267,14 @@ export class Outbox {
 
   /** Written before, to where writing it again could post it twice */
   private unsafe(p: PendingMessage): boolean {
-    return p.sent && !(p.dedup && this.dedupes);
+    return p.sent && !(p.dedup && this.dedupesNow);
   }
 
   private doubt(p: PendingMessage): void {
     this.disarm(p.client_id);
     p.failed = false;
     p.unknown = true;
+    this.save();
   }
 
   private arm(clientId: string): void {
@@ -175,6 +294,7 @@ export class Outbox {
     this.deadlines.delete(clientId);
     const p = this.find(clientId);
     if (p && !p.unknown) p.failed = true;
+    this.save();
   }
 
   private async pump(): Promise<void> {
@@ -205,8 +325,10 @@ export class Outbox {
     const clientId = p.client_id;
     const before = { sent: p.sent, dedup: p.dedup };
     p.busy = true;
-    p.dedup = this.dedupes && (!before.sent || !!before.dedup);
+    p.dedup = this.dedupesNow && (!before.sent || !!before.dedup);
     p.sent = true;
+    // Before it is written: a run that ends now must know that it may arrive
+    this.save();
     try {
       const outcome = await chat.send({
         clientId,
@@ -216,7 +338,10 @@ export class Outbox {
         silent: p.silent,
         resend: before.sent,
       });
-      if (outcome.outcome === 'notSent') Object.assign(p, before);
+      if (outcome.outcome === 'notSent') {
+        Object.assign(p, before);
+        this.save();
+      }
       this.settle(clientId, outcome);
       return outcome;
     } finally {
@@ -295,7 +420,7 @@ export class Outbox {
   }
 
   delete(messageId: string): void {
-    for (const [key, op] of this.ops) if (op.event.message_id === messageId) this.forget(key);
+    for (const [key, op] of [...this.ops]) if (op.event.message_id === messageId) this.forget(key);
     this.put(`d:${messageId}`, { type: 'message.delete', message_id: messageId });
   }
 
@@ -341,34 +466,45 @@ export class Outbox {
   }
 
   /**
-   * An `error` event without a client_id. The server answers in the order it was written to, so it is for the oldest
-   * write without an answer. True when there is nothing to tell: what was to be deleted is gone already
+   * An `error` event without a client_id. True when there is nothing to tell: what was to be deleted is gone already
    */
   refused(code: string): boolean {
     if (!OP_ERRORS.has(code)) return false;
-    const key = this.written.shift();
-    const op = key === undefined ? undefined : this.ops.get(key);
-    if (key === undefined || !op || this.written.includes(key)) return false;
-    this.forget(key);
-    if (op.event.type === 'message.delete' && code === 'not_found') {
-      this.deps.timeline.remove(op.event.message_id);
-      return true;
+    // These two also answer calls and sessions, so the error may be no operation's: what the server has decides
+    if (code === 'not_found' || code === 'forbidden') {
+      const deleting = this.written.some((key) => key.startsWith('d:'));
+      void this.check();
+      return code === 'not_found' && deleting;
     }
+    // The rest are the answer to an edit or a reaction only, in the order written
+    const kind = code === 'invalid_emoji' ? 'r:' : 'e:';
+    const at = this.written.findIndex((key) => key.startsWith(kind));
+    if (at < 0) return false;
+    const [key] = this.written.splice(at, 1);
+    const op = this.ops.get(key);
+    if (!op || this.written.includes(key)) return false;
+    this.forget(key);
     this.revert(op);
     return false;
   }
 
   private put(key: string, event: OpEvent, original: Op['original'] = null, earlier: string[] = []): void {
-    this.forget(key);
-    const op: Op = { event, original, earlier, timer: setTimeout(() => this.giveUp(key), SEND_DEADLINE_MS) };
-    this.ops.set(key, op);
+    const op = this.add(key, { event, original, earlier, asked_at: Date.now() });
+    this.save();
     if (this.deps.connected()) void this.write(key, op);
     else this.deps.reconnect();
   }
 
+  private add(key: string, kept: UnsentOp): Op {
+    clearTimeout(this.ops.get(key)?.timer);
+    const op: Op = { ...kept, timer: setTimeout(() => this.giveUp(key), SEND_DEADLINE_MS) };
+    this.ops.set(key, op);
+    return op;
+  }
+
   private forget(key: string): void {
     clearTimeout(this.ops.get(key)?.timer);
-    this.ops.delete(key);
+    if (this.ops.delete(key)) this.save();
   }
 
   private answered(match: (key: string) => boolean): void {
@@ -429,26 +565,43 @@ export class Outbox {
         return;
       }
       for (const [key, op] of unwritten()) {
-        if (this.ops.get(key) !== op) continue;
+        if (this.ops.get(key) !== op || this.judge(key, op, server, ids[0])) continue;
         const m = server.get(op.event.message_id);
-        if (!m) {
-          // Older than what was read, it cannot be judged; otherwise it is deleted
-          if (op.event.message_id < ids[0]) continue;
-          this.forget(key);
-          this.deps.timeline.remove(op.event.message_id);
-          continue;
-        }
-        if (this.settled(op, m)) {
-          this.forget(key);
-          this.deps.timeline.upsert(m);
-          continue;
-        }
+        if (!m) continue;
         if (op.event.type === 'message.edit') this.deps.show(m.id, op.event.body, m.edited_at ?? Date.now());
         await this.write(key, op);
       }
     } finally {
       this.replaying = false;
     }
+  }
+
+  /** Forgets the operations that the server shows as done or moot. Writes nothing */
+  private async check(): Promise<void> {
+    const ops = [...this.ops];
+    if (ops.length === 0) return;
+    const [oldest] = ops.map(([, op]) => op.event.message_id).sort();
+    const server = await serverMessages(oldest);
+    if (!server) return;
+    for (const [key, op] of ops) {
+      if (this.ops.get(key) === op && this.judge(key, op, server, oldest)) this.written = this.written.filter((k) => k !== key);
+    }
+  }
+
+  /** True when `op` is no longer wanted, and then forgotten. `server` has the messages back to `oldest` */
+  private judge(key: string, op: Op, server: Map<string, Message>, oldest: string): boolean {
+    const m = server.get(op.event.message_id);
+    if (!m) {
+      // Older than what was read, it cannot be judged; otherwise it is deleted
+      if (op.event.message_id < oldest) return false;
+      this.forget(key);
+      this.deps.timeline.remove(op.event.message_id);
+      return true;
+    }
+    if (!this.settled(op, m)) return false;
+    this.forget(key);
+    this.deps.timeline.upsert(m);
+    return true;
   }
 
   /** Whether writing `op` is no longer wanted, the server having `m` */

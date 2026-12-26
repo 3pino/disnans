@@ -24,6 +24,7 @@
 | --- | --- | --- |
 | `not_tailnet` | 401 | 接続元が Tailscale のアドレスでない |
 | `unknown_device` | 401 | tailscaled が接続元のデバイスを特定できない |
+| `tagged_device` | 401 | 接続元がタグ付きのデバイス。Tailscale Serve 経由の接続のみ |
 | `tailscale_unavailable` | 500 | tailscaled に問い合わせられない |
 | `no_identify` | 401 | サーバーに利用者を特定する手段がない |
 | `host_not_allowed` | 403 | 許可していないホスト名 |
@@ -64,7 +65,8 @@
 | GET | `/api/avatars/{id}` | 自分で設定したアバターの画像（WebP） | バイナリ |
 | GET | `/api/messages?before=&limit=` | メッセージ履歴 | `Message[]` |
 | GET | `/api/messages/search?q=&before=&limit=` | メッセージの検索 | `Message[]` |
-| POST | `/api/files` | ファイルのアップロード（multipart、フィールド名 `file`） | `Attachment` |
+| POST | `/api/messages/cancel` | 応答の無い送信を取り消す（body: `{ "client_id": "…" }`）。`posted` が `true` は投稿済み。`false` の場合、その `client_id` は以後も投稿しない（遅れて届いた `message.send` には `message_deleted`） | `{ "posted": bool }` |
+| POST | `/api/files?client_id=` | ファイルのアップロード（multipart、フィールド名 `file`）。`client_id` は省略可。同じ利用者の同じ `client_id` の再送は、保存済みの添付が残っていればそれを返す | `Attachment` |
 | GET | `/api/files/{id}` | ファイル本体（削除された添付は `410`、code `deleted`） | バイナリ |
 | GET | `/api/files/{id}/thumb` | サムネイル（WebP。画像と、PDF の 1 ページ目。無ければ `404`） | バイナリ |
 | DELETE | `/api/files/{id}` | 投稿前のアップロードを取り消す。本人の、どの本文にも投稿されていない添付のみ（他の人のもの・投稿済み・`attachments/` のライブラリは `403`、無ければ `404`） | `204` |

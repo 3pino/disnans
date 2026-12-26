@@ -192,7 +192,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
           }
           val read = ShareRelayHost.readBinding(activity)
           if (read is BindingRead.Unavailable) {
-            invoke.reject("通話の状態を読めなかったため、画面を中継できません", "unavailable")
+            invoke.reject("通話の状態を読み込めないため、画面を中継できません", "unavailable")
             return
           }
           val b = RelayPolicy.callOf(read)
@@ -245,7 +245,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
         val read = ShareRelayHost.readBinding(activity)
         if (read is BindingRead.Unavailable) {
           CaptureService.owner.release(p.captureId)
-          invoke.reject("通話の状態を読めなかったため、画面の共有を開始しませんでした", "unavailable")
+          invoke.reject("通話の状態を読み込めないため、画面の共有を開始できませんでした", "unavailable")
           return
         }
         val now = RelayPolicy.callOf(read)

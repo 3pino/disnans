@@ -21,6 +21,8 @@ export type PendingMessage = Message & {
   silent: boolean;
   /** 送信の途中（二重に動かさない） */
   busy: boolean;
+  /** When the user last asked for it to be sent (absent: `created_at`) */
+  asked_at?: number;
   /** 本文の木（Rust が作ったものが届くまでは無い。無いときは本文をプレーンに描く） */
   markdown?: Block[];
 };
@@ -44,6 +46,8 @@ export class Timeline {
   loadingOlder = $state(false);
   hasMore = $state(true);
   error = $state<string | null>(null);
+  /** Called when `pending`, or whether one of them may be posted, changes */
+  onPending: () => void = () => {};
   /** 失敗の原因が、つながらないこと（応答がない・届かない）か。画面は接続の案内を出す */
   errorIsConnection = $state(false);
 
@@ -186,6 +190,13 @@ export class Timeline {
 
   addPending(p: PendingMessage): void {
     this.pending.push(p);
+    this.onPending();
+  }
+
+  /** Puts back what an earlier run had not confirmed: sent before anything added since, so ahead of it */
+  restorePending(list: PendingMessage[]): void {
+    this.pending.unshift(...list.filter((m) => !this.pending.some((p) => p.client_id === m.client_id)));
+    this.onPending();
   }
 
   /**
@@ -203,6 +214,7 @@ export class Timeline {
     } else if (!p.failed) {
       p.unknown = true;
     }
+    this.onPending();
     return p.failed ? 'failed' : 'unknown';
   }
 
@@ -218,17 +230,22 @@ export class Timeline {
    */
   markSentUnknown(): void {
     for (const p of this.pending) if (p.sent && !p.failed && !p.dedup) p.unknown = true;
+    this.onPending();
   }
 
   /** The history names the client_id of the user's own messages: a pending one that is in it was posted */
   private settleDelivered(page: Message[]): void {
     if (this.pending.length === 0) return;
     const posted = new Set(page.map((m) => (m as Message & { sent_client_id?: string }).sent_client_id));
-    if (this.pending.some((p) => posted.has(p.client_id))) this.pending = this.pending.filter((p) => !posted.has(p.client_id));
+    if (!this.pending.some((p) => posted.has(p.client_id))) return;
+    this.pending = this.pending.filter((p) => !posted.has(p.client_id));
+    this.onPending();
   }
 
   /** 取り消す（仮表示を外す） */
   discardPending(clientId: string): void {
+    if (!this.pending.some((p) => p.client_id === clientId)) return;
     this.pending = this.pending.filter((p) => p.client_id !== clientId);
+    this.onPending();
   }
 }

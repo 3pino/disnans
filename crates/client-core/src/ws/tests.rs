@@ -1324,6 +1324,93 @@ async fn session_refuses_duplicate_pending_id_and_times_out_unacked_sends() {
     session.close().await;
 }
 
+/// `fast_tuning` that soon gives up on a connection that does not answer the ping.
+fn probing_tuning() -> Tuning {
+    Tuning {
+        probe_timeout: Duration::from_millis(200),
+        ..fast_tuning()
+    }
+}
+
+#[tokio::test]
+async fn a_connection_that_stops_answering_is_replaced_after_a_send_times_out() {
+    let seen = new_seen();
+    // Stays open and says nothing, neither to the first send nor to the ping after it
+    let server = serve_chat(seen.clone(), |event| match event {
+        ClientEvent::MessageSend { body, .. } if body != "lost" => vec![ack(event)],
+        _ => vec![],
+    })
+    .await;
+    let mut session = start_session(&server, probing_tuning()).await;
+    let sender = session.sender();
+    assert!(matches!(
+        next_session(&mut session).await,
+        WatchItem::Connected { generation: 1, .. }
+    ));
+    assert!(matches!(
+        sender
+            .send("c-lost", "lost", false, Duration::from_millis(100))
+            .await,
+        SendOutcome::Unknown {
+            reason: UnknownReason::Timeout,
+            ..
+        }
+    ));
+    assert!(matches!(
+        next_session(&mut session).await,
+        WatchItem::Gap { generation: 1, .. }
+    ));
+    assert!(matches!(
+        next_session(&mut session).await,
+        WatchItem::Connected { generation: 2, .. }
+    ));
+    assert!(matches!(
+        sender.send("c-next", "next", false, WAIT).await,
+        SendOutcome::Confirmed { .. }
+    ));
+    session.close().await;
+}
+
+#[tokio::test]
+async fn a_connection_that_answers_the_ping_is_kept_after_a_send_times_out() {
+    let seen = new_seen();
+    let server = serve_chat(seen.clone(), |event| match event {
+        ClientEvent::Ping => vec![Step::Event(ServerEvent::Pong)],
+        ClientEvent::MessageSend { body, .. } if body != "slow" => vec![ack(event)],
+        _ => vec![],
+    })
+    .await;
+    let mut session = start_session(&server, probing_tuning()).await;
+    let sender = session.sender();
+    assert!(matches!(
+        sender
+            .send("c-slow", "slow", false, Duration::from_millis(100))
+            .await,
+        SendOutcome::Unknown {
+            reason: UnknownReason::Timeout,
+            ..
+        }
+    ));
+    // Past the probe: the connection is the same
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(matches!(
+        sender.send("c-next", "next", false, WAIT).await,
+        SendOutcome::Confirmed { .. }
+    ));
+    assert!(matches!(
+        next_session(&mut session).await,
+        WatchItem::Connected { generation: 1, .. }
+    ));
+    assert!(matches!(
+        next_session(&mut session).await,
+        WatchItem::Event {
+            generation: 1,
+            event: ServerEvent::Pong,
+        }
+    ));
+    session.close().await;
+}
+
 #[tokio::test]
 async fn closing_the_session_settles_pending_sends_and_later_sends_are_not_sent() {
     let server = serve_chat(new_seen(), |_| vec![]).await;

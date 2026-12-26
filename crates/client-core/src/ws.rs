@@ -70,6 +70,8 @@ const LAGGED: &str = "lagged";
 const COMMAND_QUEUE: usize = 64;
 /// Upper bound on a single frame write. A write that takes longer means the socket is stuck.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Why a connection was replaced after it left a send and then a ping unanswered
+const NO_ANSWER: &str = "応答がありません";
 const NOT_CONNECTED: &str = "未接続のため送信できませんでした";
 const DUPLICATE_ID: &str = "同じ client_id の送信が確認待ちのため送信しませんでした";
 const NO_DEDUP: &str = "サーバーが重複を判定しないため再送しませんでした";
@@ -782,6 +784,8 @@ impl ChatWatch {
 ///   connection (`Confirmed`), or by an `error` with its own `client_id` (`Rejected` for the
 ///   allowlisted codes, `Unknown` otherwise). Errors for other IDs, and errors without an ID, do
 ///   not settle it; such a send ends as `Unknown { Timeout }` at its `ack_timeout`.
+/// - After such a timeout the server is pinged, and the connection is replaced unless an event
+///   arrives within a few seconds: one that died without closing would take the next send too.
 /// - If the connection ends before the send is settled, it is `Unknown { Disconnected }`. Sends
 ///   are never retried automatically, even after reconnecting; a caller that sends one again
 ///   sets [`SendRequest::resend`], and it is written only to a server that recognizes it.
@@ -1087,6 +1091,8 @@ async fn run_session(mut link: Link, first: ChatConnection) {
 /// when this returns is settled, and the connection is dropped before any backoff starts.
 async fn pump(mut conn: ChatConnection, link: &mut Link, generation: u64) -> Pumped {
     let mut pending = Pending::new();
+    // Set while a connection that left a send unanswered is asked whether it is alive
+    let mut probe: Option<TokioInstant> = None;
     let outcome = loop {
         let expiry = pending.values().map(|send| send.deadline).min();
         tokio::select! {
@@ -1096,9 +1102,23 @@ async fn pump(mut conn: ChatConnection, link: &mut Link, generation: u64) -> Pum
                     break Pumped::Ended(reason);
                 }
             }
-            _ = wait_until(expiry) => expire(&mut pending, TokioInstant::now()),
+            _ = wait_until(expiry) => {
+                // It may be dead without having closed: then a send written to it again, or a new
+                // one, would go nowhere. Ask, and replace it unless something arrives.
+                if expire(&mut pending, TokioInstant::now()) && probe.is_none() {
+                    let (reply, _) = oneshot::channel();
+                    if let Err(reason) = emit_frame(&mut conn, ClientEvent::Ping, reply).await {
+                        break Pumped::Ended(reason);
+                    }
+                    probe = Some(TokioInstant::now() + link.tuning.probe_timeout);
+                }
+            }
+            _ = wait_until(probe) => break Pumped::Ended(NO_ANSWER.into()),
             result = conn.next_event() => match result {
-                Ok(event) => route(&link.shared, generation, &mut pending, event),
+                Ok(event) => {
+                    probe = None;
+                    route(&link.shared, generation, &mut pending, event);
+                }
                 Err(Disconnected { reason }) => break Pumped::Ended(reason),
             },
         }
@@ -1286,16 +1306,18 @@ fn route(shared: &Shared, generation: u64, pending: &mut Pending, event: ServerE
     }
 }
 
-/// Answer every pending send whose acknowledgement deadline has passed.
-fn expire(pending: &mut Pending, now: TokioInstant) {
+/// Answer every pending send whose acknowledgement deadline has passed. True when there was one.
+fn expire(pending: &mut Pending, now: TokioInstant) -> bool {
     let due: Vec<String> = pending
         .iter()
         .filter(|(_, send)| send.deadline <= now)
         .map(|(client_id, _)| client_id.clone())
         .collect();
+    let any = !due.is_empty();
     for client_id in due {
         settle_one(pending, &client_id, UnknownReason::Timeout);
     }
+    any
 }
 
 fn settle_one(pending: &mut Pending, client_id: &str, reason: UnknownReason) {
@@ -1399,6 +1421,8 @@ struct Tuning {
     /// A connection that lived at least this long resets the backoff.
     stable_after: Duration,
     queue_capacity: usize,
+    /// How long a connection that left a send unanswered has to show that it is alive
+    probe_timeout: Duration,
 }
 
 impl Tuning {
@@ -1407,6 +1431,7 @@ impl Tuning {
         backoff_max: Duration::from_secs(30),
         stable_after: STABLE_CONNECTION,
         queue_capacity: 256,
+        probe_timeout: Duration::from_secs(5),
     };
 }
 

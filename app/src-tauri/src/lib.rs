@@ -241,6 +241,7 @@ macro_rules! shared_handler {
             api_bridge::api_device_delete,
             api_bridge::api_mark_read,
             api_bridge::api_update_session,
+            api_bridge::api_cancel_send,
             api_bridge::api_delete_plugin,
             api_bridge::api_sample_notification,
             api_bridge::api_plugin_post_message,

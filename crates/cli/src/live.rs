@@ -74,6 +74,7 @@ pub async fn upload_attachments(
                 std::sync::Arc::new(data),
                 name,
                 mime_of(name),
+                None,
                 std::sync::Arc::new(|_, _| {}),
                 abort,
             )

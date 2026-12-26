@@ -53,7 +53,8 @@
   /** 添付（アップロードの途中・できた・失敗）。できたものは本文に埋め込まれる（lib/composerAttachments） */
   const attach = new ComposerAttachments({
     prepare: prepareUpload,
-    upload: (file, onProgress) => uploadFile(file, onProgress),
+    upload: (file, onProgress, clientId) => uploadFile(file, onProgress, clientId),
+    repeatable: () => client.uploadsRepeatable,
     // 投稿前の添付を取り消す（本人の、本文に無いものだけ。消せなくても、24 時間後には掃除で消える）
     discard: (att) =>
       discardUpload(att.id).catch((e: unknown) => {

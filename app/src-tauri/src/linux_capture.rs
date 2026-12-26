@@ -677,7 +677,7 @@ fn build_pipeline(
         .add_many([&src, &convert, sink_el])
         .map_err(|e| fail("パイプラインを組めません", &e))?;
     gst::Element::link_many([&src, &convert, sink_el])
-        .map_err(|e| fail("パイプラインをつなげません", &e))?;
+        .map_err(|e| fail("パイプラインを接続できません", &e))?;
 
     if pipeline.set_state(gst::State::Playing).is_err() {
         let _ = pipeline.set_state(gst::State::Null);

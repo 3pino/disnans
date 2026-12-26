@@ -9,6 +9,18 @@ import type { ChatEmitEvent, ChatItem, ChatTransport, MessageDraft, SendOutcome 
 
 const ME: User = { id: 'me', login_name: 'me', display_name: 'Me', avatar_url: null, created_at: 0 };
 
+/** What the device keeps, across the runs of the app */
+const device = vi.hoisted(() => new Map<string, string>());
+vi.mock('./unsent', () => ({
+  unsentStore: {
+    load: async (owner: string) => JSON.parse(device.get(owner) ?? '{"messages":[],"ops":[]}'),
+    save: (owner: string, value: { messages: unknown[]; ops: unknown[] }) => {
+      if (value.messages.length > 0 || value.ops.length > 0) device.set(owner, JSON.stringify(value));
+      else device.delete(owner);
+    },
+  },
+}));
+
 /** What happens to one write: it arrives and is answered, or the connection goes before the answer or before it */
 type Step = 'ok' | 'answer-lost' | 'request-lost' | 'held';
 
@@ -102,6 +114,14 @@ class Server implements ChatTransport {
     return { outcome: 'confirmed', clientId: d.clientId, message: this.wire(m, false) };
   }
 
+  /** `POST /api/messages/cancel` */
+  cancel(clientId: string): { posted: boolean } {
+    if (!this.up) throw { code: 'network', message: 'x' };
+    const posted = this.stored.some((m) => m.clientId === clientId);
+    this.seen.add(clientId);
+    return { posted };
+  }
+
   async emit(event: ChatEmitEvent): Promise<void> {
     if (!this.up) throw { code: 'not_connected', message: 'x' };
     this.emits.push(event);
@@ -183,6 +203,7 @@ async function launch(): Promise<void> {
   });
   const { api } = await import('../api');
   vi.spyOn(api, 'messages').mockImplementation(async ({ before, limit }) => server.history(before, limit ?? 50));
+  vi.spyOn(api, 'cancelSend').mockImplementation(async (clientId) => server.cancel(clientId));
   client.start(server);
   await connect();
   await client.timeline().load();
@@ -196,6 +217,7 @@ beforeEach(async () => {
   vi.spyOn(console, 'info').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   server = new Server();
+  device.clear();
   await launch();
 });
 
@@ -397,16 +419,16 @@ describe('a server that does not recognize a resent client_id', () => {
   });
 });
 
-describe('across an update and a restart', () => {
-  /** Saves as the update does, starts a new run, and restores */
-  async function restart(): Promise<void> {
-    const saved = JSON.stringify(kept.keptMessages(pending()));
-    await launch();
-    for (const m of kept.restoredMessages(JSON.parse(saved), pending())) client.timeline().addPending(m);
-    client.resumeSends();
-    await tick();
-  }
+/** The app quits (or is ended), and is started again `minutes` later */
+async function restart(minutes = 0): Promise<void> {
+  // Nothing of the run that ended goes on
+  vi.clearAllTimers();
+  vi.setSystemTime(Date.now() + minutes * 60_000);
+  server.up = false;
+  await launch();
+}
 
+describe('across a restart', () => {
   it('goes on sending what waited, once each', async () => {
     server.script = ['answer-lost'];
     await send('posted', 'never written');
@@ -414,15 +436,58 @@ describe('across an update and a restart', () => {
     await restart();
     expect(server.bodies()).toEqual(['posted', 'never written']);
     expect(pending()).toHaveLength(0);
+    expect(device.size).toBe(0);
   });
 
-  it('leaves what was not sent to the user', async () => {
+  it('sends what was asked for while offline, when the app is started again within 10 minutes', async () => {
+    server.drop();
+    await send('a', 'b');
+    await restart(9);
+    expect(server.bodies()).toEqual(['a', 'b']);
+    expect(shown()).toEqual(['a', 'b']);
+    expect(pending()).toHaveLength(0);
+  });
+
+  it('does not send by itself what was asked for longer ago, and offers "send again"', async () => {
+    server.drop();
+    await send('a');
+    await restart(11);
+    expect(states()).toEqual([['a', 'failed']]);
+    await tick(120_000);
+    expect(server.writes).toHaveLength(0);
+    client.retry(pending()[0].client_id);
+    await tick();
+    expect(server.bodies()).toEqual(['a']);
+    expect(pending()).toHaveLength(0);
+  });
+
+  it('counts the 10 minutes from the last "send again"', async () => {
+    server.drop();
+    await send('a');
+    await restart(11);
+    server.drop();
+    client.retry(pending()[0].client_id);
+    await restart(9);
+    expect(server.bodies()).toEqual(['a']);
+  });
+
+  it('keeps what was not sent, however often it is started', async () => {
     server.drop();
     await send('a');
     await tick(60_000);
     await restart();
+    await restart(24 * 60);
     expect(states()).toEqual([['a', 'failed']]);
     expect(server.writes).toHaveLength(0);
+  });
+
+  it('shows nothing for what was posted before the app ended', async () => {
+    server.script = ['held'];
+    await send('a');
+    await restart(60);
+    expect(pending()).toHaveLength(0);
+    expect(shown()).toEqual(['a']);
+    expect(server.writes).toHaveLength(1);
   });
 
   it('does not write again what an older server may have got', async () => {
@@ -435,15 +500,115 @@ describe('across an update and a restart', () => {
     await restart();
     expect(states()).toEqual([['a', 'unknown']]);
     expect(server.writes).toHaveLength(1);
+    await restart(60);
+    expect(states()).toEqual([['a', 'unknown']]);
+    expect(server.writes).toHaveLength(1);
   });
 
-  it('keeps what a version without "resend" saved as it was', async () => {
+  it('keeps what a released version put into an update as it was, from then on on the device', async () => {
     const old = { client_id: 'c-old', author_id: 'me', body: 'a', reply_to: null, reply_preview: null, created_at: 1, silent: false };
     for (const m of kept.restoredMessages([{ ...old, unknown: true }], pending())) client.timeline().addPending(m);
-    client.resumeSends();
     await tick(120_000);
+    await restart();
     expect(states()).toEqual([['a', 'unknown']]);
     expect(server.writes).toHaveLength(0);
+  });
+
+  it('writes the edits, deletes and reactions that were not confirmed', async () => {
+    server.add('edit me');
+    server.add('delete me');
+    await client.timeline().load();
+    server.drop();
+    const [first, second] = client.timeline().messages;
+    client.editMessage(first, 'edited');
+    client.deleteMessage(second);
+    client.toggleReaction(first, '👍');
+    await restart(9);
+    await tick();
+    expect(server.bodies()).toEqual(['edited']);
+    expect(server.stored[0].reactions).toEqual([{ emoji: '👍', user_ids: ['me'] }]);
+    expect(device.size).toBe(0);
+  });
+
+  it('gives up, and says so, operations older than 10 minutes', async () => {
+    server.add('old');
+    await client.timeline().load();
+    server.drop();
+    client.editMessage(client.timeline().messages[0], 'new');
+    await restart(11);
+    expect(server.emits).toHaveLength(0);
+    expect(shown()).toEqual(['old']);
+    expect(toasts()).toEqual(['送信できませんでした']);
+    expect(device.size).toBe(0);
+  });
+});
+
+describe('"取り消す"', () => {
+  const id = () => pending()[0].client_id;
+  /** The copy of `clientId` that was on the way arrives now */
+  const late = (clientId: string) => server.send({ clientId, body: 'a', attachmentIds: [], replyTo: null, silent: false, resend: true });
+
+  it('takes away what was never written', async () => {
+    server.drop();
+    await send('a');
+    await tick(60_000);
+    client.discard(id());
+    await tick();
+    expect(pending()).toHaveLength(0);
+    expect(device.size).toBe(0);
+    await connect();
+    expect(server.writes).toHaveLength(0);
+  });
+
+  it('has the server refuse a late copy of what it takes away', async () => {
+    server.script = ['request-lost'];
+    await send('a');
+    const clientId = id();
+    await tick(60_000);
+    await connect();
+    client.discard(clientId);
+    await tick();
+    expect(pending()).toHaveLength(0);
+    expect(toasts()).toEqual([]);
+    await late(clientId);
+    expect(server.bodies()).toEqual([]);
+  });
+
+  it('says so when it had been sent', async () => {
+    server.script = ['answer-lost'];
+    await send('a');
+    await tick(60_000);
+    server.readable = false;
+    await connect();
+    server.readable = true;
+    client.discard(id());
+    await tick();
+    expect(pending()).toHaveLength(0);
+    expect(shown()).toEqual(['a']);
+    expect(toasts()).toEqual(['送信されていました']);
+    expect(server.bodies()).toEqual(['a']);
+  });
+
+  it('keeps the message when the server cannot be asked', async () => {
+    server.script = ['request-lost'];
+    await send('a');
+    await tick(60_000);
+    client.discard(id());
+    await tick();
+    expect(states()).toEqual([['a', 'failed']]);
+    expect(toasts()).toEqual(['取り消せませんでした']);
+  });
+
+  it('cannot be sure with a server that does not recognize a client_id', async () => {
+    server.dedupes = false;
+    server.drop();
+    await connect();
+    server.script = ['held'];
+    await send('a');
+    await tick(60_000);
+    client.discard(id());
+    await tick();
+    expect(states()).toEqual([['a', 'unknown']]);
   });
 });
 
@@ -561,6 +726,29 @@ describe('edits, deletes and reactions', () => {
     (server as unknown as { onItem(i: ChatItem): void }).onItem({ kind: 'gap', generation: 2, reason: 'lagged' });
     await tick(120_000);
     expect(shown()).toEqual(['new']);
+    expect(toasts()).toEqual([]);
+  });
+
+  it('do not take the error of a call or a session for their refusal', async () => {
+    vi.spyOn(server, 'emit').mockImplementation(async () => {});
+    client.deleteMessage(target());
+    await tick();
+    const push = (code: string) => (server as unknown as { push(e: ServerEvent): void }).push({ type: 'error', client_id: null, code, message: 'x' });
+    push('not_found');
+    push('forbidden');
+    await tick();
+    expect(shown()).toEqual(['old']);
+    server.stored = [];
+    push('not_found');
+    await tick();
+    expect(shown()).toEqual([]);
+    await tick(120_000);
+    expect(toasts()).not.toContain('送信できませんでした');
+  });
+
+  it('say nothing of a send that another device deleted, whichever is handled first', async () => {
+    (server as unknown as { push(e: ServerEvent): void }).push({ type: 'error', client_id: 'c-gone', code: 'message_deleted', message: 'このメッセージは削除されています' });
+    await tick();
     expect(toasts()).toEqual([]);
   });
 

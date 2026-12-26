@@ -13,7 +13,8 @@ import { encodeBody, type BodyMode } from './body';
 export type UploadHandle = { promise: Promise<Attachment>; abort: () => void };
 
 export interface UploadApi {
-  upload(file: File, onProgress?: (ratio: number) => void): UploadHandle;
+  /** `clientId` names the file across tries: a server that knows it stores it once */
+  upload(file: File, onProgress?: (ratio: number) => void, clientId?: string): UploadHandle;
 }
 
 /** 進捗の項目（Rust → TS の Channel。順序は Channel が保つ） */
@@ -21,7 +22,7 @@ export type UploadItem = { kind: 'progress'; loaded: number; total: number };
 
 /**
  * 添付の Tauri 実装（契約 §10.1）。バイト列は raw body、メタは x-disnans-args ヘッダー
- * （args: server, devUser, uploadId, fileName, mime, onProgress = Channel の toJSON()）。
+ * （args: server, devUser, uploadId, fileName, mime, clientId, onProgress = Channel の toJSON()）。
  * 中止は api_upload_abort({uploadId}) を送り、呼び出し側へは即 aborted を返す。
  */
 export function createTauriUploadApi(
@@ -31,7 +32,7 @@ export function createTauriUploadApi(
   bodyMode: BodyMode = 'raw',
 ): UploadApi {
   return {
-    upload(file, onProgress) {
+    upload(file, onProgress, clientId) {
       const uploadId = crypto.randomUUID();
       let rejectAbort: (e: Error) => void = () => {};
       const aborted = new Promise<never>((_, rej) => (rejectAbort = rej));
@@ -47,6 +48,7 @@ export function createTauriUploadApi(
           uploadId,
           fileName: file.name,
           mime: file.type || null,
+          clientId: clientId ?? null,
           onProgress: ch.toJSON ? ch.toJSON() : '',
         };
         return await invoke<Attachment>('api_upload_file', encodeBody(body, bodyMode), { headers: argsHeader(args) });

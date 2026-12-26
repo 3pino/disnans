@@ -44,7 +44,7 @@ export function loadSnapshotCanvas(dataUrl: string): Promise<{ canvas: HTMLCanva
       const width = img.naturalWidth;
       const height = img.naturalHeight;
       if (width <= 0 || height <= 0) {
-        reject(new AppError('画像の大きさが分かりません'));
+        reject(new AppError('画像の大きさを取得できません'));
         return;
       }
       const canvas = document.createElement('canvas');

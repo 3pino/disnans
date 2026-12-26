@@ -15,6 +15,7 @@ import { page, unread } from './unread.svelte';
 import { CALL_ERROR_CODES, errorText } from '../errors';
 import { SEND_TEXT, describeEmitError, emitFailureText } from '../sendOutcome';
 import { bootChatTransport } from '../transport/boot';
+import { getServerUrl } from '../config';
 import { failureReason } from '../connection';
 import { CALL_CONTROL_TYPES, CHAT_EVENT_TYPES, isChatEmit, type ChatEmitEvent, type ChatItem, type ChatSendEvent, type ChatTransport } from '../transport/chat';
 import { replyPreviewOf } from '../reply';
@@ -75,6 +76,7 @@ class Client {
     userId: () => this.me?.id ?? null,
     toast: (text) => ui.toast(text, 'error'),
     show: (id, body, editedAt) => this.showBody(id, body, editedAt),
+    restored: (p) => this.addTree(p.client_id, p.body),
   });
   /** チャットの Rust 経路。null のときは、この環境ではチャットを使えない。start() で1回だけ決める */
   private chat: ChatTransport | null = null;
@@ -284,12 +286,16 @@ class Client {
       silent: opts.silent ?? false,
       busy: false,
     });
-    // 本文の木は Rust に作らせて付ける。返るまでは、同じ本文をプレーンに描く
+    this.addTree(clientId, body);
+    this.outbox.post(clientId);
+  }
+
+  /** 本文の木は Rust に作らせて付ける。返るまでは、同じ本文をプレーンに描く */
+  private addTree(clientId: string, body: string): void {
     void markdownTreeOf(body).then((tree) => {
       const p = this.main.pending.find((x) => x.client_id === clientId);
       if (tree && p && p.body === body) p.markdown = tree;
     });
-    this.outbox.post(clientId);
   }
 
   /** 送信できなかったものを、もう一度送る */
@@ -301,9 +307,14 @@ class Client {
     this.outbox.post(clientId);
   }
 
-  /** Takes up messages that were restored after an update */
-  resumeSends(): void {
-    void this.outbox.resume();
+  /** 「取り消す」を押した */
+  discard(clientId: string): void {
+    void this.outbox.discard(clientId);
+  }
+
+  /** The server stores an upload once however often it arrives, so a cut one can be sent again */
+  get uploadsRepeatable(): boolean {
+    return this.outbox.dedupes;
   }
 
   editMessage(msg: Message, body: string): void {
@@ -443,7 +454,7 @@ class Client {
         // 接続ごとの hello と同じ扱い（読み込み直し・購読者への通知）
         this.dispatch({ type: 'hello', me: item.me, users: item.users });
         // After hello, so that the history is being read: what arrived is not written again
-        void this.outbox.connected(item.dedupesClientId === true);
+        void this.outbox.connected(item.dedupesClientId === true, this.me ? JSON.stringify([getServerUrl(), this.me.id]) : undefined);
         break;
       case 'event': {
         if (item.generation < this.chatGeneration) return;
@@ -594,7 +605,9 @@ class Client {
       case 'error': {
         const text = errorText(ev.code, ev.message);
         // 送信の失敗は、仮表示の状態で伝える（受け付けられなかったときは、理由も出す）
-        if (ev.client_id && this.outbox.sendFailed(ev.client_id, ev.code, ev.message)) break;
+        // A send that was posted and then deleted elsewhere has nothing to tell, whether this or the
+        // send's outcome is handled first
+        if (ev.client_id && (this.outbox.sendFailed(ev.client_id, ev.code, ev.message) || ev.code === 'message_deleted')) break;
         if (!ev.client_id && this.outbox.refused(ev.code)) break;
         // 通話の操作の失敗は、通話の状態（call.store）が利用者へ表示する（「通話に参加していません」を出さない）
         if (CALL_ERROR_CODES.has(ev.code)) break;

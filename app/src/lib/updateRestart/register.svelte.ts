@@ -95,8 +95,6 @@ function addMessages(messages: KeptMessage[]): void {
       if (tree && p) p.markdown = tree;
     });
   }
-  // Those that were still waiting go on being sent
-  client.resumeSends();
 }
 
 /** Registers everything with `registry`. The returned function takes it all away (for tests) */
@@ -212,7 +210,7 @@ export function startUpdateRestart(registry: UpdateRestart = updateRestart, stas
   /** Ends the work that quitting cuts off. On Android the app goes on until the install: also called twice there */
   async function interrupt(): Promise<void> {
     composerHandoff.source?.interrupt();
-    // A send still waiting may arrive: unless it can be written again, shown as not known to be posted
+    // A send still waiting may arrive: shown as not known to be posted, without "send again"
     client.timeline().markSentUnknown();
     if (call.joined || call.joining || call.screen?.sharing || call.screen?.starting) {
       await call.leave(true, 'update');
