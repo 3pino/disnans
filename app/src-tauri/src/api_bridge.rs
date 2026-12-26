@@ -12,8 +12,8 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use base64::Engine;
 use disnans_client_core::{
-    MessageSearchQuery, MessagesQuery, ReadFailure, RestClient, ServerUrl, UploadAbortHandle,
-    UploadAbortRegistration, messages_path, search_path, session_path,
+    MessageSearchQuery, MessagesQuery, Probe, ReadFailure, RestClient, ServerUrl,
+    UploadAbortHandle, UploadAbortRegistration, messages_path, search_path, session_path,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -459,6 +459,14 @@ pub async fn create_plugin(args: &CreatePluginArgs, data: &[u8]) -> Result<Value
 #[tauri::command]
 pub async fn api_me(args: Base) -> Result<Value, ReadFailure> {
     read_me(&args).await
+}
+
+/// 接続できないときの、原因の手がかり（画面が表示を決める）
+#[tauri::command]
+pub async fn api_probe(args: Base) -> Result<Probe, ReadFailure> {
+    Ok(client(&args.server, args.dev_user.as_deref())?
+        .probe()
+        .await)
 }
 
 #[tauri::command]

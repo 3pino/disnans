@@ -856,7 +856,7 @@ describe('参加と音声', () => {
     expect(a.toast).toHaveBeenCalledWith('通話が切断されました', 'info');
   });
 
-  it('静かに入り直したときは、再接続したことを 1 回知らせる（接続が戻ったため）', async () => {
+  it('接続が戻って入り直しても、通知しない', async () => {
     const a = makeClient('u1');
     await a.store.join();
     await flush();
@@ -864,8 +864,7 @@ describe('参加と音声', () => {
     a.store.onServerEvent({ type: 'hello' } as never);
     await flush();
     expect(a.store.joined).toBe(true);
-    expect(a.toast).toHaveBeenCalledWith('通話に再接続しました（接続が戻ったため）', 'info');
-    expect(a.toast).toHaveBeenCalledTimes(1);
+    expect(a.toast).not.toHaveBeenCalled();
   });
 
   it('一覧から外れて入り直したときも、再接続を知らせる', async () => {
@@ -1076,7 +1075,7 @@ describe('参加と音声', () => {
     expect(a.sent.filter((e) => e.type === 'call.join').length).toBe(2);
   });
 
-  it('チャットの接続が切れると通話の取りこぼしを知らせ、戻ると入り直して知らせる（参加中だけ）', async () => {
+  it('チャットの接続が切れている間は linkDown（通話のバーの「再接続中」）。通知はしない（参加中だけ）', async () => {
     const a = makeClient('u1');
     a.store.onLink(false);
     expect(a.store.linkDown).toBe(false);
@@ -1085,13 +1084,12 @@ describe('参加と音声', () => {
     await a.store.join();
     a.store.onLink(false);
     expect(a.store.linkDown).toBe(true);
-    expect(a.toast).toHaveBeenCalledTimes(1);
     a.store.onLink(false);
-    expect(a.toast).toHaveBeenCalledTimes(1);
+    expect(a.store.linkDown).toBe(true);
 
     a.store.onLink(true);
     expect(a.store.linkDown).toBe(false);
-    expect(a.toast).toHaveBeenCalledTimes(2);
+    expect(a.toast).not.toHaveBeenCalled();
 
     a.store.leave();
     expect(a.store.linkDown).toBe(false);

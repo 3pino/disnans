@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import MessageItem from './MessageItem.svelte';
   import Button from '@3pino/ui-kit-web/Button.svelte';
+  import Loader from '@3pino/ui-kit-web/Loader.svelte';
   import type { Message } from '../lib/protocol/Message';
   import { dayLabel, sameDay } from '../lib/format';
   import { jumpToMessage } from '../lib/jump';
@@ -48,6 +48,22 @@
     // 上に足した分だけずらして、見ている位置を保つ
     if (scroller) scroller.scrollTop += scroller.scrollHeight - h;
   }
+
+  /** 失敗した分をやり直す（ボタンと、接続が戻ったとき） */
+  function again() {
+    if (!search.olderFailed) {
+      search.retry();
+      return;
+    }
+    search.resume();
+    void loadOlder();
+  }
+
+  onMount(() =>
+    client.subscribeLink((up) => {
+      if (up && search.error) again();
+    }),
+  );
 
   // 新しい検索の結果が来たら一番下（新しい側）から見せる
   $effect(() => {
@@ -155,12 +171,12 @@
     <div class="search-results-content" bind:this={content}>
       {#if search.error}
         <div class="search-results-note search-results-error">
-          検索できませんでした（{search.error}）
-          <Button onclick={() => (search.hits.length > 0 ? void loadOlder() : search.retry())}>再試行</Button>
+          検索できませんでした
+          <Button onclick={again}>再試行</Button>
         </div>
       {/if}
       {#if search.loadingOlder}
-        <div class="search-results-note"><LoaderCircle size={18} class="spin" /></div>
+        <div class="search-results-note"><Loader /></div>
       {:else if search.hits.length > 0 && !search.hasMore}
         <div class="search-results-note">これより古い結果はありません</div>
       {/if}
@@ -189,12 +205,12 @@
         <!-- 入力が空のときは何も出さない -->
       {:else if search.hits.length === 0 && !search.error}
         {#if search.loading || search.shown !== search.query.trim()}
-          <div class="search-results-note"><LoaderCircle size={18} class="spin" />&nbsp;検索中</div>
+          <div class="search-results-note"><Loader label="検索中" /></div>
         {:else}
           <div class="search-results-note">「{search.shown}」に一致するメッセージはありません</div>
         {/if}
       {:else if search.loading}
-        <div class="search-results-note"><LoaderCircle size={18} class="spin" />&nbsp;検索中</div>
+        <div class="search-results-note"><Loader label="検索中" /></div>
       {/if}
     </div>
   </div>

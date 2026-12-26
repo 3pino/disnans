@@ -1,5 +1,6 @@
 import { api } from '../api';
 import { failureReason, isConnectionFailure } from '../connection';
+import { commandErrorForLog, numbered } from '../logSafe';
 import type { Message } from '../protocol/Message';
 import type { Reaction } from '../protocol/Reaction';
 import type { Block } from '../markdown';
@@ -78,6 +79,8 @@ export class Timeline {
     } catch (e) {
       this.error = failureReason(e);
       this.errorIsConnection = isConnectionFailure(e);
+      // 画面には出さず、診断の記録に残す
+      console.warn(numbered(`[chat] history failed: ${commandErrorForLog(e)}`));
     } finally {
       this.loading = false;
     }

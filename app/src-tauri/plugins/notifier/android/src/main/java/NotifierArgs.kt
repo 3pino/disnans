@@ -30,6 +30,12 @@ class ReadImageArgs {
 }
 
 @InvokeArg
+class OpenSettingsArgs {
+  /** `network` か `time` */
+  lateinit var target: String
+}
+
+@InvokeArg
 class SetAudioOutputArgs {
   lateinit var id: String
 }

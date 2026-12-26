@@ -6,6 +6,7 @@
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import X from '@lucide/svelte/icons/x';
   import Button from '@3pino/ui-kit-web/Button.svelte';
+  import Loader from '@3pino/ui-kit-web/Loader.svelte';
   import RecentThumb from './RecentThumb.svelte';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
   import {
@@ -154,7 +155,7 @@
       </button>
     {/each}
     {#if loading}
-      <p class="muted attach-panel-empty">読み込み中</p>
+      <div class="attach-panel-empty"><Loader center /></div>
     {:else if failed}
       <div class="attach-panel-empty attach-panel-error" role="alert">
         <p>最近の画像を読み込めませんでした</p>

@@ -185,10 +185,16 @@ describe('ネイティブの状態を画面へ写す（判断はネイティブ�
   it('同じエラーは一度だけ知らせる。kick は外された人の名前で知らせる', async () => {
     const session = await joined(h);
     const err = { code: 'network', message: 'http://secret.example/x' };
+    const failures = () => h.toast.mock.calls.filter((c) => c[0] === '通話でエラーが発生しました');
+    // While it is being retried, the call bar says so
     h.port.pushState(snap({ session, phase: 'recovering', linkUp: false, peer: 'p-self', generation: 2, seq: 8, error: err }));
-    h.port.pushState(snap({ session, phase: 'recovering', linkUp: false, peer: 'p-self', generation: 2, seq: 9, error: err }));
     await flush();
-    expect(h.toast.mock.calls.filter((c) => c[0] === '通話でエラーが発生しました')).toHaveLength(1);
+    expect(failures()).toHaveLength(0);
+    expect(h.store.linkDown).toBe(true);
+    h.port.pushState(snap({ session, phase: 'joined', peer: 'p-self', generation: 2, seq: 9, error: err }));
+    h.port.pushState(snap({ session, phase: 'joined', peer: 'p-self', generation: 2, seq: 10, error: err }));
+    await flush();
+    expect(failures()).toHaveLength(1);
     h.port.pushState(snap({ session, phase: 'idle', peer: null, generation: 3, seq: 0, error: { code: 'kicked', message: '', by: 'u1' } }));
     await flush();
     expect(h.toast).toHaveBeenCalledWith('たろうさんに通話から外されました', 'info');

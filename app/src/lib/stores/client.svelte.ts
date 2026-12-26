@@ -28,7 +28,7 @@ import { numbered } from '../logSafe';
 
 type Listener = (ev: ServerEvent) => void;
 
-/** チャットの接続の状態（画面の接続バナーと、通話の判断に使う） */
+/** チャットの接続の状態（接続の表示と、通話の判断に使う） */
 export type LinkStatus = 'connecting' | 'open' | 'closed';
 
 /** 添付の変更を読み直すまでの待ち時間（ms） */
@@ -56,7 +56,7 @@ class Client {
   me = $state<User | null>(null);
   users = $state<Record<string, User>>({});
   status = $state<LinkStatus>('connecting');
-  /** つながらない原因の 1 行（接続バナーの診断用）。つながったら消す */
+  /** つながらない原因の 1 行（診断の記録用。画面には出さない）。つながったら消す */
   linkReason = $state<string | null>(null);
   /** 最初の hello を受け取ったか */
   ready = $state(false);
@@ -88,8 +88,6 @@ class Client {
   /** Rust 経路で、チャットに接続できていない（終端の失敗のあと、一定間隔で再試行する） */
   chatDown = $state(false);
   private chatRetry: ReturnType<typeof setTimeout> | null = null;
-  /** この不通の間に toast 済みか（再試行のたびに toast しないため） */
-  private chatToasted = false;
   /** 送信中の chat_emit の概算バイト数（bufferedAmount の近似に使う） */
   private chatEmitBytes = 0;
 
@@ -118,7 +116,7 @@ class Client {
     }
   }
 
-  /** 接続の状態（バナーなど）。open / 切れた の変化を購読者（通話など）へ通知する */
+  /** 接続の状態の変化（open / 切れた）を購読者（通話、接続の表示など）へ通知する */
   subscribeLink(fn: (up: boolean) => void): () => void {
     this.linkListeners.add(fn);
     return () => this.linkListeners.delete(fn);
@@ -373,22 +371,20 @@ class Client {
       await chat.start((item) => this.onChatItem(item));
       if (this.chatState === 'starting') this.chatState = 'started';
       this.chatDown = false;
-      this.chatToasted = false;
     } catch (e) {
       this.chatFailed(e);
     }
   }
 
-  /** 接続できない（終端の失敗を含む）。最初の1回だけ toast し、以後は CHAT_RETRY_MS ごとに再試行する */
-  private chatFailed(e: unknown, prefix = 'チャットに接続できませんでした'): void {
+  /**
+   * 接続できない（終端の失敗を含む）。CHAT_RETRY_MS ごとに再試行する。原因の表示は stores/outage。
+   * 例外の文は、画面に出さず、診断の記録に残す（setLink）
+   */
+  private chatFailed(e: unknown): void {
     this.linkReason = failureReason(e);
     this.chatState = 'failed';
     this.chatDown = true;
     this.setLink('closed');
-    if (!this.chatToasted) {
-      this.chatToasted = true;
-      ui.toast(`${prefix}: ${e instanceof Error ? e.message : String(e)}`, 'error');
-    }
     this.scheduleChatRetry();
   }
 
@@ -436,7 +432,6 @@ class Client {
   private onChatItem(item: ChatItem): void {
     this.chatState = 'started';
     this.chatDown = false;
-    this.chatToasted = false;
     this.clearChatRetry();
     switch (item.kind) {
       case 'connecting':
@@ -462,7 +457,7 @@ class Client {
       case 'gap':
         if (item.generation < this.chatGeneration) return;
         if (item.reason === 'lagged') {
-          // 接続は続いている（受信の取りこぼしだけ）。つながっているのでバナーは出さず、読み直して埋める
+          // 接続は続いている（受信の取りこぼしだけ）。つながっているので、読み直して埋める
           this.setLink('open');
           this.refreshAfterGap();
           void this.outbox.lost();
@@ -472,7 +467,7 @@ class Client {
         }
         break;
       case 'failed':
-        this.chatFailed(item.reason, 'チャットの接続が止まりました');
+        this.chatFailed(item.reason);
         break;
     }
   }

@@ -1,8 +1,12 @@
 // Video thumbnails kept on the device (IndexedDB), so that a video is read once. A video that no picture could be made
 // of is remembered too, so that it is not read again each time the app starts.
 
-/** A picture, or when it was found that none can be made */
-export type StoredThumb = { picture: Blob } | { failedAt: number };
+/** The size of the video itself (as it is shown: after its rotation), which gives its box its shape */
+export type VideoSize = { width: number; height: number };
+/** The first frame, scaled down, and the size of the video it is from */
+export type Thumb = VideoSize & { picture: Blob };
+/** A thumbnail, or when it was found that none can be made */
+export type StoredThumb = Thumb | { failedAt: number };
 
 export type ThumbStore = {
   get(key: string): Promise<StoredThumb | undefined>;
@@ -15,7 +19,7 @@ const STORE = 'thumbs';
 export const STORE_MAX = 500;
 
 // The picture is kept as bytes and a type: not every WebView keeps a Blob in IndexedDB
-type Row = { bytes?: ArrayBuffer; type?: string; failedAt?: number; at: number };
+type Row = { bytes?: ArrayBuffer; type?: string; width?: number; height?: number; failedAt?: number; at: number };
 
 function done<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -68,7 +72,8 @@ export const thumbStore: ThumbStore = {
     if (typeof indexedDB === 'undefined') return undefined;
     try {
       const row = (await run('readonly', (store) => done(store.get(key)))) as Row | undefined;
-      if (row?.bytes) return { picture: new Blob([row.bytes], { type: row.type }) };
+      // A picture kept without the size of its video (v0.2.100-beta.1) is made again
+      if (row?.bytes && row.width && row.height) return { picture: new Blob([row.bytes], { type: row.type }), width: row.width, height: row.height };
       return row?.failedAt ? { failedAt: row.failedAt } : undefined;
     } catch (e) {
       console.warn('[video] cannot read a kept thumbnail', e);
@@ -80,7 +85,7 @@ export const thumbStore: ThumbStore = {
     try {
       const row: Row =
         'picture' in value
-          ? { bytes: await value.picture.arrayBuffer(), type: value.picture.type, at: Date.now() }
+          ? { bytes: await value.picture.arrayBuffer(), type: value.picture.type, width: value.width, height: value.height, at: Date.now() }
           : { failedAt: value.failedAt, at: Date.now() };
       await run('readwrite', async (store) => {
         await done(store.put(row, key));

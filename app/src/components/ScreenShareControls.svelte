@@ -32,7 +32,7 @@
       icon={sharingScreen ? MonitorOff : Monitor}
       iconSize={22}
       disabled={busy}
-      aria-busy={screen.starting}
+      busy={screen.starting}
       onclick={() => void screen.toggleScreen()}
     />
   {/if}

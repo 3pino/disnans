@@ -17,7 +17,7 @@ const { client } = await import('../stores/client.svelte');
 const { reply } = await import('../stores/reply.svelte');
 const { ui } = await import('../stores/ui.svelte');
 const { composerHandoff, editHandoff } = await import('./handoff.svelte');
-const { startUpdateRestart } = await import('./register.svelte');
+const { holdForReload, startUpdateRestart } = await import('./register.svelte');
 const { pluginUploads } = await import('./uploads.svelte');
 
 type Saved = { state: Record<string, unknown> | null; keep: Record<string, unknown> | null };
@@ -486,6 +486,47 @@ describe('saving and restoring', () => {
     start(undefined, stash);
     await settle();
     expect(composerHandoff.restored!.files.map((f) => f.name)).toEqual(['a.png']);
+  });
+
+  it('brings back the reply, the edit and the files after a reload for another address, only once', async () => {
+    const stash = memoryStash();
+    start(undefined, stash);
+    await settle();
+    client.timeline().messages = [posted];
+    reply.set(posted);
+    ui.editing = 'm1';
+    openEditor('m1', () => 'changed');
+    composerWithFile(stash);
+
+    const commit = await holdForReload();
+    // This run does not put them back to itself
+    await settle();
+    expect(composerHandoff.restored).toBeNull();
+    commit();
+
+    freshApp();
+    start(undefined, stash);
+    await settle();
+    expect(reply.get()?.id).toBe('m1');
+    expect(ui.editing).toBe('m1');
+    expect(editHandoff.restored).toEqual({ id: 'm1', body: 'changed' });
+    expect(composerHandoff.restored!.files.map((f) => f.name)).toEqual(['a.png']);
+    composerHandoff.restored!.taken();
+    await settle();
+
+    freshApp();
+    start(undefined, stash);
+    await settle();
+    expect(reply.get()).toBeNull();
+    expect(composerHandoff.restored).toBeNull();
+  });
+
+  it('does not reload while a file of the composer is not written', async () => {
+    start();
+    await settle();
+    const fail = () => Promise.reject(new Error('not put aside'));
+    composerHandoff.connect({ busy: false, files: '', interrupt: () => {}, save: fail, snapshot: fail });
+    await expect(holdForReload()).rejects.toThrow('添付の未保存');
   });
 
   it('keeps what was typed for another user until that one is connected, however the address is written', async () => {

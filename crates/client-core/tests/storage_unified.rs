@@ -70,6 +70,19 @@ impl Env {
         LocalStore::open_at(self.temp.path()).unwrap()
     }
 
+    /// An older version saves a server address: its `config.json`, byte for byte
+    fn old_saves_server(&self, url: &str) {
+        self.write("config/config.json", &old_config(url));
+    }
+
+    /// The user edits the address in `settings.jsonc`
+    fn edit_settings_server(&self, url: &str) {
+        self.write(
+            ".3pino-works/disnans/settings.jsonc",
+            &format!(r#"{{"schemaVersion":1,"server_url":"{url}"}}"#),
+        );
+    }
+
     fn write(&self, relative: &str, text: &str) {
         let path = self.path(relative);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -173,6 +186,10 @@ impl Env {
     }
 }
 
+fn old_config(url: &str) -> String {
+    format!(r#"{{"schema_version":1,"server_url":"{url}"}}"#)
+}
+
 fn files(dir: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for entry in fs::read_dir(dir).unwrap() {
@@ -254,7 +271,7 @@ fn the_data_of_a_previous_version_moves_and_the_old_files_stay() {
 
     let store = env.open();
     assert_eq!(store.notice(), None);
-    assert_eq!(store.settings_path(), Some(env.unified("settings.jsonc")));
+    assert_eq!(store.logs_dir(), Some(env.unified("logs")));
     assert_eq!(store.server_setting().unwrap(), value(SERVER));
     assert_eq!(
         store.load_draft_state(&key("u1")).unwrap(),
@@ -270,7 +287,6 @@ fn the_data_of_a_previous_version_moves_and_the_old_files_stay() {
         !store.import_draft_if_missing(&key("u2"), "stale").unwrap(),
         "a cleared draft is not brought back"
     );
-    assert!(!store.import_server_url_if_missing("localhost:1").unwrap());
 
     assert_eq!(
         env.json(".3pino-works/disnans/settings.jsonc"),
@@ -320,32 +336,29 @@ fn a_fresh_install_writes_the_new_folder_and_the_copy_that_others_read() {
     let tauri = store.device_id(Surface::Tauri).unwrap();
     assert_eq!(env.open().device_id(Surface::Tauri).unwrap(), tauri);
 
-    store.set_server_url(Some("host:8100/disnans")).unwrap();
     store.save_draft(&key("u1"), Some("hello")).unwrap();
 
-    assert_eq!(
-        env.json(".3pino-works/disnans/settings.jsonc"),
-        json!({"schemaVersion": 1, "server_url": SERVER})
-    );
-    // Byte for byte what released versions and Fixplor read
-    assert_eq!(
-        env.text("config/config.json"),
-        r#"{"schema_version":1,"server_url":"http://host:8100/disnans"}"#
-    );
     assert_eq!(env.old().device_id(Surface::Tauri).unwrap(), tauri);
     assert!(env.unified(&format!("drafts/{DRAFT_U1}")).is_file());
 }
 
 #[test]
-fn a_value_imported_from_the_webview_is_written_to_both() {
+fn a_hand_edited_address_is_copied_for_older_versions_byte_for_byte() {
+    let env = Env::new();
+    let store = env.open();
+    env.edit_settings_server(SERVER);
+    assert_eq!(store.server_setting().unwrap(), value(SERVER));
+    // What released versions and Fixplor read
+    assert_eq!(env.text("config/config.json"), old_config(SERVER));
+}
+
+#[test]
+fn a_draft_imported_from_the_webview_is_written_to_both() {
     let env = Env::new();
     // A previous version has run here (it made the folders), but saved nothing in them
     env.old();
     let store = env.open();
-    assert!(store.import_server_url_if_missing(SERVER).unwrap());
     assert!(store.import_draft_if_missing(&key("u1"), "legacy").unwrap());
-    assert_eq!(store.server_setting().unwrap(), value(SERVER));
-    assert_eq!(env.old().server_url().unwrap().as_deref(), Some(SERVER));
     assert_eq!(
         env.old().load_draft(&key("u1")).unwrap().as_deref(),
         Some("legacy")
@@ -360,11 +373,11 @@ fn a_move_that_fails_keeps_the_old_folders_and_is_tried_again() {
 
     let store = env.open();
     assert!(store.notice().is_some());
-    assert_eq!(store.settings_path(), None);
+    assert_eq!(store.logs_dir(), None);
     assert_eq!(store.server_url().unwrap().as_deref(), Some(SERVER));
     assert!(store.device_id(Surface::Tauri).is_err(), "no new device");
     assert_eq!(env.text("config/devices.json"), "{broken");
-    store.set_server_url(Some("changed:1")).unwrap();
+    env.old_saves_server("http://changed:1");
     store.save_draft(&key("u1"), Some("while failed")).unwrap();
     assert!(!env.unified("settings.jsonc").exists());
     assert!(!env.unified("local/migration-state.json").exists());
@@ -423,10 +436,10 @@ fn a_move_whose_files_cannot_be_placed_is_tried_again() {
 
     let store = env.open();
     assert!(store.notice().is_some());
-    assert_eq!(store.settings_path(), None);
+    assert_eq!(store.logs_dir(), None);
     assert!(!env.unified("local/migration-state.json").exists());
     // The old folders are in use, and what changes there is what moves the next time
-    store.set_server_url(Some("later:1")).unwrap();
+    env.old_saves_server("http://later:1");
     env.age();
     store.save_draft(&key("u1"), Some("later")).unwrap();
 
@@ -523,7 +536,7 @@ fn android_tries_a_failed_move_once_a_run_too() {
     env.write("config/devices.json", r#"{"schema_version":1,"ids":{}}"#);
     let store = LocalStore::open_android(env.temp.path()).unwrap();
     assert!(store.notice().is_some());
-    assert_eq!(store.settings_path(), None);
+    assert_eq!(store.logs_dir(), None);
 }
 
 #[test]
@@ -546,7 +559,7 @@ fn default_locations_subprocess() {
     };
     let root = PathBuf::from(root);
     let store = LocalStore::open_default().unwrap();
-    assert_eq!(store.settings_path(), None);
+    assert_eq!(store.logs_dir(), None);
     match std::env::var("DISNANS_DEFAULTS_TEST_CASE")
         .unwrap()
         .as_str()
@@ -561,8 +574,12 @@ fn default_locations_subprocess() {
             .unwrap();
             let store = LocalStore::open_default().unwrap();
             assert!(store.notice().is_some());
-            assert_eq!(store.settings_path(), None);
-            store.set_server_url(Some("changed:1")).unwrap();
+            assert_eq!(store.logs_dir(), None);
+            fs::write(
+                root.join("appdata/disnans/config.json"),
+                old_config("http://changed:1"),
+            )
+            .unwrap();
             store.save_draft(&key("u1"), Some("while failed")).unwrap();
             assert!(!root.join("works/disnans/settings.jsonc").exists());
             assert!(
@@ -572,7 +589,6 @@ fn default_locations_subprocess() {
             );
         }
         "override" => {
-            store.set_server_url(Some("host:1")).unwrap();
             store.save_draft(&key("u1"), Some("a")).unwrap();
             store.device_id(Surface::Tauri).unwrap();
         }
@@ -589,20 +605,22 @@ fn broken_settings_are_not_overwritten() {
     store.server_url().unwrap();
     let broken = "{ \"server_url\": \"http://x\" ";
     fs::write(env.unified("settings.jsonc"), broken).unwrap();
+    // What an older version saves since is not copied over the broken file
+    env.old_saves_server("http://other:1");
 
     assert!(matches!(
         store.server_setting(),
         Err(StoreError::Settings { .. })
     ));
-    assert!(store.settings_error().is_some());
-    assert!(store.set_server_url(Some("other:1")).is_err());
-    assert!(store.import_server_url_if_missing("other:1").is_err());
     assert_eq!(
         fs::read_to_string(env.unified("settings.jsonc")).unwrap(),
         broken
     );
     assert_eq!(store.last_known_server().as_deref(), Some(SERVER));
-    assert_eq!(env.old().server_url().unwrap().as_deref(), Some(SERVER));
+    assert_eq!(
+        env.old().server_url().unwrap().as_deref(),
+        Some("http://other:1")
+    );
     // The rest keeps working
     assert_eq!(store.device_id(Surface::Tauri).unwrap(), TAURI_ID);
     store.save_draft(&key("u1"), Some("still")).unwrap();
@@ -610,7 +628,6 @@ fn broken_settings_are_not_overwritten() {
     for unreadable in ["", r#"{"schemaVersion":2}"#, r#"{"server_url":5}"#] {
         fs::write(env.unified("settings.jsonc"), unreadable).unwrap();
         assert!(store.server_setting().is_err(), "{unreadable:?}");
-        assert!(store.set_server_url(None).is_err(), "{unreadable:?}");
         assert_eq!(
             fs::read_to_string(env.unified("settings.jsonc")).unwrap(),
             unreadable
@@ -664,7 +681,12 @@ fn settings_edited_by_hand_apply_and_keep_their_comments() {
         Some("http://other:8100/disnans")
     );
 
-    store.set_server_url(Some("third:1")).unwrap();
+    // An older version's change is written into the file
+    env.old_saves_server("http://third:1");
+    assert_eq!(
+        store.server_url().unwrap().as_deref(),
+        Some("http://third:1")
+    );
     let text = fs::read_to_string(env.unified("settings.jsonc")).unwrap();
     assert!(text.starts_with("// mine\n"), "{text}");
     assert!(text.contains("\"http://third:1\", // home"), "{text}");
@@ -681,7 +703,8 @@ fn what_an_older_version_changes_is_taken_over_item_by_item() {
     let env = Env::new();
     env.previous_version();
     let store = env.open();
-    store.set_server_url(Some("new:1")).unwrap();
+    env.edit_settings_server("http://new:1");
+    store.server_url().unwrap();
     store
         .save_draft(&key("u1"), Some("from the new one"))
         .unwrap();
@@ -717,7 +740,7 @@ fn what_an_older_version_changes_is_taken_over_item_by_item() {
 
     // Then the server only
     env.age();
-    env.old().set_server_url(Some("old:2")).unwrap();
+    env.old_saves_server("http://old:2");
     let store = env.open();
     assert_eq!(store.server_url().unwrap().as_deref(), Some("http://old:2"));
     assert_eq!(
@@ -737,7 +760,7 @@ fn an_older_version_saving_what_it_had_does_not_undo_a_hand_edit() {
     );
     env.age();
     // Written later, but with what both sides held before the edit
-    env.old().set_server_url(Some(SERVER)).unwrap();
+    env.old_saves_server(SERVER);
 
     assert_eq!(
         env.open().server_url().unwrap().as_deref(),
@@ -754,12 +777,7 @@ fn when_both_sides_change_the_server_the_newer_one_is_used() {
     let env = Env::new();
     env.previous_version();
     env.open().server_url().unwrap();
-    let edit = |server: &str| {
-        env.write(
-            ".3pino-works/disnans/settings.jsonc",
-            &format!(r#"{{"schemaVersion":1,"server_url":"{server}"}}"#),
-        );
-    };
+    let edit = |server: &str| env.edit_settings_server(server);
     let both = |expected: &str| {
         assert_eq!(env.open().server_url().unwrap().as_deref(), Some(expected));
         assert_eq!(env.old().server_url().unwrap().as_deref(), Some(expected));
@@ -771,10 +789,10 @@ fn when_both_sides_change_the_server_the_newer_one_is_used() {
 
     edit("http://new:1");
     env.age();
-    env.old().set_server_url(Some("old:2")).unwrap();
+    env.old_saves_server("http://old:2");
     both("http://old:2");
 
-    env.old().set_server_url(Some("old:3")).unwrap();
+    env.old_saves_server("http://old:3");
     env.age();
     edit("http://new:4");
     both("http://new:4");
@@ -789,7 +807,7 @@ fn a_copy_that_cannot_be_written_keeps_the_new_value_and_is_made_later() {
     let config = Unwritable::new(&env.path("config/config.json"));
     let drafts = Unwritable::new(&env.path(&format!("data/drafts/{DRAFT_U1}")));
 
-    store.set_server_url(Some("new:1")).unwrap();
+    env.edit_settings_server("http://new:1");
     store.save_draft(&key("u1"), Some("new text")).unwrap();
     assert_eq!(store.server_url().unwrap().as_deref(), Some("http://new:1"));
     assert_eq!(
@@ -935,8 +953,8 @@ fn android_keeps_the_unified_folder_under_files_dir() {
     let store = LocalStore::open_android(env.temp.path()).unwrap();
     assert_eq!(store.notice(), None);
     assert_eq!(
-        store.settings_path(),
-        Some(env.path("files/3pino-works/disnans/settings.jsonc"))
+        store.logs_dir(),
+        Some(env.path("files/3pino-works/disnans/logs"))
     );
     assert_eq!(store.server_url().unwrap().as_deref(), Some(SERVER));
     assert_eq!(store.device_id(Surface::Tauri).unwrap(), TAURI_ID);

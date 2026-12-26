@@ -61,6 +61,11 @@ export class HeldStore {
   }
 }
 
+/** Written for the next start only (a reload of the app): this run does not put them back */
+export function holdForNextStart(entries: Held[]): void {
+  write(HELD_KEY, [...read<Held[]>(HELD_KEY, []), ...entries]);
+}
+
 type Closable = 'reply' | 'edit';
 // `saves` numbers the saves. Per message, the last save before its reply or edit was closed: the data of that save and
 // of earlier ones is out of date for it. A later save can fail and leave such data, so nothing is dropped on saving

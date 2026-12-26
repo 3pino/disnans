@@ -17,6 +17,8 @@ class MessageSearch {
   loadingOlder = $state(false);
   error = $state<string | null>(null);
   hasMore = $state(false);
+  /** 古い結果の読み足しが失敗した */
+  olderFailed = false;
   private seq = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -36,6 +38,7 @@ class MessageSearch {
     this.seq++;
     this.loadingOlder = false;
     this.error = null;
+    this.olderFailed = false;
     if (!q) {
       this.raw = [];
       this.shown = '';
@@ -51,6 +54,7 @@ class MessageSearch {
     const mine = ++this.seq;
     this.loading = true;
     this.error = null;
+    this.olderFailed = false;
     try {
       const page = await api.searchMessages({ q, before: null, limit: SEARCH_PAGE });
       if (mine !== this.seq) return;
@@ -71,6 +75,13 @@ class MessageSearch {
     if (q) void this.run(q);
   }
 
+  /** 読み足しの失敗を取り消して、もう一度 loadOlder できるようにする */
+  resume(): void {
+    this.olderFailed = false;
+    this.error = null;
+    this.hasMore = true;
+  }
+
   /** さらに古い結果を足す */
   async loadOlder(): Promise<void> {
     const oldest = this.raw.at(-1);
@@ -87,6 +98,7 @@ class MessageSearch {
       if (mine !== this.seq) return;
       this.error = e instanceof Error ? e.message : String(e);
       this.hasMore = false;
+      this.olderFailed = true;
     } finally {
       if (mine === this.seq) this.loadingOlder = false;
     }
@@ -103,6 +115,7 @@ class MessageSearch {
     this.loadingOlder = false;
     this.error = null;
     this.hasMore = false;
+    this.olderFailed = false;
   }
 }
 

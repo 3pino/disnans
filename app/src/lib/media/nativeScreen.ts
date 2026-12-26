@@ -144,7 +144,7 @@ function retireCapture(owner: object): Promise<void> {
   const run = current;
   run.pending = invokeCapture(run.backend, 'stop', run.backend === 'android' ? { captureId: run.seq } : undefined)
     .then(() => { if (retirement === run) retirement = null; })
-    .catch(() => { throw new MediaError('stop_unconfirmed', '画面の取得の停止を確認できません。もう一度停止してください'); })
+    .catch(() => { throw new MediaError('stop_unconfirmed', '画面の取得の停止を確認できません。再度停止してください'); })
     .finally(() => { run.pending = null; });
   return run.pending;
 }
@@ -174,7 +174,7 @@ function capturePort(): ScreenCapturePort {
     const mine = ++request;
     if (capturing) await retireCapture(owner);
     else if (retirement?.owner === owner) {
-      if (!retirement.pending) throw new MediaError('stop_unconfirmed', '画面の取得の停止を確認できません。もう一度停止してください');
+      if (!retirement.pending) throw new MediaError('stop_unconfirmed', '画面の取得の停止を確認できません。再度停止してください');
       await retirement.pending;
     }
     if (mine !== request) throw new DOMException('画面の共有は終了しました', 'AbortError');

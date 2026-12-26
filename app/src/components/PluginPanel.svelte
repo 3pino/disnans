@@ -1,6 +1,7 @@
 <script lang="ts">
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import X from '@lucide/svelte/icons/x';
+  import Loader from '@3pino/ui-kit-web/Loader.svelte';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
   import Icon from '@3pino/ui-kit-web/Icon.svelte';
   import { ui } from '../lib/stores/ui.svelte';
@@ -85,7 +86,7 @@
   {#if error}
     <div class="plugin-panel-status muted">{error}</div>
   {:else if opening}
-    <div class="plugin-panel-status muted">読み込み中…</div>
+    <div class="plugin-panel-status"><Loader center /></div>
   {/if}
   <div class="scroll plugin-panel-body" bind:this={containerEl}></div>
 </div>

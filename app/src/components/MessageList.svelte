@@ -1,15 +1,15 @@
 <script lang="ts">
   import { tick, untrack, type Snippet } from 'svelte';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
-  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import MessageItem from './MessageItem.svelte';
   import Button from '@3pino/ui-kit-web/Button.svelte';
+  import Loader from '@3pino/ui-kit-web/Loader.svelte';
   import type { Message } from '../lib/protocol/Message';
   import type { Timeline } from '../lib/stores/timeline.svelte';
   import { dayLabel, sameDay } from '../lib/format';
-  import { CONNECTION_HINT } from '../lib/connection';
   import { isContinuation } from '../lib/messageRows';
   import { JUMP_EVENT } from '../lib/jump';
+  import { PLACE_KEPT_EVENT } from '../lib/keepPlace';
   import { ui } from '../lib/stores/ui.svelte';
   import { client } from '../lib/stores/client.svelte';
   import { firstUnread, page, registerUnreadView, takePendingJump, unread } from '../lib/stores/unread.svelte';
@@ -107,11 +107,20 @@
   async function loadOlder() {
     if (!scroller || timeline.loadingOlder || !timeline.hasMore || !timeline.loaded) return;
     anchor = null;
-    const h = scroller.scrollHeight;
-    await timeline.loadOlder();
-    await tick();
-    // 上に足した分だけずらして、見ている位置を保つ
-    if (scroller) scroller.scrollTop += scroller.scrollHeight - h;
+    const el = scroller;
+    const h = el.scrollHeight;
+    // 読み込みの間に、動画の枠がすでにずらした分（lib/keepPlace）は、ここでは数えない
+    let kept = 0;
+    const count = (e: Event) => (kept += (e as CustomEvent<number>).detail);
+    el.addEventListener(PLACE_KEPT_EVENT, count);
+    try {
+      await timeline.loadOlder();
+      await tick();
+      // 上に足した分だけずらして、見ている位置を保つ
+      el.scrollTop += el.scrollHeight - h - kept;
+    } finally {
+      el.removeEventListener(PLACE_KEPT_EVENT, count);
+    }
   }
 
   // 別のメッセージへ移動する（検索の結果・返信の引用）。下に張り付いたままだと、移動の途中で下へ戻されてしまう
@@ -285,18 +294,13 @@
   <div class="message-list-content" bind:this={content}>
     {#if header}{@render header()}{/if}
     {#if timeline.loadingOlder || (timeline.loading && !timeline.loaded)}
-      <div class="message-list-loading"><LoaderCircle size={18} class="spin" /></div>
+      <div class="message-list-loading"><Loader /></div>
     {:else if timeline.loaded && !timeline.hasMore && !header}
       <div class="message-list-start">ここが始まりです</div>
     {/if}
     {#if timeline.error && !timeline.loaded}
       <div class="message-list-error" role="alert">
-        {#if timeline.errorIsConnection}
-          <p>{CONNECTION_HINT}</p>
-          <p class="message-list-error-reason selectable">原因: {timeline.error}</p>
-        {:else}
-          <p>読み込めませんでした（{timeline.error}）</p>
-        {/if}
+        <p>{timeline.errorIsConnection ? 'サーバーに接続できません' : '読み込めませんでした'}</p>
         <div class="message-list-error-actions">
           <Button onclick={() => timeline.load()}>再試行</Button>
         </div>
@@ -366,11 +370,6 @@
   }
   .message-list-error p {
     margin: 0;
-  }
-  .message-list-error-reason {
-    color: var(--text-muted);
-    font-size: var(--fs-sm);
-    overflow-wrap: anywhere;
   }
   .message-list-error-actions {
     display: flex;

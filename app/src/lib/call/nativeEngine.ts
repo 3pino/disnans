@@ -267,21 +267,23 @@ export class NativeCallEngine implements CallEngine {
     h.selfSpeaking = !!m.speaking[''];
     if (!m.joined && !m.joining) h.dropEmits();
     else if (!wasListed && h.listed) h.flushEmits();
-    this.reportError(snap.error);
+    this.reportError(snap.error, snap.phase);
     h.refresh();
   }
 
   /** 同じエラーの通知は一度のみ。文章（ネイティブの説明）は出さず、固定の短いコードだけを使う */
-  private reportError(e: NativeError | null): void {
+  private reportError(e: NativeError | null, phase: NativeSnapshot['phase']): void {
     const code = e ? safeCode(e.code) : '';
-    const key = e ? `${code}|${e.by ?? ''}` : '';
+    // While the native side connects again, the call bar says so; the same code is told if it then gives up
+    const retrying = phase === 'recovering';
+    const key = e ? `${retrying}|${code}|${e.by ?? ''}` : '';
     if (key === this.lastError) return;
     this.lastError = key;
     if (!e) return;
     if (code === 'kicked') this.h.deps.toast(`${this.h.deps.nameOf(e.by ?? '')}さんに通話から外されました`, 'info');
     else {
       console.warn(`[call] an error in the call: ${code}`);
-      this.h.deps.toast('通話でエラーが発生しました', 'error');
+      if (!retrying) this.h.deps.toast('通話でエラーが発生しました', 'error');
     }
   }
 

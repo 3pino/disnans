@@ -54,6 +54,7 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
   private val display = NotifierDisplay(bridge)
   private val call = NotifierCall(bridge)
   private val notifications = NotifierNotify(bridge)
+  private val connection = NotifierConnection(bridge)
 
   override fun load(webView: WebView) {
     this.webView = webView
@@ -179,6 +180,14 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
   /** 通話の参加時に JS から呼ぶ（裏に回ったとき WebView を動かし続けるか） */
   @Command
   fun setKeepWebView(invoke: Invoke) = display.setKeepWebView(invoke)
+
+  // ---- 接続できないとき ----
+
+  @Command
+  fun connectionFacts(invoke: Invoke) = connection.facts(invoke)
+
+  @Command
+  fun openSettings(invoke: Invoke) = connection.openSettings(invoke)
 
   // ---- 通知（常駐・許可・開いた先・電池） ----
 
