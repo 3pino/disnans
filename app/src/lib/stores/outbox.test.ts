@@ -8,6 +8,7 @@ import type { User } from '../protocol/User';
 import type { ChatEmitEvent, ChatItem, ChatTransport, MessageDraft, SendOutcome } from '../transport/chat';
 
 const ME: User = { id: 'me', login_name: 'me', display_name: 'Me', avatar_url: null, created_at: 0 };
+const CAROL: User = { ...ME, id: 'carol', login_name: 'carol', display_name: 'Carol' };
 
 /** What the device keeps, across the runs of the app */
 const device = vi.hoisted(() => new Map<string, string>());
@@ -34,6 +35,11 @@ type Stored = Message & { clientId: string };
 /** The server's data outlives its connections (a restart keeps it) */
 class Server implements ChatTransport {
   dedupes = true;
+  /** Who the next connection is */
+  me = ME;
+  /** The uploads that are there */
+  files = new Set<string>();
+  cancelScript: Step[] = [];
   up = false;
   /** False: the history cannot be read */
   readable = true;
@@ -42,7 +48,7 @@ class Server implements ChatTransport {
   seen = new Set<string>();
   script: Step[] = [];
   held: (() => void)[] = [];
-  writes: { clientId: string; resend: boolean }[] = [];
+  writes: { clientId: string; resend: boolean; attachmentIds: string[] }[] = [];
   emits: ChatEmitEvent[] = [];
   reconnects = 0;
   private generation = 0;
@@ -60,7 +66,7 @@ class Server implements ChatTransport {
 
   connect(): void {
     this.up = true;
-    this.onItem?.({ kind: 'connected', generation: ++this.generation, me: ME, users: [ME], dedupesClientId: this.dedupes });
+    this.onItem?.({ kind: 'connected', generation: ++this.generation, me: this.me, users: [this.me], dedupesClientId: this.dedupes });
   }
 
   drop(): void {
@@ -73,7 +79,7 @@ class Server implements ChatTransport {
     if (this.up) this.onItem?.({ kind: 'event', generation: this.generation, event });
   }
 
-  private wire({ clientId, ...m }: Stored, withClientId = this.dedupes && !!clientId): Message {
+  private wire({ clientId, ...m }: Stored, withClientId = this.dedupes && !!clientId && m.author_id === this.me.id): Message {
     return structuredClone(withClientId ? { ...m, sent_client_id: clientId } : m);
   }
 
@@ -86,7 +92,7 @@ class Server implements ChatTransport {
   add(body: string, clientId = ''): Stored {
     const id = `m${String(++this.count).padStart(6, '0')}`;
     const m: Stored = {
-      id, clientId, author_id: 'me', reply_to: null, reply_preview: null, body, attachments: [],
+      id, clientId, author_id: this.me.id, reply_to: null, reply_preview: null, body, attachments: [],
       reactions: [], created_at: this.count, edited_at: null, card: null, bot: null,
     };
     this.stored.push(m);
@@ -95,7 +101,7 @@ class Server implements ChatTransport {
 
   async send(d: MessageDraft): Promise<SendOutcome> {
     if (!this.up || (d.resend && !this.dedupes)) return { outcome: 'notSent', reason: 'offline', offline: true };
-    this.writes.push({ clientId: d.clientId, resend: !!d.resend });
+    this.writes.push({ clientId: d.clientId, resend: !!d.resend, attachmentIds: d.attachmentIds });
     const lost: SendOutcome = { outcome: 'unknown', clientId: d.clientId, reason: { kind: 'disconnected' } };
     const step = this.script.shift() ?? 'ok';
     if (step === 'request-lost') {
@@ -106,6 +112,9 @@ class Server implements ChatTransport {
     if (!m) {
       if (this.dedupes && this.seen.has(d.clientId)) {
         return { outcome: 'unknown', clientId: d.clientId, reason: { kind: 'serverError', code: 'message_deleted', message: 'x' } };
+      }
+      if (d.attachmentIds.some((id) => !this.files.has(id))) {
+        return { outcome: 'rejected', clientId: d.clientId, code: 'invalid_attachment', message: 'x' };
       }
       if (this.dedupes) this.seen.add(d.clientId);
       // An older server keeps no client_id: it does not know the message after an upgrade either
@@ -120,10 +129,15 @@ class Server implements ChatTransport {
   }
 
   /** `POST /api/messages/cancel` */
-  cancel(clientId: string): { posted: boolean } {
-    if (!this.up) throw { code: 'network', message: 'x' };
+  async cancel(clientId: string): Promise<{ posted: boolean }> {
+    const lost = { code: 'network', message: 'x' };
+    if (!this.up) throw lost;
+    const step = this.cancelScript.shift() ?? 'ok';
+    if (step === 'request-lost') throw lost;
     const posted = this.stored.some((m) => m.clientId === clientId);
     this.seen.add(clientId);
+    if (step === 'answer-lost') throw lost;
+    if (step === 'held') await new Promise<void>((r) => this.held.push(r));
     return { posted };
   }
 
@@ -427,9 +441,10 @@ describe('a server that does not recognize a resent client_id', () => {
 
 /** The app quits (or is ended), and is started again `minutes` later */
 async function restart(minutes = 0): Promise<void> {
-  // Nothing of the run that ended goes on
+  // Nothing of the run that ended goes on. Clearing the timers also turns the clock back, so it is read first
+  const now = Date.now();
   vi.clearAllTimers();
-  vi.setSystemTime(Date.now() + minutes * 60_000);
+  vi.setSystemTime(now + minutes * 60_000);
   server.up = false;
   await launch();
 }
@@ -629,6 +644,225 @@ describe('"取り消す"', () => {
     client.discard(id());
     await tick();
     expect(states()).toEqual([['a', 'unknown']]);
+  });
+});
+
+describe('"再送" after a "取り消す" that got no answer', () => {
+  const id = () => pending()[0].client_id;
+
+  /** 'a' never arrived, is shown as not sent, and the server takes the cancel without the app hearing of it */
+  async function unanswered(): Promise<void> {
+    server.script = ['request-lost'];
+    await send('a');
+    await tick(60_000);
+    await connect();
+    server.cancelScript = ['answer-lost'];
+    client.discard(id());
+    await tick();
+    expect(states()).toEqual([['a', 'failed']]);
+    expect(toasts()).toEqual(['取り消せませんでした']);
+  }
+
+  it('posts it once, under a new client_id', async () => {
+    await unanswered();
+    const old = id();
+    client.retry(old);
+    await tick();
+    expect(server.bodies()).toEqual(['a']);
+    expect(server.writes.at(-1)!.clientId).not.toBe(old);
+    expect(pending()).toHaveLength(0);
+    expect(device.size).toBe(0);
+  });
+
+  it('does the same in a later run of the app', async () => {
+    await unanswered();
+    await restart();
+    client.retry(id());
+    await tick();
+    expect(server.bodies()).toEqual(['a']);
+    expect(pending()).toHaveLength(0);
+  });
+
+  it('says so when it had been posted, and posts nothing more', async () => {
+    server.script = ['answer-lost'];
+    await send('a');
+    await tick(60_000);
+    server.readable = false;
+    await connect();
+    server.cancelScript = ['answer-lost'];
+    client.discard(id());
+    await tick();
+    server.readable = true;
+    client.retry(id());
+    await tick();
+    expect(server.bodies()).toEqual(['a']);
+    expect(shown()).toEqual(['a']);
+    expect(pending()).toHaveLength(0);
+    expect(toasts()).toEqual(['取り消せませんでした', '送信されていました']);
+  });
+
+  it('keeps it, and says so, while the server still cannot be asked', async () => {
+    await unanswered();
+    server.drop();
+    client.retry(id());
+    await tick();
+    expect(states()).toEqual([['a', 'failed']]);
+    expect(toasts().at(-1)).toBe('送信できませんでした');
+    await connect();
+    client.retry(id());
+    await tick();
+    expect(server.bodies()).toEqual(['a']);
+  });
+
+  it('is not pressed while the answer to "取り消す" is awaited', async () => {
+    server.script = ['request-lost'];
+    await send('a');
+    await tick(60_000);
+    await connect();
+    server.cancelScript = ['held'];
+    client.discard(id());
+    await tick();
+    expect(pending()[0].cancelling).toBe(true);
+    client.retry(id());
+    await tick();
+    server.held.shift()!();
+    await tick();
+    expect(pending()).toHaveLength(0);
+    expect(server.writes).toHaveLength(1);
+    expect(server.bodies()).toEqual([]);
+  });
+
+  it('can be closed when the server was rolled back since', async () => {
+    await unanswered();
+    server.drop();
+    server.dedupes = false;
+    await connect();
+    client.retry(id());
+    await tick();
+    expect(states()).toEqual([['a', 'unknown']]);
+  });
+});
+
+describe('another user on the same server', () => {
+  const posted = () => server.stored.map((m) => [m.body, m.author_id]);
+
+  async function connectAs(user: User): Promise<void> {
+    server.drop();
+    server.me = user;
+    await connect();
+  }
+
+  it('writes nothing of the previous one, and takes it up when they are back', async () => {
+    server.add('mine');
+    await client.timeline().load();
+    server.drop();
+    client.editMessage(client.timeline().messages[0], 'edited');
+    await send('a');
+    await connectAs(CAROL);
+    expect(pending()).toHaveLength(0);
+    expect(server.writes).toHaveLength(0);
+    expect(server.emits).toHaveLength(0);
+    await send('b');
+    await tick(120_000);
+    expect(posted()).toEqual([['mine', 'me'], ['b', 'carol']]);
+    expect(toasts()).toEqual([]);
+    await connectAs(ME);
+    await tick();
+    expect(posted()).toEqual([['edited', 'me'], ['b', 'carol'], ['a', 'me']]);
+    expect(pending()).toHaveLength(0);
+    expect(device.size).toBe(0);
+  });
+
+  it('does not show a failed message of the previous one, which is there again for them', async () => {
+    server.drop();
+    await send('a');
+    await tick(60_000);
+    await connectAs(CAROL);
+    expect(pending()).toHaveLength(0);
+    await connectAs(ME);
+    expect(states()).toEqual([['a', 'failed']]);
+    expect(server.writes).toHaveLength(0);
+  });
+
+  it('gets nothing from a write of the previous one that ends after they connected', async () => {
+    server.script = ['held'];
+    await send('a');
+    server.drop();
+    await send('b');
+    await connectAs(CAROL);
+    server.held.shift()!();
+    await tick(120_000);
+    expect(posted()).toEqual([['a', 'me']]);
+    await connectAs(ME);
+    await tick();
+    expect(posted()).toEqual([['a', 'me'], ['b', 'me']]);
+    expect(pending()).toHaveLength(0);
+    expect(device.size).toBe(0);
+  });
+});
+
+describe('a message with an attachment', () => {
+  const gone = '送信できませんでした: 添付ファイルが見つかりません。再度アップロードしてください';
+
+  async function kept(): Promise<void> {
+    server.drop();
+    client.sendMessage({ body: '![[image.png]]', attachmentIds: ['f1'] });
+    await restart(11);
+    client.retry(pending()[0].client_id);
+    await tick();
+  }
+
+  it('names it to the server, which posts it while the upload is there', async () => {
+    server.files.add('f1');
+    await kept();
+    expect(server.writes.map((w) => w.attachmentIds)).toEqual([['f1']]);
+    expect(server.bodies()).toEqual(['![[image.png]]']);
+  });
+
+  it('is not posted once the upload is gone, and says so', async () => {
+    await kept();
+    expect(server.bodies()).toEqual([]);
+    expect(states()).toEqual([['![[image.png]]', 'failed']]);
+    expect(toasts()).toEqual([gone]);
+  });
+});
+
+describe('time that cannot be trusted', () => {
+  it('does not send by itself after the clock went back', async () => {
+    server.drop();
+    await send('a');
+    await restart(-60);
+    expect(states()).toEqual([['a', 'failed']]);
+    expect(server.writes).toHaveLength(0);
+  });
+
+  it('does not send by itself what waited through a sleep', async () => {
+    server.drop();
+    await send('a');
+    // No timer runs while the device sleeps
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await connect();
+    expect(states()).toEqual([['a', 'failed']]);
+    expect(server.writes).toHaveLength(0);
+  });
+
+  it('says nothing of old operations the server shows as done', async () => {
+    server.add('old');
+    server.add('delete me');
+    await client.timeline().load();
+    server.drop();
+    const [first, second] = client.timeline().messages;
+    client.editMessage(first, 'new');
+    client.deleteMessage(second);
+    client.toggleReaction(first, '👍');
+    // Each had arrived: only the answers were lost
+    server.stored = server.stored.filter((m) => m.id !== second.id);
+    Object.assign(server.stored[0], { body: 'new', edited_at: 999, reactions: [{ emoji: '👍', user_ids: ['me'] }] });
+    await restart(11);
+    expect(server.emits).toHaveLength(0);
+    expect(toasts()).toEqual([]);
+    expect(shown()).toEqual(['new']);
+    expect(device.size).toBe(0);
   });
 });
 

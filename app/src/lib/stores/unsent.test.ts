@@ -104,6 +104,13 @@ describe('what is kept on the device', () => {
     expect(await store.load('owner')).toEqual(kept('b'));
   });
 
+  it('takes what has another shape for nothing', async () => {
+    for (const json of ['{}', 'null', '[]', '{"messages":{},"ops":1}', '{"messages":[null,{}],"ops":[{"event":null}]}']) {
+      records.set('owner', json);
+      expect(await store.load('owner')).toEqual({ messages: [], ops: [] });
+    }
+  });
+
   it('says when it cannot be read, so that it is not replaced', async () => {
     store.save('owner', kept('a'));
     await written();

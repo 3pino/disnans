@@ -1,7 +1,8 @@
 // What was sent or done in the chat and is not confirmed yet. It is written again after a reconnect: a message under
 // the same client_id (the server posts it once), an edit, a delete and a reaction as they are (applying one twice
 // changes nothing). Without a confirmation in SEND_DEADLINE_MS it is given up. All of it is kept on the device
-// (unsent.ts), and a later run takes it up again.
+// (unsent.ts), and a later run takes it up again. It belongs to the server and user it was made with (a user ID is
+// issued by one server, so it names both), and is written as that user only.
 import { api } from '../api';
 import { errorText } from '../errors';
 import type { Message } from '../protocol/Message';
@@ -21,7 +22,16 @@ export const AUTO_RESEND_MS = 10 * 60_000;
 
 const PAGE = 50;
 
-type Op = UnsentOp & { timer: ReturnType<typeof setTimeout> };
+/** The server posts a client_id of a user once: it must differ between devices and runs */
+export const newClientId = (): string => `c-${crypto.randomUUID()}`;
+
+type Op = UnsentOp & { timer: ReturnType<typeof setTimeout>; user: string | null };
+
+/** Asked for too long ago to be done without asking again. A clock that went back counts as long ago */
+function stale(askedAt: number, now = Date.now()): boolean {
+  const passed = now - askedAt;
+  return !(passed >= 0 && passed <= AUTO_RESEND_MS);
+}
 
 /**
  * The codes the server answers an edit, a delete or a reaction with. They name no operation, and calls and sessions
@@ -72,6 +82,7 @@ function keptMessage(p: PendingMessage): UnsentMessage {
   const { client_id, author_id, body, reply_to, reply_preview, created_at, silent, attachment_ids, sent, failed, unknown } = p;
   return {
     client_id, author_id, body, reply_to, reply_preview, created_at, silent, attachment_ids, sent, failed, unknown,
+    cancel_asked: p.cancel_asked,
     dedup: !!p.dedup,
     asked_at: p.asked_at ?? created_at,
   };
@@ -79,9 +90,9 @@ function keptMessage(p: PendingMessage): UnsentMessage {
 
 /** What was kept, as a pending message of this run. One asked for long ago is not sent by itself */
 function revived(m: UnsentMessage, now: number): PendingMessage {
-  const stale = !m.failed && !m.unknown && now - m.asked_at > AUTO_RESEND_MS;
+  const old = !m.failed && !m.unknown && stale(m.asked_at, now);
   // Written to a server that may post it twice: it cannot be sent again either
-  const unknown = m.unknown || (stale && m.sent && !m.dedup);
+  const unknown = m.unknown || (old && m.sent && !m.dedup);
   return {
     ...m,
     id: m.client_id,
@@ -91,7 +102,7 @@ function revived(m: UnsentMessage, now: number): PendingMessage {
     card: null,
     bot: null,
     unknown,
-    failed: m.failed || (stale && !unknown),
+    failed: m.failed || (old && !unknown),
     busy: false,
   };
 }
@@ -119,10 +130,11 @@ async function serverMessages(oldest: string): Promise<Map<string, Message> | nu
 export class Outbox {
   /** The server of this connection posts a client_id once (from `hello`) */
   private dedupesNow = false;
+  /** The user of the latest connection */
+  private user: string | null = null;
   /** Whose is kept on the device; null until what an earlier run left has been read */
   private owner: string | null = null;
-  private restoring: { owner: string; done: Promise<void> } | null = null;
-  private cancelling = new Set<string>();
+  private restoring: { user: string; done: Promise<void> } | null = null;
   private store: UnsentStore;
   private deadlines = new Map<string, ReturnType<typeof setTimeout>>();
   private retry: ReturnType<typeof setTimeout> | null = null;
@@ -144,6 +156,19 @@ export class Outbox {
 
   // ---- messages ----
 
+  /** 「再送」 */
+  sendAgain(clientId: string): void {
+    const p = this.find(clientId);
+    // One whose result is unknown could be posted twice
+    if (!p || !p.failed || p.unknown || p.cancelling) return;
+    if (p.cancel_asked && this.dedupesNow) {
+      void this.sendAfresh(p);
+      return;
+    }
+    p.failed = false;
+    this.post(clientId);
+  }
+
   /** Sends a pending message that was just added, or asked to be sent again */
   post(clientId: string): void {
     this.arm(clientId);
@@ -163,37 +188,51 @@ export class Outbox {
     else void this.deliver(pending[at]);
   }
 
-  /** A connection is up (`hello`). `owner` is the user whose sends are kept on the device */
-  async connected(dedupes: boolean, owner?: string): Promise<void> {
+  /** A connection is up (`hello`) as `user`, whose sends are kept on the device */
+  async connected(dedupes: boolean, user?: string): Promise<void> {
     this.dedupesNow = dedupes;
-    if (owner !== undefined) {
-      if (this.restoring?.owner !== owner) this.restoring = { owner, done: this.restore(owner) };
+    if (user !== undefined) {
+      // Before anything else can run: nothing of another user is written on this connection
+      if (this.user !== null && this.user !== user) this.putAway(user);
+      this.user = user;
+      if (this.restoring?.user !== user) this.restoring = { user, done: this.restore(user) };
       await this.restoring.done;
     }
     await this.lost();
   }
 
-  /** Takes up what an earlier run of the app had not confirmed */
-  private async restore(owner: string): Promise<void> {
+  /** Another user than before: what is not theirs stays on the device, for when its user is back */
+  private putAway(user: string): void {
+    // Not saved from here on: what is taken out below stays on the device as it is
+    this.owner = null;
+    for (const [key, op] of [...this.ops]) {
+      if (op.user === user) continue;
+      this.forget(key);
+      this.revert(op);
+    }
+    this.written = [];
+    for (const p of this.deps.timeline.pending) if (p.author_id !== user) this.disarm(p.client_id);
+    this.deps.timeline.keepPendingOf(user);
+  }
+
+  /** Takes up what was not confirmed when the app ended, or another user connected */
+  private async restore(user: string): Promise<void> {
     let saved: Unsent;
     try {
-      saved = await this.store.load(owner);
+      saved = await this.store.load(user);
     } catch (e) {
       // Read again at the next connection; until then what is stored is left as it is
       console.warn('[chat] cannot read what was not sent', e);
-      this.restoring = null;
+      if (this.restoring?.user === user) this.restoring = null;
       return;
     }
+    // Another user is connected by now
+    if (this.user !== user) return;
     const now = Date.now();
-    let expired = false;
-    for (const op of saved.ops) {
-      if (now - op.asked_at > AUTO_RESEND_MS) expired = true;
-      else if (!this.ops.has(opKey(op.event))) this.add(opKey(op.event), op);
-    }
-    // Too old to do by itself, and there is no button for it: only told
-    if (expired) this.deps.toast(SEND_TEXT.failed);
+    // One asked for long ago is not written: `replay` tells of it unless the server shows it as done
+    for (const op of saved.ops) if (!this.ops.has(opKey(op.event))) this.add(opKey(op.event), op, user);
     // From here on what is pending replaces what was kept
-    this.owner = owner;
+    this.owner = user;
     const messages = saved.messages.map((m) => revived(m, now));
     this.deps.timeline.restorePending(messages);
     for (const p of messages) this.deps.restored?.(p);
@@ -219,7 +258,7 @@ export class Outbox {
    */
   async discard(clientId: string): Promise<void> {
     const p = this.find(clientId);
-    if (!p || this.cancelling.has(clientId)) return;
+    if (!p || p.cancelling) return;
     if (!p.sent) {
       this.drop(clientId);
       return;
@@ -229,21 +268,54 @@ export class Outbox {
       this.doubt(p);
       return;
     }
-    this.cancelling.add(clientId);
+    const posted = await this.takeBack(p);
+    if (posted === false) this.drop(clientId);
+    else if (posted === null && this.find(clientId) === p) this.deps.toast(SEND_TEXT.discardFailed);
+  }
+
+  /**
+   * Asks the server to take back the send of `p`. True: it was posted, which is told, and it is taken away. False: it
+   * was not, and now never will be. Null: no answer, or one that is of no use anymore
+   */
+  private async takeBack(p: PendingMessage): Promise<boolean | null> {
+    // Kept on the device before asking: with no answer, the server may refuse this client_id from now on
+    p.cancel_asked = true;
+    p.cancelling = true;
+    this.save();
     try {
-      // The server says whether it was posted, and if not, never posts it
-      const { posted } = await api.cancelSend(clientId);
-      this.drop(clientId);
+      const { posted } = await api.cancelSend(p.client_id);
+      // Another user is connected since: the answer is not about theirs
+      if (p.author_id !== this.deps.userId()) return null;
       if (posted) {
+        this.drop(p.client_id);
         this.deps.toast(SEND_TEXT.wasSent);
         void this.deps.timeline.reloadLoaded();
       }
+      return posted;
     } catch (e) {
       console.warn(`[chat] cannot take a send back: ${describeEmitError(e)}`);
-      this.deps.toast(SEND_TEXT.discardFailed);
+      return null;
     } finally {
-      this.cancelling.delete(clientId);
+      p.cancelling = false;
     }
+  }
+
+  /**
+   * 「再送」 after a 「取り消す」 that got no answer. The server may refuse the old client_id, and a send refused so is
+   * dropped without a word (`message_deleted`). So it is asked again first, and what it did not post gets a new one
+   */
+  private async sendAfresh(p: PendingMessage): Promise<void> {
+    const posted = await this.takeBack(p);
+    // Gone meanwhile: posted, or left for another user
+    if (this.find(p.client_id) !== p) return;
+    if (posted !== false) {
+      this.deps.toast(SEND_TEXT.failed);
+      if (!this.deps.connected()) this.deps.reconnect();
+      return;
+    }
+    const clientId = newClientId();
+    Object.assign(p, { id: clientId, client_id: clientId, sent: false, dedup: false, cancel_asked: false, failed: false });
+    this.post(clientId);
   }
 
   /** Takes up what waits */
@@ -314,6 +386,13 @@ export class Outbox {
         if (!next) break;
         if (this.unsafe(next)) {
           this.doubt(next);
+          continue;
+        }
+        // Waited through a sleep, or the clock went back: not sent without being asked again
+        if (stale(next.asked_at ?? next.created_at)) {
+          this.disarm(next.client_id);
+          next.failed = true;
+          this.save();
           continue;
         }
         const clientId = next.client_id;
@@ -497,15 +576,15 @@ export class Outbox {
   }
 
   private put(key: string, event: OpEvent, original: Op['original'] = null, earlier: string[] = []): void {
-    const op = this.add(key, { event, original, earlier, asked_at: Date.now() });
+    const op = this.add(key, { event, original, earlier, asked_at: Date.now() }, this.user);
     this.save();
     if (this.deps.connected()) void this.write(key, op);
     else this.deps.reconnect();
   }
 
-  private add(key: string, kept: UnsentOp): Op {
+  private add(key: string, kept: UnsentOp, user: string | null): Op {
     clearTimeout(this.ops.get(key)?.timer);
-    const op: Op = { ...kept, timer: setTimeout(() => this.giveUp(key), SEND_DEADLINE_MS) };
+    const op: Op = { ...kept, user, timer: setTimeout(() => this.giveUp(key), SEND_DEADLINE_MS) };
     this.ops.set(key, op);
     return op;
   }
@@ -572,13 +651,22 @@ export class Outbox {
         this.later();
         return;
       }
+      let missed = false;
       for (const [key, op] of unwritten()) {
         if (this.ops.get(key) !== op || this.judge(key, op, server, ids[0])) continue;
         const m = server.get(op.event.message_id);
         if (!m) continue;
+        // Asked for too long ago to be done now, and the server does not show it as done: only told
+        if (stale(op.asked_at)) {
+          this.forget(key);
+          this.deps.timeline.upsert(m);
+          missed = true;
+          continue;
+        }
         if (op.event.type === 'message.edit') this.deps.show(m.id, op.event.body, m.edited_at ?? Date.now());
         await this.write(key, op);
       }
+      if (missed) this.deps.toast(SEND_TEXT.failed);
     } finally {
       this.replaying = false;
     }

@@ -15,8 +15,12 @@ export type PendingMessage = Message & {
   failed: boolean;
   /** 送ったが結果が分からない（重複を判定しないサーバーだけ。再送せず、確認して消す）。failed と同時には立たない */
   unknown: boolean;
-  /** 添付は本文のリンクで送る（送る側の attachment_ids は空）。残るのは旧クライアントの形に合わせるため */
+  /** The uploads the body embeds by name. The server posts the message only if each of them is still there */
   attachment_ids: string[];
+  /** 「取り消す」 asked the server about this client_id, so it may refuse it from now on */
+  cancel_asked?: boolean;
+  /** The answer to that is awaited */
+  cancelling?: boolean;
   /** 通知を送らない */
   silent: boolean;
   /** 送信の途中（二重に動かさない） */
@@ -239,6 +243,13 @@ export class Timeline {
     const posted = new Set(page.map((m) => (m as Message & { sent_client_id?: string }).sent_client_id));
     if (!this.pending.some((p) => posted.has(p.client_id))) return;
     this.pending = this.pending.filter((p) => !posted.has(p.client_id));
+    this.onPending();
+  }
+
+  /** Takes out the pending ones of other users than `userId` */
+  keepPendingOf(userId: string): void {
+    if (this.pending.every((p) => p.author_id === userId)) return;
+    this.pending = this.pending.filter((p) => p.author_id === userId);
     this.onPending();
   }
 

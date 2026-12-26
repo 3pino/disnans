@@ -381,7 +381,7 @@
       ui.toast(`メッセージが長すぎます（${body.length} / ${MAX_BODY}文字）`, 'error');
       return;
     }
-    client.sendMessage({ body, replyTo: reply.get(), silent });
+    client.sendMessage({ body, replyTo: reply.get(), silent, attachmentIds: attach.attachedIn(body) });
     // 本文に残った添付は送られる。埋め込みを消した添付は消す
     attach.settle(body);
     reply.clear();

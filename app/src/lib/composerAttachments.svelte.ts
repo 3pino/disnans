@@ -1,5 +1,5 @@
 // 入力欄の添付（アップロード中・できた・失敗）。選んだらすぐ上げ、できたら本文に `![[attachments/名前]]` を入れる。
-// 送信は本文だけ（添付は本文のリンクで決まる）。
+// 添付は本文のリンクで決まる。送信には、本文に残った添付の ID も付ける（サーバーは、無くなった添付があれば投稿しない）。
 // 未投稿の添付を消す（DELETE /api/files/{id}。投稿前のものだけ消せる）のは、次のとき:
 // - 取り消した（×）: すぐ。
 // - 本文から埋め込みを消した: すぐには消さない。ORPHAN_GRACE_MS のあいだに本文へ戻ったら（Ctrl+Z など）残す。
@@ -264,6 +264,11 @@ export class ComposerAttachments {
     if (s.status === 'ready' && s.attachment && s.embed) {
       this.start(key, { embed: s.embed, attachment: s.attachment, crop: prev });
     }
+  }
+
+  /** The attachments whose embed is in `body`, to be sent with it */
+  attachedIn(body: string): string[] {
+    return this.items.flatMap((s) => (s.status === 'ready' && s.attachment && s.embed && body.includes(s.embed) ? [s.attachment.id] : []));
   }
 
   /**

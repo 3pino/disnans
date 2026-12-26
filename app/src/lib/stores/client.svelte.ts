@@ -8,7 +8,7 @@ import type { ServerEvent } from '../protocol/ServerEvent';
 import type { User } from '../protocol/User';
 import { isAndroid, isTauri } from '../platform';
 import { Timeline } from './timeline.svelte';
-import { Outbox } from './outbox';
+import { Outbox, newClientId } from './outbox';
 import { ui, type ToastAvatar } from './ui.svelte';
 import { notifications } from './notifications.svelte';
 import { page, unread } from './unread.svelte';
@@ -257,13 +257,12 @@ class Client {
   // ---- 操作 ----
 
   /**
-   * メッセージを送る（仮表示を出して、送信する）。添付は入力欄で先に上げて本文に埋め込んであるので、ここでは本文だけを送る。
+   * メッセージを送る（仮表示を出して、送信する）。添付は入力欄で先に上げて本文に埋め込んであり、その ID も送る。
    */
-  sendMessage(opts: { body: string; replyTo?: Message | null; silent?: boolean }): void {
+  sendMessage(opts: { body: string; replyTo?: Message | null; silent?: boolean; attachmentIds?: string[] }): void {
     const me = this.me;
     if (!me) return;
-    // The server posts a client_id of this user once: it must differ between devices and runs
-    const clientId = `c-${crypto.randomUUID()}`;
+    const clientId = newClientId();
     const body = opts.body;
     this.main.addPending({
       id: clientId,
@@ -281,7 +280,7 @@ class Client {
       sent: false,
       failed: false,
       unknown: false,
-      attachment_ids: [],
+      attachment_ids: opts.attachmentIds ?? [],
       silent: opts.silent ?? false,
       busy: false,
     });
@@ -299,11 +298,7 @@ class Client {
 
   /** 送信できなかったものを、もう一度送る */
   retry(clientId: string): void {
-    const p = this.main.pending.find((x) => x.client_id === clientId);
-    // 結果が分からないもの（unknown）は、二重投稿になるので再送しない
-    if (!p || !p.failed || p.unknown) return;
-    p.failed = false;
-    this.outbox.post(clientId);
+    this.outbox.sendAgain(clientId);
   }
 
   /** 「取り消す」を押した */
@@ -453,7 +448,8 @@ class Client {
         // 接続ごとの hello と同じ扱い（読み込み直し・購読者への通知）
         this.dispatch({ type: 'hello', me: item.me, users: item.users });
         // After hello, so that the history is being read: what arrived is not written again
-        // Kept on the device by the user's ID: each server issues its own, and the address may change
+        // Kept on the device by the user's ID: each server issues its own, and the address may change. Another user
+        // than before gets none of what is pending
         void this.outbox.connected(item.dedupesClientId === true, this.me?.id);
         break;
       case 'event': {

@@ -8,6 +8,7 @@ export type OpEvent = Extract<ClientEvent, { type: 'message.edit' | 'message.del
 export type UnsentMessage = Pick<
   PendingMessage,
   'client_id' | 'author_id' | 'body' | 'reply_to' | 'reply_preview' | 'created_at' | 'silent' | 'attachment_ids' | 'sent' | 'failed' | 'unknown'
+  | 'cancel_asked'
 > & {
   dedup: boolean;
   /** When the user last asked for it to be sent */
@@ -61,6 +62,15 @@ async function run<T>(mode: IDBTransactionMode, ask: (store: IDBObjectStore) => 
 }
 
 const nothing = (): Unsent => ({ messages: [], ops: [] });
+
+/** What was read, taken for what it can be: another version may have written another shape */
+function readable(value: unknown): Unsent {
+  const { messages, ops } = (value ?? {}) as Partial<Record<keyof Unsent, unknown>>;
+  return {
+    messages: Array.isArray(messages) ? (messages as Unsent['messages']).filter((m) => typeof m?.client_id === 'string') : [],
+    ops: Array.isArray(ops) ? (ops as Unsent['ops']).filter((o) => typeof o?.event?.message_id === 'string') : [],
+  };
+}
 /** The writes, one after another */
 let writes: Promise<unknown> = Promise.resolve();
 
@@ -71,7 +81,7 @@ export const unsentStore: UnsentStore = {
     const json = (await run('readonly', (store) => store.get(owner))) as string | undefined;
     if (json === undefined) return nothing();
     try {
-      return JSON.parse(json) as Unsent;
+      return readable(JSON.parse(json));
     } catch (e) {
       // Never readable again: replaced by what comes next
       console.warn('[chat] cannot read what was not sent', e);

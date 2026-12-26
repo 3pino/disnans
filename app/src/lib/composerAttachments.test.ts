@@ -159,6 +159,17 @@ describe('入力欄の添付', () => {
     expect(store.items).toHaveLength(0);
   });
 
+  it('names the attachments whose embed is in the body, to be sent with it', async () => {
+    const { store, net } = setup();
+    store.add([file('a.png'), file('b.png'), file('c.png')]);
+    await flush();
+    net.handles[0].resolve(att('a.png'));
+    net.handles[1].resolve(att('b.png'));
+    await flush();
+    // b was taken out of the text, and c is not uploaded yet
+    expect(store.attachedIn('文 ![[a.png]] ![[c.png]]')).toEqual(['id-a.png']);
+  });
+
   it('送るとき、まだ上げられていない（失敗した）ものは一覧に残す', async () => {
     const { store, deps, net } = setup();
     store.add([file('a.png'), file('b.png')]);
