@@ -214,7 +214,7 @@ class Client {
       } else {
         // 診断: どの操作が、どの種別・code で失敗したか（通話の不具合の切り分け用）
         console.warn(`[chat] chat_emit 失敗: type=${ev.type} ${describeEmitError(e)}`);
-        // プレゼンス（session.open / close）も黙る。接続し直しのときに開き直すので、利用者の操作は要らない
+        // プレゼンス（session.open / close）も黙る。再接続のときにもう一度開くので、利用者の操作は要らない
         // 書いたか分からない失敗（write_failed）は文がないので、何も出さない
         const text = emitFailureText(e);
         if (text && !SILENT_EMIT_FAILURES.has(ev.type)) ui.toast(text, 'error');
