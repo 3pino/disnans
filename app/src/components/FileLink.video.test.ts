@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 本文の動画の添付: サムネイルは出さず（押すまで読まない）、カードかリンクを押すと拡大表示で再生する。前後はチャットの画像と動画
+// 本文の動画の添付: サムネイルの枠（VideoCard）かリンクを押すと拡大表示で再生する。前後はチャットの画像と動画
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import type { SharedEntry } from '../lib/protocol/SharedEntry';
@@ -71,11 +71,11 @@ function click(el: Element): MouseEvent {
 }
 
 describe('本文の動画の添付', () => {
-  it('埋め込みは動画のカード（サムネイル・video は作らない）。押すと拡大表示で、前後は画像と動画', async () => {
+  it('埋め込みは動画の枠（ページに video は作らない）。押すと拡大表示で、前後は画像と動画', async () => {
     const el = await render([link('clip.mp4', true)]);
-    expect(el.querySelector('video, img')).toBeNull();
-    const card = el.querySelector<HTMLAnchorElement>('a.file-link-card')!;
-    expect(card.textContent).toContain('clip.mp4');
+    expect(el.querySelector('video')).toBeNull();
+    const card = el.querySelector<HTMLAnchorElement>('a.video-card')!;
+    expect(card.dataset.dragName).toBe('clip.mp4');
     const ev = click(card);
     expect(ev.defaultPrevented).toBe(true);
     expect(ui.lightbox).toMatchObject({ kind: 'video', alt: 'clip.mp4' });

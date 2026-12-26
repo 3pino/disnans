@@ -11,6 +11,8 @@ path = "src/main.rs"
 clap = { version = "4", features = ["derive"] }
 disnans-client-core = { path = "../client-core" }
 disnans-shared = { path = "../shared" }
+# The server's address as pinohub holds it (the CLI has no setting of its own)
+pinohub-link = { git = "https://github.com/3pino/tauri-kit", tag = "v0.16.0" }
 serde = "1"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "time", "io-util", "io-std", "fs"] }

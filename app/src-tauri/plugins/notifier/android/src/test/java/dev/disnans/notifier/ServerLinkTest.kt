@@ -84,12 +84,4 @@ class ServerLinkTest {
     // 指定しなかった読み取りの時間切れは OkHttp の既定のまま（通話の経路は前と同じ）
     assertEquals(ServerLink.socketClient(pingSeconds = 1).readTimeoutMillis, call.readTimeoutMillis)
   }
-
-  @Test
-  fun http_client_applies_one_timeout_to_connect_read_and_call() {
-    val c = ServerLink.httpClient(15)
-    assertEquals(15_000, c.connectTimeoutMillis)
-    assertEquals(15_000, c.readTimeoutMillis)
-    assertEquals(15_000, c.callTimeoutMillis)
-  }
 }

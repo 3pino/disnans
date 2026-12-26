@@ -13,13 +13,14 @@
   const blocks = $derived(treeOf(body, markdown));
   const inlineSuffix = $derived(blocks.at(-1)?.type === 'paragraph');
 
-  // 画像の埋め込み（一覧で画像と分かったもの）だけ、続くものを横一列にする。カードなどは今までどおり。
-  // 判断は FileLink と同じ（fileLinkView）。削除の印は画像かどうかに関わらないので渡さない
+  // 画像と動画の埋め込み（一覧でそうと分かったもの）だけ、続くものを横一列にする。カードなどは今までどおり。
+  // 判断は FileLink と同じ（fileLinkView）。削除の印はこの判断に関わらないので渡さない
   const NO_DELETED: ReadonlySet<string> = new Set();
-  function isImageEmbed(n: Inline): boolean {
+  function isMediaEmbed(n: Inline): boolean {
     if (n.type !== 'fileLink' || !n.embed) return false;
     const path = linkPath(n.path);
-    return fileLinkView({ path, alias: n.alias, embed: true }, sharedIndex.file(path), NO_DELETED).kind === 'embedImage';
+    const { kind } = fileLinkView({ path, alias: n.alias, embed: true }, sharedIndex.file(path), NO_DELETED);
+    return kind === 'embedImage' || kind === 'embedVideo';
   }
 </script>
 
@@ -27,7 +28,7 @@
   {#each list as b, i (i)}
     {#if b.type === 'paragraph'}
       <p>
-        {#each embedRowSegments(b.lines, isImageEmbed) as seg, j (j)}{#if seg.kind === 'row'}<span class="embed-row scroll-x">{#each seg.items as item, k (k)}<InlineNodes nodes={[item]} />{/each}</span>{:else if seg.kind === 'break'}<br />{:else}<InlineNodes nodes={seg.nodes} />{/if}{/each}{#if top && suffix && i === list.length - 1}{' '}{@render suffix()}{/if}
+        {#each embedRowSegments(b.lines, isMediaEmbed) as seg, j (j)}{#if seg.kind === 'row'}<span class="embed-row scroll-x">{#each seg.items as item, k (k)}<InlineNodes nodes={[item]} />{/each}</span>{:else if seg.kind === 'break'}<br />{:else}<InlineNodes nodes={seg.nodes} />{/if}{/each}{#if top && suffix && i === list.length - 1}{' '}{@render suffix()}{/if}
       </p>
     {:else if b.type === 'code'}
       <CodeBlock text={b.text} lang={b.lang} />
@@ -96,7 +97,7 @@
     border-left: 3px solid var(--border);
     color: var(--text-muted);
   }
-  /* 続く画像の埋め込みの横一列。幅は段落の幅に収め、はみ出した分は列の中で横にスクロールする（縦のなぞりは奪わない） */
+  /* 続く画像と動画の埋め込みの横一列。幅は段落の幅に収め、はみ出した分は列の中で横にスクロールする（縦のなぞりは奪わない） */
   .markdown-body .embed-row {
     display: flex;
     flex-wrap: nowrap;
@@ -122,5 +123,10 @@
     max-height: none;
     width: auto;
     height: min(var(--chat-image-row-height), var(--chat-image-max-height));
+  }
+  /* 画像は枠線（上下 1px）の内側が行の高さ。動画の枠は、枠線を足して同じ高さにする */
+  .markdown-body .embed-row :global(.video-card) {
+    --video-height: calc(min(var(--chat-image-row-height), var(--chat-image-max-height)) + 2px);
+    max-width: none;
   }
 </style>

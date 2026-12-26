@@ -12,7 +12,7 @@ vi.mock('../plugins/host.svelte', async () => ({ pluginHost: (await import('../.
 
 const { pluginViews } = await import('../../test-support/pluginViews.svelte');
 const { call } = await import('../call/instance.svelte');
-const { getServerUrl, setServerUrl } = await import('../config');
+const { applyServerUrl, getServerUrl } = await import('../config');
 const { client } = await import('../stores/client.svelte');
 const { reply } = await import('../stores/reply.svelte');
 const { ui } = await import('../stores/ui.svelte');
@@ -167,7 +167,7 @@ afterEach(() => {
   stop();
   call.joined = false;
   client.me = null;
-  setServerUrl(null);
+  applyServerUrl(null);
 });
 
 describe('saving and restoring', () => {
@@ -488,7 +488,7 @@ describe('saving and restoring', () => {
     expect(composerHandoff.restored!.files.map((f) => f.name)).toEqual(['a.png']);
   });
 
-  it('keeps what was typed for another server or user until that one is connected', async () => {
+  it('keeps what was typed for another user until that one is connected, however the address is written', async () => {
     const stash = memoryStash();
     const first = start(undefined, stash);
     await settle();
@@ -499,21 +499,19 @@ describe('saving and restoring', () => {
     composerWithFile(stash);
     const saved = await first.save();
 
-    for (const connect of [() => (client.me = user('other')), () => setServerUrl('http://other')]) {
-      freshApp();
-      connect();
-      const app = start(saved, stash);
-      await settle();
-      expect(reply.get()).toBeNull();
-      expect(ui.editing).toBeNull();
-      expect(composerHandoff.restored).toBeNull();
-      expect((await app.save()).keep).toBeNull();
-      setServerUrl(null);
-      localStorage.removeItem('disnans.update.held');
-    }
+    freshApp();
+    client.me = user('other');
+    const app = start(saved, stash);
+    await settle();
+    expect(reply.get()).toBeNull();
+    expect(ui.editing).toBeNull();
+    expect(composerHandoff.restored).toBeNull();
+    expect((await app.save()).keep).toBeNull();
+    localStorage.removeItem('disnans.update.held');
 
     freshApp();
     client.me = null;
+    applyServerUrl('http://other');
     start(saved, stash);
     await settle();
     // Nobody is connected yet

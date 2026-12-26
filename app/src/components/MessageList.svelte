@@ -299,7 +299,6 @@
         {/if}
         <div class="message-list-error-actions">
           <Button onclick={() => timeline.load()}>再試行</Button>
-          <Button onclick={() => ui.openSettings()}>接続設定</Button>
         </div>
       </div>
     {/if}

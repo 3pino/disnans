@@ -5,7 +5,7 @@ import ConnectionBanner from './ConnectionBanner.svelte';
 import { client } from '../lib/stores/client.svelte';
 import { CONNECTION_HINT } from '../lib/connection';
 
-// 接続バナー: 一瞬の切れは出さない → 少し続くと「接続しています」→ 長く続くと原因と接続設定（時間は切れた時点から）
+// 接続バナー: 一瞬の切れは出さない → 少し続くと「接続しています」→ 長く続くと原因（時間は切れた時点から）
 let instance: ReturnType<typeof mount> | undefined;
 let target: HTMLElement | undefined;
 
@@ -52,17 +52,16 @@ describe('接続バナーの段階', () => {
     expect(banner()).toBeNull();
   });
 
-  it('少し続くと「接続しています」を出す（まだ原因と接続設定は出さない）', async () => {
+  it('少し続くと「接続しています」を出す（まだ原因は出さない）', async () => {
     client.status = 'connecting';
     flushSync();
     await at(1_500);
     expect(banner()).not.toBeNull();
     expect(text()).toBe('サーバーに接続しています…');
     expect(target!.querySelector('.connection-banner-reason')).toBeNull();
-    expect([...target!.querySelectorAll('button')].some((b) => b.textContent?.includes('接続設定'))).toBe(false);
   });
 
-  it('15 秒つながらなければ、案内と原因と接続設定を出す', async () => {
+  it('15 秒つながらなければ、案内と原因を出す', async () => {
     client.status = 'closed';
     client.linkReason = '応答がありません（15 秒）';
     flushSync();
@@ -71,7 +70,6 @@ describe('接続バナーの段階', () => {
     await at(200);
     expect(text()).toBe(CONNECTION_HINT);
     expect(target!.querySelector('.connection-banner-reason')?.textContent).toContain('応答がありません（15 秒）');
-    expect([...target!.querySelectorAll('button')].some((b) => b.textContent?.includes('接続設定'))).toBe(true);
   });
 
   it('再接続を繰り返しても、切れた時点から数える（段階はリセットしない）', async () => {

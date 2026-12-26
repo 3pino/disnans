@@ -251,14 +251,6 @@ export const SETTINGS_PAGES: readonly UiPage[] = [
         "title": "接続",
         "items": [
           {
-            "type": "slot",
-            "id": "server",
-            "show": {
-              "gui": "tauriOrDev",
-              "tui": true
-            }
-          },
-          {
             "type": "link",
             "id": "devices",
             "label": "デバイス",
@@ -270,7 +262,7 @@ export const SETTINGS_PAGES: readonly UiPage[] = [
           }
         ],
         "show": {
-          "gui": "tauriOrDev",
+          "gui": "tauri",
           "tui": true
         }
       },

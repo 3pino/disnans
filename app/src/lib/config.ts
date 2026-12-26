@@ -1,11 +1,9 @@
 import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
-import { isTauri } from './platform';
 import { sharedPath } from './sharedPath';
 import { AppError } from './errors';
 
-const SERVER_KEY = 'disnans.server';
 const DEV_USER_KEY = 'disnans.devUser';
-let serverUrlOverride: string | undefined;
+let serverUrl = '';
 
 /** 末尾のスラッシュを落とし、スキームがなければ http:// を補う */
 export function normalizeServerUrl(input: string): string {
@@ -36,11 +34,9 @@ export function canonicalServerUrl(input: string): string {
   return parsed.href.replace(/\/+$/, '');
 }
 
-/**
- * サーバーの URL（Tauri では設定の必須。空文字は未設定を表す）。
- */
+/** いま使うサーバーの URL。Pinohub から受け取るまでは空（Tauri の外では空のまま、同じオリジン） */
 export function getServerUrl(): string {
-  return serverUrlOverride !== undefined ? serverUrlOverride : getItem(SERVER_KEY) ?? '';
+  return serverUrl;
 }
 
 const serverChangeListeners = new Set<() => void>();
@@ -51,45 +47,19 @@ export function onServerChange(fn: () => void): () => void {
   return () => serverChangeListeners.delete(fn);
 }
 
-/** 実効の URL が変わっていれば、変わったと通知する */
-function notifyIfChanged(before: string): void {
-  if (getServerUrl() === before) return;
-  for (const fn of [...serverChangeListeners]) fn();
-}
-
-/** Set the already-resolved shared-file value in memory without rewriting legacy storage. */
+/** 使う URL を差し替える（保存はしない。Pinohub から受け取った値は stores/pinohubServer が入れる） */
 export function applyServerUrl(url: string | null): void {
-  const before = getServerUrl();
-  applyServerUrlRaw(url);
-  notifyIfChanged(before);
-}
-
-function applyServerUrlRaw(url: string | null): void {
-  if (!url) {
-    serverUrlOverride = '';
-    return;
+  const before = serverUrl;
+  serverUrl = '';
+  if (url) {
+    try {
+      serverUrl = canonicalServerUrl(url);
+    } catch {
+      serverUrl = normalizeServerUrl(url);
+    }
   }
-  try {
-    serverUrlOverride = canonicalServerUrl(url);
-  } catch {
-    // Keep the prior GUI behavior for invalid legacy values; a shared IPC write will reject them.
-    serverUrlOverride = normalizeServerUrl(url);
-  }
-}
-
-/** Browser/Android-compatible synchronous setter. Desktop hosts persist through shared storage first. */
-export function setServerUrl(url: string | null): void {
-  const before = getServerUrl();
-  const normalized = url ? normalizeServerUrl(url) : '';
-  setItem(SERVER_KEY, normalized || null);
-  // Legacy clients keep reading localStorage, including external changes and failed writes.
-  serverUrlOverride = undefined;
-  notifyIfChanged(before);
-}
-
-/** Tauri ではサーバーの指定が必須 */
-export function needsServerSetup(): boolean {
-  return isTauri() && !getServerUrl();
+  if (serverUrl === before) return;
+  for (const fn of [...serverChangeListeners]) fn();
 }
 
 /**

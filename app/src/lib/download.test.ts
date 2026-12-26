@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: h.invoke }));
 
-import { setServerUrl } from './config';
+import { applyServerUrl } from './config';
 import { downloadFailureText, downloadFile, downloadPath, interceptDownload, openFailureText } from './download';
 import { ui } from './stores/ui.svelte';
 
@@ -24,13 +24,13 @@ function tauri(on: boolean): void {
 beforeEach(() => {
   vi.clearAllMocks();
   h.invoke.mockReset();
-  setServerUrl(SERVER);
+  applyServerUrl(SERVER);
   tauri(true);
   ui.toasts = [];
 });
 afterEach(() => {
   tauri(false);
-  setServerUrl(null);
+  applyServerUrl(null);
   vi.restoreAllMocks();
 });
 

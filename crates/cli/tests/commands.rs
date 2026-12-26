@@ -118,6 +118,7 @@ fn isolated_command(root: &Path, args: &[&str]) -> Command {
         .env("USERPROFILE", user_profile)
         .env_remove("DISNANS_DATA_DIR")
         .env_remove("DISNANS_DEV")
+        .env_remove("PINOHUB_SERVER_URL")
         .current_dir(root)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -326,43 +327,17 @@ async fn dev_without_a_running_app_exits_3() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("起動していません"));
 }
 
-#[tokio::test]
-async fn config_is_shared_between_cli_processes() {
-    let server = TestServer::start(false).await;
+#[test]
+fn without_server_option_the_address_comes_from_pinohubs_development_variable() {
     let client = tempfile::tempdir().unwrap();
-
-    let set = run_cli_async(
-        client.path().to_owned(),
-        vec!["config".into(), "set-server".into(), server.url()],
-    )
-    .await;
-    assert!(
-        set.status.success(),
-        "{}",
-        String::from_utf8_lossy(&set.stderr)
+    let args = ["config", "show", "--json"];
+    let mut command = isolated_command(client.path(), &args);
+    command.env("PINOHUB_SERVER_URL", "100.64.0.1:8100/");
+    let output = run_command(command, &args);
+    assert_eq!(
+        assert_success_json(&output)["server_url"],
+        "http://100.64.0.1:8100/disnans"
     );
-    assert!(set.stderr.is_empty());
-
-    let show = run_cli_async(
-        client.path().to_owned(),
-        vec!["config".into(), "show".into(), "--json".into()],
-    )
-    .await;
-    assert_eq!(assert_success_json(&show)["server_url"], server.url());
-
-    let empty_messages = run_cli_async(
-        client.path().to_owned(),
-        cli_args(&server, &["messages", "--json"]),
-    )
-    .await;
-    assert!(
-        assert_success_json(&empty_messages)
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
-
-    server.stop().await;
 }
 
 #[tokio::test]

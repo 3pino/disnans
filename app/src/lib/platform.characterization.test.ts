@@ -2,7 +2,6 @@
 // いまの判定（UA・Tauri の注入）の結果を、環境ごとに固定する。
 // この表が変わるなら、表を直す前に理由を書く。
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { needsServerSetup } from './config';
 import { isAndroid, isLinuxDesktop, isTauri } from './platform';
 import { isDesktopStorageSupported } from './desktopStorage';
 import { devFolderSupported } from './plugins/dev';
@@ -22,7 +21,6 @@ type Row = {
   isLinuxDesktop: boolean;
   sharedStorage: boolean; // isDesktopStorageSupported（Windows・Linux 以外の Tauri は false のまま。Android は true（step6 の (3)））
   devFolder: boolean;
-  needsServerSetup: boolean;
   writeMode: 'raw' | 'base64' | 'none';
   chat: 'rust' | 'none';
   deviceKindGuess: 'smartphone' | 'laptop';
@@ -30,10 +28,10 @@ type Row = {
 
 // 現在の挙動。Windows・Linux・Android 以外の Tauri は shared storage と Rust の API（読取・書込）を使わず、チャットも無い（Q1 の判断）
 const EXPECTED: Row[] = [
-  { os: 'windows', isAndroid: false, isLinuxDesktop: false, sharedStorage: true, devFolder: true, needsServerSetup: true, writeMode: 'raw', chat: 'rust', deviceKindGuess: 'laptop' },
-  { os: 'linux', isAndroid: false, isLinuxDesktop: true, sharedStorage: true, devFolder: true, needsServerSetup: true, writeMode: 'raw', chat: 'rust', deviceKindGuess: 'laptop' },
-  { os: 'other', isAndroid: false, isLinuxDesktop: false, sharedStorage: false, devFolder: true, needsServerSetup: true, writeMode: 'none', chat: 'none', deviceKindGuess: 'laptop' },
-  { os: 'android', isAndroid: true, isLinuxDesktop: false, sharedStorage: true, devFolder: false, needsServerSetup: true, writeMode: 'base64', chat: 'rust', deviceKindGuess: 'smartphone' },
+  { os: 'windows', isAndroid: false, isLinuxDesktop: false, sharedStorage: true, devFolder: true, writeMode: 'raw', chat: 'rust', deviceKindGuess: 'laptop' },
+  { os: 'linux', isAndroid: false, isLinuxDesktop: true, sharedStorage: true, devFolder: true, writeMode: 'raw', chat: 'rust', deviceKindGuess: 'laptop' },
+  { os: 'other', isAndroid: false, isLinuxDesktop: false, sharedStorage: false, devFolder: true, writeMode: 'none', chat: 'none', deviceKindGuess: 'laptop' },
+  { os: 'android', isAndroid: true, isLinuxDesktop: false, sharedStorage: true, devFolder: false, writeMode: 'base64', chat: 'rust', deviceKindGuess: 'smartphone' },
 ];
 
 function assertRow(row: Row): void {
@@ -42,7 +40,6 @@ function assertRow(row: Row): void {
   expect(isLinuxDesktop()).toBe(row.isLinuxDesktop);
   expect(isDesktopStorageSupported()).toBe(row.sharedStorage);
   expect(devFolderSupported()).toBe(row.devFolder);
-  expect(needsServerSetup()).toBe(row.needsServerSetup);
   expect(guessDeviceKind(navigator.userAgent)).toBe(row.deviceKindGuess);
 
   // チャットの経路（boot.ts）。読取・書込は常に Rust（下の test で確かめる）

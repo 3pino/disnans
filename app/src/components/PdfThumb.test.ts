@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { fileUrl, setServerUrl, sharedFileUrl } from '../lib/config';
+import { applyServerUrl, fileUrl, sharedFileUrl } from '../lib/config';
 
 // 画面で PDF を描く部品（pdf.js を引き込む）は、この試験では使わない。「自分で描く」側に回ったことだけ見る
 vi.mock('@3pino/viewer-kit-web/viewers/PdfThumb.svelte', async () => {
@@ -13,14 +13,14 @@ const { default: PdfThumb } = await import('./PdfThumb.svelte');
 
 let instance: ReturnType<typeof mount> | undefined;
 let target: HTMLElement | undefined;
-beforeEach(() => setServerUrl('http://100.83.29.24:8100/disnans'));
+beforeEach(() => applyServerUrl('http://100.83.29.24:8100/disnans'));
 afterEach(async () => {
   if (instance) await unmount(instance);
   target?.remove();
   instance = undefined;
   target = undefined;
   localStorage.clear();
-  setServerUrl(null);
+  applyServerUrl(null);
 });
 
 function render(url: string): HTMLElement {

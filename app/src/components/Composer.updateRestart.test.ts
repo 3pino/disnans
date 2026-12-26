@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import Composer from './Composer.svelte';
 import { uploadFile } from '../lib/api';
-import { setServerUrl } from '../lib/config';
+import { applyServerUrl } from '../lib/config';
 import { client } from '../lib/stores/client.svelte';
 import { composerHandoff } from '../lib/updateRestart/handoff.svelte';
 import { fileStash } from '../lib/updateRestart/stash';
@@ -115,7 +115,7 @@ describe('the composer across an update', () => {
   it('carries the text when the shared draft cannot be read, as the copy on the device answers then', async () => {
     const read = vi.fn(async () => ({ value: 'typed', status: 'legacy-fallback' as 'legacy-fallback' | 'shared' }));
     shared.storage = { getDraft: async () => 'typed', getDraftWithStatus: read, setDraft: async () => ({ status: 'shared' }) } as unknown as SharedStorage;
-    setServerUrl('https://chat.example');
+    applyServerUrl('https://chat.example');
     render();
     // Shown once the draft is read; the plain input here, as the text cannot be laid out in a test
     await vi.waitFor(() => expect(target.querySelector('textarea')?.value).toBe('typed'));

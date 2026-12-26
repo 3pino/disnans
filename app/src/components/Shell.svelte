@@ -7,6 +7,9 @@
   import CallView from './CallView.svelte';
   import PluginSettingsPage from './PluginSettingsPage.svelte';
   import ConnectionBanner from './ConnectionBanner.svelte';
+  import ServerState from './ServerState.svelte';
+  import { client } from '../lib/stores/client.svelte';
+  import { pinohubServer } from '../lib/stores/pinohubServer.svelte';
   import NavBar from './NavBar.svelte';
   import TopBarSlot from './TopBarSlot.svelte';
   import CommandPalette from './CommandPalette.svelte';
@@ -118,8 +121,12 @@
 <div class="shell" bind:this={shellEl} class:shell-mobile={ui.isMobile} class:shell-with-panel={panelOpen && !fullView} data-tab={ui.tab}>
   <main id="main-chat" class="shell-main-chat" class:shell-main-chat-hidden={!showChat} class:shell-away={fullView}>
     <header class="top-bar"></header>
-    <ConnectionBanner />
-    <ChatView placeholder="メッセージを送信" empty={mainEmpty} active={chatVisible} />
+    {#if pinohubServer.blocked && !client.ready}
+      <ServerState />
+    {:else}
+      <ConnectionBanner />
+      <ChatView placeholder="メッセージを送信" empty={mainEmpty} active={chatVisible} />
+    {/if}
   </main>
 
   {#if ui.tab === 'settings'}

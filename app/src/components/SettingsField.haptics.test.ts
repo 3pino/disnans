@@ -32,7 +32,7 @@ describe('Android の操作時の振動（共通の設定 Field）', () => {
     win.__TAURI_INTERNALS__ = {};
     win.__APP_PLATFORM__ = { os: 'android', android: true, desktop: false, capabilities: null };
     deviceSettings.raw = { ...initialSettings, hapticsEnabled: true };
-    const field = guiSections(settingsPage(SETTINGS_TOP)!, { tauri: true, android: true, devUser: false })
+    const field = guiSections(settingsPage(SETTINGS_TOP)!, { tauri: true, android: true })
       .flatMap((s) => s.items).find((item) => item.type === 'field' && item.key === 'hapticsEnabled');
     expect(field?.type).toBe('field');
     if (!field || field.type !== 'field') throw new Error('haptics field missing');

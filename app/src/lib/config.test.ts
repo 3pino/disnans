@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyServerUrl, canonicalServerUrl, getServerUrl, normalizeServerUrl, setServerUrl } from './config';
+import { applyServerUrl, canonicalServerUrl, getServerUrl, normalizeServerUrl, onServerChange } from './config';
 
 afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
-  setServerUrl(null);
+  applyServerUrl(null);
 });
 
 describe('devUser（開発用。リリースでは使わない）', () => {
@@ -55,23 +55,14 @@ describe('normalizeServerUrl', () => {
     expect(normalizeServerUrl('HTTP://HOST:80/')).toBe('HTTP://HOST:80');
   });
 
-  it('keeps the legacy getter live after a synchronous browser/Android save', () => {
-    setServerUrl('HTTP://HOST:80/');
-    expect(getServerUrl()).toBe('HTTP://HOST:80');
-    localStorage.setItem('disnans.server', 'http://other.example');
-    expect(getServerUrl()).toBe('http://other.example');
-  });
-
-  it('does not report an unsaved legacy URL as the active value after a storage failure', () => {
-    localStorage.setItem('disnans.server', 'http://old.example');
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('quota'); });
-    setServerUrl('http://new.example');
-    expect(getServerUrl()).toBe('http://old.example');
-  });
-
-  it('applies a canonical URL to desktop memory without touching legacy normalization', () => {
+  it('applies a canonical URL in memory only, and tells the listeners when it changes', () => {
+    const heard = vi.fn();
+    const off = onServerChange(heard);
     applyServerUrl('HTTP://HOST:80/');
+    applyServerUrl('http://host');
     expect(getServerUrl()).toBe('http://host');
-    applyServerUrl('');
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(localStorage.length).toBe(0);
+    off();
   });
 });

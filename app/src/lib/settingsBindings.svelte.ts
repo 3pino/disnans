@@ -2,7 +2,6 @@
 // key は view::ui の Field.key（DEFINITIONS のキー・`enterKeys.enter` のようなオブジェクトの中の項目・派生の項目）と同じ。
 // TUI は同じ key を prefs の JSON から直接読み書きする（crates/cli/src/tui/settings.rs）
 
-import { devUser } from './config';
 import { isAndroid, isTauri } from './platform';
 import { ENTER_COMBOS, enterComboLabel, type EnterAction, type EnterCombo } from './enterKeys';
 import { JOIN_MODES, limiterStrength, limiterStrengthPatch, type JoinMode, type LimiterStrength } from './call/pure';
@@ -25,7 +24,7 @@ export type FieldBinding = {
 
 /** いまの GUI の環境（木の Show の判断に使う） */
 export function guiEnv(): GuiEnv {
-  return { tauri: isTauri(), android: isAndroid(), devUser: !!devUser };
+  return { tauri: isTauri(), android: isAndroid() };
 }
 
 function volume(key: 'micVolume' | 'outVolume'): FieldBinding {

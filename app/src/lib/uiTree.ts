@@ -5,7 +5,7 @@
 import { SETTINGS_PAGES } from './uiTree.generated';
 
 /** GUI で出す条件（view::ui::Gui） */
-export type UiGui = 'always' | 'never' | 'android' | 'notAndroid' | 'tauri' | 'tauriOrDev';
+export type UiGui = 'always' | 'never' | 'android' | 'notAndroid' | 'tauri';
 export type UiShow = { gui: UiGui; tui: boolean };
 
 export type UiOpt = { value: string; label: string; icon: string | null };
@@ -30,8 +30,8 @@ export type UiNavItem = { id: string; label: string | null; name: string; tui: b
 /** 設定のトップのページ（view::ui::SETTINGS_TOP） */
 export const SETTINGS_TOP = 'top';
 
-/** GUI の環境（Tauri か・Android の Tauri か・開発ユーザーか） */
-export type GuiEnv = { tauri: boolean; android: boolean; devUser: boolean };
+/** GUI の環境（Tauri か・Android の Tauri か） */
+export type GuiEnv = { tauri: boolean; android: boolean };
 
 /** この環境の GUI に出すか */
 export function shownOnGui(show: UiShow, env: GuiEnv): boolean {
@@ -46,8 +46,6 @@ export function shownOnGui(show: UiShow, env: GuiEnv): boolean {
       return !env.android;
     case 'tauri':
       return env.tauri;
-    case 'tauriOrDev':
-      return env.tauri || env.devUser;
   }
 }
 

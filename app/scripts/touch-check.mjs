@@ -61,7 +61,8 @@ const fake = http.createServer(async (req, res) => {
   for await (const c of req) chunks.push(c);
   const raw = Buffer.concat(chunks);
   const url = new URL(req.url, 'http://x');
-  const path = decodeURIComponent(url.pathname);
+  // アプリは Pinohub のアドレスに /disnans を足す
+  const path = decodeURIComponent(url.pathname).replace(/^\/disnans(?=\/)/, '');
   let body = null;
   if ((req.headers['content-type'] ?? '').includes('json') && raw.length) body = JSON.parse(raw.toString());
   requests.push({ method: req.method, path, body, bytes: raw.length });
