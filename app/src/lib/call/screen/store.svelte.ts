@@ -163,6 +163,7 @@ export class ScreenShareStore {
       kind: this.source,
       video: () => this.videoTarget(),
       encodeEnv: this.encodeEnv,
+      perFrameBitrate: this.deps.perFrameBitrate,
       onVideoFail: (reason) => { if (this.current(epoch)) this.videoFailure(reason); },
       onVideoQuiet: () => { if (this.current(epoch) && this.sharing) this.sendState(true); },
       keyframe: () => this.run?.keyframe?.(),
@@ -177,7 +178,9 @@ export class ScreenShareStore {
     const mine = run.encodes ? VIDEO_CODECS : this.webCodecs;
     const peers = this.deps.call.participants.filter((p) => !p.self).map((p) => p.peer);
     const codec = this.audience.videoCodec(peers, mine);
-    return codec ? { codec, bitrate: QUALITY_PRESETS[this.runSettings.quality].bitrate } : null;
+    if (!codec) return null;
+    const preset = QUALITY_PRESETS[this.runSettings.quality];
+    return { codec, bitrate: run.encodes ? preset.bitrate : preset.webBitrate };
   }
 
   private videoFailure(reason: string): void {

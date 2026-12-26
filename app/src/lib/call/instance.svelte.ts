@@ -27,8 +27,8 @@ export const call = new CallStore({
     // Android sends images: its camera goes through the same sender as on PC, and video is not sent from Android yet
     ...(isAndroid() ? { encodeEnv: null } : {}),
     // The camera on Linux (the screen is encoded by the capture): WebKitGTK encodes VP8 with less than half the
-    // CPU of VP9, at no worse quality, so it comes first
-    ...(isLinuxDesktop() ? { encoders: async (env: EncodeEnv) => [...(await probeEncoders(env))].reverse() } : {}),
+    // CPU of VP9, at no worse quality, so it comes first. It also reads the bitrate as bits per frame
+    ...(isLinuxDesktop() ? { encoders: async (env: EncodeEnv) => [...(await probeEncoders(env))].reverse(), perFrameBitrate: true } : {}),
   },
   serverUrl: () => getServerUrl(),
   devUser: () => devUser,

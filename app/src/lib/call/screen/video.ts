@@ -11,6 +11,11 @@
 import { MAX_CHUNKS, CHUNK_CHARS } from './protocol';
 
 export const SCREEN_VIDEO = 'screen.video';
+/**
+ * A larger frame is not sent. The server drops video for a receiver with more than 32 messages waiting, so one
+ * frame has to stay under that (the desktop bridge takes 128, `MAX_CALL_EVENTS_IN_FLIGHT` in chat_bridge.rs)
+ */
+export const VIDEO_MAX_CHUNKS = 24;
 export const SCREEN_KEY = 'screen.key';
 
 export type VideoCodec = 'vp9' | 'vp8';

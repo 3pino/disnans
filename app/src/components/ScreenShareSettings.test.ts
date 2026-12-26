@@ -100,7 +100,7 @@ describe('プレビュー', () => {
     expect(el.querySelector<HTMLImageElement>('figure img')!.src).toContain('data:image/jpeg;base64,');
     const text = el.querySelector('figcaption')!.textContent ?? '';
     expect(text).toContain('1280×720');
-    expect(text).toMatch(/1 枚 約 .+ KB・動き続けると約 .+\/秒/);
+    expect(text).toMatch(/1 枚 約 .+ KB・画像で送る場合、動き続けると約 .+\/秒/);
   });
 
   it('設定を変えると、撮ってある 1 枚を符号化し直す（撮り直さない）。画質で大きさが変わり、FPS で帯域が変わる', async () => {

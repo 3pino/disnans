@@ -11,6 +11,8 @@ export type FakeEncoding = {
   /** Whether each encoded frame was a key frame */
   keys: boolean[];
   closed: number;
+  /** The bytes of each frame (3 when not set) */
+  bytes?: (config: EncoderSettings, key: boolean) => number;
 };
 
 export function fakeEncoding(): FakeEncoding {
@@ -19,9 +21,10 @@ export function fakeEncoding(): FakeEncoding {
     env: {
       supported: async () => true,
       encoder(init) {
+        let settings: EncoderSettings;
         const encoder: EncoderLike = {
           encodeQueueSize: 0,
-          configure: (config) => { fake.configs.push(config); },
+          configure: (config) => { settings = config; fake.configs.push(config); },
           encode(_frame, { keyFrame }) {
             const mode = fake.mode;
             if (mode === 'silent') return;
@@ -29,7 +32,7 @@ export function fakeEncoding(): FakeEncoding {
               if (mode === 'error') { init.error(new Error('broken')); return; }
               fake.keys.push(keyFrame);
               init.output(
-                { type: keyFrame ? 'key' : 'delta', byteLength: 3, copyTo: (to) => to.set([1, 2, 3]) },
+                { type: keyFrame ? 'key' : 'delta', byteLength: fake.bytes?.(settings, keyFrame) ?? 3, copyTo: (to) => to.set([1, 2, 3]) },
                 keyFrame ? { decoderConfig: { colorSpace: { matrix: 'smpte170m' } } } : undefined,
               );
             });

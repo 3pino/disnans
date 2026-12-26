@@ -65,15 +65,14 @@ export function evenSize(size: { w: number; h: number }): { w: number; h: number
 export const ENCODE_TIMEOUT_MS = 3000;
 
 /**
- * An encoder whose frames average more than this many times the size the bitrate allows is asked for less.
- * WebKitGTK (2.52) reads the bitrate as bits per frame, so it sends fps times what was asked, which would
- * be more data than images. Chromium stays under the target and is never corrected.
+ * WebKitGTK (2.52) reads the bitrate as bits per frame, so it sends fps times what was asked, which would be more
+ * data than images. Where the engine may do that (`perFrameBitrate`), an encoder whose frames average more than
+ * this many times the size the bitrate allows is asked for less, down to 1 / fps of the target.
+ * Chromium overshoots for a while on hard pictures and keeps the target.
  */
 const OVERSHOOT = 1.5;
 /** Seconds of frames averaged before judging */
 const OVERSHOOT_WINDOW_S = 2;
-/** The least share of the target ever asked for (WebKitGTK needs 1 / fps) */
-const LEAST_SCALE = 1 / 30;
 
 async function probe(env: EncodeEnv, codec: VideoCodec): Promise<boolean> {
   const config = encoderSettings(codec, 320, 180, 500_000, 5, 'screen');
@@ -119,6 +118,8 @@ export type VideoOutgoingDeps = {
   onPacket: (data: Uint8Array, key: boolean, codec: VideoCodec, matrix?: VideoMatrix) => void;
   /** The encoder does not work (the fixed reason is only for the log) */
   onFail: (reason: string) => void;
+  /** The engine may read the bitrate as bits per frame (WebKitGTK) */
+  perFrameBitrate?: boolean;
 };
 
 /** The encoder of one capture. A change of its settings starts again with a key frame */
@@ -153,7 +154,7 @@ export class VideoOutgoing {
     if (!this.check()) return false;
     const now = this.deps.now();
     try {
-      const settings = { ...target, bitrate: Math.round(target.bitrate * this.#scale) };
+      const settings = { ...target, bitrate: Math.round(target.bitrate * Math.max(1 / target.framerate, this.#scale)) };
       const want = JSON.stringify(settings);
       let fresh = false;
       if (!this.#encoder || this.#settings !== want) {
@@ -165,7 +166,7 @@ export class VideoOutgoing {
             this.#matrix = readMatrix(metadata?.decoderConfig?.colorSpace?.matrix) ?? this.#matrix;
             const data = new Uint8Array(chunk.byteLength);
             chunk.copyTo(data);
-            if (chunk.type === 'delta') this.#judge(data.length, target);
+            if (chunk.type === 'delta' && this.deps.perFrameBitrate) this.#judge(data.length, target);
             this.deps.onPacket(data, chunk.type === 'key', codec, this.#matrix);
           },
           error: () => { if (this.#encoder === made) this.#fail('encode_error'); },
@@ -207,7 +208,7 @@ export class VideoOutgoing {
     const ratio = this.#bytes / this.#frames / (target.bitrate / 8 / target.framerate);
     this.#frames = 0;
     this.#bytes = 0;
-    if (ratio > OVERSHOOT) this.#scale = Math.max(LEAST_SCALE, this.#scale / ratio);
+    if (ratio > OVERSHOOT) this.#scale = Math.max(1 / target.framerate, this.#scale / ratio);
   }
 
   #fail(reason: string): false {

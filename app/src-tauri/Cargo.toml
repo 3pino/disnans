@@ -76,7 +76,7 @@ ashpd = { version = "0.13", default-features = false, features = ["tokio", "scre
 gstreamer = "0.24"
 gstreamer-app = "0.24"
 gstreamer-video = "0.24"
-# JPEG の符号化（純 Rust・依存なし）。縮小と減色の結果を JPEG にする
+# JPEG の符号化（純 Rust・依存なし）。縮小した画像を JPEG にする
 jpeg-encoder = "0.6"
 tokio-util = "0.7"
 futures-util = "0.3"

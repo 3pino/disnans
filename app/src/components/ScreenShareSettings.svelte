@@ -123,7 +123,7 @@
       <figure class="screen-share-settings-preview">
         <img src={preview.src} alt="今の設定での見え方" draggable="false" />
         <figcaption class="muted screen-share-settings-size" role="status">
-          {preview.width}×{preview.height}・1 枚 約 {formatBytes(preview.imageBytes)}・動き続けると約 {formatBytes(preview.bytesPerSec)}/秒{preview.capped ? '（サーバーの上限まで。間隔が空きます）' : ''}
+          {preview.width}×{preview.height}・1 枚 約 {formatBytes(preview.imageBytes)}・画像で送る場合、動き続けると約 {formatBytes(preview.bytesPerSec)}/秒{preview.capped ? '（サーバーの上限まで。間隔が空きます）' : ''}
         </figcaption>
       </figure>
     {/if}

@@ -220,6 +220,42 @@ fn video_follows_changes_requests_and_holds() {
     assert!(video.encoder.is_none());
 }
 
+#[test]
+fn a_window_being_resized_gives_one_new_size_a_second() {
+    let s = Settings {
+        video: Some(VideoParams {
+            codec: Codec::Vp9,
+            bitrate: 500_000,
+        }),
+        ..Settings::default()
+    };
+    let picture = |width: usize| RawFrame {
+        width,
+        height: 48,
+        data: (0..width * 48 * 4).map(|i| (i % 251) as u8).collect(),
+    };
+    let t = Instant::now();
+    let at = |ms: u64| t + Duration::from_millis(ms);
+    let mut video = VideoState {
+        dirty: true,
+        ..Default::default()
+    };
+    assert!(video.encode(&picture(64), &s, at(0)).unwrap().is_some());
+    // A new size right after waits, and the worker is woken when it may go out
+    video.dirty = true;
+    assert!(video.encode(&picture(80), &s, at(300)).unwrap().is_none());
+    assert_eq!(video.wait(&s, at(300)), Some(Duration::from_millis(700)));
+    let (packet, width, _) = video.encode(&picture(96), &s, at(1000)).unwrap().unwrap();
+    assert!(packet.key);
+    assert_eq!(width, 96);
+    // Back to the size of the encoder while waiting: nothing is waited for any more
+    video.dirty = true;
+    assert!(video.encode(&picture(80), &s, at(1100)).unwrap().is_none());
+    video.dirty = true;
+    video.encode(&picture(96), &s, at(1200)).unwrap();
+    assert!(!video.resizing);
+}
+
 /// CPU seconds this process has used, the encoder threads included
 fn cpu_seconds() -> f64 {
     let stat = std::fs::read_to_string("/proc/self/stat").unwrap();

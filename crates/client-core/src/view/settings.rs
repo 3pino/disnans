@@ -54,7 +54,7 @@ pub enum Kind {
     NavLabels,
     /// 通話の出力先（`{id, kind, label}` の文字列の 3 つがそろったものだけ。それ以外は null）
     AudioOutput,
-    /// 画面共有の設定（`{fps, quality, color}`）。null は「未設定」。オブジェクトなら、外れた項目だけ既定に直す
+    /// 画面共有の設定（`{fps, quality}`）。null は「未設定」。オブジェクトなら、外れた項目だけ既定に直す
     ScreenShare,
     /// フォルダごとの表示（`{ パス: {view, sortKey, sortOrder} }`）。件数と大きさに上限がある（`explorer_dirs`）
     ExplorerDirs,

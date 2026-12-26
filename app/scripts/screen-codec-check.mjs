@@ -130,7 +130,7 @@ function pipeline(mode, c) {
         send.width = size.w; send.height = size.h;
         send.getContext('2d').drawImage(source, 0, 0, size.w, size.h);
         const made = new Promise((resolve) => { packet = (data, key, codec) => resolve({ data, key, codec }); });
-        outgoing.encode(send, mode, encoderSettings(mode, size.w, size.h, preset.bitrate, c.fps, 'screen'), false);
+        outgoing.encode(send, mode, encoderSettings(mode, size.w, size.h, preset.webBitrate, c.fps, 'screen'), false);
         const got = await made;
         if (!got.data) throw new Error('encoder: ' + encodeError);
         messages = splitVideo({ f: ++id, q: id - 1, key: got.key, codec: got.codec }, toBase64(got.data)).map((m) => JSON.stringify(m));

@@ -3,7 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScreenShareStore } from './store.svelte';
 import type { ScreenCallPort, ScreenCaptureOptions, ScreenCapturePort, ScreenFrame, ScreenShareDeps } from './types';
-import type { VideoCodec, VideoChunk } from './video';
+import { VIDEO_MAX_CHUNKS, type VideoCodec, type VideoChunk } from './video';
+import { CHUNK_CHARS } from './protocol';
+import { FULL_SIZE_RETRY_MS, OVERSIZE_GIVE_UP } from './sender';
 import { fakeDecoding, fakeEncoding } from '../../../test-support/videoFake';
 
 const LATENCY_MS = 100;
@@ -32,9 +34,11 @@ class FakeLinuxCapture implements ScreenCapturePort {
   private image(): void {
     this.onFrame?.({ data: `/9j/${String(this.picture).padStart(8, '0')}`, mime: 'image/jpeg', width: 2, height: 2 });
   }
+  /** The data of every encoded frame */
+  data = 'QUJD';
   private video(key: boolean): void {
     if (this.codec === 'none' || this.paused || this.held) return;
-    this.options?.onVideo?.({ data: 'QUJD', key, codec: this.codec, matrix: 'bt709' });
+    this.options?.onVideo?.({ data: this.data, key, codec: this.codec, matrix: 'bt709' });
   }
   update = vi.fn(async (patch: Update) => {
     this.updates.push(patch);
@@ -265,6 +269,21 @@ describe('Linux screen share', () => {
     expect(viewers[0].store.sharers[0].dataUrl).toContain('data:image/jpeg;base64,');
   });
 
+  it('does not send frames too large to get through, asks for key frames, then sends images', async () => {
+    const { sharer, capture, viewers } = await sharing();
+    const from = mark(sharer);
+    const keys = () => capture.updates.filter((u) => u.keyframe).length;
+    const before = keys();
+    capture.data = 'A'.repeat(VIDEO_MAX_CHUNKS * CHUNK_CHARS + 4);
+    capture.change();
+    await run(5000);
+    // The second oversized frame (the first key frame asked for) is followed by one more request, the third gives up
+    expect(keys() - before).toBe(OVERSIZE_GIVE_UP - 1);
+    expect(videos(sharer, from)).toEqual([]);
+    expect(images(sharer, from).length).toBeGreaterThan(0);
+    expect(viewers[0].store.sharers[0].dataUrl).toContain('data:image/jpeg;base64,');
+  });
+
   it('a viewer that cannot show the video gets images at once', async () => {
     const { sharer, viewers } = await sharing();
     const from = mark(sharer);
@@ -330,7 +349,7 @@ describe('web capture (Windows screen and camera)', () => {
 
   it('encodes even sizes with the settings of the quality, a key frame first', async () => {
     const { sharer, viewer, encoding } = await sharing();
-    expect(encoding.configs.at(-1)).toMatchObject({ codec: 'vp09.00.40.08', width: 1280, height: 720, bitrate: 1_500_000, framerate: 5, latencyMode: 'realtime', contentHint: 'text' });
+    expect(encoding.configs.at(-1)).toMatchObject({ codec: 'vp09.00.40.08', width: 1280, height: 720, bitrate: 1_200_000, framerate: 5, latencyMode: 'realtime', contentHint: 'text' });
     // The color matrix the encoder said goes with every key frame, so that the viewer decodes the colors right
     expect(videos(sharer)[0]).toMatchObject({ k: 1, c: 'vp9', m: 'smpte170m', d: 'AQID' });
     expect(viewer.store.sharers[0].video).toBeTruthy();
@@ -356,6 +375,55 @@ describe('web capture (Windows screen and camera)', () => {
     await run(2000);
     expect(videos(sharer, from).map((v) => v.k)).toEqual([1]);
     expect(videos(sharer, from)[0]!.m).toBe('smpte170m');
+  });
+
+  it('does not send a frame too large to get through, encodes it smaller, and tries the full size later', async () => {
+    const encoding = fakeEncoding();
+    encoding.bytes = (config) => (config.width > 1000 ? 1_000_000 : 1000);
+    const { sharer, viewer } = await sharing(encoding);
+    expect(videos(sharer).length).toBeGreaterThan(0);
+    expect(videos(sharer)[0]).toMatchObject({ k: 1, n: 1 });
+    expect(encoding.configs.at(-1)!.width).toBeLessThan(1000);
+    expect(viewer.store.sharers[0].video).toBeTruthy();
+    const full = () => encoding.configs.filter((c) => c.width === 1280).length;
+    const before = full();
+    await run(FULL_SIZE_RETRY_MS);
+    const from = mark(sharer);
+    pixel = 200;
+    await run(3000);
+    expect(full()).toBe(before + 1);
+    expect(videos(sharer, from).length).toBeGreaterThan(0);
+    expect(videos(sharer, from)[0]).toMatchObject({ k: 1 });
+    expect(images(sharer, from)).toEqual([]);
+  });
+
+  it('falls back to images when frames stay too large', async () => {
+    const encoding = fakeEncoding();
+    encoding.bytes = () => 1_000_000;
+    const { sharer, viewer } = await sharing(encoding);
+    expect(videos(sharer)).toEqual([]);
+    expect(encoding.keys).toHaveLength(OVERSIZE_GIVE_UP);
+    expect(images(sharer).length).toBeGreaterThan(0);
+    expect(viewer.store.sharers[0].dataUrl).toContain('data:image/jpeg;base64,');
+  });
+
+  it('a window being resized gives at most one new size a second', async () => {
+    const encoding = fakeEncoding();
+    const { sharer } = await sharing(encoding);
+    await run(2000);
+    const width = vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get');
+    const from = mark(sharer);
+    const configs = encoding.configs.length;
+    // A new size at every capture for 4 seconds (5 fps)
+    for (let i = 1; i <= 20; i++) {
+      width.mockReturnValue(1919 - 20 * i);
+      pixel = 100 + i * 5;
+      await run(200);
+    }
+    const sizes = encoding.configs.length - configs;
+    expect(sizes).toBeGreaterThanOrEqual(3);
+    expect(sizes).toBeLessThanOrEqual(5);
+    expect(videos(sharer, from).filter((v) => v.k === 1).length).toBe(sizes);
   });
 
   it.each(['error', 'silent'] as const)('falls back to images when the encoder fails (%s)', async (mode) => {

@@ -48,7 +48,7 @@ Disnans は、Pinohub のサーバーに接続します。Disnans にアドレ�
 
 画面の上部に通話のバーが出て、「＋」メニューの「通話に参加」や `/vc-join` で参加します。参加者を長押し（PC は右クリック）すると、その人を通話から外せます。設定は「設定」→「通話」にあります。
 
-- **Linux**: `gstreamer1.0-plugins-bad`、`gstreamer1.0-pulseaudio`（PipeWire の環境なら `gstreamer1.0-pipewire` も）が要ります（`.deb` は推奨パッケージとして入れます）。
+- **Linux**: `gstreamer1.0-plugins-bad`、`gstreamer1.0-pulseaudio`（PipeWire の環境なら `gstreamer1.0-pipewire` も）が要ります（`.deb` は推奨パッケージとして入れます）。画面共有には `gstreamer1.0-plugins-good` も要ります（`.deb` は依存として入れます）。
 - **Linux の既知の問題（未解決）**: 通話中、自分のマイクの音が遅れることがあります。アプリは既定で環境変数 `PIPEWIRE_LATENCY=256/48000` を設定します。すでに設定されていればその値を優先します（既定の値を変えたいときは、起動する前にこの変数を指定してください）。
 
 ### 不具合を報告する（診断ログ）

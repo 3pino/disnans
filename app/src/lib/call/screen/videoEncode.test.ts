@@ -26,10 +26,10 @@ function encoderOf(frameBytes: (config: EncoderSettings) => number) {
   return { env, configs };
 }
 
-function run(env: EncodeEnv, fps: number, seconds: number) {
+function run(env: EncodeEnv, fps: number, seconds: number, perFrameBitrate = true) {
   let now = 0;
   const sizes: number[] = [];
-  const outgoing = new VideoOutgoing({ env, now: () => now, onPacket: (data) => sizes.push(data.length), onFail: vi.fn() });
+  const outgoing = new VideoOutgoing({ env, now: () => now, onPacket: (data) => sizes.push(data.length), onFail: vi.fn(), perFrameBitrate });
   const target = encoderSettings('vp9', 1280, 720, 1_500_000, fps, 'camera');
   for (let i = 0; i < seconds * fps; i++, now += 1000 / fps) outgoing.encode({} as CanvasImageSource, 'vp9', target, false);
   return sizes;
@@ -51,10 +51,17 @@ describe('VideoOutgoing', () => {
     expect(sizes.at(-1)).toBeCloseTo(1_500_000 / 8 / fps, -1);
   });
 
-  it('never asks for less than a thirtieth', () => {
+  it('never asks for less than what reading it per frame needs (1 / fps)', () => {
     const { env, configs } = encoderOf(() => 10_000_000);
     run(env, 20, 30);
-    expect(configs.at(-1)!.bitrate).toBe(50_000);
+    expect(configs.at(-1)!.bitrate).toBe(75_000);
+  });
+
+  it('keeps the target where the bitrate is per second (Chromium), also over hard pictures', () => {
+    const { env, configs } = encoderOf(() => 10_000_000);
+    run(env, 20, 30, false);
+    expect(configs).toHaveLength(1);
+    expect(configs[0].bitrate).toBe(1_500_000);
   });
 });
 

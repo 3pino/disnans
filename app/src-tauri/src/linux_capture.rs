@@ -355,10 +355,17 @@ pub fn video_size(sw: u32, sh: u32, s: &Settings) -> (u32, u32) {
     ((w & !1).max(2), (h & !1).max(2))
 }
 
+/// Every new size is a key frame: a window being resized gives at most one a second
+const RESIZE_INTERVAL: Duration = Duration::from_secs(1);
+
 /// Encoding state of the video being sent
 #[derive(Default)]
 struct VideoState {
     encoder: Option<Encoder>,
+    /// When the encoder was last made
+    built_at: Option<Instant>,
+    /// A new size is waiting for `RESIZE_INTERVAL`
+    resizing: bool,
     /// Thumbnail of the picture encoded last
     thumb: Option<Vec<u8>>,
     /// A picture arrived that has not been looked at
@@ -375,13 +382,22 @@ struct VideoState {
 impl VideoState {
     /// How long the worker may sleep before the next sharpening frame
     fn wait(&self, s: &Settings, now: Instant) -> Option<Duration> {
-        if s.video.is_none() || s.hold || self.settle == 0 {
+        if s.video.is_none() || s.hold {
+            return None;
+        }
+        let left = |since: Option<Instant>, interval: Duration| {
+            since.map_or(Duration::ZERO, |t| {
+                interval.saturating_sub(now.saturating_duration_since(t))
+            })
+        };
+        if self.resizing {
+            return Some(left(self.built_at, RESIZE_INTERVAL));
+        }
+        if self.settle == 0 {
             return None;
         }
         let interval = Duration::from_secs_f64(1.0 / s.fps);
-        Some(self.encoded_at.map_or(Duration::ZERO, |t| {
-            interval.saturating_sub(now.saturating_duration_since(t))
-        }))
+        Some(left(self.encoded_at, interval))
     }
 
     /// Encodes the latest picture if it is needed: it changed, a key frame was asked for, the settings
@@ -403,6 +419,17 @@ impl VideoState {
             return Ok(None);
         }
         let (w, h) = video_size(raw.width as u32, raw.height as u32, s);
+        let resized = self.encoder.as_ref().is_some_and(|e| {
+            let config = e.config();
+            (config.width, config.height) != (w, h)
+        });
+        self.resizing = resized
+            && self
+                .built_at
+                .is_some_and(|t| now.saturating_duration_since(t) < RESIZE_INTERVAL);
+        if self.resizing {
+            return Ok(None);
+        }
         let config = EncoderConfig {
             codec: params.codec,
             width: w,
@@ -435,9 +462,13 @@ impl VideoState {
             Err(e) => {
                 self.encoder = None;
                 self.failed = Some(params);
+                self.settle = 0;
                 return Err(e);
             }
         };
+        if rebuild {
+            self.built_at = Some(now);
+        }
         self.keyframes = s.keyframes;
         self.settle = if moved {
             SETTLE_FRAMES

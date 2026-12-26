@@ -6,12 +6,12 @@
 import { AppError } from '../../errors';
 import type { ScreenCallPort, ScreenFrame, ScreenSettingsPort, ScreenSource, ScreenVideoFrame } from './types';
 import { encodeFrame, fitSize } from './codec';
-import { splitFrame } from './protocol';
+import { CHUNK_CHARS, splitFrame } from './protocol';
 import { BACKLOG_LIMIT, QUALITY_PRESETS, SERVER_BUDGET_KBPS, frameWeight, nextInterval, resendAfter, tuneQuality } from './pacing';
 import { frameDiff, framePeakDiff, isBlankFrame, isChanged, shouldSend } from './diff';
 import type { AudienceState } from './watch';
 import type { VideoTarget } from './source';
-import { SCREEN_VIDEO, splitVideo, type VideoCodec, type VideoMatrix } from './video';
+import { SCREEN_VIDEO, VIDEO_MAX_CHUNKS, splitVideo, type VideoCodec, type VideoMatrix } from './video';
 import { VideoOutgoing, encoderSettings, evenSize, type EncodeEnv } from './videoEncode';
 
 /** 途中で打ち切った画像を、短い間隔で再送する回数（上限を超える大きさの画像を送り続けない） */
@@ -22,6 +22,13 @@ const IDLE_MS = 1000;
 const VIDEO_WAIT_MS = 100;
 /** 送信待ちが減るのを待つ間隔（ミリ秒） */
 const BACKLOG_RETRY_MS = 30;
+const VIDEO_MAX_CHARS = VIDEO_MAX_CHUNKS * CHUNK_CHARS;
+/** Frames too large to send, one after another, before the share falls back to images */
+export const OVERSIZE_GIVE_UP = 3;
+/** The smallest share of the width and height a too large picture is shrunk to */
+const LEAST_VIDEO_SIZE = 0.25;
+/** A shrunk picture tries its full size again this often */
+export const FULL_SIZE_RETRY_MS = 60_000;
 /** 取り込みが続けて失敗したとみなす時間（ミリ秒） */
 const VIDEO_STALL_MS = 5000;
 /** 変化の判定に使う縮小画像の大きさ */
@@ -71,6 +78,8 @@ export type ScreenSenderDeps = {
   video?: () => VideoTarget | null;
   /** WebCodecs, for a web capture */
   encodeEnv?: EncodeEnv | null;
+  /** That encoder may read the bitrate as bits per frame (WebKitGTK) */
+  perFrameBitrate?: boolean;
   /** The encoder of the web capture does not work */
   onVideoFail?: (reason: string) => void;
   /** No video frame for a moment after some were sent: tell the newest number */
@@ -133,6 +142,12 @@ export class ScreenSender {
   /** The capture is starting to encode, so its first frame (a key frame) answers any request (native) */
   #starting = false;
   #lastKeyAt = -Infinity;
+  /** The share of the width and height encoded, below 1 after frames too large to send (web) */
+  #videoScale = 1;
+  #shrunkAt = 0;
+  #videoSize = '';
+  /** Frames too large to send, one after another */
+  #oversized = 0;
   #settle = 0;
   #sentSeq: number | null = null;
   #keyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -216,6 +231,10 @@ export class ScreenSender {
     }
     if (this.#broken && !frame.key) {
       this.#askCaptureForKey();
+      return;
+    }
+    if (frame.data.length > VIDEO_MAX_CHARS) {
+      if (this.#dropTooLarge()) this.#askCaptureForKey();
       return;
     }
     try {
@@ -314,6 +333,9 @@ export class ScreenSender {
     this.#wantKey = false;
     this.#broken = false;
     this.#starting = false;
+    this.#videoScale = 1;
+    this.#videoSize = '';
+    this.#oversized = 0;
     this.#settle = 0;
     this.#sentSeq = null;
     if (this.#keyTimer !== null) clearTimeout(this.#keyTimer);
@@ -352,9 +374,21 @@ export class ScreenSender {
     for (const chunk of splitVideo({ f: nextFrameId(), q, key, codec, matrix }, b64)) this.#call.emit(SCREEN_VIDEO, chunk);
     lastVideoSeq = q;
     this.#sentSeq = q;
+    this.#oversized = 0;
     if (key) this.#broken = false;
     if (this.#tailTimer !== null) clearTimeout(this.#tailTimer);
     this.#tailTimer = setTimeout(() => { this.#tailTimer = null; this.#deps.onVideoQuiet?.(); }, TAIL_ANNOUNCE_MS);
+  }
+
+  /**
+   * A frame that would not get through to the viewers is not sent (some of its chunks would be dropped on the way).
+   * Returns false when the share falls back to images
+   */
+  #dropTooLarge(): boolean {
+    this.#broken = true;
+    if (++this.#oversized < OVERSIZE_GIVE_UP) return true;
+    this.#deps.onVideoFail?.('frame_too_large');
+    return false;
   }
 
   #askCaptureForKey(): void {
@@ -555,6 +589,8 @@ export class ScreenSender {
     this.#audienceKey = '';
     this.#wantKey = codec !== null;
     this.#lastKeyAt = -Infinity;
+    this.#videoSize = '';
+    this.#oversized = 0;
     this.#broken = false;
     this.#settle = 0;
     this.#sentSeq = null;
@@ -570,6 +606,7 @@ export class ScreenSender {
     if (!changed && !key && this.#settle === 0) return;
     const outgoing = (this.#outgoing ??= new VideoOutgoing({
       env: this.#deps.encodeEnv!,
+      perFrameBitrate: this.#deps.perFrameBitrate,
       now: this.#now,
       onPacket: (data, isKey, codec, matrix) => this.#sendPacket(data, isKey, codec, matrix),
       onFail: (reason) => this.#deps.onVideoFail?.(reason),
@@ -577,7 +614,12 @@ export class ScreenSender {
     // Behind: skip this picture (a later one is compared with the last one encoded)
     if (outgoing.busy) return;
     const settings = this.#settings.value;
-    const size = evenSize(fitSize(g.w, g.h, QUALITY_PRESETS[settings.quality].maxEdge));
+    if (this.#videoScale < 1 && now - this.#shrunkAt >= FULL_SIZE_RETRY_MS) this.#videoScale = 1;
+    const edge = Math.min(QUALITY_PRESETS[settings.quality].maxEdge, Math.max(g.w, g.h));
+    const size = evenSize(fitSize(g.w, g.h, edge, this.#videoScale));
+    // Every new size starts with a key frame, so a window being resized gives at most one a second
+    const resized = `${size.w}x${size.h}` !== this.#videoSize;
+    if (resized && now - this.#lastKeyAt < KEY_COOLDOWN_MS) return;
     const canvas = this.#canvasFor('send');
     canvas.width = size.w;
     canvas.height = size.h;
@@ -588,7 +630,8 @@ export class ScreenSender {
     if (!outgoing.encode(canvas, target.codec, config, key)) return;
     this.#settle = changed ? SETTLE_FRAMES : Math.max(0, this.#settle - 1);
     this.#lastDiff = thumb;
-    if (!key) return;
+    this.#videoSize = `${size.w}x${size.h}`;
+    if (!key && !resized) return;
     this.#wantKey = false;
     this.#lastKeyAt = now;
   }
@@ -599,8 +642,16 @@ export class ScreenSender {
       this.#broken = true;
       return;
     }
+    const b64 = toBase64(data);
+    if (b64.length > VIDEO_MAX_CHARS) {
+      if (!this.#dropTooLarge()) return;
+      // The next key frame is encoded small enough to fit, with some margin
+      this.#videoScale = Math.max(LEAST_VIDEO_SIZE, this.#videoScale * Math.sqrt(VIDEO_MAX_CHARS / b64.length) * 0.9);
+      this.#shrunkAt = this.#now();
+      return;
+    }
     try {
-      this.#emitVideo(toBase64(data), key, codec, matrix);
+      this.#emitVideo(b64, key, codec, matrix);
     } catch {
       this.stop();
       this.#onStall('send_failed');
