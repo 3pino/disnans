@@ -10,6 +10,7 @@ object ScreenEvents {
   const val FRAME = "screen.frame"
   const val STATE = "screen.state"
   const val WATCH = "screen.watch"
+  const val VIDEO = "screen.video"
 }
 
 object WatchTiming {
@@ -69,6 +70,17 @@ class ViewerWatch {
   private var sentOn: Boolean? = null
   private var sentAt = 0L
   private var repeat = false
+  private var sentCodecs: List<String> = emptyList()
+
+  /** Video codecs the page can decode. Only known names are kept, so they can go into JSON as they are */
+  var codecs: List<String> = emptyList()
+    set(value) {
+      field = KNOWN_CODECS.filter { it in value }
+    }
+
+  /** The screen.watch payload */
+  fun payload(on: Boolean): String =
+    if (codecs.isEmpty()) "{\"on\":$on}" else "{\"on\":$on,\"codecs\":[" + codecs.joinToString(",") { "\"$it\"" } + "]}"
 
   /** 画面（JS）が他の人の映像を表示している */
   var shown = false
@@ -104,12 +116,13 @@ class ViewerWatch {
       return null
     }
     val on = shown && visible
-    if (sentOn == on) {
+    if (sentOn == on && sentCodecs == codecs) {
       val since = nowMs - sentAt
       if (since < WatchTiming.SEND_MS && !(repeat && since >= WatchTiming.REPEAT_MS)) return null
       repeat = false
     } else {
       sentOn = on
+      sentCodecs = codecs
       repeat = true
     }
     sentAt = nowMs
@@ -120,5 +133,9 @@ class ViewerWatch {
   fun nextDelay(nowMs: Long): Long {
     val at = sentAt + if (repeat) WatchTiming.REPEAT_MS else WatchTiming.SEND_MS
     return (at - nowMs).coerceIn(100L, WatchTiming.SEND_MS)
+  }
+
+  private companion object {
+    val KNOWN_CODECS = listOf("vp9", "vp8")
   }
 }

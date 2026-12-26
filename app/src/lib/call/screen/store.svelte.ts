@@ -1,6 +1,8 @@
 import { LOCAL_VIEW } from './types';
 import type { ScreenFrame, ScreenSettingsPort, ScreenSettingsValue, ScreenShareDeps, ScreenSource } from './types';
 import { ScreenReceiver, SCREEN_QUERY, SCREEN_STATE, SCREEN_WATCH } from './receiver.svelte';
+import { SCREEN_KEY, type VideoCodec } from './video';
+import { probeDecoders } from './videoDecode';
 import { ScreenSender } from './sender';
 import { Audience, WatchSignal, type AudienceState } from './watch';
 import type { ScreenVideo, ScreenVideoHandle } from './view';
@@ -53,8 +55,11 @@ export class ScreenShareStore {
   private knownSharers = new Set<string>();
   /** 映像を表示している場所（通話の画面の列・全画面） */
   private readonly videos = new Set<{ video: ScreenVideo }>();
-  /** Android に伝えた「見ている」 */
-  private nativeWatching: boolean | null = null;
+  /** Android に伝えた「見ている」とコーデック */
+  private nativeWatching: string | null = null;
+  /** What the decode probe found (null before it has run) */
+  private decodable: Promise<VideoCodec[]> | null = null;
+  private probedNothing = false;
   /** 自分の共有を送る相手がいる */
   private wanted = true;
   private reportTimer: ReturnType<typeof setTimeout> | null = null;
@@ -69,7 +74,12 @@ export class ScreenShareStore {
     this.settings = deps.settings;
     this.runSettings = { ...deps.settings.value };
     this.now = deps.now ?? Date.now;
-    this.receiver = new ScreenReceiver(deps.call, this.now);
+    this.receiver = new ScreenReceiver(deps.call, this.now, {
+      env: deps.decodeEnv,
+      requestKey: (peer) => this.send(SCREEN_KEY, { to: peer }),
+      // Video cannot be shown here: say so at once and ask for an image
+      changed: () => { this.report(); this.send(SCREEN_QUERY, {}); },
+    });
     globalThis.document?.addEventListener('visibilitychange', this.onVisibility);
     this.unwatchWindow = (deps.watchWindow ?? onWindowShown)((shown) => {
       this.windowShown = shown;
@@ -279,21 +289,36 @@ export class ScreenShareStore {
     this.followAudience();
   }
 
+  /** Finds out once what this device can decode, and tells the sharers */
+  private probe(): void {
+    if (this.decodable) return;
+    this.decodable = (this.deps.decoders ?? probeDecoders)().catch(() => []);
+    void this.decodable.then((codecs) => {
+      if (this.disposed) return;
+      this.probedNothing = codecs.length === 0;
+      this.receiver.setSupported(codecs);
+      this.report();
+    });
+  }
+
   private reportWatching(): void {
     const peers = this.sharers.map((s) => s.peer);
     // 新しい共有者には、すぐ伝える
     if (peers.length === 0 || peers.some((p) => !this.knownSharers.has(p))) this.signal.reset();
     this.knownSharers = new Set(peers);
     const on = this.shows('remote');
+    this.receiver.setWatching(on);
+    const codecs = this.receiver.codecs();
     const native = this.deps.capture.setWatching;
     if (native) {
-      if (on === this.nativeWatching) return;
-      this.nativeWatching = on;
-      void native(on).catch(() => { this.nativeWatching = null; });
+      const state = `${on}:${codecs.join(',')}`;
+      if (state === this.nativeWatching) return;
+      this.nativeWatching = state;
+      void native(on, codecs).catch(() => { this.nativeWatching = null; });
       return;
     }
     if (peers.length === 0 || !this.deps.call.listed) return;
-    if (this.signal.due(on, this.now())) this.send(SCREEN_WATCH, { on });
+    if (this.signal.due(on, this.now(), codecs.join(','))) this.send(SCREEN_WATCH, codecs.length ? { on, codecs } : { on });
   }
 
   /** 送信と取得を、見ている人に合わせる。送りを再開して 1 枚送ったら true */
@@ -335,8 +360,11 @@ export class ScreenShareStore {
       this.knownSharers.clear();
       this.audience.reset();
       this.stopWatch();
+      // The probe can fail on a busy device, so the next call tries again
+      if (this.probedNothing) { this.probedNothing = false; this.decodable = null; }
       return;
     }
+    this.probe();
     this.receiver.sync();
     this.fixSelection();
     if (!this.watchTimer) this.watchTimer = setInterval(() => this.watch(), 1000);
@@ -376,6 +404,7 @@ export class ScreenShareStore {
   private watch(): void {
     if (!this.deps.call.joined) { this.onCallChange(); return; }
     this.receiver.expire();
+    this.receiver.tick();
     this.fixSelection();
     if (this.queryRetries > 0 && this.deps.call.listed) { this.query(); --this.queryRetries; }
     if (this.sharing && !this.nativeRelay && this.now() - this.lastHeartbeat >= 3000) { this.sendState(true); this.lastHeartbeat = this.now(); }

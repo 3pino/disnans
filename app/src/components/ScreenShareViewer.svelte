@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, setContext, untrack } from 'svelte';
   import Maximize from '@lucide/svelte/icons/maximize';
   import Minimize from '@lucide/svelte/icons/minimize';
   import PictureInPicture from '@lucide/svelte/icons/picture-in-picture';
@@ -19,6 +19,7 @@
   import { orderViews, viewLabel } from '../lib/call/screen/order';
   import { videoStream } from '../lib/call/screen/videoStream';
   import { commandErrorForLog } from '../lib/logSafe';
+  import LiveVideoViewer, { LIVE_VIDEO, type LiveVideoContext } from './LiveVideoViewer.svelte';
 
   // 共有の全画面の表示（重ねて開く）。写真の拡大表示（Lightbox）と同じ部品（LightboxView）に、ライブの映像を載せる。
   // 拡大・移動（ピンチ・ダブルタップ・ホイール・ドラッグ）と、上のバー・デバイスの安全域（ノッチ）は、写真の拡大表示と同じもの。
@@ -51,10 +52,18 @@
 
   /** 共有の映像を、拡大表示の 1 件として渡す（フレームが変わっても同じ key なので、拡大・移動は保つ） */
   const item = $derived<LightboxItem | null>(
-    current?.dataUrl && !localCamera ? { src: current.dataUrl, alt: heading, downloadUrl: current.dataUrl, key: `screen:${current.peer}` } : null,
+    localCamera ? null
+    : current?.video ? { src: `live:${current.peer}`, alt: heading, downloadUrl: '', kind: 'live', key: `screen:${current.peer}` }
+    : current?.dataUrl ? { src: current.dataUrl, alt: heading, downloadUrl: current.dataUrl, key: `screen:${current.peer}` }
+    : null,
   );
+  const viewers = { ...defaultViewers, live: LiveVideoViewer };
+  setContext<LiveVideoContext>(LIVE_VIDEO, () => current?.video ?? null);
   /** いま表示している画像の要素（小窓の映像の元） */
-  const shownImage = (): HTMLImageElement | null => root?.querySelector<HTMLImageElement>('.lightbox-slide-current .image-viewer-image') ?? null;
+  const shownPicture = (): HTMLImageElement | HTMLCanvasElement | null =>
+    current?.video?.canvas ?? root?.querySelector<HTMLImageElement>('.lightbox-slide-current .image-viewer-image') ?? null;
+  const pictureSizeOf = (p: HTMLImageElement | HTMLCanvasElement): [number, number] =>
+    p instanceof HTMLImageElement ? [p.naturalWidth, p.naturalHeight] : [p.width, p.height];
 
   // 見る映像が無くなったら閉じる（他にあれば、他へ）
   $effect(() => {
@@ -135,6 +144,11 @@
     probe.onload = () => web?.draw(probe);
     probe.src = url;
   });
+  $effect(() => {
+    const video = current?.video;
+    if (!video || !webPipOn) return;
+    return untrack(() => video.subscribe((picture) => web?.draw(picture)));
+  });
 
   function close(): void {
     screen.closeViewer();
@@ -197,8 +211,9 @@
 
   async function togglePip(): Promise<void> {
     if (pip?.supported) {
-      const img = shownImage();
-      const aspect = img && img.naturalWidth > 0 && img.naturalHeight > 0 ? { width: img.naturalWidth, height: img.naturalHeight } : undefined;
+      const shown = shownPicture();
+      const [width, height] = shown ? pictureSizeOf(shown) : [0, 0];
+      const aspect = width > 0 && height > 0 ? { width, height } : undefined;
       const ok = await pip.enter(aspect ? { aspect } : undefined).catch(() => false);
       if (!ok) ui.toast('小窓にできませんでした', 'error');
       return;
@@ -207,14 +222,14 @@
       stopWeb();
       return;
     }
-    const imgEl = shownImage();
-    if (!imgEl || !webPipAvailable()) {
+    const first = shownPicture();
+    if (!first || !webPipAvailable()) {
       ui.toast('この環境では小窓を表示できません', 'error');
       return;
     }
     const mine = session;
     try {
-      const made = await startWebPip(imgEl, () => {
+      const made = await startWebPip(first, () => {
         if (web === made) stopWeb();
       });
       // 始まる前に閉じていた・他で止めた場合は、今できた小窓を直ちに片付ける
@@ -251,7 +266,7 @@
     closeOnEscape={false}
     chrome={!pipNative && !(android && fullscreen)}
     download={false}
-    viewers={defaultViewers}
+    viewers={viewers}
     class="screen-viewer"
     tabIndex={-1}
     tapMode={android ? 'media' : 'close'}
@@ -265,7 +280,7 @@
     {/snippet}
     {#snippet actions()}
       {#if pipAvailable}
-        <IconButton label="小窓で見る" title="小窓で見る" icon={PictureInPicture} active={webPipOn} onclick={() => void togglePip()} disabled={!current.dataUrl || localCamera} />
+        <IconButton label="小窓で見る" title="小窓で見る" icon={PictureInPicture} active={webPipOn} onclick={() => void togglePip()} disabled={!(current.dataUrl || current.video) || localCamera} />
       {/if}
       {#if current.local && screen.source === 'camera' && screen.canSwitchCamera}
         <IconButton label="カメラを切り替え" title="前と後ろのカメラを切り替える" icon={SwitchCamera} disabled={screen.switching} onclick={() => void screen.switchCamera()} />

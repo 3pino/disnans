@@ -1,0 +1,48 @@
+// Stand-ins for WebCodecs decoding and the 2D canvas of jsdom (tests only)
+import { vi } from 'vitest';
+import type { DecodeEnv, DecodedFrame, DecoderLike } from '../lib/call/screen/videoDecode';
+
+export type FakeDecoding = {
+  env: DecodeEnv;
+  /** ok: every chunk comes out at once. silent: nothing comes out. error: the decoder reports an error */
+  mode: 'ok' | 'silent' | 'error';
+  decoded: { type: 'key' | 'delta'; bytes: number }[];
+  decoders: number;
+  closed: number;
+  frames: number;
+};
+
+export function fakeDecoding(width = 320, height = 180): FakeDecoding {
+  const fake: FakeDecoding = {
+    mode: 'ok', decoded: [], decoders: 0, closed: 0, frames: 0,
+    env: {
+      decoder(init) {
+        fake.decoders++;
+        const decoder: DecoderLike = {
+          decodeQueueSize: 0,
+          configure: () => {},
+          decode(chunk) {
+            const c = chunk as { type: 'key' | 'delta'; data: Uint8Array };
+            fake.decoded.push({ type: c.type, bytes: c.data.length });
+            if (fake.mode === 'error') init.error(new Error('broken'));
+            if (fake.mode !== 'ok') return;
+            fake.frames++;
+            init.output({ displayWidth: width, displayHeight: height, close: () => {} } as unknown as DecodedFrame);
+          },
+          close: () => { fake.closed++; },
+        };
+        return decoder;
+      },
+      chunk: (init) => init,
+    },
+  };
+  return fake;
+}
+
+/** jsdom has no 2D canvas. Returns the drawImage calls */
+export function fakeCanvas() {
+  const drawImage = vi.fn();
+  const context = { drawImage } as unknown as CanvasRenderingContext2D;
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => context) as never);
+  return drawImage;
+}

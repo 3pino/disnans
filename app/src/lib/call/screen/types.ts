@@ -1,4 +1,8 @@
 /** 本体の通話と画面共有が使う型。プラグインの実行環境には依存しない。 */
+import type { VideoCodec } from './video';
+import type { DecodeEnv } from './videoDecode';
+import type { VideoSurface } from './videoSurface';
+
 export type ScreenSource = 'screen' | 'camera';
 export type ScreenSettingsValue = { fps: 5 | 20; quality: 'p480' | 'p720' | 'p1080'; color: 'full' | 'c256' | 'gray' };
 export type ScreenSettingsPort = {
@@ -17,8 +21,8 @@ export type ScreenCaptureOptions = {
 export type ScreenCapturePort = {
   readonly supported: boolean;
   readonly supportsCallRelay?: boolean;
-  /** 他の人の映像を表示しているかを伝える（Android だけ。screen.watch はネイティブが送る） */
-  readonly setWatching?: (watching: boolean) => Promise<void>;
+  /** 他の人の映像を表示しているかと、復号できるコーデックを伝える（Android だけ。screen.watch はネイティブが送る） */
+  readonly setWatching?: (watching: boolean, codecs: readonly VideoCodec[]) => Promise<void>;
   start(opts: ScreenCaptureOptions, onFrame: (frame: ScreenFrame) => void): Promise<void>;
   /** paused（Linux）: 画像にしない。preview（Android）: 自分のプレビューを表示している */
   update(patch: { quality?: number; scale?: number; paused?: boolean; preview?: boolean }): Promise<void>;
@@ -37,12 +41,23 @@ export type ScreenCallPort = {
 };
 /** 自分の共有（このデバイス）を、全画面の表示の対象にするときの印（相手の peer とは重ならない） */
 export const LOCAL_VIEW = '@local';
-export type ScreenSharer = { peer: string; userId: string; source: ScreenSource; dataUrl: string | null; lastSeen: number };
+export type ScreenSharer = {
+  peer: string; userId: string; source: ScreenSource;
+  /** The latest image (null while video is shown, or before anything arrived) */
+  dataUrl: string | null;
+  /** The video stream, once its first frame has been drawn */
+  video?: VideoSurface | null;
+  lastSeen: number;
+};
 export type ScreenDataEvent = { peer: string; userId: string; payload: unknown };
 export type ScreenShareDeps = {
   call: ScreenCallPort; capture: ScreenCapturePort; settings: ScreenSettingsPort;
   toast(text: string, kind?: 'info' | 'error'): void;
   now?: () => number;
+  /** The codecs this device can decode (tests replace the probe) */
+  decoders?: () => Promise<VideoCodec[]>;
+  /** WebCodecs for decoding (tests replace it; null means none) */
+  decodeEnv?: DecodeEnv | null;
   /** デスクトップのウィンドウが見えているかを受ける（省くと Rust から）。戻り値で外す */
   watchWindow?: (run: (shown: boolean) => void) => () => void;
 };

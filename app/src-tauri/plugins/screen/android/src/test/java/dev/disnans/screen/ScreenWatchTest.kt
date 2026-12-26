@@ -79,6 +79,21 @@ class ScreenWatchTest {
     assertFalse(w.hasSharers)
   }
 
+  @Test fun theCodecsTravelWithTheSignalAndAChangeIsSentAtOnce() {
+    val w = ViewerWatch()
+    w.shown = true
+    w.sharing("s", true, 0)
+    assertEquals(true, w.due(0))
+    assertEquals("{\"on\":true}", w.payload(true))
+    w.codecs = listOf("vp8", "\"},x", "vp9")
+    assertEquals("{\"on\":true,\"codecs\":[\"vp9\",\"vp8\"]}", w.payload(true))
+    assertEquals("sent again for the new codecs", true, w.due(100))
+    assertNull(w.due(200))
+    w.codecs = emptyList()
+    assertEquals("and when they are withdrawn", true, w.due(300))
+    assertEquals("{\"on\":false}", w.payload(false))
+  }
+
   @Test fun aNewSharerIsToldImmediately() {
     val w = ViewerWatch()
     w.sharing("s", true, 0)
