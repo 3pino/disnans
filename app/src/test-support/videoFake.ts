@@ -34,7 +34,7 @@ export function fakeDecoding(width = 320, height = 180): FakeDecoding {
             if (fake.mode !== 'ok') return;
             fake.frames++;
             if (c.type === 'key' && !size) {
-              const sized = /^(\d+)x(\d+)$/.exec(String.fromCharCode(...c.data));
+              const sized = c.data.length <= 16 ? /^(\d+)x(\d+)$/.exec(String.fromCharCode(...c.data)) : null;
               size = sized ? { w: Number(sized[1]), h: Number(sized[2]) } : { w: width, h: height };
             }
             init.output({ displayWidth: size?.w ?? width, displayHeight: size?.h ?? height, close: () => {} } as unknown as DecodedFrame);
