@@ -55,6 +55,22 @@ Disnans に残るもの: `app/src/lib/platform.ts`（方針 `capabilities`）、
 
 呼び出し側は `ui` を使い、`toast`・`confirm`・`lightbox`・`back` なども `ui` 経由で呼ぶ。
 
+## 更新のときの保存と復元
+
+アプリ内の更新ボタンと Pinohub の更新は、tauri-kit の `tauri-plugin-update-restart`（JS は app-kit-web の `core/updateRestart`）を使う。Disnans の登録は `app/src/lib/updateRestart/register.svelte.ts` にまとめ、起動時（`App.svelte`）に一度取り付ける。
+
+| 名前 | 内容 |
+|---|---|
+| `screen` | タブ、パネル、設定の画面と履歴（10 分より古ければ戻さない）。プラグインのパネルは読み込んでから開く。検索と、プラグインが作る一覧のパネルは戻さない |
+| `messages` | 送信中・失敗・結果不明の発言。自動では再送しない。届いた可能性があるものには、再送を出さない |
+| `composer` | 添付し終えていないファイル（IndexedDB に置き、復元後に入力欄へ添付し直す）と、保存できなかった下書き |
+| `reply`・`edit` | 返信先と、開いていた編集 |
+
+- 途中の作業は「通話中」（通話・画面共有）と「送信中」（発言、添付、プラグインのアップロード）。Android の通話は Kotlin 側でも登録する（[Android の通話](android-call.md)）。
+- Android は更新の準備（`prepare`）の後もアプリが動き続ける。その後に投稿・破棄した発言は、`disnans.update.messages` に差分を記録して、復元しない。
+- 復元ファイルは旧版が書いて新版が読む。保存する値の形は、旧版の内容も読める変更に限る。
+- デスクトップのウィンドウは非表示で作り（`tauri.<os>.conf.json`）、起動時にアプリが出す。`--hidden` は出さずにトレイで始める。更新の後はプラグインが更新前の表示・非表示に戻す。
+
 ## 診断ログ
 
 共通の `tauri-plugin-diag`（tauri-kit）と画面（app-kit-web の `DiagnosticsPage`）を使う。Disnans 側は、送信先・以前の版のログ・panic の記録（`app/src-tauri/src/diag.rs`）、画面側の記録（`app/src/lib/diagCapture.ts`）、レポートの先頭の状態（`app/src/lib/diagContext.ts`）、Android の通知・通話の記録（notifier の `DiagLog.kt`）を持つ。
