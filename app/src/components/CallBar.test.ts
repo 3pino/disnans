@@ -32,7 +32,7 @@ describe('最上部の通話バーの操作は増やさない', () => {
   it('画面・カメラ共有や閲覧の入口を追加せず、従来の通話操作だけを出す', () => {
     instance = mount(CallBar, { target }); flushSync();
     const labels = [...target.querySelectorAll<HTMLButtonElement>('.call-controls button')].map((button) => button.getAttribute('aria-label'));
-    expect(labels).toEqual(['通話を全画面で開く', 'スピーカーミュート', '通話の設定', '通話から抜ける']);
+    expect(labels).toEqual(['通話を全画面で開く', 'スピーカーミュート', '通話の設定', '通話から退出']);
     expect(target.querySelector('.screen-share-controls')).toBeNull();
     target.querySelector<HTMLButtonElement>('button[aria-label="通話を全画面で開く"]')!.click();
     expect(openCall).toHaveBeenCalledOnce();

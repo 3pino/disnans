@@ -52,9 +52,12 @@ export class NativeCallEngine implements CallEngine {
       onSnapshot: (s) => this.apply(s),
       onRelay: (r) => this.onRelay(r),
       onStartFailed: (code) => this.onStartFailed(code),
-      onStartUnknown: (code) => h.deps.toast(`通話の状態を確認できません（コード: ${code}）。通話が続いていれば「通話から抜ける」で停止してください`, 'error'),
+      onStartUnknown: (code) => {
+        console.warn(`[call] the state of the call is not known: ${code}`);
+        h.deps.toast('通話の状態を確認できません', 'error');
+      },
       onStopped: () => this.resetView(),
-      onStopFailed: () => h.deps.toast('通話を終えられませんでした。もう一度お試しください', 'error'),
+      onStopFailed: () => h.deps.toast('通話を終了できませんでした', 'error'),
     });
     // 動かしている途中の音量は、少しまとめて送る。保存したときは、すぐ送る
     h.deps.settings.onChange?.((kind) => this.syncSettings(kind === 'save'));
@@ -108,7 +111,7 @@ export class NativeCallEngine implements CallEngine {
     if (sameServer(captured, this.h.deps.serverUrl?.() ?? '')) return;
     // 「抜けました」は、ネイティブが停止を受け付けたあとにだけ出す（失敗のときは、失敗の一度だけ出す）
     void this.leaveNative('server-change').then((ok) => {
-      if (ok) this.h.deps.toast('接続先が変わったので、通話から抜けました', 'info');
+      if (ok) this.h.deps.toast('接続先が変更されたため、通話から退出しました', 'info');
     });
   }
 
@@ -139,7 +142,7 @@ export class NativeCallEngine implements CallEngine {
     if (h.joined || h.joining || s.active) return;
     const me = h.deps.meId();
     if (!me) {
-      h.deps.toast('サーバーに接続できてから参加してください', 'error');
+      h.deps.toast('通話に参加できません', 'error');
       return;
     }
     h.joining = true;
@@ -276,14 +279,18 @@ export class NativeCallEngine implements CallEngine {
     this.lastError = key;
     if (!e) return;
     if (code === 'kicked') this.h.deps.toast(`${this.h.deps.nameOf(e.by ?? '')}さんに通話から外されました`, 'info');
-    else this.h.deps.toast(`通話でエラーが起きました（コード: ${code}）`, 'error');
+    else {
+      console.warn(`[call] an error in the call: ${code}`);
+      this.h.deps.toast('通話でエラーが発生しました', 'error');
+    }
   }
 
   /** 参加できなかった。原因は固定の短いコードだけを出す */
   private onStartFailed(code: string): void {
     this.h.joining = false;
     this.h.refresh();
-    this.h.deps.toast(`通話に参加できませんでした（コード: ${code}）`, 'error');
+    console.warn(`[call] could not join: ${code}`);
+    this.h.deps.toast('通話に参加できませんでした', 'error');
   }
 
   /** ネイティブから、非音声の中継（プラグインの emit）が届いた */

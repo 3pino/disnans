@@ -723,13 +723,17 @@
         {:else if pending?.failed}
           <div class="message-send-failed">
             {SEND_TEXT.failed}
-            <button type="button" class="message-link-button" onclick={() => client.retry(pending.client_id)}
-              ><RefreshCw size={13} />{SEND_TEXT.retry}</button
+            <button
+              type="button"
+              class="message-link-button"
+              disabled={pending.cancelling}
+              onclick={() => client.retry(pending.client_id)}><RefreshCw size={13} />{SEND_TEXT.retry}</button
             >
             <button
               type="button"
               class="message-link-button"
-              onclick={() => client.timeline().discardPending(pending.client_id)}><X size={13} />{SEND_TEXT.discard}</button
+              disabled={pending.cancelling}
+              onclick={() => client.discard(pending.client_id)}><X size={13} />{SEND_TEXT.discard}</button
             >
           </div>
         {/if}
@@ -1002,6 +1006,10 @@
   }
   .message-link-button:hover {
     text-decoration: underline;
+  }
+  .message-link-button:disabled {
+    opacity: 0.5;
+    text-decoration: none;
   }
   .message-send-failed {
     display: flex;

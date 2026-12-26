@@ -153,7 +153,7 @@
     let disposed = false;
     void watchSettingsFile({
       changed: () => void refreshSharedServer(),
-      broken: (reason) => ui.toast(`settings.jsonc を読めません: ${reason}`, 'error', undefined, 12_000),
+      broken: (reason) => ui.toast(`settings.jsonc を読み込めませんでした: ${reason}`, 'error', undefined, 12_000),
     })
       .then((stop) => {
         if (disposed) stop();

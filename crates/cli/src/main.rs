@@ -104,7 +104,7 @@ impl std::fmt::Display for CliError {
                 f,
                 "サーバーが投稿を受け付けませんでした ({code}): {message} [client_id: {client_id}]"
             ),
-            Self::SendNotSent(reason) => write!(f, "送信していません: {reason}"),
+            Self::SendNotSent(reason) => write!(f, "{reason}"),
             Self::ReactRejected { code, message } => {
                 write!(
                     f,
@@ -136,7 +136,7 @@ impl std::fmt::Display for CliError {
             }
             Self::Interrupted => f.write_str("中断しました"),
             Self::Json(e) => write!(f, "JSONを生成できませんでした: {e}"),
-            Self::Io(e) => write!(f, "標準出力に書けませんでした: {e}"),
+            Self::Io(e) => write!(f, "出力できませんでした: {e}"),
         }
     }
 }

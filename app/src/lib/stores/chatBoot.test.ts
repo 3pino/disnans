@@ -67,7 +67,7 @@ describe('対象外の OS（Tauri の Rust チャットを持たない）', () =
     client.start();
     expect(tauri.calls).toEqual([]);
     expect(client.status).toBe('closed');
-    expect(client.linkReason).toBe('この環境ではチャットを使えません');
+    expect(client.linkReason).toBe('この環境ではチャットを使用できません');
     expect(client.send({ type: 'message.send', client_id: 'c', body: 'hi', attachment_ids: [], reply_to: null, silent: false } as never)).toBe(false);
     expect(FakeWebSocket.instances).toBe(0);
   });

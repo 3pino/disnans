@@ -25,7 +25,7 @@ impl std::fmt::Display for BodyError {
             Self::TerminalStdin => f.write_str(
                 "--stdin の入力がターミナルです。パイプかリダイレクトで本文を渡してください",
             ),
-            Self::Io(e) => write!(f, "標準入力を読めませんでした: {e}"),
+            Self::Io(e) => write!(f, "標準入力を読み込めませんでした: {e}"),
         }
     }
 }

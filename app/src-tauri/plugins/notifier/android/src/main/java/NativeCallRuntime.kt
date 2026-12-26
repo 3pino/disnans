@@ -499,7 +499,7 @@ class NativeCallRuntime(
       try {
         task()
       } catch (e: Exception) {
-        log.warn("内部の処理で問題が起きました（${e.javaClass.simpleName}）")
+        log.warn("内部の処理でエラーが発生しました（${e.javaClass.simpleName}）")
       } finally {
         inControl.set(false)
       }
@@ -511,7 +511,7 @@ class NativeCallRuntime(
       try {
         task()
       } catch (e: Exception) {
-        log.warn("音・経路の処理で問題が起きました（${e.javaClass.simpleName}）")
+        log.warn("音声・経路の処理でエラーが発生しました（${e.javaClass.simpleName}）")
       }
     }
   }
@@ -782,7 +782,7 @@ class NativeCallRuntime(
         return@onIo
       }
       if (audioToken != token) return@onIo
-      if (outputId != null && !route.select(outputId)) log.warn("保存された出力先は今は使えないため、既定の経路を使います")
+      if (outputId != null && !route.select(outputId)) log.warn("保存した出力先を使用できないため、既定の出力先を使用します")
       val port = audio.create(
         rawInput = raw,
         micVolume = volume,
@@ -940,7 +940,7 @@ class NativeCallRuntime(
 
   private fun routeSelect(outputId: String?) {
     if (!routeHeld || outputId == null) return
-    onIo { if (!route.select(outputId)) log.warn("保存された出力先は今は使えないため、既定の経路を使います") }
+    onIo { if (!route.select(outputId)) log.warn("保存した出力先を使用できないため、既定の出力先を使用します") }
   }
 
   private fun releaseRoute() {

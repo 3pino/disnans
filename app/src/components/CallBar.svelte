@@ -113,7 +113,7 @@
       />
       <IconButton label="通話の設定" title="通話の設定" icon={Settings} onclick={() => ui.openSettingsSub('call')} />
       <!-- 退出は右端に、危険色で置く -->
-      <IconButton class="call-leave" label="通話から抜ける" title="通話から抜ける" icon={PhoneOff} onclick={() => call.leave()} />
+      <IconButton class="call-leave" label="通話から退出" title="通話から退出" icon={PhoneOff} onclick={() => call.leave()} />
     </div>
   {:else if !call.joining}
     <div class="call-controls">

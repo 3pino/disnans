@@ -7,15 +7,16 @@ import type { Message } from '../protocol/Message';
 import type { ServerEvent } from '../protocol/ServerEvent';
 import type { User } from '../protocol/User';
 import { isAndroid, isTauri } from '../platform';
-import { Timeline, type PendingMessage } from './timeline.svelte';
+import { Timeline } from './timeline.svelte';
+import { Outbox, newClientId } from './outbox';
 import { ui, type ToastAvatar } from './ui.svelte';
 import { notifications } from './notifications.svelte';
 import { page, unread } from './unread.svelte';
 import { CALL_ERROR_CODES, errorText } from '../errors';
-import { SEND_TEXT, describeEmitError, emitFailureText, isRejectedSendCode, unknownReasonText } from '../sendOutcome';
+import { SEND_TEXT, describeEmitError, emitFailureText } from '../sendOutcome';
 import { bootChatTransport } from '../transport/boot';
 import { failureReason } from '../connection';
-import { CALL_CONTROL_TYPES, CHAT_EVENT_TYPES, isChatEmit, type ChatEmitEvent, type ChatItem, type ChatSendEvent, type ChatTransport, type SendOutcome } from '../transport/chat';
+import { CALL_CONTROL_TYPES, CHAT_EVENT_TYPES, isChatEmit, type ChatEmitEvent, type ChatItem, type ChatSendEvent, type ChatTransport } from '../transport/chat';
 import { replyPreviewOf } from '../reply';
 import { reply } from './reply.svelte';
 import { resumeReconnect } from './chatResume';
@@ -65,7 +66,17 @@ class Client {
   /** メインチャットの履歴 */
   private readonly main = new Timeline();
   private listeners = new Set<Listener>();
-  private seq = 0;
+  /** What was sent or done and is not confirmed yet */
+  private readonly outbox = new Outbox({
+    timeline: this.main,
+    chat: () => this.chat,
+    connected: () => this.status === 'open',
+    reconnect: () => this.reconnect(),
+    userId: () => this.me?.id ?? null,
+    toast: (text) => ui.toast(text, 'error'),
+    show: (id, body, editedAt) => this.showBody(id, body, editedAt),
+    restored: (p) => this.addTree(p.client_id, p.body),
+  });
   /** チャットの Rust 経路。null のときは、この環境ではチャットを使えない。start() で1回だけ決める */
   private chat: ChatTransport | null = null;
   private started = false;
@@ -92,7 +103,7 @@ class Client {
     this.started = true;
     page.init();
     if (!chat) {
-      this.linkReason = 'この環境ではチャットを使えません';
+      this.linkReason = 'この環境ではチャットを使用できません';
       this.setLink('closed');
       return;
     }
@@ -203,8 +214,10 @@ class Client {
       } else {
         // 診断: どの操作が、どの種別・code で失敗したか（通話の不具合の切り分け用）
         console.warn(`[chat] chat_emit 失敗: type=${ev.type} ${describeEmitError(e)}`);
-        // プレゼンス（session.open / close）も黙る。接続し直しのときに開き直すので、利用者の操作は要らない
-        if (!SILENT_EMIT_FAILURES.has(ev.type)) ui.toast(emitFailureText(e), 'error');
+        // プレゼンス（session.open / close）も黙る。再接続のときにもう一度開くので、利用者の操作は要らない
+        // 書いたか分からない失敗（write_failed）は文がないので、何も出さない
+        const text = emitFailureText(e);
+        if (text && !SILENT_EMIT_FAILURES.has(ev.type)) ui.toast(text, 'error');
       }
     } finally {
       this.chatEmitBytes -= size;
@@ -244,16 +257,12 @@ class Client {
   // ---- 操作 ----
 
   /**
-   * メッセージを送る。添付は送るときにアップロードし、そのあとでメッセージを送る（送信中は仮表示）。
-   * 失敗したら仮表示を「送信できませんでした」にして、再送・取り消しに任せる
+   * メッセージを送る（仮表示を出して、送信する）。添付は入力欄で先に上げて本文に埋め込んであり、その ID も送る。
    */
-  /**
-   * メッセージを送る（仮表示を出して、送信する）。添付は入力欄で先に上げて本文に埋め込んであるので、ここでは本文だけを送る。
-   */
-  sendMessage(opts: { body: string; replyTo?: Message | null; silent?: boolean }): void {
+  sendMessage(opts: { body: string; replyTo?: Message | null; silent?: boolean; attachmentIds?: string[] }): void {
     const me = this.me;
     if (!me) return;
-    const clientId = `c-${Date.now().toString(36)}-${(++this.seq).toString(36)}`;
+    const clientId = newClientId();
     const body = opts.body;
     this.main.addPending({
       id: clientId,
@@ -271,76 +280,66 @@ class Client {
       sent: false,
       failed: false,
       unknown: false,
-      attachment_ids: [],
+      attachment_ids: opts.attachmentIds ?? [],
       silent: opts.silent ?? false,
       busy: false,
     });
-    // 本文の木は Rust に作らせて付ける。返るまでは、同じ本文をプレーンに描く
+    this.addTree(clientId, body);
+    this.outbox.post(clientId);
+  }
+
+  /** 本文の木は Rust に作らせて付ける。返るまでは、同じ本文をプレーンに描く */
+  private addTree(clientId: string, body: string): void {
     void markdownTreeOf(body).then((tree) => {
       const p = this.main.pending.find((x) => x.client_id === clientId);
       if (tree && p && p.body === body) p.markdown = tree;
     });
-    void this.deliver(clientId);
   }
 
   /** 送信できなかったものを、もう一度送る */
   retry(clientId: string): void {
-    const p = this.main.pending.find((x) => x.client_id === clientId);
-    // 結果が分からないもの（unknown）は、二重投稿になるので再送しない
-    if (!p || !p.failed || p.unknown) return;
-    void this.deliver(clientId);
+    this.outbox.sendAgain(clientId);
   }
 
-  /** 仮表示のメッセージを送る（失敗したら failed にする。同じ操作をもう一度すれば送り直す） */
-  private async deliver(clientId: string): Promise<void> {
-    const find = () => this.main.pending.find((x) => x.client_id === clientId);
-    const p = find();
-    if (!p || p.busy) return;
-    p.busy = true;
-    p.failed = false;
-    try {
-      if (this.chat) {
-        await this.submitChat(p);
-        return;
-      }
-      p.sent = this.send({
-        type: 'message.send',
-        client_id: clientId,
-        body: p.body,
-        attachment_ids: [],
-        reply_to: p.reply_to,
-        silent: p.silent,
-      });
-    } finally {
-      p.busy = false;
-    }
+  /** 「取り消す」を押した */
+  discard(clientId: string): void {
+    void this.outbox.discard(clientId);
+  }
+
+  /** The server stores an upload once however often it arrives, so a cut one can be sent again */
+  get uploadsRepeatable(): boolean {
+    return this.outbox.dedupes;
   }
 
   editMessage(msg: Message, body: string): void {
+    if (this.chat) this.outbox.edit(msg, body);
+    this.showBody(msg.id, body, Date.now());
+  }
+
+  private showBody(id: string, body: string, editedAt: number | null): void {
     // 古い木は捨てる（返るまではプレーン）。届いた木は、同じ本文のときだけ付ける
-    this.main.patch(msg.id, (m) => {
+    this.main.patch(id, (m) => {
       m.body = body;
-      m.edited_at = Date.now();
+      m.edited_at = editedAt;
       setTree(m, undefined);
     });
     void markdownTreeOf(body).then((tree) => {
       if (!tree) return;
-      this.main.patch(msg.id, (m) => {
+      this.main.patch(id, (m) => {
         if (m.body === body) setTree(m, tree);
       });
     });
-    this.send({ type: 'message.edit', message_id: msg.id, body });
   }
 
   deleteMessage(msg: Message): void {
-    this.send({ type: 'message.delete', message_id: msg.id });
+    if (this.chat) this.outbox.delete(msg.id);
   }
 
   toggleReaction(msg: Message, emoji: string): void {
     const me = this.me;
-    if (!me) return;
-    const mine = msg.reactions.find((r) => r.emoji === emoji)?.user_ids.includes(me.id);
-    this.send({ type: mine ? 'reaction.remove' : 'reaction.add', message_id: msg.id, emoji });
+    if (!me || !this.chat) return;
+    const mine = this.outbox.wanted(msg.id, emoji) ?? !!msg.reactions.find((r) => r.emoji === emoji)?.user_ids.includes(me.id);
+    this.outbox.react(msg.id, emoji, !mine);
   }
 
   async updateDisplayName(name: string): Promise<void> {
@@ -448,6 +447,10 @@ class Client {
         this.setLink('open');
         // 接続ごとの hello と同じ扱い（読み込み直し・購読者への通知）
         this.dispatch({ type: 'hello', me: item.me, users: item.users });
+        // After hello, so that the history is being read: what arrived is not written again
+        // Kept on the device by the user's ID: each server issues its own, and the address may change. Another user
+        // than before gets none of what is pending
+        void this.outbox.connected(item.dedupesClientId === true, this.me?.id);
         break;
       case 'event': {
         if (item.generation < this.chatGeneration) return;
@@ -462,6 +465,7 @@ class Client {
           // 接続は続いている（受信の取りこぼしだけ）。つながっているのでバナーは出さず、読み直して埋める
           this.setLink('open');
           this.refreshAfterGap();
+          void this.outbox.lost();
         } else {
           // 切れた。つなぎ直したら hello（applyHello）で読み直す
           this.setLink('closed', item.reason);
@@ -471,62 +475,6 @@ class Client {
         this.chatFailed(item.reason, 'チャットの接続が止まりました');
         break;
     }
-  }
-
-  /** Rust 経路の送信。結果（SendOutcome）で仮表示を進める。送信中は busy のまま待つ */
-  private async submitChat(p: PendingMessage): Promise<void> {
-    const chat = this.chat;
-    if (!chat) return;
-    p.sent = true;
-    const outcome = await chat.send({
-      clientId: p.client_id,
-      body: p.body,
-      attachmentIds: p.attachment_ids,
-      replyTo: p.reply_to,
-      silent: p.silent,
-    });
-    if (outcome.outcome === 'notSent') p.sent = false;
-    this.applySendOutcome(p.client_id, outcome);
-  }
-
-  /** 送信結果を仮表示に反映する。notSent は client_id を持たないので、送った側の clientId を使う */
-  private applySendOutcome(clientId: string, outcome: SendOutcome): void {
-    switch (outcome.outcome) {
-      case 'confirmed':
-        // echo（message.created）と同じ処理。どちらが先でも結果は同じ（冪等）
-        this.main.upsert(outcome.message, outcome.clientId);
-        return;
-      case 'rejected':
-        this.reflectSend(outcome.clientId, true, errorText(outcome.code, outcome.message));
-        return;
-      case 'notSent':
-        // 書込前に失敗（未接続・引数不正など）。投稿されていないので再送できる。理由がなければ既定の文言
-        this.reflectSend(clientId, true, outcome.reason || SEND_TEXT.notConnected);
-        return;
-      case 'unknown':
-        this.reflectSend(outcome.clientId, false, unknownReasonText(outcome.reason));
-        return;
-    }
-  }
-
-  /** 同じ client_id の状態を全 timeline へ反映する。状態が変わったときだけ toast */
-  private reflectSend(clientId: string, rejected: boolean, text: string): void {
-    const { state, changed } = this.settleAll(clientId, rejected);
-    if (!state || !changed) return;
-    ui.toast(`${state === 'failed' ? SEND_TEXT.failed : SEND_TEXT.unknownToast}: ${text}`, 'error');
-  }
-
-  private settleAll(clientId: string, rejected: boolean): { state: 'failed' | 'unknown' | null; changed: boolean } {
-    let state: 'failed' | 'unknown' | null = null;
-    let changed = false;
-    const t = this.main;
-    const before = t.sendState(clientId);
-    const s = t.settleFromError(clientId, rejected);
-    if (s) {
-      state = s;
-      if (before !== s) changed = true;
-    }
-    return { state, changed };
   }
 
   /** plugin などの生の message.send。仮表示は作らず、結果が失敗なら error として購読者へ流す */
@@ -542,7 +490,7 @@ class Client {
     });
     if (outcome.outcome === 'confirmed') return; // 表示は echo で届く
     const code = outcome.outcome === 'rejected' ? outcome.code : outcome.outcome === 'notSent' ? SEND_TEXT.codeNotSent : SEND_TEXT.codeUnknown;
-    const message = outcome.outcome === 'rejected' ? outcome.message : outcome.outcome === 'notSent' ? outcome.reason || SEND_TEXT.notConnected : unknownReasonText(outcome.reason);
+    const message = outcome.outcome === 'rejected' ? outcome.message : SEND_TEXT.failed;
     this.dispatch({ type: 'error', client_id: null, code, message });
   }
 
@@ -615,12 +563,14 @@ class Client {
       }
       case 'message.updated': {
         const m = ev.message;
+        this.outbox.observe(ev);
         this.dropAttachmentListing(m.body);
         this.main.upsert(m);
         this.main.setReplyPreview(m.id, replyPreviewOf(m));
         break;
       }
       case 'message.deleted': {
+        this.outbox.observe(ev);
         // 未読に数えていたものなら減らす（読み込んでいなければ投稿者が分からないので、他人のものとみなす）
         unread.onDeleted(ev.message_id, this.main.find(ev.message_id)?.author_id);
         this.main.remove(ev.message_id);
@@ -631,6 +581,7 @@ class Client {
         break;
       }
       case 'reaction.updated': {
+        this.outbox.observe(ev);
         this.main.setReactions(ev.message_id, ev.reactions);
         break;
       }
@@ -649,14 +600,11 @@ class Client {
       }
       case 'error': {
         const text = errorText(ev.code, ev.message);
-        if (ev.client_id) {
-          const { state, changed } = this.settleAll(ev.client_id, isRejectedSendCode(ev.code));
-          // 送信結果と同じ失敗が二重に届いても、状態が変わったときのみ表示する
-          if (state) {
-            if (changed) ui.toast(`${state === 'failed' ? SEND_TEXT.failed : SEND_TEXT.unknownToast}: ${text}`, 'error');
-            break;
-          }
-        }
+        // 送信の失敗は、仮表示の状態で伝える（受け付けられなかったときは、理由も出す）
+        // A send that was posted and then deleted elsewhere has nothing to tell, whether this or the
+        // send's outcome is handled first
+        if (ev.client_id && (this.outbox.sendFailed(ev.client_id, ev.code, ev.message) || ev.code === 'message_deleted')) break;
+        if (!ev.client_id && this.outbox.refused(ev.code)) break;
         // 通話の操作の失敗は、通話の状態（call.store）が利用者へ表示する（「通話に参加していません」を出さない）
         if (CALL_ERROR_CODES.has(ev.code)) break;
         ui.toast(text, 'error');

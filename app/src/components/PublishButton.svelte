@@ -45,13 +45,13 @@
       <MenuItem class="publish-button-public" icon={Users} onclick={() => pick('public')}>
         <span class="publish-button-item">
           <span>みんなに配布</span>
-          <span class="muted publish-button-detail">全員のデバイスで使えます</span>
+          <span class="muted publish-button-detail">全員のデバイスで使用できます</span>
         </span>
       </MenuItem>
       <MenuItem class="publish-button-private" icon={Lock} onclick={() => pick('private')}>
         <span class="publish-button-item">
           <span>自分のみに配布</span>
-          <span class="muted publish-button-detail">自分のデバイス（スマホも）でのみ使えます</span>
+          <span class="muted publish-button-detail">自分のデバイスでのみ使用できます</span>
         </span>
       </MenuItem>
       {#if onunpublish}

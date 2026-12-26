@@ -43,6 +43,7 @@ export const api = {
   readMarkers: () => reads.readMarkers(),
   /** 既読の位置を進める（戻らない） */
   markRead: (body: MarkRead) => writes.write.markRead(body),
+  cancelSend: (clientId: string) => writes.write.cancelSend(clientId),
 
   // ---- プラグイン ----
   plugins: () => reads.plugins(),
@@ -72,6 +73,6 @@ export const api = {
 };
 
 /** 進捗を取ってアップロードする（Windows/Linux の Tauri では Rust 経由。中止・再送の扱いは transport/upload.ts） */
-export function uploadFile(file: File, onProgress?: (ratio: number) => void): UploadHandle {
-  return writes.upload.upload(file, onProgress);
+export function uploadFile(file: File, onProgress?: (ratio: number) => void, clientId?: string): UploadHandle {
+  return writes.upload.upload(file, onProgress, clientId);
 }

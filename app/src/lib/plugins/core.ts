@@ -34,7 +34,7 @@ export function coreFileUrl(id: string, name: string): string {
 
 export async function fetchCoreText(id: string, name: string): Promise<string> {
   const res = await fetch(coreFileUrl(id, name), { cache: 'no-store' });
-  if (!res.ok) throw new AppError(`同梱の ${name} を読めません（HTTP ${res.status}）`);
+  if (!res.ok) throw new AppError(`同梱の ${name} を読み込めません（HTTP ${res.status}）`);
   return res.text();
 }
 

@@ -26,7 +26,7 @@ export function checkSlashAlias(input: string, { original, taken }: { original?:
   const name = input.trim();
   if (name === '') return { ok: false, error: '名前を入力してください' };
   if (!SLASH_NAME_RE.test(name)) {
-    return { ok: false, error: '英小文字・数字・ハイフンのみ使えます（先頭は英小文字か数字、32 文字まで）' };
+    return { ok: false, error: '英小文字・数字・ハイフンのみ使用できます。先頭は英小文字か数字、32 文字までです' };
   }
   if (taken.includes(name)) return { ok: false, error: `「/${name}」は他のコマンドで使われています` };
   return { ok: true, alias: name === original ? null : name };

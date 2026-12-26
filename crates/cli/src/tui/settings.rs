@@ -316,7 +316,7 @@ pub fn rows(loaded: &Loaded, bindings: &Bindings, page: Page, info: Info<'_>) ->
 pub fn to_save(row: &Row, input: &str, loaded: &Loaded) -> Result<Save, String> {
     let input = input.trim();
     match (&row.target, &row.editor) {
-        (Target::Page(_) | Target::None, _) => Err("この項目は変えられません".into()),
+        (Target::Page(_) | Target::None, _) => Err("この項目は変更できません".into()),
         (Target::DeviceName, _) => {
             if input.is_empty() || input.chars().count() > 64 {
                 Err("名前は 1〜64 文字にしてください".into())
@@ -346,7 +346,7 @@ pub fn to_save(row: &Row, input: &str, loaded: &Loaded) -> Result<Save, String> 
                 let names: Vec<&str> = input.split(',').map(str::trim).collect();
                 if names.iter().any(|n| parse_keys(n).is_none()) {
                     return Err(
-                        "読めないキー名があります（例: j, Down, Enter, Esc, Ctrl+F）".into(),
+                        "不明なキー名があります（例: j, Down, Enter, Esc, Ctrl+F）".into(),
                     );
                 }
                 section.insert((*command).to_owned(), json!(names));
@@ -356,7 +356,7 @@ pub fn to_save(row: &Row, input: &str, loaded: &Loaded) -> Result<Save, String> 
         }
         (Target::Field(key), editor) => {
             let Some((def, sub)) = resolve_key(key) else {
-                return Err("この項目は変えられません".into());
+                return Err("この項目は変更できません".into());
             };
             let value = match editor {
                 Editor::Toggle => Value::Bool(matches!(input, "オン" | "true")),
@@ -382,7 +382,7 @@ pub fn to_save(row: &Row, input: &str, loaded: &Loaded) -> Result<Save, String> 
                     }
                     json!(n / scale)
                 }
-                _ => return Err("この項目は変えられません".into()),
+                _ => return Err("この項目は変更できません".into()),
             };
             let value = match sub {
                 None => value,

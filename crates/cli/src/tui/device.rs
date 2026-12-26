@@ -101,7 +101,7 @@ pub async fn save(
                 saved.get("prefs").unwrap_or(&Value::Null),
             ))
         }
-        Scope::Local => Err("このデバイス固有の設定は、この画面では変えられません".into()),
+        Scope::Local => Err("このデバイス固有の設定は、この画面では変更できません".into()),
     }
 }
 

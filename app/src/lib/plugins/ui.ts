@@ -159,7 +159,7 @@ function buttonProps(raw: unknown, fn: string): ButtonProps {
 
 // ---- 重ねて出すもの（メニュー・モーダル） ----
 // ui は本体に 1 つで、どのプラグインが呼んだかは分からない。そのため、開いているものをここで覚え、
-// プラグインが外されたとき（本体が closePluginOverlays を呼ぶ）に、開いたままのものを全部閉じる（一時的な表示なので、開き直せる）。
+// プラグインが外されたとき（本体が closePluginOverlays を呼ぶ）に、開いたままのものを全部閉じる（一時的な表示なので、もう一度開ける）。
 // 持ち主だけを閉じたいときは、プラグインが `this.register(overlay.close)` で渡す
 
 const openOverlays = new Set<() => void>();
@@ -171,7 +171,7 @@ export function closePluginOverlays(): void {
 
 /**
  * プラグインを外したとき、本体が呼ぶ: 開いているメニュー・モーダルを閉じ、画面から外れた部品を片付ける（ui/mount.ts）。
- * disnans.ui は本体に 1 つで、呼んだプラグインを区別できないので、他のプラグインの開いているメニューも閉じる（開き直せる一時的な表示）
+ * disnans.ui は本体に 1 つで、呼んだプラグインを区別できないので、他のプラグインの開いているメニューも閉じる（もう一度開ける一時的な表示）
  */
 export function cleanupPluginUi(): void {
   closePluginOverlays();

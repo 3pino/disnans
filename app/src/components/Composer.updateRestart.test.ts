@@ -4,12 +4,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import Composer from './Composer.svelte';
 import { uploadFile } from '../lib/api';
+import { setServerUrl } from '../lib/config';
 import { client } from '../lib/stores/client.svelte';
 import { composerHandoff } from '../lib/updateRestart/handoff.svelte';
 import { fileStash } from '../lib/updateRestart/stash';
 import { runSlashCommand } from '../lib/slashCommands.svelte';
 import { ui } from '../lib/stores/ui.svelte';
+import type { SharedStorage } from '../lib/sharedStorage';
 
+/** The shared drafts (Tauri), for a test that sets them; without, the drafts are the browser's own */
+const shared = vi.hoisted(() => ({ storage: null as SharedStorage | null }));
+vi.mock('../lib/desktopStorage', async (original) => ({
+  ...(await original<typeof import('../lib/desktopStorage')>()),
+  isDesktopStorageSupported: () => shared.storage !== null,
+  getDesktopSharedStorage: () => shared.storage,
+}));
 vi.mock('../lib/api', () => ({ uploadFile: vi.fn() }));
 vi.mock('../lib/updateRestart/stash', () => ({
   fileStash: { put: vi.fn(async () => 'f1'), delete: vi.fn(async () => {}), claim: vi.fn() },
@@ -41,6 +50,7 @@ afterEach(async () => {
   target.remove();
   composerHandoff.restored = null;
   client.me = null;
+  shared.storage = null;
 });
 
 function render(): void {
@@ -87,6 +97,34 @@ describe('the composer across an update', () => {
     // The screen says why the update does not go on
     expect(ui.toasts.map((t) => [t.text, t.kind])).toContainEqual(['添付できていないファイルがあるため更新できません', 'error']);
   }, 10_000);
+
+  it('writes no draft while in the background, and carries the text only when what is stored differs', async () => {
+    composerHandoff.restored = { draft: 'being written', files: [], copies: [], taken: vi.fn() };
+    render();
+    await vi.waitFor(() => expect(draft()).toContain('being written'));
+    const source = composerHandoff.source!;
+    expect(await source.snapshot()).toEqual({});
+
+    // As another client would leave it: it stays
+    const key = Object.keys(localStorage).find((k) => k.startsWith('disnans.draft.'))!;
+    localStorage.setItem(key, 'newer');
+    expect((await source.snapshot()).draft).toContain('being written');
+    expect(draft()).toBe('newer');
+  });
+
+  it('carries the text when the shared draft cannot be read, as the copy on the device answers then', async () => {
+    const read = vi.fn(async () => ({ value: 'typed', status: 'legacy-fallback' as 'legacy-fallback' | 'shared' }));
+    shared.storage = { getDraft: async () => 'typed', getDraftWithStatus: read, setDraft: async () => ({ status: 'shared' }) } as unknown as SharedStorage;
+    setServerUrl('https://chat.example');
+    render();
+    // Shown once the draft is read; the plain input here, as the text cannot be laid out in a test
+    await vi.waitFor(() => expect(target.querySelector('textarea')?.value).toBe('typed'));
+    const source = composerHandoff.source!;
+    expect((await source.snapshot()).draft).toContain('typed');
+
+    read.mockResolvedValue({ value: 'typed', status: 'shared' });
+    expect(await source.snapshot()).toEqual({});
+  });
 
   it('counts a command that is running as work in progress', async () => {
     let finish!: () => void;

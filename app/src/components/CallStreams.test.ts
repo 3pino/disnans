@@ -109,7 +109,7 @@ describe('共有されている映像の並び', () => {
     instance && void unmount(instance);
     instance = undefined;
     frame.remove();
-    expect(render(fakeScreen({ sharing: true })).textContent).toContain('映像を待っています');
+    expect(render(fakeScreen({ sharing: true })).textContent).toContain('映像の受信待ち');
   });
 });
 

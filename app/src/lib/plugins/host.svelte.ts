@@ -270,7 +270,7 @@ export class PluginHost {
     openTimeline: (spec) => timelinePanels.open(spec),
     openPanel: (plugin, view, sessionId) => ui.openPluginView(plugin, view, sessionId, this.runtime(plugin)?.isFullView(view) ?? false),
     openSettings: (plugin) => ui.openPluginSettings(plugin),
-    // プラグインが閉じた view は、遷移の履歴からも外す（戻る操作で開き直さない）
+    // プラグインが閉じた view は、遷移の履歴からも外す（戻る操作で再表示しない）
     closePanel: (plugin) => ui.forgetPanel((p) => p.kind === 'plugin' && p.plugin === plugin),
     toast: (text, kind, action) => ui.toast(text, kind, action),
     storage: { get: (k) => getItem(k), set: (k, v) => setItem(k, v) },
@@ -524,7 +524,7 @@ export class PluginHost {
       this.server = await api.plugins();
       this.serverError = null;
     } catch (e) {
-      this.serverError = `プラグインの一覧を読めませんでした: ${errorMessage(e)}`;
+      this.serverError = `プラグインの一覧を読み込めませんでした: ${errorMessage(e)}`;
       return;
     }
     this.reconcile();
@@ -791,7 +791,7 @@ export class PluginHost {
 
   /** 読み込む（すでにあれば外してから）。失敗はエラーとして持ち、本体は動き続ける */
   private async load(id: string, w: Wanted): Promise<void> {
-    // ホットリロード: 開いていた view は、読み込み直したあとに開き直す
+    // ホットリロード: 開いていた view は、再読み込みの後に再表示する
     const panel = ui.panel?.kind === 'plugin' && ui.panel.plugin === id ? ui.panel : null;
     this.unload(id);
     this.dropError(id);
