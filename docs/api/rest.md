@@ -1,6 +1,6 @@
 # Disnans API: REST
 
-最終更新: v0.2.96
+最終更新: v0.2.98
 
 型の定義は `crates/shared/src/lib.rs`（TypeScript 版は `app/src/lib/protocol/`、自動生成）。
 すべてのパスは `/api` から始まる（サーバーの URL の後ろにつなぐ。本番の URL は `http://<サーバー>:8100/disnans` のようにパスを含む）。JSON のフィールド名は snake_case。
@@ -27,7 +27,7 @@
 | `tailscale_unavailable` | 500 | tailscaled に問い合わせられない |
 | `no_identify` | 401 | サーバーに利用者を特定する手段がない |
 | `host_not_allowed` | 403 | 許可していないホスト名 |
-| `origin_not_allowed` | 403 | 許可していないオリジン（ブラウザのみ） |
+| `origin_not_allowed` | 403 | 許可していないオリジン。ブラウザからの接続のみ |
 
 ## 診断（認証なし）
 
@@ -104,7 +104,7 @@
 ### メッセージ履歴
 - メインチャットの履歴のみを返す。`thread_id` は廃止した（付けても無視する）
 - `before`（メッセージ ID）より古いものを、新しい順に最大 `limit` 件（既定 50、最大 200）取り、**古い順に並べて**返す
-- 本人の発言には `sent_client_id`（送信時の `client_id`）が付く。結果が分からない送信の照合に使う
+- 本人の発言には、送信時の `client_id` が `sent_client_id` として付く
 
 ### メッセージの検索
 - `GET /api/messages/search?q=&before=&limit=` で、本文を全文検索する。メインチャットが対象で、**新しい順**に返す（`Message[]`。並べ替えは `before` と同じく ID で行う）
