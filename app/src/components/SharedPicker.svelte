@@ -1,5 +1,6 @@
 <script lang="ts">
   import Modal from '@3pino/ui-kit-web/Modal.svelte';
+  import Loader from '@3pino/ui-kit-web/Loader.svelte';
   import { sharedApi, sharedUrl } from '../lib/transport/shared';
   import type { SharedEntry } from '../lib/protocol/SharedEntry';
   import { parentOf } from '../lib/sharedPath';
@@ -412,7 +413,7 @@
     {#if error}
       <p class="shared-picker-status muted" role="alert">一覧を読み込めませんでした: {error}</p>
     {:else if loading}
-      <p class="shared-picker-status muted">読み込み中…</p>
+      <div class="shared-picker-status"><Loader center /></div>
     {:else if entries.length === 0}
       <p class="shared-picker-status muted">ここにはまだ何もありません</p>
     {:else}

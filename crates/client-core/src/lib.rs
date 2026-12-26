@@ -7,6 +7,7 @@
 pub mod dev_ipc;
 pub mod dev_plugins;
 mod platform;
+mod probe;
 mod rest;
 mod rest_api;
 mod storage;
@@ -18,6 +19,7 @@ pub use disnans_shared::ClientEvent;
 pub use platform::{
     Capabilities, PlatformInfo, Surface, capabilities_for, host_os, info_for, terminal_info,
 };
+pub use probe::{Health, Probe};
 pub use rest::{ClientError, MessagesQuery, RestClient};
 pub use rest_api::{
     MessageSearchQuery, ReadFailure, SharedDownload, UploadAbortHandle, UploadAbortRegistration,

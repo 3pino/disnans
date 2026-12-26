@@ -11,6 +11,7 @@
   import Avatar from './Avatar.svelte';
   import Button from '@3pino/ui-kit-web/Button.svelte';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
+  import Loader from '@3pino/ui-kit-web/Loader.svelte';
   import Menu from '@3pino/ui-kit-web/Menu.svelte';
   import MenuItem from '@3pino/ui-kit-web/MenuItem.svelte';
   import TextInput from '@3pino/ui-kit-web/TextInput.svelte';
@@ -199,6 +200,7 @@
           >
             <Avatar user={client.me} id={client.me.id} size={44} />
             <span class="settings-profile-avatar-badge" aria-hidden="true"><Camera size={12} /></span>
+            {#if avatarBusy}<Loader center label="アップロード中" class="settings-profile-avatar-loader" />{/if}
           </button>
           {#if avatarMenuOpen}
             <Menu class="settings-avatar-menu" label="アバター" onclose={() => (avatarMenuOpen = false)}>
@@ -380,8 +382,14 @@
     cursor: pointer;
   }
   .settings-profile-avatar.settings-profile-avatar-busy {
-    opacity: 0.5;
     pointer-events: none;
+  }
+  .settings-profile-avatar-busy :global(.avatar) {
+    opacity: 0.5;
+  }
+  .settings-profile-avatar :global(.settings-profile-avatar-loader) {
+    position: absolute;
+    inset: 0;
   }
   .settings-profile-avatar-badge {
     position: absolute;

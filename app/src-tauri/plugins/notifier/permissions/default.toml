@@ -31,4 +31,6 @@ permissions = [
   "allow-clipboard-image",
   "allow-clipboard-peek",
   "allow-clipboard-text",
+  "allow-connection-facts",
+  "allow-open-settings",
 ]

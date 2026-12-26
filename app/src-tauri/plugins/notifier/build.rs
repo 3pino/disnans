@@ -28,6 +28,8 @@ const COMMANDS: &[&str] = &[
     "clipboard_text",
     "set_orientation",
     "set_keep_web_view",
+    "connection_facts",
+    "open_settings",
 ];
 
 fn main() {

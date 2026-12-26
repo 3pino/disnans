@@ -172,6 +172,7 @@ export class CallStore implements CallHost {
     this.engine.onLink(up);
   }
   join(): Promise<void> {
+    if (!this.joined && !this.joining && this.deps.refuseJoin?.()) return Promise.resolve();
     return this.engine.join();
   }
   /** 抜ける。sendLeave が false なのは、サーバーに外されたとき */

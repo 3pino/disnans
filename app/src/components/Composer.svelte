@@ -6,6 +6,9 @@
     import FileIcon from '@lucide/svelte/icons/file';
   import Puzzle from '@lucide/svelte/icons/puzzle';
   import BellOff from '@lucide/svelte/icons/bell-off';
+  import WifiOff from '@lucide/svelte/icons/wifi-off';
+  import { outage } from '../lib/stores/outage.svelte';
+  import { openConnectionSettings } from '../lib/connectionCheck';
   import MessageInput from './MessageInput.svelte';
   import ReplyBar from './ReplyBar.svelte';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
@@ -622,6 +625,14 @@
           }}
         />
       {/key}
+    {:else}
+      <!-- 下書きを読む前（開いたときに接続できないときなど）も、入力欄の形を保つ -->
+      <div class="composer-input-wait">{placeholder}</div>
+    {/if}
+
+    <!-- 切れた状態が 15 秒を超えたら印を出す。押すと設定の「接続」 -->
+    {#if outage.stage === 'long' && client.ready}
+      <IconButton class="composer-offline" label="未接続" title="未接続" icon={WifiOff} iconSize={18} onclick={openConnectionSettings} />
     {/if}
 
     <button
@@ -750,6 +761,20 @@
     margin: 0;
     padding: var(--space-4) var(--space-5);
     font-size: var(--fs-sm);
+  }
+  .composer-input-wait {
+    flex: 1;
+    min-width: 0;
+    align-self: center;
+    padding: 0 var(--space-4);
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .composer-row > :global(.composer-offline) {
+    color: var(--warning);
+    background: color-mix(in oklch, var(--warning) 16%, transparent);
   }
   .composer-send {
     position: relative;

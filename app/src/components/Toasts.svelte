@@ -7,6 +7,23 @@
 
 <Toasts toasts={ui.toasts} dismiss={(id) => ui.dismiss(id)}>
   {#snippet avatar(a: ToastAvatar)}
-    <AuthorAvatar author={a.author} user={a.user} id={a.id} size={28} />
+    {#if 'connection' in a}
+      <span class="toast-connection" hidden></span>
+    {:else}
+      <AuthorAvatar author={a.author} user={a.user} id={a.id} size={28} />
+    {/if}
   {/snippet}
 </Toasts>
+
+<style>
+  /* 接続の通知は、何が起きて誰が直すかを文のみで伝えるので、3 行で切らない */
+  :global(.toast-avatar:has(.toast-connection)) {
+    display: none;
+  }
+  :global(.toast:has(.toast-connection) .toast-text) {
+    display: block;
+    overflow: visible;
+    line-clamp: none;
+    -webkit-line-clamp: none;
+  }
+</style>

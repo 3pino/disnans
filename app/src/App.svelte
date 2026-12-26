@@ -9,6 +9,8 @@
   import { flushDraftSaves } from './lib/drafts';
   import { isTauri } from './lib/platform';
   import { pinohubServer } from './lib/stores/pinohubServer.svelte';
+  import { outage } from './lib/stores/outage.svelte';
+  import { outageDeps } from './lib/connectionCheck';
   import { client } from './lib/stores/client.svelte';
   import { ui } from './lib/stores/ui.svelte';
   import { orientation } from './lib/stores/orientation.svelte';
@@ -82,6 +84,9 @@
       ui.toast(`サーバーを切り替えられません: ${reason}`, 'error', { label: '再試行', run: () => void startOver(url) }, 60_000);
     }
   }
+
+  // 接続が切れている間の表示（画面の中央・通知・入力欄のアイコン・設定の「接続」）
+  onMount(() => (isTauri() ? outage.start(outageDeps()) : undefined));
 
   onMount(() => {
     const stop = pinohubServer.start({

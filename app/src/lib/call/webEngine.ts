@@ -124,29 +124,19 @@ export class WebCallEngine implements CallEngine {
 
   /**
    * チャットの接続が切れた・戻った（client.subscribeLink）。切れているあいだは音声を取りこぼす（許容）。
-   * 戻ったら hello（onReconnect）で入り直す。ここでは利用者への表示のみ。
+   * 戻ったら hello（onReconnect）で入り直す。ここでは表示（通話のバーの「再接続中」）のみ。
    */
   onLink(up: boolean): void {
     if (!this.h.joined) return;
-    if (up) {
-      if (this.h.linkDown) {
-        this.h.linkDown = false;
-        this.h.deps.toast('通話の接続が戻りました', 'info');
-      }
-      return;
-    }
-    if (this.h.linkDown) return;
-    this.h.linkDown = true;
-    this.h.deps.toast('通話の接続が切れました。つながると自動で入り直します', 'info');
+    this.h.linkDown = !up;
   }
 
-  /** つなぎ直したら、サーバーは自分を通話から外している。入り直す（入り直したことは 1 回通知する） */
+  /** つなぎ直したら、サーバーは自分を通話から外している。入り直す */
   private onReconnect(): void {
     if (!this.h.joined) return;
     // 前の接続 ID は、前の接続がサーバーに残っているあいだは使えない（peer_in_use）。新しい ID で入る
     this.rejoinRetried = false;
     this.rejoin();
-    this.h.deps.toast('通話に再接続しました（接続が戻ったため）', 'info');
   }
   private noticeBackground(): void {
     if (this.backgroundNoticed) return;
