@@ -1,15 +1,16 @@
 <script lang="ts">
   import FileIcon from '@lucide/svelte/icons/file';
+  import FilePlay from '@lucide/svelte/icons/file-play';
   import FileX from '@lucide/svelte/icons/file-x';
   import Download from '@lucide/svelte/icons/download';
   import type { Attachment } from '../lib/protocol/Attachment';
   import { fileUrl } from '../lib/config';
   import { interceptDownload } from '../lib/download';
   import { formatSize } from '../lib/format';
-  import { bodyAttachmentNames, isImage } from '../lib/fileLink';
+  import { bodyAttachmentNames, isImage, isVideo } from '../lib/fileLink';
   import { ui } from '../lib/stores/ui.svelte';
   import { chatGallery } from '../lib/chatGallery';
-  import { textLightboxItem } from '../lib/viewers';
+  import { textLightboxItem, videoLightboxItem } from '../lib/viewers';
 
   // 本文に埋め込まれた添付は、本文の中（FileLink）で出す。ここは本文に無い添付（送信の途中の仮表示など）だけを出す
   let {
@@ -71,6 +72,7 @@
 {#if files.length > 0}
   <div class="attachment-files">
     {#each files as a (a.id)}
+      {@const video = isVideo(a.file_name, a.mime)}
       <div class="attachment-item">
         <a class="attachment-file" href={fileUrl(a.id)} download={a.file_name} target="_blank" rel="noopener"
           data-drag-url={fileUrl(a.id)}
@@ -78,6 +80,12 @@
           data-drag-mime={a.mime ?? ''}
           data-drag-size={a.size}
           onclick={(ev) => {
+            // 動画は、画像と同じ拡大表示で再生する。保存はそこのボタンから
+            if (video) {
+              ev.preventDefault();
+              ui.openLightbox(videoLightboxItem(a.file_name, fileUrl(a.id)), chatGallery);
+              return;
+            }
             // 文字のファイルは拡大表示で（色付き）。保存はそこのボタンから
             const item = textLightboxItem(a.file_name, fileUrl(a.id), a.mime);
             if (item) {
@@ -87,10 +95,11 @@
             }
             interceptDownload(ev, { url: fileUrl(a.id), name: a.file_name });
           }}>
-          <FileIcon size={18} />
+          <!-- 動画は、サムネイルを出さず（読まないと作れない）、アイコンで分かるようにする。押すと再生なので、保存の印は付けない -->
+          {#if video}<FilePlay size={18} />{:else}<FileIcon size={18} />{/if}
           <span class="attachment-file-name">{a.file_name}</span>
           <span class="attachment-file-size">{formatSize(a.size)}</span>
-          <Download size={16} />
+          {#if !video}<Download size={16} />{/if}
         </a>
       </div>
     {/each}

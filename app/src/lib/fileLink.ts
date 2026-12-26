@@ -8,6 +8,9 @@ import { baseName } from './sharedPath';
 import type { FileState } from './stores/sharedIndex.svelte';
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|avif)$/i;
+/** その場で再生する形式。WebView で再生できない形式（AVI・WMV など）は入れず、押すと保存のままにする */
+const VIDEO_EXT = /\.(mp4|m4v|webm|mov|mkv|ogv)$/i;
+const VIDEO_MIME = /^video\/(mp4|x-m4v|webm|quicktime|x-matroska|matroska|ogg)$/i;
 
 /**
  * 画像か。mime が画像ならそれで決める。mime が無い・汎用（application/octet-stream）のときは拡張子で見る。
@@ -16,6 +19,12 @@ const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|avif)$/i;
 export function isImage(name: string, mime?: string | null): boolean {
   if (mime && mime !== 'application/octet-stream') return mime.startsWith('image/');
   return IMAGE_EXT.test(name);
+}
+
+/** その場で再生する動画か（mime が無い・汎用のときは拡張子で見る） */
+export function isVideo(name: string, mime?: string | null): boolean {
+  if (mime && mime !== 'application/octet-stream') return VIDEO_MIME.test(mime);
+  return VIDEO_EXT.test(name);
 }
 
 /** PDF か（mime が無い・汎用のときは拡張子で見る） */
@@ -50,6 +59,10 @@ export type FileLinkView =
   | { kind: 'image'; src: string; alt: string; text: string }
   /** 埋め込みの画像 */
   | { kind: 'embedImage'; src: string; alt: string }
+  /** 動画のリンク（クリックで拡大表示して再生）。name はプレイヤーと保存に使うファイル名 */
+  | { kind: 'video'; src: string; name: string; text: string }
+  /** 埋め込みの動画（カード。クリックで拡大表示して再生）。href はドラッグに使う共有フォルダの URL */
+  | { kind: 'embedVideo'; src: string; href: string; name: string; size: number }
   /** 埋め込みのファイル（カード） */
   | { kind: 'embedFile'; href: string; name: string; size: number };
 
@@ -60,7 +73,7 @@ export function linkPath(path: string): string {
 
 /**
  * ファイルリンク 1 つの表示の仕様。
- * - 見つかった項目は、画像か・フォルダか・埋め込みかで分ける。画像は添付の ID があれば、その URL を使う
+ * - 見つかった項目は、画像か・動画か・フォルダか・埋め込みかで分ける。画像と動画は添付の ID があれば、その URL を使う
  * - 見つからず、同じ名前の削除された添付があれば「削除されたファイル」（一覧に今あるものが優先）
  */
 export function fileLinkView(
@@ -80,12 +93,17 @@ export function fileLinkView(
   if (entry.kind === 'dir') return { kind: 'folder', name: entry.name, text };
   const href = sharedFileUrl(link.path);
   const img = isImage(entry.name, entry.mime);
-  // 画像は添付の ID があれば、その URL（同じ添付の表示と揃う）。なければ共有フォルダのパス
-  const src = img && entry.file_id ? fileUrl(entry.file_id) : href;
+  const video = !img && isVideo(entry.name, entry.mime);
+  // 画像と動画は添付の ID があれば、その URL（同じ添付の表示と揃う）。なければ共有フォルダのパス
+  const src = (img || video) && entry.file_id ? fileUrl(entry.file_id) : href;
   if (!link.embed) {
-    return img ? { kind: 'image', src, alt: text, text } : { kind: 'link', href, name: entry.name, text };
+    if (img) return { kind: 'image', src, alt: text, text };
+    if (video) return { kind: 'video', src, name: entry.name, text };
+    return { kind: 'link', href, name: entry.name, text };
   }
-  return img ? { kind: 'embedImage', src, alt: entry.name } : { kind: 'embedFile', href, name: entry.name, size: entry.size };
+  if (img) return { kind: 'embedImage', src, alt: entry.name };
+  if (video) return { kind: 'embedVideo', src, href, name: entry.name, size: entry.size };
+  return { kind: 'embedFile', href, name: entry.name, size: entry.size };
 }
 
 /** 添付の名前の変更で、名前に使えない文字（本文のリンクの書き方と衝突する、区切り、改行）。空も使えない。null なら使える */

@@ -81,6 +81,27 @@ describe('添付の別枠', () => {
     expect(ui.lightbox).toBeNull();
   });
 
+  it('動画は、動画と分かる行（サムネイル・保存の印なし）。押すと拡大表示で再生する。再生できない形式はこれまでどおり', () => {
+    const el = render([att('1', 'clip.mp4', 'video/mp4'), att('2', 'old.avi', 'video/x-msvideo')], '');
+    const [clip, avi] = [...el.querySelectorAll<HTMLAnchorElement>('.attachment-file')];
+    expect(el.querySelector('video')).toBeNull();
+    expect(clip.querySelector('.lucide-file-play')).not.toBeNull();
+    expect(clip.querySelector('.lucide-download')).toBeNull();
+    expect(avi.querySelector('.lucide-download')).not.toBeNull();
+    const ev = new MouseEvent('click', { bubbles: true, cancelable: true });
+    clip.dispatchEvent(ev);
+    flushSync();
+    expect(ev.defaultPrevented).toBe(true);
+    expect(ui.lightbox).toMatchObject({ alt: 'clip.mp4', kind: 'video' });
+    expect(ui.lightbox?.src).toContain('/api/files/1');
+    expect(ui.lightboxGallery).not.toBeNull();
+    ui.lightbox = null;
+    avi.addEventListener('click', (e) => e.preventDefault()); // do not follow the link in jsdom
+    avi.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    flushSync();
+    expect(ui.lightbox).toBeNull();
+  });
+
   it('本文の中でも、別枠でも、添付に「…」（名前の変更・削除）は付けない。操作はエクスプローラーで行う', () => {
     const el = render([att('1', 'a.png', 'image/png'), att('2', 'doc.pdf', 'application/pdf')], '');
     expect(el.querySelector('.explorer-entry-menu-button')).toBeNull();
