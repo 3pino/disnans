@@ -61,6 +61,18 @@
     if (screen.viewerOpen && current === null) screen.closeViewer();
   });
 
+  // 開いている間は、表示している映像を伝える（相手は見ている間だけ映像を送る）。デスクトップの小窓は、アプリが裏でも見える
+  const showingRemote = $derived(open && current !== null && !current.local);
+  const showingLocal = $derived(open && current !== null && current.local);
+  $effect(() => {
+    const video = { remote: showingRemote, local: showingLocal, pip: webPipOn };
+    if (!video.remote && !video.local) return;
+    return untrack(() => {
+      const handle = screen.showVideo(video);
+      return () => handle.remove();
+    });
+  });
+
   // 開いたら表示にフォーカスを移し、閉じたら元の場所へ戻す。外から閉じられたときは、全画面・小窓も片付ける
   $effect(() => {
     if (open) {

@@ -158,6 +158,10 @@ function capturePort(): ScreenCapturePort {
   get supportsCallRelay() {
     return native();
   },
+  /** 他の人の映像を表示しているかを伝える。Android は画面が裏で JS が止まるので、screen.watch はネイティブが送る */
+  get setWatching() {
+    return native() ? (watching: boolean) => invokeScreen<void>('set_watching', { watching }) : undefined;
+  },
   async start(opts, onFrame) {
     if (!api.supported) throw new MediaError('unsupported', 'この環境では使用できません');
     if ((capturing && captureOwner !== owner) || (retirement && retirement.owner !== owner)) throw new MediaError('busy', '他の機能が画面を取得しています');

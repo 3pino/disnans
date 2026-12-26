@@ -15,6 +15,12 @@
             android:exported="true"
             android:supportsPictureInPicture="true" />
 
+        <!-- 画面（Activity）が無いまま通話が再開しても、「見ていない」の合図を送る（プロセスの起動時に組み込む） -->
+        <provider
+            android:name="dev.disnans.screen.ScreenWatchInit"
+            android:authorities="${applicationId}.screen-watch"
+            android:exported="false" />
+
         <!-- mediaProjection: 画面のキャプチャを続けるための種類（OS の確認のダイアログで許可されたあとに始める） -->
         <service
             android:name="dev.disnans.screen.CaptureService"

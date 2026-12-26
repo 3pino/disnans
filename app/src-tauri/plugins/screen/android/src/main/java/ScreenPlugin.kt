@@ -52,6 +52,14 @@ class StartCaptureArgs {
 class UpdateCaptureArgs {
   var quality: Double? = null
   var scale: Double? = null
+  /** 自分のプレビューを表示している */
+  var preview: Boolean? = null
+}
+
+@InvokeArg
+class SetWatchingArgs {
+  /** 他の人の映像を表示している */
+  var watching: Boolean = false
 }
 
 @InvokeArg
@@ -94,12 +102,15 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   @Volatile private var resumed = true
   /** 見せられなかった最新の 1 枚（前面に戻ったとき、一度だけ見せる） */
   @Volatile private var heldPreview: CapturedFrame? = null
+  /** いまの画面取得の設定（プレビューを出しているかを伝える先） */
+  @Volatile private var capture: CaptureConfig? = null
 
   private class CaptureRequest(val args: StartCaptureArgs, val relay: RelayRequest?)
   private class RelayRequest(val binding: RelayBinding, val config: RelayConfig)
 
   private val pipListener = Consumer<PictureInPictureModeChangedInfo> { info ->
     inPip = info.isInPictureInPictureMode
+    notePreviewVisible()
     val o = JSObject()
     o.put("active", inPip)
     trigger("pip_change", o)
@@ -110,6 +121,9 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     CaptureService.frameSink = { frame -> deliverFrame(frame) }
     CaptureService.endSink = { id, reason -> onCaptureEnded(id, reason) }
     (activity as? OnPictureInPictureModeChangedProvider)?.addOnPictureInPictureModeChangedListener(pipListener)
+    ViewerWatchHost.install(activity)
+    ViewerWatchHost.show(false)
+    ViewerWatchHost.visible(true)
   }
 
   override fun onDestroy() {
@@ -122,7 +136,11 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     gate.clear()
     stopRelay("activity_destroyed")
     heldPreview = null
+    capture = null
     CaptureService.stop(activity)
+    // 通話が続いても、もう誰も見ていない
+    ViewerWatchHost.show(false)
+    ViewerWatchHost.visible(false)
   }
 
   /**
@@ -133,6 +151,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
    */
   override fun onPause() {
     resumed = false
+    notePreviewVisible()
     if (!RelayPolicy.keepWebViewActive(inPip, CaptureService.running, relay != null)) return
     // 送信のレンダラーを、表示されていなくても下げない（API 26 以上）
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -145,9 +164,40 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   /** 前面に戻った。見せられなかった最新の 1 枚を、一度だけ見せる */
   override fun onResume() {
     resumed = true
+    ViewerWatchHost.visible(true)
     val held = heldPreview
     heldPreview = null
     if (held != null) deliverFrame(held)
+    notePreviewVisible()
+  }
+
+  /** 停止していた画面が戻る。onResume を通らないことがある（分割画面で選ばれていないとき）ので、ここでも表示にする */
+  @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+  override fun onRestart() {
+    ViewerWatchHost.visible(true)
+  }
+
+  /** 画面が表示されなくなった（別のアプリ・画面の消灯・小窓を閉じた） */
+  // onStop(activity) は AppCompatActivity が要り、このプラグインからは見えないので古いほうを使う
+  @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+  override fun onStop() {
+    ViewerWatchHost.visible(false)
+  }
+
+  /** 自分のプレビューを画面に出せるか（前面・小窓）。出せるようになったら、いまの画面を 1 枚作る */
+  private fun notePreviewVisible() {
+    val c = capture ?: return
+    val visible = RelayPolicy.previewVisible(resumed, inPip)
+    if (visible == c.previewVisible) return
+    c.previewVisible = visible
+    if (visible && c.previewShown) CaptureService.refresh(c)
+  }
+
+  /** 他の人の映像を表示しているか（JS）。相手への screen.watch はネイティブが送る */
+  @Command
+  fun setWatching(invoke: Invoke) {
+    ViewerWatchHost.show(invoke.parseArgs(SetWatchingArgs::class.java).watching)
+    invoke.resolve()
   }
 
   // ---- 画面のキャプチャ ----
@@ -237,6 +287,8 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
       return
     }
     val cfg = CaptureConfig.from(p.payload.args, p.payload.relay?.binding)
+    cfg.previewVisible = RelayPolicy.previewVisible(resumed, inPip)
+    capture = cfg
     try {
       var host: ShareRelayHost? = null
       val rr = p.payload.relay
@@ -259,6 +311,10 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
           activity, rr.config, cfg.fps,
           { CaptureService.lowerQualityForRelay(cfg) },
           { code -> relayEnded(id, code) },
+          { wanted ->
+            cfg.relayWanted = wanted
+            if (wanted) CaptureService.refresh(cfg)
+          },
         )
         if (!h.begin(now)) {
           CaptureService.owner.release(p.captureId)
@@ -294,6 +350,12 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     val id = invoke.getArgs().optLong("captureId", 0L)
     if (CaptureService.owner.accepts(id)) {
       CaptureService.update(args.quality, args.scale)
+      val shown = args.preview
+      val c = capture
+      if (shown != null && c != null && c.captureId == id) {
+        c.previewShown = shown
+        if (shown) CaptureService.refresh(c)
+      }
     }
     invoke.resolve()
   }
@@ -312,6 +374,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     CaptureService.cancelReservation(id)
     stopRelay("user_stop")
     clearPreview()
+    capture = null
     CaptureService.stop(activity)
     CaptureService.owner.release(id)
     invoke.resolve()

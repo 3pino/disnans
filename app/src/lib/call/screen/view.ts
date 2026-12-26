@@ -4,6 +4,19 @@
  */
 import type { ScreenFrame, ScreenSettingsPort, ScreenSharer, ScreenSource } from './types';
 
+/** 映像を表示している場所 1 つ分 */
+export type ScreenVideo = {
+  /** 他の人の映像を表示している */
+  remote: boolean;
+  /** 自分の映像（プレビュー）を表示している */
+  local: boolean;
+  /** 画面の中に見えている（省略は true） */
+  visible?: boolean;
+  /** 小窓にも出している（アプリの画面が裏でも見える） */
+  pip?: boolean;
+};
+export type ScreenVideoHandle = { update(video: ScreenVideo): void; remove(): void };
+
 export type ScreenShareView = {
   readonly sharing: boolean;
   readonly starting: boolean;
@@ -30,4 +43,6 @@ export type ScreenShareView = {
   openViewer(peer?: string): void;
   closeViewer(): void;
   selectPeer(peer: string): void;
+  /** 映像を表示している場所を登録する。表示をやめたら remove */
+  showVideo(video: ScreenVideo): ScreenVideoHandle;
 };

@@ -5,8 +5,17 @@ import { SERVER_BUDGET_KBPS, type QualityPreset } from './constants';
 export { SERVER_BUDGET_KBPS, QUALITY_PRESETS, type QualityPreset } from './constants';
 /** フレームを送る間隔の上限（ミリ秒）。重いフレームが続いても、これより遅くはしない */
 export const MAX_DELAY_MS = 5000;
-/** 画面が変わらなくても、あとから来た人のために送り直す間隔（ミリ秒） */
+/** 画面が変わらなくても、あとから来た人のために送り直す間隔（ミリ秒）。screen.watch を送らない版の相手がいるとき */
 export const KEEPALIVE_FRAME_MS = 5000;
+/** 相手の全員が screen.watch を送る版のときの再送: 変化の後に 1 回と、その後の間隔（ミリ秒） */
+export const SETTLE_RESEND_MS = 2000;
+export const STATIC_RESEND_MS = 30_000;
+
+/** 画面が変わらないとき、同じ画面を再送するまでの時間。settling は、変化の後の再送がまだのとき */
+export function resendAfter(supported: boolean, settling: boolean): number {
+  if (!supported) return KEEPALIVE_FRAME_MS;
+  return settling ? SETTLE_RESEND_MS : STATIC_RESEND_MS;
+}
 /** 送信待ちがこれより多いあいだは、次のフレームを作らずに待つ（バイト） */
 export const BACKLOG_LIMIT = 192 * 1024;
 const MIN_QUALITY = 0.35;

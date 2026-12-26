@@ -8,6 +8,7 @@
 //!    videorate の次のフレーム待ちを避け、静止した画面の最初の 1 枚もすぐ取り込む。
 //! 3. 専用スレッドで、fps の上限・変化の検出（diffThreshold）・縮小（maxEdge）・減色（color）を行い、JPEG（base64）にして
 //!    `linux-screen-frame`（{ data, mime, width, height }）を送る。変わらなくても keepaliveMs ごとに直前の 1 枚を送り直す。
+//!    paused の間は、映像を覚えるだけで画像にしない（見ている人も自分のプレビューも無いとき）。再開すると、いまの画面をすぐ送る。
 //! 4. 終わり（stop・portal の切断・映像の終了・エラー）は `linux-screen-end`（{ reason }）で通知する。
 //!    reason: "stopped" / "replaced"（開始し直した）/ "portal-closed" / "source-ended" / "error"（message 付き）
 //!
@@ -24,7 +25,7 @@
 //! - JS: `invoke("linux_screen_start", { options })`（options は省略可）、`invoke("linux_screen_update", { options })`、`invoke("linux_screen_stop")`。
 //!   `listen("linux-screen-frame", ...)` / `listen("linux-screen-end", ...)`
 //! - options（省いたものは既定）: maxEdge 160〜3840（1280）、scale 0.1〜1（1）、fps 1〜30（5）、quality 0.1〜1（0.6）、format "jpeg" のみ、
-//!   color "full" | "gray" | "c256"（full）、diffThreshold 0〜255（1.5）、keepaliveMs 500〜60000（5000）。範囲外は端に寄せる
+//!   color "full" | "gray" | "c256"（full）、diffThreshold 0〜255（1.5）、keepaliveMs 500〜60000（5000）、paused（false）。範囲外は端に寄せる
 //! - 実行時に必要なパッケージ: gstreamer1.0-pipewire、gstreamer1.0-plugins-base、xdg-desktop-portal（＋デスクトップに合うバックエンド）
 //! - 停止・置き換え・アプリの終了では、パイプラインを Null にしてから portal のセッションを閉じる。fd は共有の終わりまで保持する。
 
@@ -95,6 +96,8 @@ pub struct Settings {
     pub color: Color,
     pub diff_threshold: f64,
     pub keepalive_ms: u64,
+    /// 画像にしない（見ている人も自分のプレビューも無い）
+    pub paused: bool,
 }
 
 impl Default for Settings {
@@ -107,6 +110,7 @@ impl Default for Settings {
             color: Color::Full,
             diff_threshold: 1.5,
             keepalive_ms: 5000,
+            paused: false,
         }
     }
 }
@@ -125,6 +129,7 @@ pub struct ScreenOptions {
     pub color: Option<String>,
     pub diff_threshold: Option<f64>,
     pub keepalive_ms: Option<f64>,
+    pub paused: Option<bool>,
 }
 
 impl ScreenOptions {
@@ -155,6 +160,7 @@ impl ScreenOptions {
             diff_threshold: clamp_opt(self.diff_threshold, base.diff_threshold, DIFF_RANGE),
             keepalive_ms: clamp_opt(self.keepalive_ms, base.keepalive_ms as f64, KEEPALIVE_RANGE)
                 .round() as u64,
+            paused: self.paused.unwrap_or(base.paused),
         })
     }
 }
@@ -805,7 +811,8 @@ fn spawn_closed_watch(
     });
 }
 
-/// 受け取った映像を、fps・変化・縮小・減色・JPEG にして送る。変わらないときは keepaliveMs ごとに直前の 1 枚を送り直す
+/// 受け取った映像を、fps・変化・縮小・減色・JPEG にして送る。変わらないときは keepaliveMs ごとに直前の 1 枚を送り直す。
+/// paused の間は最後の映像を覚えるだけで、画像にも送り直しもしない
 fn run_worker(
     window: WebviewWindow,
     rx: Receiver<RawFrame>,
@@ -825,8 +832,8 @@ fn run_worker(
         let settings_changed = applied != Some(s);
         let keep = Duration::from_millis(s.keepalive_ms);
         let wait = match sent_at {
-            Some(t) => keep.saturating_sub(t.elapsed()),
-            None => keep,
+            Some(t) if !s.paused => keep.saturating_sub(t.elapsed()),
+            _ => keep,
         }
         .min(Duration::from_millis(POLL_MS));
         let incoming = match rx.recv_timeout(wait) {
@@ -840,6 +847,11 @@ fn run_worker(
                 return;
             }
         };
+        // 再開は設定の変更になるので、静止した画面も下で作り直す
+        if s.paused {
+            applied = Some(s);
+            continue;
+        }
         // 品質・縮小の変更は、画面が静止している間も効かせる
         if settings_changed {
             prev_thumb = None;

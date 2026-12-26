@@ -3,6 +3,7 @@ const COMMANDS: &[&str] = &[
     "start_capture",
     "update_capture",
     "stop_capture",
+    "set_watching",
     "snapshot",
     "enter_pip",
     "register_listener",

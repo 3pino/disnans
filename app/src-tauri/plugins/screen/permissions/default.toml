@@ -6,6 +6,7 @@ permissions = [
   "allow-start-capture",
   "allow-update-capture",
   "allow-stop-capture",
+  "allow-set-watching",
   "allow-snapshot",
   "allow-enter-pip",
   "allow-register-listener",

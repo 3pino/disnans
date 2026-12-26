@@ -19,7 +19,13 @@ object RelayLimits {
   /** 送る前に、まだ送信待ちのバイトがこれ以下であること（ライブの値で判断する） */
   const val QUEUE_LIMIT_BYTES = 8L * 1024
   const val HEARTBEAT_MS = 3000L
+  /** 画面が変わらないときの再送。screen.watch を送らない版の相手がいるとき */
   const val KEEPALIVE_MS = 5000L
+  /** 相手の全員が screen.watch を送る版のときの再送: 変化の後に 1 回と、その後の間隔（pacing.ts と同じ） */
+  const val SETTLE_MS = 2000L
+  const val STATIC_MS = 30_000L
+  /** 途中で捨てた画像を、短い間隔で再送する回数（sender.ts と同じ） */
+  const val MAX_CUT_RESENDS = 3
   const val RETRY_MS = 30L
   /** 通話が一覧に居ない（回復中など）あいだ、状態を見直す間隔 */
   const val PAUSED_POLL_MS = 1000L
@@ -59,7 +65,8 @@ data class RelayEmit(val ok: Boolean, val code: String? = null)
 sealed class BindingRead {
   object Unavailable : BindingRead()
   object NoCall : BindingRead()
-  class Call(val binding: RelayBinding) : BindingRead()
+  /** others は自分以外の参加者（分からなければ null） */
+  class Call(val binding: RelayBinding, val others: Set<String>? = null) : BindingRead()
 }
 
 /** 受け手に見せる f の番号。プロセス全体で増え続けること（画面取得をまたいでも戻さない） */
@@ -91,6 +98,8 @@ interface RelayPort {
   fun onOversize()
   /** 中継が終わった（同じ code を 1 回だけ） */
   fun onEnded(code: String)
+  /** 見ている人の有無が変わった。false の間は画像が要らない。true になったら、いまの画面を 1 枚受け取りたい */
+  fun onDemand(wanted: Boolean) {}
 }
 
 /** 固定の名前だけを数える（ID やペイロードは入れない） */
@@ -114,6 +123,8 @@ enum class RelayCount(val wire: String) {
   EMIT_REFUSED("emit_refused"),
   BINDING_UNAVAILABLE("binding_unavailable"),
   QUEUE_UNKNOWN("queue_unknown"),
+  /** 見る人がいなくて送らなかった画像 */
+  UNWATCHED("unwatched"),
 }
 
 class RelayCounters {
@@ -218,6 +229,7 @@ object RelayWire {
 /**
  * 送る側の本体（1 回の画面の共有）。latest（1 枚）と in-flight（1 枚）だけを持つ。
  * 1 回の step で、かけら 1 つだけを送る（待つときは短く戻る）。
+ * 見ている人がいない間（自分だけを含む）は、状態の通知だけを送る。
  */
 class ShareRelay(
   private val config: RelayConfig,
@@ -236,9 +248,19 @@ class ShareRelay(
   private var lastData: String? = null
   private var sending: Sending? = null
   private var nextFrameAt = 0L
-  private var lastFrameSentAt = 0L
+  /** 最後に画像を送り終えた（またはあきらめた）時刻 */
+  private var lastFrameAt = 0L
   private var lastStateAt = 0L
   private var oversizeAt: Long? = null
+  private val audience = Audience()
+  /** 見ている人がいる */
+  private var demand = true
+  /** latest が、変わらない画面の再送 */
+  private var resending = false
+  /** 変化の後の再送がまだ */
+  private var settling = false
+  /** 続けて途中で捨てた回数 */
+  private var cuts = 0
 
   private class Sending(val frameId: Long, val data: String, val chunks: Int, val startedAt: Long) {
     var next = 0
@@ -261,8 +283,13 @@ class ShareRelay(
     lastData = null
     sending = null
     nextFrameAt = nowMs
-    lastFrameSentAt = nowMs
+    lastFrameAt = nowMs
     lastStateAt = nowMs - RelayLimits.HEARTBEAT_MS
+    audience.reset()
+    demand = true
+    resending = false
+    settling = false
+    cuts = 0
     return true
   }
 
@@ -272,6 +299,11 @@ class ShareRelay(
     counters.inc(RelayCount.PRODUCED)
     if (!RelayWire.isBase64(data)) {
       counters.inc(RelayCount.DROPPED_INVALID)
+      return
+    }
+    // 見ている人がいなければ覚えない（見始めたら、いまの画面を受け取る）
+    if (!demand) {
+      counters.inc(RelayCount.UNWATCHED)
       return
     }
     if (data.length > RelayLimits.MAX_FRAME_CHARS) {
@@ -285,7 +317,15 @@ class ShareRelay(
     }
     if (latest != null) counters.inc(RelayCount.DROPPED_REPLACED)
     latest = data
+    resending = false
     counters.inc(RelayCount.ENQUEUED)
+  }
+
+  /** 相手の「見ている・見ていない」（同じ通話のときだけ）。見始めた相手には、最新の 1 枚を送り直す */
+  fun onWatch(session: String, generation: Long, peer: String, on: Boolean, nowMs: Long) {
+    val b = bound ?: return
+    if (!running || session != b.session || generation != b.generation) return
+    if (audience.note(peer, on, nowMs)) needAnnounce = true
   }
 
   /** 相手が問い合わせた（同じ通話のときだけ）。状態と最新の 1 枚をすぐ送り直す */
@@ -296,10 +336,11 @@ class ShareRelay(
     needAnnounce = true
   }
 
-  /** 一覧の人が変わった（入った・出た）。状態と最新の 1 枚を送り直す */
+  /** 一覧の人が変わった（入った・出た）。now は自分以外。状態と最新の 1 枚を送り直す */
   fun onMembers(now: Set<String>) {
     if (!running || now == members) return
     members = now
+    audience.retain(now)
     counters.inc(RelayCount.MEMBER_ANNOUNCE)
     needAnnounce = true
   }
@@ -309,10 +350,11 @@ class ShareRelay(
     if (running) end(code)
   }
 
-  /** 受信キューから取り出した分を、順に渡す（人の一覧 → 問い合わせ → 最新のフレーム）。null は何もしない */
+  /** 受信キューから取り出した分を、順に渡す（人の一覧 → 見ているか → 問い合わせ → 最新のフレーム）。null は何もしない */
   fun apply(batch: RelayInbox.Batch?, nowMs: Long) {
     if (batch == null) return
     batch.members?.let { onMembers(it) }
+    batch.watches.forEach { onWatch(it.session, it.generation, it.peer, it.on, nowMs) }
     batch.query?.let { onQuery(it.first, it.second) }
     batch.frame?.let { offer(it, nowMs) }
   }
@@ -343,11 +385,14 @@ class ShareRelay(
       }
       Verdict.Active -> {}
     }
+    (read as? BindingRead.Call)?.others?.let { onMembers(it) }
     if (paused) {
-      // 同じ通話に戻った。状態と、最後の 1 枚を新しい番号で送り直す
+      // 同じ通話に戻った。状態と、最後の 1 枚を新しい番号で送り直す。相手の合図は忘れて送る
       paused = false
       needAnnounce = true
+      audience.reset()
     }
+    followAudience(nowMs)
     if (needAnnounce) {
       needAnnounce = false
       sendState(b, nowMs)
@@ -358,17 +403,20 @@ class ShareRelay(
     sending?.let {
       if (nowMs - it.startedAt > RelayLimits.EXPIRY_MS) {
         counters.inc(RelayCount.DROPPED_EXPIRED)
-        sending = null
+        abandon(nowMs)
       }
     }
-    if (sending == null && latest == null && lastData != null && nowMs - lastFrameSentAt >= RelayLimits.KEEPALIVE_MS) {
+    if (sending == null && latest == null && lastData != null && nowMs - lastFrameAt >= resendAfter()) {
       latest = lastData
+      resending = true
       counters.inc(RelayCount.KEEPALIVE)
     }
     if (sending == null) {
       val l = latest
       if (l != null && nowMs >= nextFrameAt) {
         latest = null
+        settling = !resending
+        resending = false
         val chunks = (l.length + RelayLimits.CHUNK_CHARS - 1) / RelayLimits.CHUNK_CHARS
         sending = Sending(ids.next(), l, chunks, nowMs)
         lastData = l
@@ -391,23 +439,49 @@ class ShareRelay(
       // 途中のフレームは捨てる（かけらを後から送り直さない）
       counters.inc(RelayCount.EMIT_REFUSED)
       counters.inc(RelayCount.DROPPED_REFUSED)
-      sending = null
+      abandon(nowMs)
       return RelayLimits.RETRY_MS
     }
     counters.inc(RelayCount.SENT_CHUNKS)
     s.next++
     if (s.next >= s.chunks) {
       sending = null
-      lastFrameSentAt = nowMs
+      lastFrameAt = nowMs
+      cuts = 0
       nextFrameAt = nowMs + RelayPacing.intervalMs(fps, s.chunks, s.data.length)
       counters.inc(RelayCount.SENT_FRAMES)
     }
     return 0L
   }
 
+  /** 送りかけの画像を捨てる。短い間隔で再送する（続けて 3 回まで） */
+  private fun abandon(nowMs: Long) {
+    sending = null
+    lastFrameAt = nowMs
+    settling = ++cuts <= RelayLimits.MAX_CUT_RESENDS
+  }
+
+  /** 見ている人がいるかを決め直す */
+  private fun followAudience(nowMs: Long) {
+    val wanted = audience.wanted(members, nowMs)
+    if (wanted == demand) return
+    demand = wanted
+    // 止めている間に画面は変わるので、覚えている画像は捨てる
+    latest = null
+    lastData = null
+    sending = null
+    port.onDemand(wanted)
+  }
+
+  private fun resendAfter(): Long = when {
+    !audience.supported(members) -> RelayLimits.KEEPALIVE_MS
+    settling -> RelayLimits.SETTLE_MS
+    else -> RelayLimits.STATIC_MS
+  }
+
   private fun idleDelay(nowMs: Long): Long {
     var d = RelayLimits.HEARTBEAT_MS - (nowMs - lastStateAt)
-    if (lastData != null) d = min(d, RelayLimits.KEEPALIVE_MS - (nowMs - lastFrameSentAt))
+    if (lastData != null) d = min(d, resendAfter() - (nowMs - lastFrameAt))
     if (latest != null) d = min(d, nextFrameAt - nowMs)
     return d.coerceIn(RelayLimits.RETRY_MS, RelayLimits.HEARTBEAT_MS)
   }

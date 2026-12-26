@@ -28,6 +28,7 @@ class ShareRelayHost(
   fps: Int,
   private val oversizeSink: () -> Unit,
   private val endedSink: (String) -> Unit,
+  private val demandSink: (Boolean) -> Unit = {},
 ) : RelayPort {
   private val app = appContext.applicationContext
   private val exec = Executors.newSingleThreadScheduledExecutor { r ->
@@ -54,6 +55,9 @@ class ShareRelayHost(
     /** プロセス全体で 1 つ。画面取得をまたいでも f が戻らないように、時計の値から始める */
     private val ids: FrameIdSource = FrameIdAllocator(System.currentTimeMillis(), System::currentTimeMillis)
 
+    /** 自分以外の参加者 */
+    fun others(s: NativeCallSnapshot): Set<String> = s.members.map { it.peer }.filter { it != s.peer }.toSet()
+
     /**
      * 通話の読み取り（読むだけ）。読めなかったら Unavailable（通話が終わったとは決めない）。
      * session が無いときだけ、通話が無いと確認したこと（NoCall）になる。
@@ -69,6 +73,7 @@ class ShareRelayHost(
           listed = s.listed,
           wanted = s.wanted,
         ),
+        others(s),
       )
     }
   }
@@ -143,19 +148,23 @@ class ShareRelayHost(
     }
   }
 
-  private fun membersNow(): Set<String> =
-    NativeCallHost.snapshot(app)?.members?.map { it.peer }?.toSet() ?: emptySet()
+  private fun membersNow(): Set<String> = NativeCallHost.snapshot(app)?.let { others(it) } ?: emptySet()
 
   /** 通話の出来事（ループバックのスレッド）。受信キューに置くだけ（1 つずつ。実行を起こすのは起きていないときだけ） */
   private fun onEvent(ev: NativeCallEvent) {
     if (ended.get()) return
     when (ev) {
       is NativeCallEvent.State -> {
-        if (inbox.offerMembers(ev.snapshot.members.map { it.peer }.toSet())) submitDrain()
+        if (inbox.offerMembers(others(ev.snapshot))) submitDrain()
       }
       is NativeCallEvent.Relay -> {
+        val r = ev.relay
         val q = queryName
-        if (q != null && ev.relay.name == q && inbox.offerQuery(ev.relay.session, ev.relay.generation)) submitDrain()
+        if (q != null && r.name == q && inbox.offerQuery(r.session, r.generation)) submitDrain()
+        if (r.name == ScreenEvents.WATCH) {
+          val on = r.payload.get("on")?.takeIf { it.isBoolean }?.booleanValue() ?: return
+          if (inbox.offerWatch(ViewerSignal(r.session, r.generation, r.peer, on))) submitDrain()
+        }
       }
     }
   }
@@ -229,6 +238,11 @@ class ShareRelayHost(
 
   override fun onOversize() {
     oversizeSink()
+  }
+
+  override fun onDemand(wanted: Boolean) {
+    DiagLog.i(if (wanted) "[screen-relay] 見る人がいるので送る" else "[screen-relay] 見る人がいないので送らない")
+    demandSink(wanted)
   }
 
   override fun onEnded(code: String) {

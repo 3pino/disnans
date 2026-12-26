@@ -57,6 +57,10 @@ mod os_drop_sessions;
 #[cfg(desktop)]
 mod os_drop_walk;
 
+// Tells the page whether the window can be seen (hidden to the tray or minimized)
+#[cfg(desktop)]
+mod window_shown;
+
 // Linux の画面共有: portal / PipeWire。静止画のプレビューとは別の取得経路
 #[cfg(target_os = "linux")]
 mod linux_capture;
@@ -149,6 +153,7 @@ fn show_main_window(app: &tauri::AppHandle) {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
+        window_shown::update(app);
     }
 }
 
@@ -283,6 +288,7 @@ macro_rules! desktop_handler {
             snapshot::screen_snapshot,
             dev_cli::dev_cli_claim_request,
             dev_cli::dev_cli_submit_result,
+            window_shown::window_shown,
             $($extra)*
         )
     };
@@ -415,13 +421,20 @@ pub fn run() {
     #[cfg(desktop)]
     {
         builder = builder.manage(os_drop::OsDropState::default());
+        builder = builder.manage(window_shown::WindowShown::default());
         builder = builder.on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
-                use tauri::Emitter;
+                use tauri::{Emitter, Manager};
                 api.prevent_close();
                 let _ = window.hide();
                 // The page may not learn that it is hidden: tell it, so that it stops a video
                 let _ = window.emit(WINDOW_CLOSED_EVENT, ());
+                window_shown::update(window.app_handle());
+            }
+            // Minimize and restore arrive as a resize; the focus also changes with them
+            tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(_) => {
+                use tauri::Manager;
+                window_shown::update(window.app_handle());
             }
             // Linux のネイティブのドロップ（dragDropEnabled）。ドロップされたパスを覚え、JS へ根のみを伝える
             tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop {
