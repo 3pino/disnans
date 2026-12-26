@@ -9,7 +9,7 @@ function make() {
   const store = new ScreenShareStore({
     call,
     capture: { supported: false, start: vi.fn(), stop: vi.fn(async () => {}), update: vi.fn(), snapshot: vi.fn() },
-    settings: { value: { fps: 5, quality: 'p720', color: 'full' }, patch: vi.fn(), subscribe: () => () => {} },
+    settings: { value: { fps: 5, quality: 'p720' }, patch: vi.fn(), subscribe: () => () => {} },
     toast: vi.fn(),
   });
   return store;

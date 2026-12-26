@@ -66,6 +66,8 @@ export function toCaptureError(e: unknown): Error {
 
 type CaptureFramePayload = { data: string; mime: string; width: number; height: number; captureId?: number };
 type CaptureEndPayload = { reason?: string; message?: string; captureId?: number };
+/** linux-screen-video */
+type CaptureVideoPayload = { data: string; key: boolean; codec: VideoCodec; captureId?: number };
 type CallRelay = ScreenRelay;
 
 let captureOff: (() => void)[] = [];
@@ -202,9 +204,19 @@ function capturePort(): ScreenCapturePort {
       if (backend === 'linux') {
         const { listen: listenEvent } = await import('@tauri-apps/api/event');
         // 最初のフレームを取りこぼさないよう、購読が完了してから取得を始める
+        const mine = () => capturing && seq === captureSeq;
         const results = await Promise.allSettled([
           listenEvent<CaptureFramePayload>('linux-screen-frame', (e) => frame(e.payload)),
           listenEvent<CaptureEndPayload>('linux-screen-end', (e) => end(e.payload)),
+          listenEvent<CaptureVideoPayload>('linux-screen-video', (e) => {
+            const { captureId, data, key, codec } = e.payload;
+            if (mine() && idOk(captureId)) opts.onVideo?.({ data, key, codec });
+          }),
+          listenEvent<{ captureId?: number; message?: string }>('linux-screen-video-failed', (e) => {
+            if (!mine() || !idOk(e.payload.captureId)) return;
+            console.warn('[screen] video encoding failed', e.payload.message ?? '');
+            opts.onVideoFailed?.();
+          }),
         ]);
         const offs = results.flatMap((r) => r.status === 'fulfilled' ? [r.value] : []);
         const failed = results.find((r) => r.status === 'rejected');
@@ -225,7 +237,6 @@ function capturePort(): ScreenCapturePort {
         quality: opts.quality,
         fps: opts.fps,
         format: opts.format ?? 'jpeg',
-        color: opts.color ?? 'full',
         // 変化の検出（ネイティブ側）。変わらない間は送らず、keepaliveMs ごとに 1 枚だけ送る
         diffThreshold: opts.diffThreshold ?? 1.5,
         keepaliveMs: opts.keepaliveMs ?? 5000,

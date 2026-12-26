@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NativeFramesScreenSource, NativeRelayScreenSource, selectScreenSource, WebScreenSource } from './source';
 import type { ScreenCapturePort, ScreenSettingsValue } from './types';
 
-const settings: ScreenSettingsValue = { fps: 5, quality: 'p720', color: 'full' };
+const settings: ScreenSettingsValue = { fps: 5, quality: 'p720' };
 const hooks = () => ({ onFrame: vi.fn(), onEnd: vi.fn() });
 function capture(over: Partial<ScreenCapturePort> = {}): ScreenCapturePort {
   return { supported: true, supportsCallRelay: false, start: vi.fn(async () => {}), stop: vi.fn(async () => {}), update: vi.fn(async () => {}), snapshot: vi.fn(), ...over };
@@ -62,7 +62,8 @@ describe('ネイティブのアダプター', () => {
     const opts = vi.mocked(port.start).mock.calls[0][0];
     expect(src.relay).toBe(false);
     expect(opts).not.toHaveProperty('callRelay');
-    expect(opts).toMatchObject({ fps: 5, format: 'jpeg', color: 'full' });
+    expect(opts).toMatchObject({ fps: 5, format: 'jpeg' });
+    expect(opts).not.toHaveProperty('onVideo');
     expect(got.stream).toBeNull();
     src.tune({ quality: 0.4 });
     expect(port.update).toHaveBeenCalledWith({ quality: 0.4 });
@@ -70,6 +71,39 @@ describe('ネイティブのアダプター', () => {
     expect(port.stop).toHaveBeenCalledOnce();
     opts.onEnd?.();
     expect(h.onEnd).toHaveBeenCalledOnce();
+  });
+
+  it('Linux: the capture is told what to make, only when that changes', async () => {
+    const port = capture();
+    const src = new NativeFramesScreenSource(port);
+    await src.start('screen', settings, { ...hooks(), onVideo: vi.fn(), onVideoFailed: vi.fn() });
+    expect(vi.mocked(port.start).mock.calls[0][0]).toMatchObject({ onVideo: expect.any(Function), onVideoFailed: expect.any(Function) });
+    const update = vi.mocked(port.update);
+    const video = { codec: 'vp9' as const, bitrate: 1_500_000 };
+    // Images for everyone: the capture already makes them
+    expect(src.demand({ preview: false, send: true, video: null })).toBe(false);
+    expect(update).not.toHaveBeenCalled();
+    // Video, the own preview hidden: no images at all
+    expect(src.demand({ preview: false, send: true, video })).toBe(true);
+    expect(update).toHaveBeenLastCalledWith({ images: false, videoCodec: 'vp9', bitrate: 1_500_000 });
+    src.demand({ preview: false, send: true, video });
+    expect(update).toHaveBeenCalledTimes(1);
+    // The preview needs images again, next to the video
+    expect(src.demand({ preview: true, send: true, video })).toBe(false);
+    expect(update).toHaveBeenLastCalledWith({ images: true });
+    // Nobody watches: stop encoding
+    expect(src.demand({ preview: true, send: false, video })).toBe(false);
+    expect(update).toHaveBeenLastCalledWith({ videoCodec: 'none' });
+    expect(src.demand({ preview: false, send: false, video })).toBe(true);
+    expect(update).toHaveBeenLastCalledWith({ paused: true, images: false });
+    src.keyframe();
+    expect(update).toHaveBeenLastCalledWith({ keyframe: true });
+    src.hold(true);
+    src.hold(true);
+    expect(update).toHaveBeenLastCalledWith({ hold: true });
+    src.hold(false);
+    expect(update).toHaveBeenLastCalledWith({ hold: false });
+    expect(update.mock.calls.filter(([p]) => p.hold !== undefined)).toHaveLength(2);
   });
 
   it('Android: callRelay を渡し、調整は橋へ渡さない（ネイティブが持つ）', async () => {

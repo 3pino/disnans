@@ -87,7 +87,7 @@ function join(id: string): Peer {
   let window: Peer['window'] = () => {};
   const store = new ScreenShareStore({
     call, capture, toast: vi.fn(), now: () => Date.now(),
-    settings: { value: { fps: 5, quality: 'p720', color: 'full' }, patch: vi.fn(), subscribe: () => () => {} },
+    settings: { value: { fps: 5, quality: 'p720' }, patch: vi.fn(), subscribe: () => () => {} },
     watchWindow: (run) => { window = run; return () => {}; },
   });
   const peer = { id, store, call, emitted, drop, capture, window: (shown: boolean) => window(shown) };

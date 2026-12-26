@@ -7,7 +7,7 @@ import org.junit.Test
 
 /** SDK 上で、実際の取得設定が使う配送を確認する（画像取得や Android の操作はしない）。 */
 class CaptureDeliveryTest {
-  private fun config(id: Long) = CaptureConfig(1280, 5, "jpeg", "full", 1.5, 5000, 0.6, captureId = id)
+  private fun config(id: Long) = CaptureConfig(1280, 5, "jpeg", 1.5, 5000, 0.6, captureId = id)
   private fun frame(id: Long) = CapturedFrame("QUJD", "image/jpeg", 2, 2, id)
 
   @Test fun oldCaptureNeverUsesTheNewCapturesSink() {

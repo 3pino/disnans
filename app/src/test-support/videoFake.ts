@@ -1,6 +1,45 @@
-// Stand-ins for WebCodecs decoding and the 2D canvas of jsdom (tests only)
+// Stand-ins for WebCodecs and the 2D canvas of jsdom (tests only)
 import { vi } from 'vitest';
 import type { DecodeEnv, DecodedFrame, DecoderLike } from '../lib/call/screen/videoDecode';
+import type { EncodeEnv, EncoderLike, EncoderSettings } from '../lib/call/screen/videoEncode';
+
+export type FakeEncoding = {
+  env: EncodeEnv;
+  /** ok: every frame comes out. silent: nothing comes out. error: the encoder reports an error */
+  mode: 'ok' | 'silent' | 'error';
+  configs: EncoderSettings[];
+  /** Whether each encoded frame was a key frame */
+  keys: boolean[];
+  closed: number;
+};
+
+export function fakeEncoding(): FakeEncoding {
+  const fake: FakeEncoding = {
+    mode: 'ok', configs: [], keys: [], closed: 0,
+    env: {
+      supported: async () => true,
+      encoder(init) {
+        const encoder: EncoderLike = {
+          encodeQueueSize: 0,
+          configure: (config) => { fake.configs.push(config); },
+          encode(_frame, { keyFrame }) {
+            const mode = fake.mode;
+            if (mode === 'silent') return;
+            queueMicrotask(() => {
+              if (mode === 'error') { init.error(new Error('broken')); return; }
+              fake.keys.push(keyFrame);
+              init.output({ type: keyFrame ? 'key' : 'delta', byteLength: 3, copyTo: (to) => to.set([1, 2, 3]) });
+            });
+          },
+          close: () => { fake.closed++; },
+        };
+        return encoder;
+      },
+      frame: () => ({ close: () => {} }),
+    },
+  };
+  return fake;
+}
 
 export type FakeDecoding = {
   env: DecodeEnv;

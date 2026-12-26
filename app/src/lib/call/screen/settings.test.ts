@@ -6,14 +6,14 @@ import { LEGACY, legacyScreenShare } from '../../settingsModel';
 import type { DeviceApi, DeviceView } from '../../transport/device';
 import type { ScreenSettingsValue } from './types';
 
-const LEGACY_VALUE: ScreenSettingsValue = { fps: 20, quality: 'p1080', color: 'gray' };
-const SAVED: ScreenSettingsValue = { fps: 5, quality: 'p480', color: 'c256' };
+const LEGACY_VALUE: ScreenSettingsValue = { fps: 20, quality: 'p1080' };
+const SAVED: ScreenSettingsValue = { fps: 5, quality: 'p480' };
 
 describe('ScreenShareSettings（値の決まり方）', () => {
-  it('未設定で旧い値も無ければ、既定（5 fps・720p・フルカラー）。読むだけで保存しない', () => {
+  it('未設定で旧い値も無ければ、既定（5 fps・720p）。読むだけで保存しない', () => {
     const src = simpleSettingsSource({ synced: false });
     const s = new ScreenShareSettings(src, null);
-    expect(s.value).toEqual({ fps: 5, quality: 'p720', color: 'full' });
+    expect(s.value).toEqual({ fps: 5, quality: 'p720' });
     expect(src.writes).toEqual([]);
   });
 
@@ -32,7 +32,7 @@ describe('ScreenShareSettings（値の決まり方）', () => {
   it('既定の値は、読み手が書き換えても次の読みに影響しない（共有の定数を汚さない）', () => {
     const s = new ScreenShareSettings(simpleSettingsSource(), null);
     expect(Object.isFrozen(SCREEN_SETTINGS_DEFAULT)).toBe(true);
-    expect(s.value).toEqual({ fps: 5, quality: 'p720', color: 'full' });
+    expect(s.value).toEqual({ fps: 5, quality: 'p720' });
   });
 });
 
@@ -69,9 +69,9 @@ describe('ScreenShareSettings（移行）', () => {
     const src = simpleSettingsSource({ synced: false });
     const s = new ScreenShareSettings(src, LEGACY_VALUE);
     s.patch({ fps: 20 });
-    expect(src.stored).toEqual({ fps: 20, quality: 'p1080', color: 'gray' });
+    expect(src.stored).toEqual({ fps: 20, quality: 'p1080' });
     src.setSynced(true);
-    expect(src.writes).toEqual([{ fps: 20, quality: 'p1080', color: 'gray' }]);
+    expect(src.writes).toEqual([{ fps: 20, quality: 'p1080' }]);
   });
 });
 
@@ -79,8 +79,8 @@ describe('ScreenShareSettings（変更）', () => {
   it('一部だけ変えると、今の値（旧い値を含む）に足して保存する', () => {
     const src = simpleSettingsSource({ synced: true });
     const s = new ScreenShareSettings(src, LEGACY_VALUE);
-    s.patch({ color: 'full' });
-    expect(src.writes.at(-1)).toEqual({ fps: 20, quality: 'p1080', color: 'full' });
+    s.patch({ quality: 'p480' });
+    expect(src.writes.at(-1)).toEqual({ fps: 20, quality: 'p480' });
   });
 
   it('変わったことを購読者へ知らせる（解除したあとは届かない）', () => {
@@ -137,8 +137,8 @@ describe('画面共有の設定と、デバイスの設定（移行の実物の�
     const s = new ScreenShareSettings(screenShareSourceOf(ds), legacyScreenShare(local.get));
     await ds.start();
     for (let i = 0; i < 30; i++) await Promise.resolve();
-    expect(srv.peek()).toMatchObject({ screenShare: { fps: 20, quality: 'p1080', color: 'gray' } });
-    expect(s.value).toEqual({ fps: 20, quality: 'p1080', color: 'gray' });
+    expect(srv.peek()).toMatchObject({ screenShare: { fps: 20, quality: 'p1080' } });
+    expect(s.value).toEqual({ fps: 20, quality: 'p1080' });
     expect(srv.api.write).toHaveBeenCalledTimes(1);
   });
 
@@ -149,8 +149,8 @@ describe('画面共有の設定と、デバイスの設定（移行の実物の�
     const s = new ScreenShareSettings(screenShareSourceOf(ds), legacyScreenShare(local.get));
     await ds.start();
     expect(ds.synced).toBe(true);
-    await vi.waitFor(() => expect(srv.peek()).toMatchObject({ screenShare: { fps: 20, quality: 'p1080', color: 'full' }, inputId: 'mic-1' }));
-    expect(s.value).toEqual({ fps: 20, quality: 'p1080', color: 'full' });
+    await vi.waitFor(() => expect(srv.peek()).toMatchObject({ screenShare: { fps: 20, quality: 'p1080' }, inputId: 'mic-1' }));
+    expect(s.value).toEqual({ fps: 20, quality: 'p1080' });
     expect(local.m.get(LEGACY.screenShare)).toBe(JSON.stringify({ fps: 20, quality: 'high', color: 'full' }));
   });
 
@@ -160,6 +160,15 @@ describe('画面共有の設定と、デバイスの設定（移行の実物の�
     const ds = devices(srv.api, local);
     await ds.start();
     expect(srv.peek()).toMatchObject({ screenShare: { fps: 5, quality: 'p480', color: 'c256' } });
+    expect(srv.api.write).not.toHaveBeenCalled();
+  });
+
+  it('a value saved by an earlier version with a color setting is read, the color ignored', async () => {
+    const srv = fakeServer({ screenShare: { fps: 20, quality: 'p1080', color: 'gray' } });
+    const ds = devices(srv.api, memory());
+    const s = new ScreenShareSettings(screenShareSourceOf(ds), null);
+    await ds.start();
+    expect(s.value).toEqual({ fps: 20, quality: 'p1080' });
     expect(srv.api.write).not.toHaveBeenCalled();
   });
 });

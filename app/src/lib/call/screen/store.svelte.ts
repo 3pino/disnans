@@ -1,14 +1,16 @@
 import { LOCAL_VIEW } from './types';
 import type { ScreenFrame, ScreenSettingsPort, ScreenSettingsValue, ScreenShareDeps, ScreenSource } from './types';
 import { ScreenReceiver, SCREEN_QUERY, SCREEN_STATE, SCREEN_WATCH } from './receiver.svelte';
-import { SCREEN_KEY, type VideoCodec } from './video';
+import { readCodecs, SCREEN_KEY, VIDEO_CODECS, type VideoCodec } from './video';
 import { probeDecoders } from './videoDecode';
+import { probeEncoders, webEncodeEnv, type EncodeEnv } from './videoEncode';
+import { QUALITY_PRESETS } from './pacing';
 import { ScreenSender } from './sender';
 import { Audience, WatchSignal, type AudienceState } from './watch';
 import type { ScreenVideo, ScreenVideoHandle } from './view';
 import { onWindowShown } from '../../windowShown';
 import { facingOf, oppositeCamera, stopTracks, switchableCamera, type CameraFacing } from './webCapture';
-import { PresetStreamSource, selectScreenSource, WebScreenSource, type ScreenSourcePort } from './source';
+import { PresetStreamSource, selectScreenSource, WebScreenSource, type ScreenSourcePort, type VideoTarget } from './source';
 import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
 
 /** 最後に使ったカメラの向き（デバイスごと。次に開くカメラは、この向き） */
@@ -60,6 +62,15 @@ export class ScreenShareStore {
   /** What the decode probe found (null before it has run) */
   private decodable: Promise<VideoCodec[]> | null = null;
   private probedNothing = false;
+  /** WebCodecs for encoding what a web capture takes (null: images only) */
+  private readonly encodeEnv: EncodeEnv | null;
+  /** What WebCodecs can encode here */
+  private webCodecs: readonly VideoCodec[] = [];
+  private encodersProbed: Promise<void> | null = null;
+  /** The encoder of this share failed: images until it stops */
+  private videoFailed = false;
+  /** The codec being sent (null: images) */
+  private videoCodec: VideoCodec | null = null;
   /** 自分の共有を送る相手がいる */
   private wanted = true;
   private reportTimer: ReturnType<typeof setTimeout> | null = null;
@@ -74,6 +85,7 @@ export class ScreenShareStore {
     this.settings = deps.settings;
     this.runSettings = { ...deps.settings.value };
     this.now = deps.now ?? Date.now;
+    this.encodeEnv = deps.encodeEnv === undefined ? webEncodeEnv() : deps.encodeEnv;
     this.receiver = new ScreenReceiver(deps.call, this.now, {
       env: deps.decodeEnv,
       requestKey: (peer) => this.send(SCREEN_KEY, { to: peer }),
@@ -148,7 +160,29 @@ export class ScreenShareStore {
       onTune: (value) => {
         if (this.current(epoch)) this.run?.tune(value);
       },
+      kind: this.source,
+      video: () => this.videoTarget(),
+      encodeEnv: this.encodeEnv,
+      onVideoFail: (reason) => { if (this.current(epoch)) this.videoFailure(reason); },
+      keyframe: () => this.run?.keyframe?.(),
+      hold: (on) => this.run?.hold?.(on),
     });
+  }
+
+  /** The video all the other participants can take from this share, or null to send images */
+  private videoTarget(): VideoTarget | null {
+    const run = this.run;
+    if (!run || run.relay || this.videoFailed) return null;
+    const mine = run.encodes ? VIDEO_CODECS : this.webCodecs;
+    const peers = this.deps.call.participants.filter((p) => !p.self).map((p) => p.peer);
+    const codec = this.audience.videoCodec(peers, mine);
+    return codec ? { codec, bitrate: QUALITY_PRESETS[this.runSettings.quality].bitrate } : null;
+  }
+
+  private videoFailure(reason: string): void {
+    console.warn('[call] screen: video encoding failed, sending images', reason);
+    this.videoFailed = true;
+    this.followAudience();
   }
 
   private async begin(epoch: number, source: ScreenSource, from: ScreenSourcePort): Promise<void> {
@@ -160,6 +194,10 @@ export class ScreenShareStore {
         if (this.sharing && !from.relay) this.sender?.offerNative(frame);
       },
       onEnd: () => { if (this.current(epoch)) this.stop(); },
+      ...(from.encodes ? {
+        onVideo: (frame) => { if (this.current(epoch) && this.sharing) this.sender?.offerEncoded(frame); },
+        onVideoFailed: () => { if (this.current(epoch)) this.videoFailure('capture'); },
+      } : {}),
     });
     // 遅い完了は橋が取得番号で破棄する。ここから stop() を呼ぶと新しい取得を止めるので触らない。
     if (!this.current(epoch)) { acquired.discard(); return; }
@@ -227,6 +265,8 @@ export class ScreenShareStore {
     this.canSwitchCamera = false;
     this.sender?.stop();
     this.sender = null;
+    this.videoFailed = false;
+    this.videoCodec = null;
     stopTracks(this.localStream);
     this.localStream = null;
     this.localFrame = null;
@@ -243,7 +283,9 @@ export class ScreenShareStore {
     try { this.deps.call.emit(name, payload); } catch { /* 退出と競合した送信は捨てる */ }
   }
   private sendState(on: boolean): void {
-    if (!this.nativeRelay) this.send(SCREEN_STATE, on ? { on: true, source: this.source } : { on: false });
+    if (this.nativeRelay) return;
+    const vq = this.sender?.videoSeq ?? null;
+    this.send(SCREEN_STATE, on ? { on: true, source: this.source, ...(vq === null ? {} : { vq }) } : { on: false });
   }
   private query(): void { if (!this.nativeRelay) this.send(SCREEN_QUERY, {}); }
   private announce(): void {
@@ -289,8 +331,15 @@ export class ScreenShareStore {
     this.followAudience();
   }
 
-  /** Finds out once what this device can decode, and tells the sharers */
+  /** Finds out once what this device can encode and decode, and tells the sharers what it can decode */
   private probe(): void {
+    if (this.encodeEnv && !this.encodersProbed) {
+      this.encodersProbed = (this.deps.encoders ?? probeEncoders)(this.encodeEnv).catch(() => []).then((codecs) => {
+        if (this.disposed) return;
+        this.webCodecs = codecs;
+        this.reportSoon();
+      });
+    }
     if (this.decodable) return;
     this.decodable = (this.deps.decoders ?? probeDecoders)().catch(() => []);
     void this.decodable.then((codecs) => {
@@ -325,7 +374,14 @@ export class ScreenShareStore {
   private followAudience(): boolean {
     if (!this.sharing || !this.run) return false;
     const wanted = this.audienceState().wanted;
-    if (this.run.demand({ preview: this.shows('local'), send: wanted })) this.sender?.dropNative();
+    const video = this.videoTarget();
+    const codec = video?.codec ?? null;
+    if (codec !== this.videoCodec) {
+      this.videoCodec = codec;
+      console.info(codec ? `[call] screen: sending ${codec} video` : '[call] screen: sending images');
+      this.sender?.videoChanged();
+    }
+    if (this.run.demand({ preview: this.shows('local'), send: wanted, video })) this.sender?.dropNative();
     if (this.nativeRelay || wanted === this.wanted) return false;
     this.wanted = wanted;
     console.info(wanted ? '[call] screen: sending video' : '[call] screen: nobody is watching, not sending video');
@@ -335,7 +391,7 @@ export class ScreenShareStore {
 
   private watched(peer: string, payload: unknown): void {
     if (!payload || typeof payload !== 'object' || !('on' in payload) || typeof payload.on !== 'boolean') return;
-    const started = this.audience.note(peer, payload.on, this.now());
+    const started = this.audience.note(peer, payload.on, this.now(), readCodecs('codecs' in payload ? payload.codecs : undefined));
     if (!this.sharing || this.nativeRelay) return;
     const sent = this.followAudience();
     // 見始めた相手には、すぐ 1 枚送る（他の人が見ていても、静止した画面は次の再送まで届かない）
@@ -392,6 +448,9 @@ export class ScreenShareStore {
       if (fromMember()) this.announce();
     } else if (name === SCREEN_WATCH) {
       if (fromMember()) this.watched(event.peer, event.payload);
+    } else if (name === SCREEN_KEY) {
+      const to = (event.payload as { to?: unknown } | null)?.to;
+      if (fromMember() && this.sharing && to === this.deps.call.myPeer) this.sender?.requestKey();
     } else {
       this.receiver.event(name, event);
       // 新しい共有者は映像の列が出てから。続きは相手の生存通知に合わせても伝える（画面の裏ではタイマーが大きく間引かれる）

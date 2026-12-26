@@ -19,7 +19,7 @@ it('Linux の取得は実際の本体 Sender へ渡し、開始応答より早�
     toast: vi.fn(), confirm: async () => true, hold: vi.fn(),
     audio: { listOutputs: async () => [], listInputs: async () => [], setOutput: async () => true, attach: () => () => {} },
     settings: new CallSettings(createCallSource()), deviceKind: () => 'laptop', openSettings: () => {}, now: () => performance.now(),
-    screen: { capture, toast: vi.fn(), settings: { value: { fps: 5, quality: 'p720', color: 'full' }, patch: vi.fn(), subscribe: () => () => {} } },
+    screen: { capture, toast: vi.fn(), settings: { value: { fps: 5, quality: 'p720' }, patch: vi.fn(), subscribe: () => () => {} } },
   });
   try {
     await store.join();

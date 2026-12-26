@@ -38,7 +38,6 @@ class CaptureConfig(
   val maxEdge: Int,
   val fps: Int,
   val format: String,
-  val color: String,
   val diffThreshold: Double,
   val keepaliveMs: Long,
   @Volatile var quality: Double,
@@ -78,7 +77,6 @@ class CaptureConfig(
       maxEdge = a.maxEdge.coerceIn(160, 4096),
       fps = a.fps.coerceIn(1, 30),
       format = a.format,
-      color = a.color,
       diffThreshold = a.diffThreshold,
       keepaliveMs = a.keepaliveMs.coerceAtLeast(500),
       quality = a.quality.coerceIn(0.1, 1.0),
@@ -102,8 +100,6 @@ class CaptureService : Service() {
     private const val ONGOING_ID = 7301
     private const val ACTION_STOP = "dev.disnans.screen.STOP_CAPTURE"
     private const val REQUEST_ID = "capture_request_id"
-    /** 形式を選び直す間隔（フレーム数）。減色・グレースケールのとき、候補を全部試して小さいものを選ぶ */
-    private const val PROBE_EVERY = 30
     /** 変化の判定の標本の数。細かい変化（文字の入力など）も拾えるよう、格子を細かめにしている */
     private const val DIFF_W = 64
     private const val DIFF_H = 36
@@ -165,19 +161,6 @@ class CaptureService : Service() {
       val s = activeService ?: return
       s.handler?.postDelayed({ if (s.config === c) s.process(force = true) }, delayMs)
     }
-
-    /** 画素（ARGB）の色数を減らす。JS の applyColorMode と同じ方針（c256 は画面から選んだ 256 色。アルファは残す） */
-    fun applyColor(px: IntArray, mode: String) {
-      if (mode == "c256") {
-        ScreenQuantizer.quantizeArgb(px)
-      } else if (mode == "gray") {
-        for (i in px.indices) {
-          val p = px[i]
-          val y = ((((p shr 16) and 0xff) * 299 + ((p shr 8) and 0xff) * 587 + (p and 0xff) * 114) / 1000)
-          px[i] = (0xff shl 24) or (y shl 16) or (y shl 8) or y
-        }
-      }
-    }
   }
 
   private var projection: MediaProjection? = null
@@ -197,8 +180,6 @@ class CaptureService : Service() {
   private var lastSentAt = 0L
   private var lastProcessAt = 0L
   private var processScheduled = false
-  private var framesSinceProbe = 0
-  private var format: String? = null
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -423,58 +404,25 @@ class CaptureService : Service() {
   private fun encode(src: Bitmap, c: CaptureConfig): CapturedFrame? {
     var bmp = src
     var scaled: Bitmap? = null
-    var work: Bitmap? = null
     try {
       if (c.scale < 0.999) {
         scaled = Bitmap.createScaledBitmap(src, max(2, (src.width * c.scale).roundToInt()), max(2, (src.height * c.scale).roundToInt()), true)
         bmp = scaled
       }
-      if (c.color != "full") {
-        work = bmp.copy(Bitmap.Config.ARGB_8888, true)
-        val px = IntArray(work.width * work.height)
-        work.getPixels(px, 0, work.width, 0, 0, work.width, work.height)
-        applyColor(px, c.color)
-        work.setPixels(px, 0, work.width, 0, 0, work.width, work.height)
-        bmp = work
-      }
       val q = (c.quality * 100).roundToInt().coerceIn(10, 100)
-      val lossyWebp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
-      val lossless = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSLESS else Bitmap.CompressFormat.PNG
-      // 候補（キー: 名前 → 形式と MIME）。フルカラーは設定の形式だけ。減色は可逆のほうが小さいことが多いので、両方試す
-      val candidates: List<String> = when (c.color) {
-        "c256" -> listOf("lossless", "webp")
-        "gray" -> listOf("jpeg", "webp")
-        else -> listOf(if (c.format == "webp") "webp" else "jpeg")
+      val webp = c.format == "webp"
+      val format = when {
+        !webp -> Bitmap.CompressFormat.JPEG
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> Bitmap.CompressFormat.WEBP_LOSSY
+        else -> @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
       }
-      fun run(name: String): Pair<ByteArray, String> {
-        val out = ByteArrayOutputStream()
-        val (fmt, mime) = when (name) {
-          "jpeg" -> Bitmap.CompressFormat.JPEG to "image/jpeg"
-          "webp" -> lossyWebp to "image/webp"
-          else -> lossless to (if (lossless == Bitmap.CompressFormat.PNG) "image/png" else "image/webp")
-        }
-        bmp.compress(fmt, q, out)
-        return out.toByteArray() to mime
-      }
-      val chosen = format
-      val probe = candidates.size > 1 && (chosen == null || framesSinceProbe >= PROBE_EVERY)
-      val result: Pair<ByteArray, String>
-      if (probe) {
-        val results = candidates.map { it to run(it) }
-        val best = results.minByOrNull { it.second.first.size }!!
-        format = best.first
-        framesSinceProbe = 0
-        result = best.second
-      } else {
-        result = run(if (candidates.size == 1) candidates[0] else chosen ?: candidates[0])
-        framesSinceProbe++
-      }
-      return CapturedFrame(Base64.encodeToString(result.first, Base64.NO_WRAP), result.second, bmp.width, bmp.height, c.captureId)
+      val out = ByteArrayOutputStream()
+      bmp.compress(format, q, out)
+      return CapturedFrame(Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP), if (webp) "image/webp" else "image/jpeg", bmp.width, bmp.height, c.captureId)
     } catch (e: Exception) {
       return null
     } finally {
       scaled?.recycle()
-      work?.recycle()
     }
   }
 

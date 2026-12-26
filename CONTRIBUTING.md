@@ -54,7 +54,7 @@ node scripts/prepare-cli.mjs          # 本物の CLI を release で作って�
 | push の前の CI の検査（コンパイルの要らないもの） | `.githooks/pre-push` が `check-push` を動かす |
 | Chromium での拡大表示枠の安全領域（合成の矩形） | `cd app && node scripts/lightbox-safearea-check.mjs`。実際の LightboxView と画面共有の表示を載せ、矩形のみを検査する（写真・画面取得・実機は使わない）。 |
 | Chromium でのナビバーと全画面の view（実タッチ・矩形） | `cd app && node scripts/nav-bar-check.mjs`。`CHROME_BIN` と `DISNANS_URL`（開発サーバー。古いものを使い回さない）を指定する。同梱の Fixplor を読み込んで、矩形のみを検査する。 |
-| Chromium での画面共有の符号化（合成画面のみ） | `cd app && node scripts/screen-codec-check.mjs`。減色の誤差と PNG・WebP の大きさを測る。実通信量は保証しない。 |
+| Chromium での画面共有の符号化（合成画面のみ） | `cd app && node scripts/screen-codec-check.mjs`。画像と動画の送る量・画質・1 枚の遅れ・CPU を比べる。実通信量は保証しない。 |
 | Chromium での部品 UI（フィードバック） | `cd app && node scripts/feedback-ui-check.mjs`。部品の矩形と DOM のみを検査する（スクリーンショット・メディアは使わない）。`FEEDBACK_UI_DEBUG=1` で Chromium のログを出す。 |
 | 上の Chromium の検査の実行ファイル | 環境変数 `CHROME_BIN`（旧名 `CHROME`）。無ければ puppeteer のキャッシュ（`~/.cache/puppeteer/chrome-headless-shell/`）の一番新しい版。共通部分は `app/scripts/cdp.mjs`。 |
 

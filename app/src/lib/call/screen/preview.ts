@@ -23,7 +23,7 @@ export type PreviewResult = {
 export function encodePreview(source: unknown, srcSize: { width: number; height: number }, value: ScreenSettingsValue, makeCanvas: () => EncodeCanvas): PreviewResult {
   const preset = QUALITY_PRESETS[value.quality] ?? QUALITY_PRESETS.p720!;
   const size = fitSize(srcSize.width, srcSize.height, preset.maxEdge);
-  const out = encodeFrame(makeCanvas(), source, size.w, size.h, { color: value.color, quality: preset.quality, format: null });
+  const out = encodeFrame(makeCanvas(), source, size.w, size.h, { quality: preset.quality });
   const band = estimateBandwidth(out.b64.length, value.fps);
   return {
     src: `data:${out.mime};base64,${out.b64}`,

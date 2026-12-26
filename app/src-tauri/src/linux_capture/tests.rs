@@ -122,29 +122,197 @@ fn pause_stays_until_it_is_lifted() {
 }
 
 #[test]
-fn options_reject_unknown_format_and_color() {
-    let e = ScreenOptions {
-        format: Some("webp".into()),
-        ..Default::default()
+fn options_reject_unknown_format_and_codec() {
+    let parse = |json: &str| serde_json::from_str::<ScreenOptions>(json).unwrap();
+    for json in [r#"{"format":"webp"}"#, r#"{"videoCodec":"av1"}"#] {
+        let e = parse(json).apply(Settings::default()).unwrap_err();
+        assert_eq!(e.code, "invalid");
     }
-    .apply(Settings::default())
-    .unwrap_err();
-    assert_eq!(e.code, "invalid");
-    let e = ScreenOptions {
-        color: Some("sepia".into()),
+    // A color setting saved by an older version is ignored
+    let s = parse(r#"{"format":"jpeg","color":"c256"}"#)
+        .apply(Settings::default())
+        .unwrap();
+    assert_eq!(s, Settings::default());
+}
+
+#[test]
+fn video_options_keep_the_bitrate_and_count_key_frame_requests() {
+    let parse = |json: &str| serde_json::from_str::<ScreenOptions>(json).unwrap();
+    let s = parse(r#"{"videoCodec":"vp9","bitrate":800000,"images":false}"#)
+        .apply(Settings::default())
+        .unwrap();
+    assert_eq!(
+        s.video,
+        Some(VideoParams {
+            codec: Codec::Vp9,
+            bitrate: 800_000
+        })
+    );
+    assert!(!s.images);
+    let held = parse(r#"{"hold":true,"keyframe":true}"#).apply(s).unwrap();
+    assert_eq!((held.video, held.hold, held.keyframes), (s.video, true, 1));
+    let again = parse(r#"{"keyframe":true}"#).apply(held).unwrap();
+    assert_eq!(again.keyframes, 2);
+    let off = parse(r#"{"videoCodec":"none"}"#).apply(again).unwrap();
+    assert_eq!(off.video, None);
+}
+
+#[test]
+fn video_size_is_even_and_follows_the_long_edge() {
+    let s = Settings::default();
+    assert_eq!(video_size(1920, 1080, &s), (1280, 720));
+    assert_eq!(video_size(1367, 769, &s), (1280, 720));
+    assert_eq!(video_size(801, 601, &s), (800, 600));
+}
+
+#[test]
+fn video_follows_changes_requests_and_holds() {
+    let params = VideoParams {
+        codec: Codec::Vp9,
+        bitrate: 500_000,
+    };
+    let s = Settings {
+        video: Some(params),
+        ..Settings::default()
+    };
+    let picture = |v: u8| RawFrame {
+        width: 64,
+        height: 48,
+        data: (0..64 * 48 * 4)
+            .map(|i| if i % 64 < 32 { v } else { 255 - v })
+            .collect(),
+    };
+    let t = Instant::now();
+    let at = |ms: u64| t + Duration::from_millis(ms);
+    let raw = picture(10);
+    let mut video = VideoState {
+        dirty: true,
         ..Default::default()
+    };
+    let (packet, w, h) = video.encode(&raw, &s, at(0)).unwrap().unwrap();
+    assert!(packet.key);
+    assert_eq!((w, h), (64, 48));
+    // Two more frames sharpen the still picture, then nothing
+    assert!(video.encode(&raw, &s, at(10)).unwrap().is_none());
+    assert!(video.encode(&raw, &s, at(200)).unwrap().is_some());
+    assert!(video.encode(&raw, &s, at(400)).unwrap().is_some());
+    assert!(video.encode(&raw, &s, at(600)).unwrap().is_none());
+    // A key frame request encodes the still picture again
+    let asked = Settings { keyframes: 1, ..s };
+    let (packet, ..) = video.encode(&raw, &asked, at(800)).unwrap().unwrap();
+    assert!(packet.key);
+    // While held nothing is made. The change is sent once released
+    let changed = picture(120);
+    video.dirty = true;
+    let held = Settings {
+        hold: true,
+        ..asked
+    };
+    assert!(video.encode(&changed, &held, at(1000)).unwrap().is_none());
+    let (packet, ..) = video.encode(&changed, &asked, at(1200)).unwrap().unwrap();
+    assert!(!packet.key);
+    // Images only
+    let none = Settings {
+        video: None,
+        ..asked
+    };
+    assert!(video.encode(&changed, &none, at(1400)).unwrap().is_none());
+    assert!(video.encoder.is_none());
+}
+
+/// CPU seconds this process has used, the encoder threads included
+fn cpu_seconds() -> f64 {
+    let stat = std::fs::read_to_string("/proc/self/stat").unwrap();
+    let fields: Vec<&str> = stat.rsplit_once(") ").unwrap().1.split(' ').collect();
+    (fields[11].parse::<u64>().unwrap() + fields[12].parse::<u64>().unwrap()) as f64 / 100.0
+}
+
+/// A synthetic 1920x1080 screen: text scrolling in a window, or moving colored blocks on a gradient
+fn scene(moving: bool, t: f64) -> RawFrame {
+    let (w, h) = (1920usize, 1080usize);
+    let mut data = vec![255u8; w * h * 4];
+    let scroll = (t * 120.0) as usize;
+    for y in 0..h {
+        for x in 0..w {
+            let p = if moving {
+                let (dx, dy) = (x + (t * 90.0) as usize, y + (t * 50.0) as usize);
+                if (dx / 90 + dy / 70) % 5 == 0 {
+                    [(dx % 256) as u8, (dy % 256) as u8, 120]
+                } else {
+                    [(x * 200 / w) as u8, 90, (y * 200 / h) as u8]
+                }
+            } else {
+                let line = y + scroll;
+                let (row, col) = (line / 24, x / 9);
+                let seed = (row.wrapping_mul(2654435761) ^ col.wrapping_mul(40503)) >> 3;
+                let ink = line % 24 < 14
+                    && seed % 7 != 0
+                    && col < 40 + row * 37 % 150
+                    && (seed >> (x % 9 / 2 + (line % 14) / 3 * 2)) & 1 == 1;
+                if ink {
+                    [31, 35, 40]
+                } else {
+                    [255, 255, 255]
+                }
+            };
+            data[(y * w + x) * 4..][..3].copy_from_slice(&p);
+        }
     }
-    .apply(Settings::default())
-    .unwrap_err();
-    assert_eq!(e.code, "invalid");
-    let s = ScreenOptions {
-        format: Some("jpeg".into()),
-        color: Some("c256".into()),
-        ..Default::default()
+    RawFrame {
+        width: w,
+        height: h,
+        data,
     }
-    .apply(Settings::default())
-    .unwrap();
-    assert_eq!(s.color, Color::C256);
+}
+
+/// Prints the CPU, the time and the size per frame of images and of video:
+/// `cargo test --release measure_screen -- --ignored --nocapture`
+#[test]
+#[ignore = "a measurement, not a check"]
+fn measure_screen_encoding() {
+    gst::init().unwrap();
+    const FRAMES: u32 = 40;
+    for (max_edge, fps, quality, bitrate) in
+        [(1280, 5.0, 0.6, 1_500_000), (1920, 20.0, 0.8, 3_000_000)]
+    {
+        for moving in [false, true] {
+            let frames: Vec<RawFrame> = (0..FRAMES)
+                .map(|i| scene(moving, f64::from(i) / fps))
+                .collect();
+            for codec in [None, Some(Codec::Vp9), Some(Codec::Vp8)] {
+                let s = Settings {
+                    max_edge,
+                    fps,
+                    quality,
+                    video: codec.map(|codec| VideoParams { codec, bitrate }),
+                    ..Settings::default()
+                };
+                let mut video = VideoState::default();
+                let start = Instant::now();
+                let (cpu, wall) = (cpu_seconds(), Instant::now());
+                let mut bytes = 0;
+                for (i, raw) in frames.iter().enumerate() {
+                    if codec.is_none() {
+                        let made = prepare_frame(&raw.data, raw.width, raw.height, &s, None);
+                        bytes += made.unwrap().unwrap().jpeg.len();
+                    } else {
+                        video.dirty = true;
+                        let at = start + Duration::from_secs_f64(i as f64 / fps);
+                        let made = video.encode(raw, &s, at).unwrap();
+                        bytes += made.map_or(0, |(packet, ..)| packet.data.len());
+                    }
+                }
+                println!(
+                    "MEASURE {max_edge} {fps}fps {} {}: cpu {:.1} ms/frame, time {:.1} ms/frame, {} bytes/frame",
+                    if moving { "moving" } else { "scroll" },
+                    codec.map_or("jpeg", Codec::name),
+                    (cpu_seconds() - cpu) * 1000.0 / f64::from(FRAMES),
+                    wall.elapsed().as_secs_f64() * 1000.0 / f64::from(FRAMES),
+                    bytes / FRAMES as usize,
+                );
+            }
+        }
+    }
 }
 
 #[test]
@@ -181,11 +349,6 @@ fn span_covers_every_source_pixel_once() {
             assert_eq!(next, sw);
         }
     }
-}
-
-#[test]
-fn luma_matches_white_and_black() {
-    assert_eq!(to_luma(&[255, 255, 255, 0, 0, 0]), vec![255, 0]);
 }
 
 #[test]
@@ -237,25 +400,10 @@ fn prepare_frame_encodes_then_skips_unchanged() {
         .expect("最初は必ず送る");
     assert_eq!((first.width, first.height), (8, 4));
     assert_eq!(&first.jpeg[..2], &[0xFF, 0xD8], "JPEG の SOI");
-    assert!(
-        prepare_frame(&frame, 8, 4, &s, Some(&first.thumb))
-            .unwrap()
-            .is_none()
-    );
+    assert!(prepare_frame(&frame, 8, 4, &s, Some(&first.thumb))
+        .unwrap()
+        .is_none());
     assert!(prepare_frame(&frame[..10], 8, 4, &s, None).is_err());
-}
-
-#[test]
-fn prepare_frame_gray_and_c256_are_jpeg() {
-    let frame = rgbx(&[[10, 200, 30]; 16]);
-    for color in [Color::Gray, Color::C256] {
-        let s = Settings {
-            color,
-            ..Settings::default()
-        };
-        let e = prepare_frame(&frame, 4, 4, &s, None).unwrap().unwrap();
-        assert_eq!(&e.jpeg[..2], &[0xFF, 0xD8]);
-    }
 }
 
 #[test]

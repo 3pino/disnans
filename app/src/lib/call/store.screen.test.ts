@@ -35,7 +35,7 @@ function make(over: Partial<Pick<ScreenCapturePort, 'supported' | 'supportsCallR
     stop: vi.fn(async () => {}), update: vi.fn(async () => {}),
     snapshot: vi.fn(async () => ({ dataUrl: 'data:image/jpeg;base64,QUJD', width: 2, height: 2, source: 'app' as const })),
   };
-  let value: ScreenSettingsPort['value'] = { fps: 5, quality: 'p720', color: 'full' };
+  let value: ScreenSettingsPort['value'] = { fps: 5, quality: 'p720' };
   const listeners = new Set<() => void>();
   const settings: ScreenSettingsPort = {
     get value() { return value; },

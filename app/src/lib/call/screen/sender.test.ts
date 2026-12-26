@@ -70,7 +70,7 @@ function fakeCall(over: Partial<ScreenCallPort> & { others?: boolean } = {}) {
   } as unknown as ScreenCallPort & { joined: boolean; bufferedAmount: number };
   return { call, emitted };
 }
-let settingsValue: ScreenSettingsValue = { fps: 5, quality: 'p720', color: 'full' };
+let settingsValue: ScreenSettingsValue = { fps: 5, quality: 'p720' };
 const settings: ScreenSettingsPort = { get value() { return settingsValue; }, patch() {}, subscribe: () => () => {} };
 const stalls: string[] = [];
 
@@ -86,7 +86,7 @@ const frameEmits = (emitted: { name: string; payload: unknown }[]) => emitted.fi
 beforeEach(() => {
   vi.useFakeTimers();
   pixel = 100; encodedChars = 20000; blank = false; videoReady = true; playPromise = null; stalls.length = 0; bodyChildren.length = 0;
-  settingsValue = { fps: 5, quality: 'p720', color: 'full' };
+  settingsValue = { fps: 5, quality: 'p720' };
 });
 afterEach(() => {
   vi.useRealTimers();

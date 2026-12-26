@@ -2,7 +2,8 @@ import { QUALITY_PRESETS } from './codec';
 import { DIFF_THRESHOLD } from './diff';
 import { KEEPALIVE_FRAME_MS } from './pacing';
 import { SCREEN_FRAME, SCREEN_QUERY, SCREEN_STATE } from './receiver.svelte';
-import type { ScreenCapturePort, ScreenFrame, ScreenSettingsValue, ScreenSource } from './types';
+import type { ScreenCapturePort, ScreenFrame, ScreenSettingsValue, ScreenSource, ScreenVideoFrame } from './types';
+import type { VideoCodec } from './video';
 import { captureFailure, isCaptureCancelled, pickVideo, stopTracks, type CameraFacing } from './webCapture';
 
 /**
@@ -12,6 +13,10 @@ import { captureFailure, isCaptureCancelled, pickVideo, stopTracks, type CameraF
 export type ScreenHooks = {
   /** 取得したフレーム（ネイティブの取得だけ。web は stream を返す） */
   onFrame(frame: ScreenFrame): void;
+  /** An encoded video frame (a source that encodes) */
+  onVideo?(frame: ScreenVideoFrame): void;
+  /** The source cannot encode video */
+  onVideoFailed?(): void;
   /** OS 側（通知欄の停止など）で終わった */
   onEnd(): void;
 };
@@ -25,8 +30,11 @@ export type ScreenAcquired = {
 
 export type ScreenFailure = { silent: boolean; message: string };
 
-/** 自分のプレビューを表示しているかと、送る相手がいるか */
-export type ScreenDemand = { preview: boolean; send: boolean };
+/** The video the viewers can take */
+export type VideoTarget = { codec: VideoCodec; bitrate: number };
+
+/** 自分のプレビューを表示しているかと、送る相手がいるか。video: send video instead of images */
+export type ScreenDemand = { preview: boolean; send: boolean; video?: VideoTarget | null };
 
 export interface ScreenSourcePort {
   /** 取得したフレームを通話へ送るのが、取得側（ネイティブ）か。true なら JS の送信側・状態・問い合わせを持たない */
@@ -35,8 +43,14 @@ export interface ScreenSourcePort {
   start(source: ScreenSource, settings: ScreenSettingsValue, hooks: ScreenHooks): Promise<ScreenAcquired>;
   /** 取得中の品質調整（できない取得元では何もしない） */
   tune(patch: { quality?: number; scale?: number }): void;
-  /** 画像にする処理の要否を伝える。取得側を止めている間は true（しることが無ければ false） */
+  /** 画像にする処理の要否を伝える。取得側が画像を送ってこない間は true（しることが無ければ false） */
   demand(state: ScreenDemand): boolean;
+  /** The source encodes video itself (Linux screen), instead of the sender */
+  readonly encodes?: boolean;
+  /** Asks a source that encodes for a key frame */
+  keyframe?(): void;
+  /** Tells a source that encodes to wait while the call cannot take more */
+  hold?(on: boolean): void;
   /** 取得の停止。許可待ちの途中でも届く。web は何もしない */
   stop(): Promise<void>;
   /** 失敗を、利用者に見せる形にする（キャンセルは silent） */
@@ -92,9 +106,10 @@ abstract class NativeScreenSource implements ScreenSourcePort {
     const preset = QUALITY_PRESETS[settings.quality];
     await this.capture.start({
       maxEdge: preset.maxEdge, quality: preset.quality, fps: settings.fps,
-      format: 'jpeg', color: settings.color, diffThreshold: DIFF_THRESHOLD, keepaliveMs: KEEPALIVE_FRAME_MS,
+      format: 'jpeg', diffThreshold: DIFF_THRESHOLD, keepaliveMs: KEEPALIVE_FRAME_MS,
       ...(this.relay ? { callRelay: { frameEvent: SCREEN_FRAME, stateEvent: SCREEN_STATE, queryEvent: SCREEN_QUERY, state: { source: 'screen' } } } : {}),
       onEnd: hooks.onEnd,
+      ...(hooks.onVideo ? { onVideo: hooks.onVideo, onVideoFailed: hooks.onVideoFailed } : {}),
     }, hooks.onFrame);
     return { stream: null, discard: () => {} };
   }
@@ -110,14 +125,45 @@ abstract class NativeScreenSource implements ScreenSourcePort {
   failure = failure;
 }
 
-/** Linux: 橋からフレームを受け、JS の送信側が通話へ送る */
+/** Linux: 橋からフレームを受け、JS の送信側が通話へ送る。動画は取得側（screen_video.rs）が符号化する */
 export class NativeFramesScreenSource extends NativeScreenSource {
   readonly relay = false;
-  /** プレビューも送る相手も無い間は、取得側を止める（sent は「動かしている」） */
-  demand({ preview, send }: ScreenDemand): boolean {
-    const run = preview || send;
-    this.tell(run, { paused: !run });
-    return !run;
+  readonly encodes = true;
+  /** What the capture was last told (it starts making images) */
+  private told = { paused: false, images: true, videoCodec: 'none' as VideoCodec | 'none', bitrate: 0 };
+  private held = false;
+
+  override async start(source: ScreenSource, settings: ScreenSettingsValue, hooks: ScreenHooks): Promise<ScreenAcquired> {
+    this.told = { paused: false, images: true, videoCodec: 'none', bitrate: 0 };
+    this.held = false;
+    return super.start(source, settings, hooks);
+  }
+
+  /** プレビューも送る相手も無い間は、取得側を止める。動画で送る間の画像は、自分のプレビューにだけ作る */
+  demand({ preview, send, video }: ScreenDemand): boolean {
+    const encode = send && video ? video : null;
+    const next = {
+      paused: !(preview || send),
+      images: preview || !video,
+      videoCodec: encode?.codec ?? 'none' as const,
+      bitrate: encode?.bitrate ?? 0,
+    };
+    const before = this.told;
+    const changed = (Object.keys(next) as (keyof typeof next)[]).filter((k) => next[k] !== before[k]);
+    if (changed.length > 0) {
+      this.told = next;
+      const patch = Object.fromEntries(changed.filter((k) => k !== 'bitrate' || encode).map((k) => [k, next[k]]));
+      void this.capture.update(patch).catch(() => { if (this.told === next) this.told = before; });
+    }
+    return next.paused || !next.images;
+  }
+
+  keyframe(): void { void this.capture.update({ keyframe: true }).catch(() => {}); }
+
+  hold(on: boolean): void {
+    if (on === this.held) return;
+    this.held = on;
+    void this.capture.update({ hold: on }).catch(() => { this.held = !on; });
   }
 }
 

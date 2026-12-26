@@ -6,16 +6,18 @@
 //!    利用者が選んだ画面（PipeWire のノード）だけを使う。選ばれなければ主モニターなどに置き換えず、エラーにする。
 //! 2. GStreamer: pipewiresrc → videoconvert → appsink（RGBx）。間引きは appsink のコールバックで行う。
 //!    videorate の次のフレーム待ちを避け、静止した画面の最初の 1 枚もすぐ取り込む。
-//! 3. 専用スレッドで、fps の上限・変化の検出（diffThreshold）・縮小（maxEdge）・減色（color）を行い、JPEG（base64）にして
+//! 3. 専用スレッドで、fps の上限・変化の検出（diffThreshold）・縮小（maxEdge）を行い、JPEG（base64）にして
 //!    `linux-screen-frame`（{ data, mime, width, height }）を送る。変わらなくても keepaliveMs ごとに直前の 1 枚を送り直す。
 //!    paused の間は、映像を覚えるだけで画像にしない（見ている人も自分のプレビューも無いとき）。再開すると、いまの画面をすぐ送る。
+//!    videoCodec を指定すると、VP9 / VP8 にした 1 枚を `linux-screen-video`（{ data, key, codec, width, height }）でも送る
+//!    （screen_video.rs）。images が false なら JPEG は作らない。符号化できなければ `linux-screen-video-failed` を 1 回送る。
 //! 4. 終わり（stop・portal の切断・映像の終了・エラー）は `linux-screen-end`（{ reason }）で通知する。
 //!    reason: "stopped" / "replaced"（開始し直した）/ "portal-closed" / "source-ended" / "error"（message 付き）
 //!
 //! 失敗は `{ code, message }` で返す。code:
 //! - "cancelled": 利用者がダイアログを閉じた、または開始の途中で stop された（JS では AbortError として扱う）
 //! - "unavailable": portal・PipeWire・GStreamer の要素が無い
-//! - "invalid": オプションが不正（未対応の形式・色）
+//! - "invalid": オプションが不正（未対応の形式・コーデック）
 //! - "not_running": 共有していないのに linux_screen_update を呼んだ
 //! - "failed": その他
 //!
@@ -23,10 +25,12 @@
 //! - lib.rs: `#[cfg(target_os = "linux")] mod linux_capture;`、`.manage(linux_capture::LinuxScreenState::default())`、
 //!   `generate_handler!` に `linux_capture::linux_screen_start` / `linux_screen_stop` / `linux_screen_update`（Linux のみ）
 //! - JS: `invoke("linux_screen_start", { options })`（options は省略可）、`invoke("linux_screen_update", { options })`、`invoke("linux_screen_stop")`。
-//!   `listen("linux-screen-frame", ...)` / `listen("linux-screen-end", ...)`
+//!   `listen("linux-screen-frame", ...)` / `listen("linux-screen-video", ...)` / `listen("linux-screen-video-failed", ...)` / `listen("linux-screen-end", ...)`
 //! - options（省いたものは既定）: maxEdge 160〜3840（1280）、scale 0.1〜1（1）、fps 1〜30（5）、quality 0.1〜1（0.6）、format "jpeg" のみ、
-//!   color "full" | "gray" | "c256"（full）、diffThreshold 0〜255（1.5）、keepaliveMs 500〜60000（5000）、paused（false）。範囲外は端に寄せる
-//! - 実行時に必要なパッケージ: gstreamer1.0-pipewire、gstreamer1.0-plugins-base、xdg-desktop-portal（＋デスクトップに合うバックエンド）
+//!   diffThreshold 0〜255（1.5）、keepaliveMs 500〜60000（5000）、paused（false）、videoCodec "vp9" | "vp8" | "none"（none）、
+//!   bitrate 100000〜20000000（1500000）、images（true）、hold（false。送る側が詰まっている間は符号化しない）、keyframe（true はキーフレームの要求）。
+//!   範囲外は端に寄せる
+//! - 実行時に必要なパッケージ: gstreamer1.0-pipewire、gstreamer1.0-plugins-base、gstreamer1.0-plugins-good（動画）、xdg-desktop-portal（＋デスクトップに合うバックエンド）
 //! - 停止・置き換え・アプリの終了では、パイプラインを Null にしてから portal のセッションを閉じる。fd は共有の終わりまで保持する。
 
 use std::os::fd::{AsRawFd, OwnedFd, RawFd};
@@ -51,11 +55,15 @@ use serde::{Deserialize, Serialize};
 use tauri::{Emitter, State, WebviewWindow};
 use tokio_util::sync::CancellationToken;
 
-// 色の代表色（256 色）。JS・Kotlin と同じ計算（screen_quantize.rs の冒頭）
-#[path = "screen_quantize.rs"]
-mod screen_quantize;
+// VP9 / VP8 encoding (screen_video.rs)
+#[path = "screen_video.rs"]
+mod screen_video;
+
+use screen_video::{Codec, Encoder, EncoderConfig, Packet};
 
 const EVENT_FRAME: &str = "linux-screen-frame";
+const EVENT_VIDEO: &str = "linux-screen-video";
+const EVENT_VIDEO_FAILED: &str = "linux-screen-video-failed";
 const EVENT_END: &str = "linux-screen-end";
 
 /// 範囲（clamp）と既定値
@@ -64,6 +72,10 @@ const FPS_RANGE: (f64, f64) = (1.0, 30.0);
 const QUALITY_RANGE: (f64, f64) = (0.1, 1.0);
 const DIFF_RANGE: (f64, f64) = (0.0, 255.0);
 const KEEPALIVE_RANGE: (f64, f64) = (500.0, 60_000.0);
+const BITRATE_RANGE: (f64, f64) = (100_000.0, 20_000_000.0);
+const BITRATE_DEFAULT: u32 = 1_500_000;
+/// Frames encoded after the picture changed, to sharpen it
+const SETTLE_FRAMES: u8 = 2;
 
 /// 変化の判定に使う縮小画像の大きさ（JS 側の判定と同じ 64×36）
 const THUMB_W: usize = 64;
@@ -77,13 +89,12 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(3);
 
 // ---- 設定 ----
 
-/// 色数
+/// The video to send besides images
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Color {
-    Full,
-    Gray,
-    /// 3・3・2 bit（256 色相当）に減色する
-    C256,
+pub struct VideoParams {
+    codec: Codec,
+    /// bits per second
+    bitrate: u32,
 }
 
 /// 受け手が決める設定。開始時と linux_screen_update で変えられる
@@ -93,11 +104,18 @@ pub struct Settings {
     pub scale: f64,
     pub fps: f64,
     pub quality: f64,
-    pub color: Color,
     pub diff_threshold: f64,
     pub keepalive_ms: u64,
     /// 画像にしない（見ている人も自分のプレビューも無い）
     pub paused: bool,
+    /// Video to send (None: images only)
+    pub video: Option<VideoParams>,
+    /// Make JPEG images (to send them, or for the own preview)
+    pub images: bool,
+    /// The sender cannot take more video now: skip encoding
+    pub hold: bool,
+    /// Counts the key frame requests
+    pub keyframes: u64,
 }
 
 impl Default for Settings {
@@ -107,10 +125,13 @@ impl Default for Settings {
             scale: 1.0,
             fps: 5.0,
             quality: 0.6,
-            color: Color::Full,
             diff_threshold: 1.5,
             keepalive_ms: 5000,
             paused: false,
+            video: None,
+            images: true,
+            hold: false,
+            keyframes: 0,
         }
     }
 }
@@ -126,14 +147,18 @@ pub struct ScreenOptions {
     pub fps: Option<f64>,
     pub quality: Option<f64>,
     pub format: Option<String>,
-    pub color: Option<String>,
     pub diff_threshold: Option<f64>,
     pub keepalive_ms: Option<f64>,
     pub paused: Option<bool>,
+    pub video_codec: Option<String>,
+    pub bitrate: Option<f64>,
+    pub images: Option<bool>,
+    pub hold: Option<bool>,
+    pub keyframe: Option<bool>,
 }
 
 impl ScreenOptions {
-    /// `base` に指定のあるものだけ上書きする。数値は範囲に収め、未対応の形式・色は invalid
+    /// `base` に指定のあるものだけ上書きする。数値は範囲に収め、未対応の形式・コーデックは invalid
     pub fn apply(&self, base: Settings) -> Result<Settings, CaptureError> {
         match self.format.as_deref() {
             None | Some("jpeg") => {}
@@ -143,24 +168,33 @@ impl ScreenOptions {
                 )))
             }
         }
-        let color = match self.color.as_deref() {
-            None => base.color,
-            Some("full") => Color::Full,
-            Some("gray") => Color::Gray,
-            Some("c256") => Color::C256,
-            Some(other) => return Err(CaptureError::invalid(format!("未対応の色数です: {other}"))),
-        };
+        let codec =
+            match self.video_codec.as_deref() {
+                None => base.video.map(|v| v.codec),
+                Some("none") => None,
+                Some(name) => Some(Codec::parse(name).ok_or_else(|| {
+                    CaptureError::invalid(format!("未対応のコーデックです: {name}"))
+                })?),
+            };
+        let bitrate = base.video.map_or(BITRATE_DEFAULT, |v| v.bitrate);
+        let video = codec.map(|codec| VideoParams {
+            codec,
+            bitrate: clamp_opt(self.bitrate, f64::from(bitrate), BITRATE_RANGE).round() as u32,
+        });
         Ok(Settings {
             max_edge: clamp_opt(self.max_edge, f64::from(base.max_edge), MAX_EDGE_RANGE).round()
                 as u32,
             scale: clamp_opt(self.scale, base.scale, (0.1, 1.0)),
             fps: clamp_opt(self.fps, base.fps, FPS_RANGE),
             quality: clamp_opt(self.quality, base.quality, QUALITY_RANGE),
-            color,
             diff_threshold: clamp_opt(self.diff_threshold, base.diff_threshold, DIFF_RANGE),
             keepalive_ms: clamp_opt(self.keepalive_ms, base.keepalive_ms as f64, KEEPALIVE_RANGE)
                 .round() as u64,
             paused: self.paused.unwrap_or(base.paused),
+            video,
+            images: self.images.unwrap_or(base.images),
+            hold: self.hold.unwrap_or(base.hold),
+            keyframes: base.keyframes + u64::from(self.keyframe == Some(true)),
         })
     }
 }
@@ -220,13 +254,6 @@ pub fn downscale_rgb(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> 
     out
 }
 
-/// RGB を輝度（Y）にする（白は 255、黒は 0）
-pub fn to_luma(rgb: &[u8]) -> Vec<u8> {
-    rgb.chunks_exact(3)
-        .map(|p| ((77 * u32::from(p[0]) + 150 * u32::from(p[1]) + 29 * u32::from(p[2])) >> 8) as u8)
-        .collect()
-}
-
 /// 前回送った縮小画像と比べて変わったか。全体の（チャンネルの）平均の差が threshold を超えたとき、
 /// または 1 画素の RGB の平均の差が PEAK_DIFF を超えたときに「変わった」
 pub fn changed(prev: &[u8], cur: &[u8], threshold: f64) -> bool {
@@ -266,17 +293,11 @@ pub fn take_slot(next: &mut Option<Instant>, now: Instant, interval: Duration) -
     true
 }
 
-/// 1 枚の JPEG 化（pixels は RGB。Gray のときは輝度）
-fn encode_jpeg(
-    pixels: &[u8],
-    w: u32,
-    h: u32,
-    color: ColorType,
-    quality: u8,
-) -> Result<Vec<u8>, String> {
+/// 1 枚の JPEG 化（pixels は RGB）
+fn encode_jpeg(pixels: &[u8], w: u32, h: u32, quality: u8) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     jpeg_encoder::Encoder::new(&mut out, quality)
-        .encode(pixels, w as u16, h as u16, color)
+        .encode(pixels, w as u16, h as u16, ColorType::Rgb)
         .map_err(|e| format!("JPEG にできませんでした: {e}"))?;
     Ok(out)
 }
@@ -305,27 +326,139 @@ pub fn prepare_frame(
     if prev_thumb.is_some_and(|prev| !changed(prev, &thumb, s.diff_threshold)) {
         return Ok(None);
     }
-    let edge = (f64::from(s.max_edge) * s.scale).round().max(160.0) as u32;
-    let (w, h) = fit_size(sw as u32, sh as u32, edge);
-    let mut rgb = downscale_rgb(rgbx, sw, sh, w as usize, h as usize);
-    let color = match s.color {
-        Color::Full => ColorType::Rgb,
-        Color::C256 => {
-            screen_quantize::quantize_rgb(&mut rgb);
-            ColorType::Rgb
-        }
-        Color::Gray => {
-            rgb = to_luma(&rgb);
-            ColorType::Luma
-        }
-    };
-    let jpeg = encode_jpeg(&rgb, w, h, color, jpeg_quality(s.quality))?;
+    let (w, h) = fit_size(sw as u32, sh as u32, long_edge(s));
+    let rgb = downscale_rgb(rgbx, sw, sh, w as usize, h as usize);
+    let jpeg = encode_jpeg(&rgb, w, h, jpeg_quality(s.quality))?;
     Ok(Some(Encoded {
         width: w,
         height: h,
         jpeg,
         thumb,
     }))
+}
+
+/// The long edge of what is sent
+fn long_edge(s: &Settings) -> u32 {
+    (f64::from(s.max_edge) * s.scale).round().max(160.0) as u32
+}
+
+/// The size of the video. Both sides are even (4:2:0)
+pub fn video_size(sw: u32, sh: u32, s: &Settings) -> (u32, u32) {
+    let (w, h) = fit_size(sw, sh, long_edge(s));
+    ((w & !1).max(2), (h & !1).max(2))
+}
+
+/// Encoding state of the video being sent
+#[derive(Default)]
+struct VideoState {
+    encoder: Option<Encoder>,
+    /// Thumbnail of the picture encoded last
+    thumb: Option<Vec<u8>>,
+    /// A picture arrived that has not been looked at
+    dirty: bool,
+    /// Frames still to encode after a change
+    settle: u8,
+    encoded_at: Option<Instant>,
+    /// Key frame requests served
+    keyframes: u64,
+    /// The encoder failed with these parameters: not tried again until they change
+    failed: Option<VideoParams>,
+}
+
+impl VideoState {
+    /// How long the worker may sleep before the next sharpening frame
+    fn wait(&self, s: &Settings, now: Instant) -> Option<Duration> {
+        if s.video.is_none() || s.hold || self.settle == 0 {
+            return None;
+        }
+        let interval = Duration::from_secs_f64(1.0 / s.fps);
+        Some(self.encoded_at.map_or(Duration::ZERO, |t| {
+            interval.saturating_sub(now.saturating_duration_since(t))
+        }))
+    }
+
+    /// Encodes the latest picture if it is needed: it changed, a key frame was asked for, the settings
+    /// changed, or it still needs sharpening. Returns the packet with its width and height
+    fn encode(
+        &mut self,
+        raw: &RawFrame,
+        s: &Settings,
+        now: Instant,
+    ) -> Result<Option<(Packet, u32, u32)>, String> {
+        let Some(params) = s.video else {
+            *self = Self {
+                keyframes: s.keyframes,
+                ..Self::default()
+            };
+            return Ok(None);
+        };
+        if s.hold || self.failed == Some(params) {
+            return Ok(None);
+        }
+        let (w, h) = video_size(raw.width as u32, raw.height as u32, s);
+        let config = EncoderConfig {
+            codec: params.codec,
+            width: w,
+            height: h,
+            bitrate: params.bitrate,
+            speed: if s.fps <= 10.0 { 6 } else { 7 },
+        };
+        let rebuild = self.encoder.as_ref().map(Encoder::config) != Some(config);
+        let asked = s.keyframes != self.keyframes;
+        let refine = self.wait(s, now) == Some(Duration::ZERO);
+        if !(rebuild || asked || refine || self.dirty) {
+            return Ok(None);
+        }
+        if raw.data.len() != raw.width * raw.height * 4 {
+            return Err("フレームの大きさが合いません".into());
+        }
+        let thumb = downscale_rgb(&raw.data, raw.width, raw.height, THUMB_W, THUMB_H);
+        let moved = self
+            .thumb
+            .as_ref()
+            .is_none_or(|prev| changed(prev, &thumb, s.diff_threshold));
+        self.dirty = false;
+        if !(rebuild || asked || refine || moved) {
+            return Ok(None);
+        }
+        let rgb = downscale_rgb(&raw.data, raw.width, raw.height, w as usize, h as usize);
+        let result = self.run(config, rebuild, &rgb, asked);
+        let packet = match result {
+            Ok(packet) => packet,
+            Err(e) => {
+                self.encoder = None;
+                self.failed = Some(params);
+                return Err(e);
+            }
+        };
+        self.keyframes = s.keyframes;
+        self.settle = if moved {
+            SETTLE_FRAMES
+        } else {
+            self.settle.saturating_sub(1)
+        };
+        self.thumb = Some(thumb);
+        self.encoded_at = Some(now);
+        Ok(Some((packet, w, h)))
+    }
+
+    fn run(
+        &mut self,
+        config: EncoderConfig,
+        rebuild: bool,
+        rgb: &[u8],
+        key: bool,
+    ) -> Result<Packet, String> {
+        if rebuild {
+            self.encoder = None;
+        }
+        let encoder = match &mut self.encoder {
+            Some(e) => e,
+            none => none.insert(Encoder::new(config)?),
+        };
+        // A new encoder starts with a key frame anyway
+        encoder.encode(rgb, key && !rebuild)
+    }
 }
 
 // ---- エラー ----
@@ -501,6 +634,24 @@ struct FramePayload {
     mime: &'static str,
     width: u32,
     height: u32,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct VideoPayload {
+    capture_id: u64,
+    data: String,
+    key: bool,
+    codec: &'static str,
+    width: u32,
+    height: u32,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct VideoFailedPayload {
+    capture_id: u64,
+    message: String,
 }
 
 // ---- portal での選択 ----
@@ -738,7 +889,13 @@ fn wait_first_frame(
 }
 
 /// 停止・置き換えと同時に古い映像を送り出さない（イベント自体にもホストの世代を付ける）
-fn emit_active(shared: &Shared, id: u64, window: &WebviewWindow, payload: &FramePayload) -> bool {
+fn emit_active<T: Serialize + Clone>(
+    shared: &Shared,
+    id: u64,
+    window: &WebviewWindow,
+    event: &str,
+    payload: &T,
+) -> bool {
     let inner = lock(shared);
     if !inner
         .active
@@ -747,7 +904,7 @@ fn emit_active(shared: &Shared, id: u64, window: &WebviewWindow, payload: &Frame
     {
         return false;
     }
-    let _ = window.emit(EVENT_FRAME, payload);
+    let _ = window.emit(event, payload);
     true
 }
 
@@ -811,8 +968,8 @@ fn spawn_closed_watch(
     });
 }
 
-/// 受け取った映像を、fps・変化・縮小・減色・JPEG にして送る。変わらないときは keepaliveMs ごとに直前の 1 枚を送り直す。
-/// paused の間は最後の映像を覚えるだけで、画像にも送り直しもしない
+/// 受け取った映像を、fps・変化・縮小・JPEG にして送る。変わらないときは keepaliveMs ごとに直前の 1 枚を送り直す。
+/// videoCodec があれば、動画にしたものも送る。paused の間は最後の映像を覚えるだけで、画像にも送り直しもしない
 fn run_worker(
     window: WebviewWindow,
     rx: Receiver<RawFrame>,
@@ -827,18 +984,27 @@ fn run_worker(
     let mut last_raw: Option<RawFrame> = None;
     let mut applied: Option<Settings> = None;
     let mut sent_at: Option<Instant> = None;
+    let mut video = VideoState::default();
+    // What the images are made from: a change of these makes a still screen into an image again
+    let images_of = |s: &Settings| (s.max_edge, s.scale, s.quality, s.images, s.paused);
     while !stop.load(Ordering::SeqCst) {
         let s = *lock_settings(&settings);
-        let settings_changed = applied != Some(s);
+        let settings_changed = applied.map(|a| images_of(&a)) != Some(images_of(&s));
         let keep = Duration::from_millis(s.keepalive_ms);
-        let wait = match sent_at {
+        let mut wait = match sent_at {
             Some(t) if !s.paused => keep.saturating_sub(t.elapsed()),
             _ => keep,
         }
         .min(Duration::from_millis(POLL_MS));
+        if !s.paused {
+            if let Some(due) = video.wait(&s, Instant::now()) {
+                wait = wait.min(due);
+            }
+        }
         let incoming = match rx.recv_timeout(wait) {
             Ok(raw) => {
                 last_raw = Some(raw);
+                video.dirty = true;
                 true
             }
             Err(RecvTimeoutError::Timeout) => false,
@@ -856,7 +1022,14 @@ fn run_worker(
         if settings_changed {
             prev_thumb = None;
         }
-        if let Some(raw) = last_raw.as_ref().filter(|_| incoming || settings_changed) {
+        if !s.images {
+            // Not resent while off: a new image is made as soon as they are wanted again
+            last = None;
+        }
+        if let Some(raw) = last_raw
+            .as_ref()
+            .filter(|_| s.images && (incoming || settings_changed))
+        {
             match prepare_frame(&raw.data, raw.width, raw.height, &s, prev_thumb.as_deref()) {
                 Ok(Some(enc)) => {
                     let payload = FramePayload {
@@ -866,7 +1039,7 @@ fn run_worker(
                         width: enc.width,
                         height: enc.height,
                     };
-                    if !emit_active(&shared, id, &window, &payload) {
+                    if !emit_active(&shared, id, &window, EVENT_FRAME, &payload) {
                         return;
                     }
                     last = Some(payload);
@@ -883,11 +1056,39 @@ fn run_worker(
         applied = Some(s);
         if let (Some(payload), Some(t)) = (&last, sent_at) {
             if t.elapsed() >= keep {
-                if !emit_active(&shared, id, &window, payload) {
+                if !emit_active(&shared, id, &window, EVENT_FRAME, payload) {
                     return;
                 }
                 sent_at = Some(Instant::now());
             }
+        }
+        let Some(raw) = last_raw.as_ref() else {
+            continue;
+        };
+        let sent = match video.encode(raw, &s, Instant::now()) {
+            Ok(Some((packet, width, height))) => {
+                let payload = VideoPayload {
+                    capture_id,
+                    data: base64::engine::general_purpose::STANDARD.encode(&packet.data),
+                    key: packet.key,
+                    codec: s.video.map_or("vp9", |v| v.codec.name()),
+                    width,
+                    height,
+                };
+                emit_active(&shared, id, &window, EVENT_VIDEO, &payload)
+            }
+            Ok(None) => true,
+            // The sender goes back to images. The capture itself goes on
+            Err(message) => {
+                let payload = VideoFailedPayload {
+                    capture_id,
+                    message,
+                };
+                emit_active(&shared, id, &window, EVENT_VIDEO_FAILED, &payload)
+            }
+        };
+        if !sent {
+            return;
         }
     }
 }
@@ -1058,7 +1259,7 @@ pub async fn linux_screen_stop(state: State<'_, LinuxScreenState>) -> Result<(),
     Ok(())
 }
 
-/// 共有中の設定（maxEdge・fps・quality・color・diffThreshold・keepaliveMs）を変える。次のフレームから効く
+/// 共有中の設定（maxEdge・fps・quality・diffThreshold・keepaliveMs・動画の指定など）を変える。次のフレームから効く
 #[tauri::command]
 pub fn linux_screen_update(
     state: State<'_, LinuxScreenState>,

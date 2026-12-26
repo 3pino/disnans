@@ -4,7 +4,10 @@
  * 送信側は、他の参加者の全員が「見ていない」と伝えている間だけ、画像を止める。
  * 合図の無い相手（古い版・入った直後・つなぎ直した直後）と、合図の途切れた相手は、見ているとみなす。
  * Android のネイティブ（ScreenWatch.kt）も同じ規則と同じ時間。
+ * The signal also carries the video codecs the viewer can decode (watch `codecs`)
  */
+import type { VideoCodec } from './video';
+
 
 /** 見ている・見ていないを送る間隔（ミリ秒） */
 export const WATCH_SEND_MS = 3000;
@@ -24,17 +27,17 @@ export type AudienceState = {
   supported: boolean;
 };
 
-type Viewer = { on: boolean; at: number; watchedAt: number | null };
+type Viewer = { on: boolean; at: number; watchedAt: number | null; codecs: readonly VideoCodec[] };
 
 /** 送信側が覚える、相手（通話の peer）ごとの合図 */
 export class Audience {
   #viewers = new Map<string, Viewer>();
 
   /** 合図を記録する。その相手が見始めた（前は見ていない・合図が無い・途切れていた）なら true */
-  note(peer: string, on: boolean, now: number): boolean {
+  note(peer: string, on: boolean, now: number, codecs: readonly VideoCodec[] = []): boolean {
     const before = this.#viewers.get(peer);
     // 見るのをやめた時刻も「見ていた」に数える
-    this.#viewers.set(peer, { on, at: now, watchedAt: on || before?.on ? now : (before?.watchedAt ?? null) });
+    this.#viewers.set(peer, { on, at: now, watchedAt: on || before?.on ? now : (before?.watchedAt ?? null), codecs });
     return on && (!before || !before.on || now - before.at > WATCH_STALE_MS);
   }
 
@@ -47,6 +50,15 @@ export class Audience {
   /** 全員を「合図が無い」に戻す */
   reset(): void {
     this.#viewers.clear();
+  }
+
+  /**
+   * The video codec every one of `peers` can decode, out of `mine` in order of preference. Null if any of them
+   * has not said it can (an older version, or no signal yet) — then images are sent
+   */
+  videoCodec(peers: readonly string[], mine: readonly VideoCodec[]): VideoCodec | null {
+    if (peers.length === 0) return null;
+    return mine.find((codec) => peers.every((peer) => this.#viewers.get(peer)?.codecs.includes(codec))) ?? null;
   }
 
   /** peers は自分以外の参加者 */

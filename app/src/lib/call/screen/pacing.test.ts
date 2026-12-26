@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_DELAY_MS, frameWeight, nextInterval, tuneQuality } from './pacing';
 import { framePeakDiff, frameDiff, isBlankFrame, shouldSend } from './diff';
 
-const preset = { label: 'x', maxEdge: 1280, quality: 0.6 };
+const preset = { label: 'x', maxEdge: 1280, quality: 0.6, bitrate: 1_500_000 };
 
 describe('送る間隔と画質', () => {
   it('間隔は fps の上限と予算の長いほう、上限 5 秒', () => {

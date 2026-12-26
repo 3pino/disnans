@@ -4,14 +4,15 @@
  * - 保存先: デバイスの設定 `screenShare`（Rust が正規化する。null は未設定）。
  * - 未設定のあいだは、古い画面共有プラグインの保存先（localStorage）の値を読む（起動直後・サーバー未着でも効く）。
  * - 移行: サーバーの値を読めたあと、保存先が未設定で古い値があれば、一度だけ保存先へ書く。古い値は消さない。
- * - 既定（未設定かつ古い値なし）は 5 fps・720p・フルカラー。自動では画面を取らない（設定を変えるだけ）。
+ * - 既定（未設定かつ古い値なし）は 5 fps・720p。自動では画面を取らない（設定を変えるだけ）。
+ * - 以前の版が保存した色数（color）は読まない。
  */
 import type { ScreenSettingsPort, ScreenSettingsValue } from './types';
 import { legacyScreenShare } from '../../settingsModel';
 import { DeviceSettings, deviceSettings } from '../../stores/deviceSettings.svelte';
 import { getItem } from '@3pino/app-kit-web/core/storage';
 
-export const SCREEN_SETTINGS_DEFAULT: Readonly<ScreenSettingsValue> = Object.freeze({ fps: 5, quality: 'p720', color: 'full' });
+export const SCREEN_SETTINGS_DEFAULT: Readonly<ScreenSettingsValue> = Object.freeze({ fps: 5, quality: 'p720' });
 
 /** 保存先の口（デバイスの設定、またはテスト用の簡単な実装） */
 export type ScreenShareSource = {
@@ -23,10 +24,11 @@ export type ScreenShareSource = {
   subscribe(fn: () => void): () => void;
 };
 
-function isScreenValue(v: unknown): v is ScreenSettingsValue {
-  if (!v || typeof v !== 'object') return false;
-  const o = v as Record<string, unknown>;
-  return (o.fps === 5 || o.fps === 20) && (o.quality === 'p480' || o.quality === 'p720' || o.quality === 'p1080') && (o.color === 'full' || o.color === 'c256' || o.color === 'gray');
+function screenValue(v: unknown): ScreenSettingsValue | null {
+  if (!v || typeof v !== 'object') return null;
+  const { fps, quality } = v as Record<string, unknown>;
+  if ((fps !== 5 && fps !== 20) || (quality !== 'p480' && quality !== 'p720' && quality !== 'p1080')) return null;
+  return { fps, quality };
 }
 
 export class ScreenShareSettings implements ScreenSettingsPort {
@@ -67,8 +69,7 @@ export class ScreenShareSettings implements ScreenSettingsPort {
 export function screenShareSourceOf(ds: DeviceSettings): ScreenShareSource {
   return {
     get stored() {
-      const v = ds.raw.screenShare;
-      return isScreenValue(v) ? v : null;
+      return screenValue(ds.raw.screenShare);
     },
     get synced() {
       return ds.synced;
