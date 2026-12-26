@@ -88,7 +88,9 @@ export class PinohubConnection {
   private use(url: string): void {
     const last = getItem(LAST_KEY);
     if (last !== url) {
-      if (last) setItem(PREVIOUS_KEY, last);
+      // Back to the address in use before the other one was taken: nothing to carry over from the other one
+      if (this.url === url) previousServer.taken();
+      else if (last) setItem(PREVIOUS_KEY, last);
       setItem(LAST_KEY, url);
     }
     if (!this.url) this.apply(url);

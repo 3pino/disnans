@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEVICE_CACHE_KEY, DEVICE_NAME_KEY, DeviceSettings, defaultDeviceName, type DeviceDeps, type DeviceNameStore } from './deviceSettings.svelte';
 import { setSettingsErrorHandler } from '../settingsModel';
+import { HttpError } from '../transport/httpError';
 import type { DeviceApi, DeviceView } from '../transport/device';
 
 /** 手元の localStorage の代わり */
@@ -340,6 +341,65 @@ describe('DeviceSettings（読み込みの途中の変更を守る・synced）',
     s.set('inputId', 'changed-locally');
     await s.refresh();
     expect(s.inputId).toBe('changed-locally');
+  });
+});
+
+describe('DeviceSettings（接続できない間）', () => {
+  function link(up: boolean) {
+    let listener: (up: boolean) => void = () => {};
+    const state = { up };
+    return {
+      up: () => state.up,
+      subscribe: (fn: (up: boolean) => void) => {
+        listener = fn;
+        return () => {};
+      },
+      set: (value: boolean) => {
+        state.up = value;
+        listener(value);
+      },
+    };
+  }
+
+  it('読み込みの失敗は表示せず、つながったら登録して読み直す', async () => {
+    const reported: string[] = [];
+    setSettingsErrorHandler((t) => reported.push(t));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { api } = fakeApi({ prefs: { deviceKind: 'monitor' } });
+    api.register.mockRejectedValueOnce(new HttpError(0, 'network', 'x'));
+    const s = new DeviceSettings(deps({ api, now: () => 1_000_000 }).d);
+    const chat = link(false);
+    s.follow(chat);
+    await s.start();
+    expect(s.ready).toBe(true);
+    expect(s.synced).toBe(false);
+
+    // Opening the settings while still cut off
+    api.register.mockRejectedValueOnce(new HttpError(0, 'timeout', 'x'));
+    await s.refresh();
+    expect(reported).toEqual([]);
+
+    chat.set(true);
+    await vi.waitFor(() => expect(s.synced).toBe(true));
+    expect(api.register).toHaveBeenCalledTimes(3);
+    expect(s.deviceKind).toBe('monitor');
+    expect(reported).toEqual([]);
+    warn.mockRestore();
+    setSettingsErrorHandler((t) => console.error(t));
+  });
+
+  it('つながっている間の、接続ではない失敗は、例外の文を付けずに表示する', async () => {
+    const reported: string[] = [];
+    setSettingsErrorHandler((t) => reported.push(t));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { api } = fakeApi();
+    api.read.mockRejectedValueOnce(new HttpError(500, 'internal', 'broken'));
+    const s = new DeviceSettings(deps({ api }).d);
+    s.follow(link(true));
+    await s.start();
+    expect(reported).toEqual(['デバイスの設定を読み込めませんでした']);
+    warn.mockRestore();
+    setSettingsErrorHandler((t) => console.error(t));
   });
 });
 

@@ -23,6 +23,8 @@
   :global(.toast:has(.toast-connection) .toast-text) {
     display: block;
     overflow: visible;
+    /* 1 字のみの行を作らない */
+    text-wrap: balance;
     line-clamp: none;
     -webkit-line-clamp: none;
   }

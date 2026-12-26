@@ -52,6 +52,7 @@ export function outageDeps(): OutageDeps {
     up: () => client.status === 'open',
     subscribe: (fn) => client.subscribeLink(fn),
     ready: () => client.ready,
+    reconnect: () => client.reconnect(),
     server: () => pinohubServer.server,
     check,
     // 長い文も全部出す（`connection` の印。components/Toasts.svelte）

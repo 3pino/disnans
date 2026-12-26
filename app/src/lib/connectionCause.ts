@@ -65,8 +65,25 @@ export function causeOf({ server, probe, facts, android }: CauseInput): Cause {
     sure: false,
   };
 
-  // サーバーが返事をするなら、Pinohub とネットワークは原因ではない（チャットの接続のみが失敗している）
+  const fromStatus = ({ status, reason, health }: Extract<Probe, { kind: 'http' }>): Cause => {
+    if (reason === 'tailscale_unavailable' || reason === 'no_identify') {
+      return admin('サーバーで利用者を確認できません', 3, '利用者を確認できない', status !== 500);
+    }
+    if (status === 401 || status === 403) {
+      if (reason === 'not_tailnet' || reason === 'host_not_allowed') return notFound(true);
+      if (reason === 'unknown_device' || reason === 'tagged_device') {
+        return admin('サーバーがこのデバイスを確認できません', 3, 'デバイスを確認できない');
+      }
+      return status === 401 && !reason ? admin('サーバーの認証に失敗', 3, '認証に失敗') : unknown;
+    }
+    if (status === 404 && health === 'old') return admin('サーバーの更新が必要', 3, '更新が必要');
+    if (status >= 500 || health === 'unhealthy') return admin('サーバーでエラー', 3, 'エラー', false);
+    return unknown;
+  };
+
+  // サーバーが返事をするなら、Pinohub とネットワークは原因ではない（reachable は、チャットの接続のみが失敗している）
   if (probe?.kind === 'reachable') return unknown;
+  if (probe?.kind === 'http') return fromStatus(probe);
   if (server) {
     const blocked = blockedView(server, android);
     if (blocked) return blocked.busy ? WAITING : { view: blocked, fix: 'pinohub', sure: true };
@@ -90,22 +107,6 @@ export function causeOf({ server, probe, facts, android }: CauseInput): Cause {
   if (!probe) return WAITING;
 
   switch (probe.kind) {
-    case 'http': {
-      const { status, reason, health } = probe;
-      if (reason === 'tailscale_unavailable' || reason === 'no_identify') {
-        return admin('サーバーで利用者を確認できません', 3, '利用者を確認できない', status !== 500);
-      }
-      if (status === 401 || status === 403) {
-        if (reason === 'not_tailnet' || reason === 'host_not_allowed') return notFound(true);
-        if (reason === 'unknown_device' || reason === 'tagged_device') {
-          return admin('サーバーがこのデバイスを確認できません', 3, 'デバイスを確認できない');
-        }
-        return status === 401 && !reason ? admin('サーバーの認証に失敗', 3, '認証に失敗') : unknown;
-      }
-      if (status === 404 && health === 'old') return admin('サーバーの更新が必要', 3, '更新が必要');
-      if (status >= 500 || health === 'unhealthy') return admin('サーバーでエラー', 3, 'エラー', false);
-      return unknown;
-    }
     case 'certificate':
       if (android && !facts.autoTime) {
         return {
@@ -115,13 +116,12 @@ export function causeOf({ server, probe, facts, android }: CauseInput): Cause {
         };
       }
       return admin('証明書を確認できません', 3, '証明書のエラー');
-    case 'dns':
-      return notFound(false);
     case 'refused':
       return stopped();
+    case 'dns':
     case 'timeout':
     case 'network':
-      // Pinohub はサーバーに接続しているのに、このアプリが届かない（Android: AdGuard や VPN の設定）
+      // Pinohub はサーバーに接続しているのに、このアプリが届かない（Android: AdGuard や VPN の設定。名前が引けない場合も）
       if (android && server?.state === 'connected') {
         return {
           view: { title: 'Pinohub を経由していません', path: at(1, '経由していない'), action: 'Pinohub を開く' },
@@ -129,6 +129,7 @@ export function causeOf({ server, probe, facts, android }: CauseInput): Cause {
           sure: false,
         };
       }
+      if (probe.kind === 'dns') return notFound(false);
       return server?.serverPeer === 'online' ? stopped() : unknown;
   }
 }

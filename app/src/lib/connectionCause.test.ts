@@ -58,6 +58,10 @@ describe('利用者が直せる原因', () => {
     expect(of({ ...input, android: true }).view.title).toBe('Pinohub を経由していません');
     // On a PC that does not happen: the server is down
     expect(of(input).view.title).toBe('サーバーが停止中');
+    // The name is not resolved only by this app: the account and the server's address are right
+    const dns = { server: server(), probe: { kind: 'dns' } as Probe };
+    expect(of({ ...dns, android: true }).view.title).toBe('Pinohub を経由していません');
+    expect(of(dns).view.title).toBe('接続先が見つかりません');
   });
 
   it('Android の証明書の失敗は、自動の時刻がオフなら時刻', () => {
@@ -73,6 +77,12 @@ describe('サーバーが返事をするとき', () => {
       const found = of({ server: server({ phase }), probe: { kind: 'reachable' }, facts: { online: false, autoTime: true } });
       expect(found).toMatchObject({ fix: null, sure: false, view: { title: 'サーバーに接続できません' } });
     }
+  });
+
+  it('エラーの応答があるなら、Pinohub の古い状態を原因にしない', () => {
+    const late = server({ state: 'connecting', phase: 'connecting', serverPeer: 'offline' });
+    expect(of({ server: late, probe: http(503, null, 'unhealthy') }).view.title).toBe('サーバーでエラー');
+    expect(of({ server: server({ phase: 'stopped', state: 'off' }), probe: http(401, 'unknown_device') }).view.title).toBe('サーバーがこのデバイスを確認できません');
   });
 });
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Facts, Probe } from '../connectionCause';
-import { LONG_MS, NOTICE_MS, Outage, SHOW_MS, STEADY_MS, type OutageDeps } from './outage.svelte';
+import { LONG_MS, NOTICE_MS, Outage, RECHECK_MS, SHOW_MS, STEADY_MS, TRY_MS, type OutageDeps } from './outage.svelte';
 
 const FACTS: Facts = { online: true, autoTime: true };
 
@@ -18,6 +18,7 @@ function start({ up = false, ready = true, probe = { kind: 'refused' } as Probe 
   const dismiss = vi.fn();
   const check = vi.fn(async () => ({ probe: state.probe, facts: state.facts }));
   const fix = vi.fn();
+  const reconnect = vi.fn();
   const deps: OutageDeps = {
     up: () => state.up,
     subscribe: (fn) => {
@@ -25,6 +26,7 @@ function start({ up = false, ready = true, probe = { kind: 'refused' } as Probe 
       return () => {};
     },
     ready: () => state.ready,
+    reconnect,
     server: () => null,
     check,
     notify,
@@ -41,6 +43,7 @@ function start({ up = false, ready = true, probe = { kind: 'refused' } as Probe 
     dismiss,
     check,
     fix,
+    reconnect,
     stop,
     link: (value: boolean) => {
       state.up = value;
@@ -146,6 +149,46 @@ describe('切れている間の表示', () => {
     await t.pass(1);
     expect(t.notify).toHaveBeenCalledTimes(1);
     expect(NOTICE_MS).toBe(8_000);
+    t.stop();
+  });
+
+  it('サーバーが応答するのに未接続なら、再接続する。その間は「接続中」', async () => {
+    const t = start({ up: true });
+    t.link(false);
+    await t.pass(LONG_MS);
+    expect(t.outage.shown.view.title).toBe('サーバーが停止中');
+    expect(t.reconnect).not.toHaveBeenCalled();
+
+    // The server came back: at once, not at the next try of the connection
+    t.state.probe = { kind: 'reachable' };
+    await t.pass(RECHECK_MS);
+    expect(t.reconnect).toHaveBeenCalledTimes(1);
+    expect(t.outage.shown.view).toMatchObject({ title: '接続中', busy: true });
+    t.link(true);
+    expect(t.outage.stage).toBeNull();
+    t.stop();
+  });
+
+  it('開いた時の接続が 1 回失敗しても、原因を出さずに再接続する', async () => {
+    const t = start({ ready: false, probe: { kind: 'reachable' } });
+    await t.pass(SHOW_MS);
+    expect(t.reconnect).toHaveBeenCalledTimes(1);
+    expect(t.outage.shown.view.title).toBe('接続中');
+    t.stop();
+  });
+
+  it('再接続してもつながらなければ、原因を出して通知する。試しは続ける', async () => {
+    const t = start({ up: true, probe: { kind: 'reachable' } });
+    t.link(false);
+    await t.pass(SHOW_MS + TRY_MS - 1);
+    expect(t.outage.shown.view.title).toBe('接続中');
+    await t.pass(LONG_MS);
+    expect(t.outage.shown.view.title).toBe('サーバーに接続できません');
+    expect(t.notify).toHaveBeenCalledExactlyOnceWith('サーバーに接続できません。サーバーの管理者にお問い合わせください', undefined);
+    const tries = t.reconnect.mock.calls.length;
+    await t.pass(RECHECK_MS);
+    expect(t.reconnect.mock.calls.length).toBe(tries + 1);
+    expect(t.outage.shown.view.title).toBe('サーバーに接続できません');
     t.stop();
   });
 

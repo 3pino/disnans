@@ -115,6 +115,15 @@ describe('the server address from pinohub', () => {
     expect(previousServer.address()).toBeNull();
   });
 
+  it('carries nothing over from another address it never started with', () => {
+    const t = start();
+    t.tell(answer('connected'));
+    t.tell(answer('connected', 'http://100.64.0.2:8100'));
+    t.tell(answer('connected'));
+    expect(previousServer.address()).toBeNull();
+    expect(t.connection.latest).toBe(API);
+  });
+
   it('remembers the address before when the server was removed and another one is set', () => {
     const t = start();
     t.tell(answer('connected'));

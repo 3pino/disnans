@@ -14,6 +14,8 @@ export const RECHECK_MS = 5_000;
 export const NOTICE_MS = 8_000;
 /** 原因を出す前に、サーバーの返事を待つ時間（返事があれば、Pinohub などは原因ではない） */
 export const ANSWER_MS = 2_000;
+/** サーバーが応答した後、再接続を待つ時間（その間は「接続中」） */
+export const TRY_MS = 10_000;
 
 /** `brief` は切れた直後、`short` は「接続中」を出す段階、`long` は 15 秒を超えた */
 export type Stage = 'brief' | 'short' | 'long';
@@ -25,6 +27,8 @@ export type OutageDeps = {
   subscribe: (fn: (up: boolean) => void) => () => void;
   /** 会話を受け取ったことがあるか（無ければ、通知せず、画面の中央に出す） */
   ready: () => boolean;
+  /** 再接続を、すぐに試す */
+  reconnect: () => void;
   /** Pinohub の返事 */
   server: () => PinohubServer | null;
   /** 原因を調べる（サーバーに尋ね、デバイスの状態を読む） */
@@ -41,10 +45,14 @@ export class Outage {
   private probe = $state.raw<Probe | null>(null);
   private facts = $state.raw<Facts>({ online: true, autoTime: true });
   private deps = $state.raw<OutageDeps | null>(null);
+  /** サーバーが応答したので、再接続を待っている */
+  private trying = $state(false);
 
   /** いま分かっている原因 */
   readonly cause: Cause = $derived(
-    this.deps ? causeOf({ server: this.deps.server(), probe: this.probe, facts: this.facts, android: this.deps.android }) : WAITING,
+    this.deps && !this.trying
+      ? causeOf({ server: this.deps.server(), probe: this.probe, facts: this.facts, android: this.deps.android })
+      : WAITING,
   );
   /** サーバーに 1 回尋ね終えたか、返事を待つ時間が過ぎた */
   private settled = $state(false);
@@ -54,6 +62,9 @@ export class Outage {
   private timers: ReturnType<typeof setTimeout>[] = [];
   private again: ReturnType<typeof setTimeout> | undefined;
   private steady: ReturnType<typeof setTimeout> | undefined;
+  private tryTimer: ReturnType<typeof setTimeout> | undefined;
+  /** サーバーの応答が続いている間に、再接続を待ち始めたか */
+  private tried = false;
   /** この切断で通知したか */
   private told = false;
   private notice: number | null = null;
@@ -96,6 +107,7 @@ export class Outage {
     this.round++;
     this.stage = null;
     this.probe = null;
+    this.facts = { online: true, autoTime: true };
     this.settled = false;
     this.stopTimers();
     if (this.notice !== null) this.deps?.dismiss(this.notice);
@@ -124,6 +136,29 @@ export class Outage {
     this.timers.forEach(clearTimeout);
     this.timers = [];
     clearTimeout(this.again);
+    this.endTry();
+  }
+
+  /**
+   * サーバーが応答するのに未接続: 次の再試行を待たずに再接続する（調べ直すたびに試す）。最初の TRY_MS は「接続中」で、
+   * それでもつながらなければ原因を出す
+   */
+  private retry(): void {
+    if (!this.tried) {
+      this.tried = true;
+      this.trying = true;
+      this.tryTimer = setTimeout(() => {
+        this.trying = false;
+        this.tell();
+      }, TRY_MS);
+    }
+    this.deps?.reconnect();
+  }
+
+  private endTry(): void {
+    clearTimeout(this.tryTimer);
+    this.tried = false;
+    this.trying = false;
   }
 
   private visibility(): void {
@@ -149,6 +184,8 @@ export class Outage {
         this.probe = found.probe;
         this.facts = found.facts;
         this.settled = true;
+        if (found.probe?.kind === 'reachable') this.retry();
+        else this.endTry();
         this.tell();
       }
     } catch {

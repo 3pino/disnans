@@ -93,6 +93,9 @@
   // 接続が切れている間の表示（画面の中央・通知・入力欄のアイコン・設定の「接続」）
   onMount(() => (isTauri() ? outage.start(outageDeps()) : undefined));
 
+  // 接続できない間に読めなかったデバイスの設定は、つながったら読み直す
+  onMount(() => deviceSettings.follow({ up: () => client.status === 'open', subscribe: (fn) => client.subscribeLink(fn) }));
+
   onMount(() => {
     const stop = pinohubServer.start({
       moved: (url) => serverMove.to(url),

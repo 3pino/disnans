@@ -679,6 +679,8 @@ class NativeCallCore(private val newPeer: () -> String, initialGeneration: Long 
   private fun stopIf(s: String?, reason: String): Outcome {
     if (phase == CallPhase.IDLE) return Outcome(true)
     if (s != null && s != session) return Outcome(false, "stale")
+    // 利用者による停止: 再接続中のエラーは、終了の後に表示しない
+    error = null
     stop(null, reason)
     return Outcome(true)
   }

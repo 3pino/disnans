@@ -226,6 +226,8 @@ object NativeCallCoreTest {
         token = t.token
       }
       Check.eq(listOf(1000L, 2000L, 4000L, 8000L, 16000L, 30000L, 30000L), delays, "backoff")
+      h.step(Input.Stop(SESSION, "user"))
+      Check.eq(null, h.core.snapshot().error?.code, "a stop by the user drops the error of the retries")
     }
 
     // 11. キック: 再参加しない。wanted を消す
