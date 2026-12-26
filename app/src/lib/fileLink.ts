@@ -27,6 +27,11 @@ export function isVideo(name: string, mime?: string | null): boolean {
   return VIDEO_EXT.test(name);
 }
 
+/** 添付の動画の、サムネイルを作り直さないための名前（中身は ID ごとに変わらない） */
+export function attachmentThumbKey(id: string, size: number): string {
+  return `file:${id}:${size}`;
+}
+
 /** PDF か（mime が無い・汎用のときは拡張子で見る） */
 export function isPdf(name: string, mime?: string | null): boolean {
   if (mime && mime !== 'application/octet-stream') return mime === 'application/pdf';
@@ -61,8 +66,8 @@ export type FileLinkView =
   | { kind: 'embedImage'; src: string; alt: string }
   /** 動画のリンク（クリックで拡大表示して再生）。name はプレイヤーと保存に使うファイル名 */
   | { kind: 'video'; src: string; name: string; text: string }
-  /** 埋め込みの動画（カード。クリックで拡大表示して再生）。href はドラッグに使う共有フォルダの URL */
-  | { kind: 'embedVideo'; src: string; href: string; name: string; size: number }
+  /** 埋め込みの動画（サムネイル。クリックで拡大表示して再生）。href はドラッグに使う共有フォルダの URL */
+  | { kind: 'embedVideo'; src: string; href: string; name: string; size: number; thumbKey: string }
   /** 埋め込みのファイル（カード） */
   | { kind: 'embedFile'; href: string; name: string; size: number };
 
@@ -102,7 +107,11 @@ export function fileLinkView(
     return { kind: 'link', href, name: entry.name, text };
   }
   if (img) return { kind: 'embedImage', src, alt: entry.name };
-  if (video) return { kind: 'embedVideo', src, href, name: entry.name, size: entry.size };
+  if (video) {
+    // 添付の ID が無いファイルは書き換わるので、更新時刻も名前に入れる
+    const thumbKey = entry.file_id ? attachmentThumbKey(entry.file_id, entry.size) : `shared:${link.path}:${entry.size}:${entry.modified}`;
+    return { kind: 'embedVideo', src, href, name: entry.name, size: entry.size, thumbKey };
+  }
   return { kind: 'embedFile', href, name: entry.name, size: entry.size };
 }
 
