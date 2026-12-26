@@ -11,9 +11,14 @@ const ME: User = { id: 'me', login_name: 'me', display_name: 'Me', avatar_url: n
 
 /** What the device keeps, across the runs of the app */
 const device = vi.hoisted(() => new Map<string, string>());
+/** True: what the device keeps cannot be read */
+const broken = vi.hoisted(() => ({ read: false }));
 vi.mock('./unsent', () => ({
   unsentStore: {
-    load: async (owner: string) => JSON.parse(device.get(owner) ?? '{"messages":[],"ops":[]}'),
+    load: async (owner: string) => {
+      if (broken.read) throw new Error('unreadable');
+      return JSON.parse(device.get(owner) ?? '{"messages":[],"ops":[]}');
+    },
     save: (owner: string, value: { messages: unknown[]; ops: unknown[] }) => {
       if (value.messages.length > 0 || value.ops.length > 0) device.set(owner, JSON.stringify(value));
       else device.delete(owner);
@@ -218,6 +223,7 @@ beforeEach(async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   server = new Server();
   device.clear();
+  broken.read = false;
   await launch();
 });
 
@@ -479,6 +485,20 @@ describe('across a restart', () => {
     await restart(24 * 60);
     expect(states()).toEqual([['a', 'failed']]);
     expect(server.writes).toHaveLength(0);
+  });
+
+  it('leaves what is kept alone when it cannot be read, and takes it up once it can', async () => {
+    server.drop();
+    await send('a');
+    broken.read = true;
+    await restart();
+    expect(pending()).toHaveLength(0);
+    await send('b');
+    broken.read = false;
+    server.drop();
+    await connect();
+    expect(server.bodies()).toEqual(['b', 'a']);
+    expect(device.size).toBe(0);
   });
 
   it('shows nothing for what was posted before the app ended', async () => {

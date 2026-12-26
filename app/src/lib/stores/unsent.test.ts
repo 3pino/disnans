@@ -104,6 +104,18 @@ describe('what is kept on the device', () => {
     expect(await store.load('owner')).toEqual(kept('b'));
   });
 
+  it('says when it cannot be read, so that it is not replaced', async () => {
+    store.save('owner', kept('a'));
+    await written();
+    vi.stubGlobal('indexedDB', {
+      open: () =>
+        request(() => {
+          throw new Error('unreadable');
+        }),
+    });
+    await expect(store.load('owner')).rejects.toThrow('unreadable');
+  });
+
   it('is nothing where there is no IndexedDB', async () => {
     vi.stubGlobal('indexedDB', undefined);
     store.save('owner', kept('a'));

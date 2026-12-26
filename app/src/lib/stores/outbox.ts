@@ -10,7 +10,7 @@ import type { ServerEvent } from '../protocol/ServerEvent';
 import { SEND_TEXT, describeEmitError, emitFailureText, isRejectedSendCode } from '../sendOutcome';
 import type { ChatTransport, SendOutcome } from '../transport/chat';
 import type { PendingMessage, Timeline } from './timeline.svelte';
-import { unsentStore, type OpEvent, type UnsentMessage, type UnsentOp, type UnsentStore } from './unsent';
+import { unsentStore, type OpEvent, type Unsent, type UnsentMessage, type UnsentOp, type UnsentStore } from './unsent';
 
 /** How long a send or an operation may go unconfirmed: longer than the wait for an answer and a reconnect */
 export const SEND_DEADLINE_MS = 60_000;
@@ -175,7 +175,15 @@ export class Outbox {
 
   /** Takes up what an earlier run of the app had not confirmed */
   private async restore(owner: string): Promise<void> {
-    const saved = await this.store.load(owner);
+    let saved: Unsent;
+    try {
+      saved = await this.store.load(owner);
+    } catch (e) {
+      // Read again at the next connection; until then what is stored is left as it is
+      console.warn('[chat] cannot read what was not sent', e);
+      this.restoring = null;
+      return;
+    }
     const now = Date.now();
     let expired = false;
     for (const op of saved.ops) {

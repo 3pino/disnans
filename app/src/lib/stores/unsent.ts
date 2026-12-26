@@ -26,7 +26,7 @@ export type UnsentOp = {
 export type Unsent = { messages: UnsentMessage[]; ops: UnsentOp[] };
 
 export type UnsentStore = {
-  /** What is kept for `owner` (a server and a user) */
+  /** What is kept for `owner` (a server and a user). Rejects when it cannot be read: it is not to be replaced then */
   load(owner: string): Promise<Unsent>;
   /** Replaces it. Writes happen in the order of the calls */
   save(owner: string, value: Unsent): void;
@@ -68,10 +68,12 @@ export const unsentStore: UnsentStore = {
   async load(owner) {
     if (typeof indexedDB === 'undefined') return nothing();
     await writes;
+    const json = (await run('readonly', (store) => store.get(owner))) as string | undefined;
+    if (json === undefined) return nothing();
     try {
-      const json = (await run('readonly', (store) => store.get(owner))) as string | undefined;
-      return json === undefined ? nothing() : (JSON.parse(json) as Unsent);
+      return JSON.parse(json) as Unsent;
     } catch (e) {
+      // Never readable again: replaced by what comes next
       console.warn('[chat] cannot read what was not sent', e);
       return nothing();
     }
