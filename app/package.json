@@ -20,10 +20,10 @@
     "icons": "npx --yes -p github:3pino/works#v0.27.0 make-app-icons --hue 248 && tauri icon src-tauri/icons/icon-manifest.json"
   },
   "dependencies": {
-    "@3pino/app-kit-web": "github:3pino/app-kit-web#v0.20.3",
-    "@3pino/design-system": "github:3pino/design-system#v0.10.0",
+    "@3pino/app-kit-web": "github:3pino/app-kit-web#v0.21.0",
+    "@3pino/design-system": "github:3pino/design-system#v0.10.1",
     "@3pino/ui-kit-web": "github:3pino/ui-kit-web#v0.6.0",
-    "@3pino/viewer-kit-web": "github:3pino/viewer-kit-web#v0.2.5",
+    "@3pino/viewer-kit-web": "github:3pino/viewer-kit-web#v0.2.6",
     "@lucide/svelte": "^1.94.0",
     "@tauri-apps/api": "^2.12.2",
     "@tauri-apps/plugin-clipboard-manager": "^2.4.1",

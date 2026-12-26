@@ -6,7 +6,7 @@ edition.workspace = true
 [dependencies]
 disnans-shared = { path = "../shared" }
 # ~/.3pino-works/ の場所・原子置換・移行・コメントを保つ JSONC（Tauri に依存しない）
-app-paths = { git = "https://github.com/3pino/tauri-kit", tag = "v0.13.0" }
+app-paths = { git = "https://github.com/3pino/tauri-kit", tag = "v0.14.0" }
 # 証明書は OS のストア（社内 CA 等）と webpki の両方を使う（どちらか一方で検証できれば通る）
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "rustls-tls-native-roots", "stream"] }
 tempfile = "3"
