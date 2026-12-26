@@ -56,6 +56,22 @@ describe('showing video', () => {
     expect(h.requestKey).not.toHaveBeenCalled();
   });
 
+  it('tells the decoder the color space the sender encoded with', () => {
+    const h = make();
+    const key = (q: number, matrix?: 'smpte170m' | 'bt709') =>
+      splitVideo({ f: 1000 + q, q, key: true, codec: 'vp9', matrix }, btoa('k')).forEach((c) => h.send(SCREEN_VIDEO, c));
+    key(0, 'smpte170m');
+    h.sendVideo(1);
+    key(2, 'smpte170m');
+    expect(h.decoding.configs).toEqual([
+      { codec: 'vp09.00.40.08', optimizeForLatency: true, colorSpace: { primaries: 'smpte170m', transfer: 'smpte170m', matrix: 'smpte170m', fullRange: false } },
+    ]);
+    key(3, 'bt709');
+    key(4);
+    expect(h.decoding.configs.map((c) => c.colorSpace?.matrix)).toEqual(['smpte170m', 'bt709', undefined]);
+    expect(h.decoding.decoded).toHaveLength(5);
+  });
+
   it('switches between images and video in the order they were sent', () => {
     const h = make();
     h.send(SCREEN_FRAME, { f: 500, i: 0, n: 1, d: '/9j/FIRST' });

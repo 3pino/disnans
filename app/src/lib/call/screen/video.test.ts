@@ -26,6 +26,16 @@ describe('screen.video chunks', () => {
     }
   });
 
+  it('carries the color matrix on key frames only, and drops an unknown one', () => {
+    const head = { f: 1, q: 0, codec: 'vp9', matrix: 'smpte170m' } as const;
+    expect(splitVideo({ ...head, key: true }, 'QUJD')[0]!.m).toBe('smpte170m');
+    expect(splitVideo({ ...head, key: false }, 'QUJD')[0]).not.toHaveProperty('m');
+    const good = splitVideo({ ...head, key: true }, 'QUJD')[0]!;
+    expect(parseVideoChunk(good)).toEqual(good);
+    expect(parseVideoChunk({ ...good, m: 'rgb' })).not.toHaveProperty('m');
+    expect(new VideoOrder().push(good, 0)[0]!.matrix).toBe('smpte170m');
+  });
+
   it('reads the announced codecs and ignores unknown ones', () => {
     expect(readCodecs(['av1', 'vp8', 'vp9'])).toEqual(['vp9', 'vp8']);
     expect(readCodecs(undefined)).toEqual([]);
