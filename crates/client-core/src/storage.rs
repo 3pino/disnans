@@ -661,7 +661,7 @@ mod tests {
         let path = dir.path().join("config/config.json");
         fs::write(
             &path,
-            r#"{"schema_version":1,"server_url":"homeserver:8080"}"#,
+            r#"{"schema_version":1,"server_url":"http://homeserver:8080"}"#,
         )
         .unwrap();
         assert_eq!(
