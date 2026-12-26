@@ -1,5 +1,6 @@
 import { LOCAL_VIEW, type ScreenSource } from './types';
 import type { ScreenShareView } from './view';
+import type { VideoSurface } from './videoSurface';
 
 /** 通話の画面で並べる 1 つの映像（自分のこのデバイス・自分の別のデバイス・他の人） */
 export type ScreenViewEntry = {
@@ -12,6 +13,8 @@ export type ScreenViewEntry = {
   /** 自分のアカウントの映像か（このデバイスか、自分の別のデバイス） */
   mine: boolean;
   dataUrl: string | null;
+  /** A video stream is shown instead of an image */
+  video?: VideoSurface | null;
 };
 
 /** 自分のこのデバイスの映像（静止画のフレーム）を、画像の URL にする。カメラは動画なので null */
@@ -27,7 +30,7 @@ export function localFrameUrl(screen: Pick<ScreenShareView, 'localFrame'>): stri
 export function orderViews(screen: Pick<ScreenShareView, 'sharing' | 'source' | 'localFrame' | 'sharers'>, myUserId: string | null): ScreenViewEntry[] {
   const out: ScreenViewEntry[] = [];
   if (screen.sharing) out.push({ peer: LOCAL_VIEW, userId: null, source: screen.source, local: true, mine: true, dataUrl: localFrameUrl(screen) });
-  const remote = screen.sharers.map((s): ScreenViewEntry => ({ peer: s.peer, userId: s.userId, source: s.source, local: false, mine: myUserId !== null && s.userId === myUserId, dataUrl: s.dataUrl }));
+  const remote = screen.sharers.map((s): ScreenViewEntry => ({ peer: s.peer, userId: s.userId, source: s.source, local: false, mine: myUserId !== null && s.userId === myUserId, dataUrl: s.dataUrl, video: s.video ?? null }));
   return [...out, ...remote.filter((e) => e.mine), ...remote.filter((e) => !e.mine)];
 }
 

@@ -68,18 +68,18 @@ export class Audience {
 
 /** 受け手の合図を、いつ送るか */
 export class WatchSignal {
-  #sent: { on: boolean; at: number; repeat: boolean } | null = null;
+  #sent: { on: boolean; codecs: string; at: number; repeat: boolean } | null = null;
 
-  /** いま on を送るなら true（送ったことにする） */
-  due(on: boolean, now: number): boolean {
+  /** いま on を送るなら true（送ったことにする）。A change of the codecs is sent right away too */
+  due(on: boolean, now: number, codecs = ''): boolean {
     const s = this.#sent;
-    if (!s || s.on !== on) {
-      this.#sent = { on, at: now, repeat: true };
+    if (!s || s.on !== on || s.codecs !== codecs) {
+      this.#sent = { on, codecs, at: now, repeat: true };
       return true;
     }
     const since = now - s.at;
     if (since < WATCH_SEND_MS - TICK_SLACK_MS && !(s.repeat && since >= WATCH_REPEAT_MS)) return false;
-    this.#sent = { on, at: now, repeat: false };
+    this.#sent = { on, codecs, at: now, repeat: false };
     return true;
   }
 

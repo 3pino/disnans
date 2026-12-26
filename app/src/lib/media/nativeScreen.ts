@@ -2,6 +2,7 @@ import { capabilities, isAndroid } from '../platform';
 import { MediaError } from './errors';
 import { commandErrorForLog, errorForLog } from '../logSafe';
 import type { ScreenCapturePort, ScreenPipPort, ScreenRelay, ScreenSnapshot } from '../call/screen/types';
+import type { VideoCodec } from '../call/screen/video';
 
 /**
  * ネイティブの画面取得への橋渡し。通話の標準の画面共有（call/screen）と設定のプレビューだけが使う。プラグインへは公開しない。
@@ -160,7 +161,7 @@ function capturePort(): ScreenCapturePort {
   },
   /** 他の人の映像を表示しているかを伝える。Android は画面が裏で JS が止まるので、screen.watch はネイティブが送る */
   get setWatching() {
-    return native() ? (watching: boolean) => invokeScreen<void>('set_watching', { watching }) : undefined;
+    return native() ? (watching: boolean, codecs: readonly VideoCodec[]) => invokeScreen<void>('set_watching', { watching, codecs }) : undefined;
   },
   async start(opts, onFrame) {
     if (!api.supported) throw new MediaError('unsupported', 'この環境では使用できません');

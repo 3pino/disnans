@@ -60,6 +60,8 @@ class UpdateCaptureArgs {
 class SetWatchingArgs {
   /** 他の人の映像を表示している */
   var watching: Boolean = false
+  /** Video codecs the page can decode (`codecs` of screen.watch) */
+  var codecs: Array<String> = arrayOf()
 }
 
 @InvokeArg
@@ -196,7 +198,8 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   /** 他の人の映像を表示しているか（JS）。相手への screen.watch はネイティブが送る */
   @Command
   fun setWatching(invoke: Invoke) {
-    ViewerWatchHost.show(invoke.parseArgs(SetWatchingArgs::class.java).watching)
+    val args = invoke.parseArgs(SetWatchingArgs::class.java)
+    ViewerWatchHost.show(args.watching, args.codecs.toList())
     invoke.resolve()
   }
 

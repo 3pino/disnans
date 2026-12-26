@@ -34,9 +34,10 @@ object ViewerWatchHost {
     NativeCallHost.addListener { ev -> exec.execute { onEvent(ev) } }
   }
 
-  /** 画面（JS）が他の人の映像を表示しているか */
-  fun show(shown: Boolean) = exec.execute {
+  /** 画面（JS）が他の人の映像を表示しているか。codecs are what the page can decode (a new page starts with none) */
+  fun show(shown: Boolean, codecs: List<String> = emptyList()) = exec.execute {
     watch.shown = shown
+    watch.codecs = codecs
     pump()
   }
 
@@ -54,9 +55,9 @@ object ViewerWatchHost {
       }
       is NativeCallEvent.Relay -> {
         val r = ev.relay
-        if (r.name != ScreenEvents.STATE && r.name != ScreenEvents.FRAME) return
+        if (r.name != ScreenEvents.STATE && r.name != ScreenEvents.FRAME && r.name != ScreenEvents.VIDEO) return
         follow(r.session)
-        val on = r.name == ScreenEvents.FRAME || r.payload.get("on")?.asBoolean() == true
+        val on = r.name != ScreenEvents.STATE || r.payload.get("on")?.asBoolean() == true
         watch.sharing(r.peer, on, SystemClock.elapsedRealtime())
       }
     }
@@ -91,6 +92,6 @@ object ViewerWatchHost {
       logged = on
       DiagLog.i(if (on) "[screen-watch] 見ている" else "[screen-watch] 見ていない")
     }
-    NativeCallHost.emitScoped(context, id, s.generation, ScreenEvents.WATCH, if (on) "{\"on\":true}" else "{\"on\":false}")
+    NativeCallHost.emitScoped(context, id, s.generation, ScreenEvents.WATCH, watch.payload(on))
   }
 }

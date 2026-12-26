@@ -1,6 +1,7 @@
 <script lang="ts">
   import { orderViews, viewLabel, type ScreenViewEntry } from '../lib/call/screen/order';
   import { videoStream } from '../lib/call/screen/videoStream';
+  import { liveCanvas } from '../lib/call/screen/videoSurface';
   import { shownVideo } from '../lib/call/screen/shownVideo';
   import { ui } from '../lib/stores/ui.svelte';
   import Loader from '@3pino/ui-kit-web/Loader.svelte';
@@ -29,6 +30,8 @@
       <button type="button" class="screen-stage" data-peer={v.peer} aria-label="{labelOf(v)}を全画面で見る" onclick={() => screen.openViewer(v.peer)}>
         {#if v.local && screen.localStream}
           <video class="screen-stage-media" use:videoStream={screen.localStream} muted playsinline aria-hidden="true"></video>
+        {:else if v.video}
+          <canvas class="screen-stage-media" use:liveCanvas={v.video} aria-hidden="true"></canvas>
         {:else if v.dataUrl}
           <img class="screen-stage-media" src={v.dataUrl} alt="" draggable="false" />
         {:else}

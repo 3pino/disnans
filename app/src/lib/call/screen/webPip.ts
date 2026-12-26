@@ -5,9 +5,15 @@
 
 import { AppError } from '../../errors';
 
+/** An image, or the canvas of a video stream */
+export type PipPicture = HTMLImageElement | HTMLCanvasElement;
+
+const pictureSize = (p: PipPicture): [number, number] =>
+  p instanceof HTMLImageElement ? [p.naturalWidth, p.naturalHeight] : [p.width, p.height];
+
 export type WebPip = {
   /** 新しい画像を描く（大きさが変われば canvas を作り直す） */
-  draw(img: HTMLImageElement): void;
+  draw(picture: PipPicture): void;
   /** 閉じる（小窓を出ていれば戻す。資源を解放する） */
   close(): void;
 };
@@ -18,13 +24,14 @@ export function webPipAvailable(): boolean {
 }
 
 /** 小窓を始める。失敗したら例外（呼び出し側が表示する） */
-export async function startWebPip(first: HTMLImageElement, onLeave: () => void): Promise<WebPip> {
+export async function startWebPip(first: PipPicture, onLeave: () => void): Promise<WebPip> {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new AppError('canvas');
-  const fit = (img: HTMLImageElement) => {
-    const w = Math.max(1, img.naturalWidth);
-    const h = Math.max(1, img.naturalHeight);
+  const fit = (picture: PipPicture) => {
+    const [nw, nh] = pictureSize(picture);
+    const w = Math.max(1, nw);
+    const h = Math.max(1, nh);
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
@@ -41,10 +48,10 @@ export async function startWebPip(first: HTMLImageElement, onLeave: () => void):
   video.addEventListener('leavepictureinpicture', leave);
   await video.requestPictureInPicture();
   return {
-    draw(img) {
-      if (!img.naturalWidth) return;
-      fit(img);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    draw(picture) {
+      if (!pictureSize(picture)[0]) return;
+      fit(picture);
+      ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
     },
     close() {
       video.removeEventListener('leavepictureinpicture', leave);
