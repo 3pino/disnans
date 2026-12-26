@@ -101,6 +101,8 @@ function pipeline(mode, c) {
   if (mode !== 'jpeg') {
     outgoing = new VideoOutgoing({
       env: webEncodeEnv(), now: () => performance.now(),
+      // What instance.svelte.ts does on Linux (WebKitGTK reads the bitrate per frame)
+      perFrameBitrate: !navigator.userAgent.includes('Chrome'),
       onPacket: (data, key, codec) => packet?.(data, key, codec),
       onFail: (reason) => { encodeError = reason; packet?.(null); },
     });
