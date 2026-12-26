@@ -478,18 +478,21 @@ describe('chat over Rust: start and reconnect', () => {
       expect(seen).toContain('hello');
     });
 
-    it('a terminal failure shows one toast, then retries every 30 seconds until it connects', async () => {
+    it('a terminal failure shows no exception text, and is retried every 30 seconds until it connects', async () => {
       vi.useFakeTimers();
       try {
+        const before = ui.toasts.length;
         chat.push({ kind: 'failed', reason: '401 unauthorized', httpStatus: 401 });
         expect(client.chatDown).toBe(true);
-        expect(ui.toasts.filter((t) => t.text.includes('チャットの接続が止まりました'))).toHaveLength(1);
+        // The cause is shown by stores/outage; the exception is kept for the diagnostic log
+        expect(client.linkReason).toBe('401 unauthorized');
+        expect(ui.toasts.length).toBe(before);
 
         chat.startError = new Error('401 again');
         await vi.advanceTimersByTimeAsync(30_000);
         expect(chat.starts).toBe(2);
         expect(client.chatDown).toBe(true);
-        expect(ui.toasts.filter((t) => t.text.includes('チャットに接続できませんでした'))).toHaveLength(0);
+        expect(ui.toasts.length).toBe(before);
 
         chat.startError = null;
         await vi.advanceTimersByTimeAsync(30_000);

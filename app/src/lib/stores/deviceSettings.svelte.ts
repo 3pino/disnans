@@ -7,6 +7,7 @@ import type { OrientationMode } from '../orientation';
 import { DEVICE_DEFAULTS, fillDeviceDefaults, legacyDeviceValues, reportSettingsError, type Raw } from '../settingsModel';
 import { createRefreshGate } from '@3pino/app-kit-web/core/refreshGate';
 import { commandErrorForLog, errorForLog } from '../logSafe';
+import { isConnectionFailure } from '../connection';
 
 /** デバイスごとの設定の起動時キャッシュ（サーバーの値を受けるたびに書き直す。起動直後に使える） */
 export const DEVICE_CACHE_KEY = 'disnans.devicePrefs';
@@ -65,6 +66,8 @@ export class DeviceSettings {
   private id: string | null = null;
   private started = false;
   private queue: Promise<void> = Promise.resolve();
+  private loading: Promise<void> = Promise.resolve();
+  private connected: () => boolean = () => true;
   /** 送っていない（送信中の）書き込みの数 */
   private pending = 0;
   private listeners = new Set<() => void>();
@@ -171,24 +174,49 @@ export class DeviceSettings {
 
   // ---- 読み込み ----
 
+  /** 接続の状態を受け取る（1 回）。つながっていない間の失敗は表示せず、つながったら読み直す。返り値で解除 */
+  follow(link: { up: () => boolean; subscribe: (fn: (up: boolean) => void) => () => void }): () => void {
+    this.connected = link.up;
+    return link.subscribe((up) => {
+      if (up) void this.load();
+    });
+  }
+
   /** 起動のあとに1回呼ぶ。デバイスを登録し、設定を読む（無ければ、いまの値を送って作る） */
   async start(): Promise<void> {
     if (this.started) return;
     this.started = true;
-    const api = this.deps.api;
     try {
-      const id = await api.id();
-      this.id = id;
+      this.id = await this.deps.api.id();
       await this.syncName();
-      await api.register(id, this.deviceName());
-      const view = await api.read(id);
-      this.settle(view);
-      this.notify();
+      await this.load();
     } catch (e) {
-      reportSettingsError(`デバイスの設定を読み込めませんでした: ${errorText(e)}`);
+      this.loadFailed(e);
     } finally {
       this.ready = true;
     }
+  }
+
+  /** まだサーバーの値を読めていなければ、登録して読む。重なった呼び出しは順に行う */
+  private load(): Promise<void> {
+    this.loading = this.loading.then(async () => {
+      const id = this.id;
+      if (!id || this.synced) return;
+      try {
+        await this.deps.api.register(id, this.deviceName());
+        this.settle(await this.deps.api.read(id));
+        this.notify();
+      } catch (e) {
+        this.loadFailed(e);
+      }
+    });
+    return this.loading;
+  }
+
+  /** 接続の失敗は記録のみ（接続の表示がある）。例外の文は画面に出さない */
+  private loadFailed(e: unknown): void {
+    console.warn('could not read the device settings', commandErrorForLog(e));
+    if (this.connected() && !isConnectionFailure(e)) reportSettingsError('デバイスの設定を読み込めませんでした');
   }
 
   /**
@@ -197,20 +225,19 @@ export class DeviceSettings {
    * quiet なら、失敗を利用者に表示せず記録のみにする（オフラインで戻ったときの連続の通知を避ける）。
    */
   async refresh(opts: { quiet?: boolean } = {}): Promise<void> {
-    const api = this.deps.api;
     if (!this.id || this.pending > 0) return;
     if (!this.gate.allow()) return;
+    // まだ同期していない（最初の読みが失敗した）なら、登録からやり直す
+    if (!this.synced) return this.load();
     const before = this.version;
     try {
-      const view = await api.read(this.id);
-      // まだ同期していない（最初の読みが失敗した）なら、読んだ値に未送信の変更を重ねる。同期のあとは、読んでいるあいだの変更を上書きしない
-      if (!this.synced) this.settle(view);
-      else if (this.pending === 0 && this.version === before && view.saved) this.apply(view.prefs);
-      this.synced = true;
+      const view = await this.deps.api.read(this.id);
+      // 読んでいるあいだの変更は上書きしない
+      if (this.pending === 0 && this.version === before && view.saved) this.apply(view.prefs);
       this.notify();
     } catch (e) {
       if (opts.quiet) console.warn('could not read the device settings', commandErrorForLog(e));
-      else reportSettingsError(`デバイスの設定を読み込めませんでした: ${errorText(e)}`);
+      else this.loadFailed(e);
     }
   }
 
@@ -267,7 +294,8 @@ export class DeviceSettings {
         const view = await api.write(id, body);
         if (this.pending === 1 && this.raw === body) this.apply(view.prefs);
       } catch (e) {
-        reportSettingsError(`デバイスの設定を保存できませんでした: ${errorText(e)}`);
+        console.warn('could not save the device settings', commandErrorForLog(e));
+        reportSettingsError('デバイスの設定を保存できませんでした');
       } finally {
         this.pending--;
       }
@@ -283,10 +311,6 @@ export class DeviceSettings {
       }
     }
   }
-}
-
-function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 function realDeps(): DeviceDeps {

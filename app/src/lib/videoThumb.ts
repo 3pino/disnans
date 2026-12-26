@@ -3,12 +3,16 @@
 // made at a time, and each is kept on the device (lib/videoThumbStore).
 import { isAndroid } from '@3pino/app-kit-web/core/platform';
 import { OverBudget, urlReader, videoParts } from './videoParts';
-import { thumbStore, type ThumbStore } from './videoThumbStore';
+import { createSizes, type SizeStore } from './videoSizes';
+import { thumbStore, type Thumb, type ThumbStore, type VideoSize } from './videoThumbStore';
 
 /** Read at most for one video (less on Android, which may be on mobile data) */
 const BUDGET = 8 * 1024 * 1024;
 const BUDGET_ANDROID = 3 * 1024 * 1024;
-/** The longer side of the picture: the box it is shown in (320 px) at the screen's density, up to 2x */
+/**
+ * The picture's height at most: that of the box it is shown in (320 px, as a chat image) at the screen's density, up
+ * to 2x. Its width goes to three times that, for the videos much wider than high
+ */
 const BOX = 320;
 /** How long the decoder may take for one attempt */
 const DECODE_MS = 8_000;
@@ -46,10 +50,10 @@ function until(video: HTMLVideoElement, event: string, ms: number): Promise<bool
 }
 
 /**
- * The first frame of `source`, its longer side at most `px`. null when it never will have one (sound only, a codec
- * that the WebView does not have), undefined when this much of the file gave none (more of it may)
+ * The first frame of `source`, at most `px` high and three times as wide. null when it never will have one (sound only,
+ * a codec that the WebView does not have), undefined when this much of the file gave none (more of it may)
  */
-export async function firstFrame(source: Blob, px: number, ms: number): Promise<Blob | null | undefined> {
+export async function firstFrame(source: Blob, px: number, ms: number): Promise<Thumb | null | undefined> {
   const src = URL.createObjectURL(source);
   const video = document.createElement('video');
   video.muted = true;
@@ -61,11 +65,12 @@ export async function firstFrame(source: Blob, px: number, ms: number): Promise<
     // Chromium says so for a codec it does not have: nothing more has to be read
     if (!(await loaded)) return video.error?.message.includes('NO_SUPPORTED_STREAMS') ? null : undefined;
     // Loaded, and there is no picture in it
-    if (!video.videoWidth || !video.videoHeight) return null;
-    const scale = Math.min(1, px / Math.max(video.videoWidth, video.videoHeight));
+    const { videoWidth: width, videoHeight: height } = video;
+    if (!width || !height) return null;
+    const scale = Math.min(1, px / height, (px * 3) / width);
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
-    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -76,7 +81,8 @@ export async function firstFrame(source: Blob, px: number, ms: number): Promise<
     const encode = (type: string) => new Promise<Blob | null>((r) => canvas.toBlob(r, type, 0.8));
     // A WebView that cannot write WebP answers with PNG, several times as large
     const webp = await encode('image/webp');
-    return webp?.type === 'image/webp' ? webp : await encode('image/jpeg');
+    const picture = webp?.type === 'image/webp' ? webp : await encode('image/jpeg');
+    return picture && { picture, width, height };
   } finally {
     video.removeAttribute('src');
     video.load();
@@ -88,8 +94,8 @@ export async function firstFrame(source: Blob, px: number, ms: number): Promise<
 export async function makeThumb(
   { url, size }: VideoSource,
   budget: number,
-  draw: (video: Blob) => Promise<Blob | null | undefined>,
-): Promise<Blob | null> {
+  draw: (video: Blob) => Promise<Thumb | null | undefined>,
+): Promise<Thumb | null> {
   try {
     let last: Blob | undefined;
     for await (const parts of videoParts(urlReader(url, size, budget, AbortSignal.timeout(STUCK_MS)))) {
@@ -107,17 +113,19 @@ export async function makeThumb(
 
 type Deps = {
   store: ThumbStore;
-  make(source: VideoSource): Promise<Blob | null>;
+  sizes: SizeStore;
+  make(source: VideoSource): Promise<Thumb | null>;
 };
 
 /** The queue and what is remembered, apart from reading and drawing */
-export function createThumbs({ store, make }: Deps) {
-  const memory = new Map<string, Blob | null>();
-  const making = new Map<string, Promise<Blob | null>>();
+export function createThumbs({ store, sizes, make }: Deps) {
+  const memory = new Map<string, Thumb | null>();
+  const making = new Map<string, Promise<Thumb | null>>();
   let running = 0;
   const waiting: (() => void)[] = [];
 
-  function remember(key: string, made: Blob | null): void {
+  function remember(key: string, made: Thumb | null): void {
+    if (made) sizes.put(key, made);
     memory.set(key, made);
     if (memory.size > MEMORY_MAX) memory.delete(memory.keys().next().value!);
   }
@@ -148,13 +156,13 @@ export function createThumbs({ store, make }: Deps) {
     });
   }
 
-  async function makeAndKeep(source: VideoSource): Promise<Blob | null> {
+  async function makeAndKeep(source: VideoSource): Promise<Thumb | null> {
     try {
       const made = await make(source);
       // A hidden app may be kept from decoding: that says nothing about the video
       if (!made && document.visibilityState === 'hidden') return null;
       remember(source.key, made);
-      await store.put(source.key, made ? { picture: made } : { failedAt: Date.now() });
+      await store.put(source.key, made ?? { failedAt: Date.now() });
       return made;
     } catch {
       // Could not be read this time: tried again the next time it is shown
@@ -163,20 +171,22 @@ export function createThumbs({ store, make }: Deps) {
   }
 
   return {
-    /** What is at hand without waiting: a picture, null (none can be made), or undefined (not known yet) */
-    held: (key: string): Blob | null | undefined => memory.get(key),
+    /** What is at hand without waiting: a thumbnail, null (none can be made), or undefined (not known yet) */
+    held: (key: string): Thumb | null | undefined => memory.get(key),
+    /** The size of a video whose thumbnail has been made on this device before, without waiting */
+    size: (key: string): VideoSize | undefined => sizes.get(key),
     /**
      * The thumbnail of `source`, or null when there is none. Aborting `signal` rejects a call still waiting for its
      * turn; one being read is finished
      */
-    async get(source: VideoSource, signal: AbortSignal): Promise<Blob | null> {
+    async get(source: VideoSource, signal: AbortSignal): Promise<Thumb | null> {
       const { key } = source;
       if (memory.has(key)) return memory.get(key)!;
       if (!making.has(key)) {
         const stored = await store.get(key);
         if (stored && 'picture' in stored) {
-          remember(key, stored.picture);
-          return stored.picture;
+          remember(key, stored);
+          return stored;
         }
         if (stored && Date.now() - stored.failedAt < RETRY_AFTER_MS) {
           remember(key, null);
@@ -209,5 +219,6 @@ const px = (): number => Math.round(BOX * Math.min(2, window.devicePixelRatio ||
 
 export const videoThumbs = createThumbs({
   store: thumbStore,
+  sizes: createSizes(),
   make: (source) => makeThumb(source, isAndroid() ? BUDGET_ANDROID : BUDGET, (video) => firstFrame(video, px(), DECODE_MS)),
 });

@@ -26,6 +26,8 @@ export type CallDeps = {
   deviceKind(): string;
   /** 通話の設定画面を開く */
   openSettings(): void;
+  /** 参加を断る状態なら、理由を通知して true（サーバーに接続できない） */
+  refuseJoin?(): boolean;
   now(): number;
   /** WebSocket でまだ送り出せていないバイト数（無ければ 0 とみなす） */
   buffered?(): number;

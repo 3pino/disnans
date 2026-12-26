@@ -233,10 +233,11 @@ fn isolated_bridge_child() {
             StorageState::Missing
         );
         assert!(!config_path.exists());
-        LocalStore::open_default()
-            .unwrap()
-            .set_server_url(Some(SERVER_URL))
-            .unwrap();
+        fs::write(
+            &config_path,
+            format!(r#"{{"schema_version":1,"server_url":"{SERVER_URL}"}}"#),
+        )
+        .expect("what an earlier version saved");
         for value in [serde_json::Value::Null, json!("https://other.example")] {
             assert!(
                 client_storage_write(WriteArgs {

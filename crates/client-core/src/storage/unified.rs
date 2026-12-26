@@ -155,20 +155,8 @@ impl Unified {
         Ok((unified, note))
     }
 
-    pub(super) fn settings_path(&self) -> PathBuf {
-        self.app.settings_jsonc()
-    }
-
     pub(super) fn logs_dir(&self) -> PathBuf {
         self.app.logs_dir()
-    }
-
-    /// What is wrong with `settings.jsonc`, without its path
-    pub(super) fn settings_error(&self) -> Option<String> {
-        self.read_settings().err().map(|e| match e {
-            StoreError::Settings { message, .. } => message,
-            other => other.to_string(),
-        })
     }
 
     fn drafts_dir(&self) -> PathBuf {
@@ -390,21 +378,6 @@ impl Unified {
         Ok(agreed)
     }
 
-    /// Write both sides. The caller holds the locks.
-    fn put_server(&self, value: Option<String>, old_usable: bool) -> Result<(), StoreError> {
-        self.write_settings(value.as_deref())?;
-        let old_path = self.old_config.join(CONFIG_FILE);
-        if old_usable
-            && read_config_file(&old_path).is_ok()
-            && write_config_file(&old_path, value.clone()).is_ok()
-        {
-            let mut state = self.read_state();
-            state.server = Some(Recorded { value });
-            self.write_state(&state)?;
-        }
-        Ok(())
-    }
-
     pub(super) fn server_setting(&self) -> Result<StoredValue<String>, StoreError> {
         let _lock = self.lock()?;
         let old = old_lock(&self.old_config, "config.lock");
@@ -415,26 +388,6 @@ impl Unified {
             self.write_state(&state)?;
         }
         Ok(value)
-    }
-
-    pub(super) fn set_server_url(&self, value: Option<String>) -> Result<(), StoreError> {
-        let _lock = self.lock()?;
-        let old = old_lock(&self.old_config, "config.lock");
-        // A broken or newer settings.jsonc is not written over
-        self.read_settings()?;
-        self.put_server(value, old.is_some())
-    }
-
-    pub(super) fn import_server(&self, value: Option<String>) -> Result<bool, StoreError> {
-        let _lock = self.lock()?;
-        let old = old_lock(&self.old_config, "config.lock");
-        let mut state = self.read_state();
-        if self.sync_server(&mut state, old.is_some())? != StoredValue::Missing {
-            self.write_state(&state)?;
-            return Ok(false);
-        }
-        self.put_server(value, old.is_some())?;
-        Ok(true)
     }
 
     pub(super) fn last_known_server(&self) -> Option<String> {

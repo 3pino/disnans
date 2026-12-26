@@ -3,6 +3,7 @@
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
+  import Loader from '@3pino/ui-kit-web/Loader.svelte';
   import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
   import StatusLine from '@3pino/ui-kit-web/StatusLine.svelte';
   import TextInput from '@3pino/ui-kit-web/TextInput.svelte';
@@ -58,13 +59,12 @@
 {/if}
 
 <div class="device-list-settings-actions">
-  <IconButton class="device-list-settings-refresh" label="一覧を更新" disabled={busy} onclick={() => void deviceList.load()}>
-    <RefreshCw size={18} />
-  </IconButton>
-  {#if busy}
-    <StatusLine busy>読み込み中…</StatusLine>
-  {/if}
+  <IconButton class="device-list-settings-refresh" label="一覧を更新" icon={RefreshCw} {busy} onclick={() => void deviceList.load()} />
 </div>
+
+{#if deviceList.loading && deviceList.items.length === 0}
+  <Loader center />
+{/if}
 
 {#if !deviceList.loading && deviceList.items.length === 0 && !deviceList.error}
   <p class="muted device-list-settings-empty">デバイスはまだありません</p>

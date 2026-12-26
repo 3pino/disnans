@@ -129,7 +129,7 @@ pub fn read_folder(dir: &str, folder: &str) -> Result<DevPluginFiles, String> {
                     .map_err(|_| format!("{folder}/{name}: UTF-8 のテキストではありません"))
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(format!("{folder}/{name} を読めません: {e}")),
+            Err(e) => Err(format!("{folder}/{name} を読み込めません: {e}")),
         }
     };
     let manifest = read("manifest.json")?;
@@ -162,7 +162,7 @@ pub struct ManifestInfo {
 /// `manifest.json` の本文から id / version / name / type を取り出す。
 pub fn parse_manifest(text: &[u8]) -> Result<ManifestInfo, String> {
     let value: Value =
-        serde_json::from_slice(text).map_err(|e| format!("manifest.json を読めません: {e}"))?;
+        serde_json::from_slice(text).map_err(|e| format!("manifest.json を読み込めません: {e}"))?;
     let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
     let need = |key: &str| {
         text(key)
@@ -191,7 +191,7 @@ pub fn list(dir: &str) -> Result<Vec<DevEntry>, String> {
         .map(|stat| {
             let path = Path::new(dir).join(&stat.folder);
             let manifest = fs::read(path.join("manifest.json"))
-                .map_err(|e| format!("{}/manifest.json を読めません: {e}", stat.folder))
+                .map_err(|e| format!("{}/manifest.json を読み込めません: {e}", stat.folder))
                 .and_then(|bytes| parse_manifest(&bytes));
             DevEntry {
                 folder: stat.folder,

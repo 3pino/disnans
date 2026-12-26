@@ -15,7 +15,6 @@ vi.mock('./TimelinePanel.svelte', async () => ({ default: (await import('../test
 vi.mock('./SettingsView.svelte', async () => ({ default: (await import('../test-support/ChatChildStub.svelte')).default }));
 vi.mock('./FileExplorer.svelte', async () => ({ default: (await import('../test-support/ChatChildStub.svelte')).default }));
 vi.mock('./PluginSettingsPage.svelte', async () => ({ default: (await import('../test-support/ChatChildStub.svelte')).default }));
-vi.mock('./ConnectionBanner.svelte', async () => ({ default: (await import('../test-support/ChatChildStub.svelte')).default }));
 vi.mock('./NavBar.svelte', async () => ({ default: (await import('../test-support/ChatChildStub.svelte')).default }));
 vi.mock('./TopBarSlot.svelte', async () => ({ default: (await import('../test-support/ChatChildStub.svelte')).default }));
 vi.mock('./CommandPalette.svelte', async () => ({ default: (await import('../test-support/ChatChildStub.svelte')).default }));

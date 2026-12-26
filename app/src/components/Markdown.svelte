@@ -114,7 +114,7 @@
   .markdown-body .embed-row > :global(*) {
     flex: none;
   }
-  /* 横一列の画像は高さをそろえる（テーマの変数 --chat-image-row-height。上限は --chat-image-max-height）。幅は元の比のまま */
+  /* 横一列の画像と動画は高さをそろえる（テーマの変数 --chat-image-row-height。上限は --chat-image-max-height）。幅は元の比のまま */
   .markdown-body .embed-row :global(.file-link-embed-image) {
     max-width: none;
   }
@@ -123,10 +123,5 @@
     max-height: none;
     width: auto;
     height: min(var(--chat-image-row-height), var(--chat-image-max-height));
-  }
-  /* 画像は枠線（上下 1px）の内側が行の高さ。動画の枠は、枠線を足して同じ高さにする */
-  .markdown-body .embed-row :global(.video-card) {
-    --video-height: calc(min(var(--chat-image-row-height), var(--chat-image-max-height)) + 2px);
-    max-width: none;
   }
 </style>

@@ -150,6 +150,11 @@ impl RestClient {
         request
     }
 
+    /// 認証の要らないサーバー全体の GET（`/api/health`。Disnans のパスの外にあるので、URL をそのまま受ける）。
+    pub(crate) fn health_request(&self, url: &str) -> reqwest::RequestBuilder {
+        self.client.get(url)
+    }
+
     /// 書込の準備（開発用ヘッダーを付ける）。自動リトライしない専用クライアントを使う。
     pub(crate) fn write_request(&self, method: Method, path: &str) -> reqwest::RequestBuilder {
         self.with_dev_user(

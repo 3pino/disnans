@@ -703,7 +703,12 @@ mod tests {
             user_id: "u1".into(),
             place: DraftPlace::Main,
         };
-        store.set_server_url(Some("http://old:8100/disnans")).unwrap();
+        // What an earlier version saved
+        std::fs::write(
+            temp.path().join("config/config.json"),
+            r#"{"schema_version":1,"server_url":"http://old:8100/disnans"}"#,
+        )
+        .unwrap();
         let old = key("http://old:8100/disnans");
         let new = key("http://new:8100/disnans");
         store.save_draft(&old, Some("typed before")).unwrap();

@@ -14,8 +14,11 @@ export type ThemePref = 'system' | 'light' | 'dark';
 
 export type { Panel, SettingsSubpage, NavTab, NavState, NavMode } from '../navHistory';
 
-/** トーストの先頭に出す、送った人のアイコン（AuthorAvatar で描く。ボットならプラグインのアイコン） */
-export type ToastAvatar = { author: AuthorView; user?: User; id: string };
+/**
+ * トーストの先頭に出す、送った人のアイコン（AuthorAvatar で描く。ボットならプラグインのアイコン）。
+ * `connection` は接続の通知の印（アイコンは出さず、本文を全部出す）
+ */
+export type ToastAvatar = { author: AuthorView; user?: User; id: string } | { connection: true };
 
 export type Toast = ShellToast<ToastAvatar>;
 

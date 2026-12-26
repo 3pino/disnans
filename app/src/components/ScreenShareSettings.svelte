@@ -122,7 +122,7 @@
   {#if snapshot}
     <SettingRow name="プレビュー">
       {#snippet control()}
-        <Button onclick={() => void takePreview()} disabled={previewing} icon={RefreshCw}>{previewing ? '撮影中' : preview ? '再撮影' : 'プレビューを撮影'}</Button>
+        <Button onclick={() => void takePreview()} busy={previewing} icon={RefreshCw}>{preview ? '再撮影' : 'プレビューを撮影'}</Button>
       {/snippet}
     </SettingRow>
     {#if previewError}

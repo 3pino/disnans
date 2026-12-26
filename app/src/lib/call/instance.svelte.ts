@@ -5,6 +5,7 @@ import { holdBackground, onBackgroundServiceFailed } from '../plugins/background
 import { audio } from '../plugins/audio';
 import { toPluginUser } from '../plugins/sessions';
 import { createCallApi } from './api';
+import { refuseOfflineJoin } from '../connectionCheck';
 import { callSettings } from './settings.svelte';
 import { CallStore } from './store.svelte';
 import { viewTexts } from '../viewTexts';
@@ -34,6 +35,7 @@ export const call = new CallStore({
   settings: callSettings,
   deviceKind: () => deviceKind.value,
   openSettings: () => ui.openSettingsSub('call'),
+  refuseJoin: () => refuseOfflineJoin(),
   now: () => performance.now(),
   buffered: () => client.sendBuffered,
 });

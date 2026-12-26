@@ -1096,7 +1096,7 @@ impl App {
 
     fn open_settings(&mut self) {
         if self.settings.is_none() {
-            self.notice = Some("設定をまだ読み込めていません".into());
+            self.notice = Some("設定を読み込み中".into());
             return;
         }
         if self.mode == Mode::Search {

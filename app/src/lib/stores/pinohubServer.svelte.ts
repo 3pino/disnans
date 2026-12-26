@@ -22,10 +22,12 @@ export function disnansAddress(server: string): string {
   }
 }
 
-/** 1 つ前に使っていたアドレス。無ければ null */
-export function previousServerAddress(): string | null {
-  return getItem(PREVIOUS_KEY);
-}
+/** 1 つ前に使っていたアドレス。下書きを引き継ぐまで残る（無ければ null） */
+export const previousServer = {
+  address: (): string | null => getItem(PREVIOUS_KEY),
+  /** 下書きを引き継いだ */
+  taken: (): void => setItem(PREVIOUS_KEY, null),
+};
 
 export type PinohubHandlers = {
   /** 使っているアドレスとは別のアドレスになった。新しいアドレスは保存済みで、読み込み直すと使う */
@@ -41,6 +43,11 @@ export class PinohubConnection {
   url = $state('');
   /** 接続できない状態（未インストール・停止中・未設定など）の表示。接続できる状態と、返事の前は null */
   readonly blocked = $derived(this.server ? blockedView(this.server) : null);
+
+  /** Pinohub から最後に受け取ったアドレス（未設定と返った後は null） */
+  get latest(): string | null {
+    return getItem(LAST_KEY);
+  }
 
   private watch: PinohubWatch | null = null;
   private handlers: PinohubHandlers | null = null;
@@ -69,7 +76,9 @@ export class PinohubConnection {
       this.use(disnansAddress(server.url));
       if (server.phase === 'connected' && before !== 'connected') this.handlers?.reached();
     } else if (server.phase === 'unset') {
-      // 利用者が Pinohub のサーバーを消した: 前回のアドレスは、次の起動で使わない
+      // 利用者が Pinohub のサーバーを消した: 前回のアドレスは、次の起動で使わない。下書きの引き継ぎには残す
+      const last = getItem(LAST_KEY);
+      if (last) setItem(PREVIOUS_KEY, last);
       setItem(LAST_KEY, null);
     } else {
       this.useLast();
@@ -79,7 +88,9 @@ export class PinohubConnection {
   private use(url: string): void {
     const last = getItem(LAST_KEY);
     if (last !== url) {
-      if (last) setItem(PREVIOUS_KEY, last);
+      // Back to the address in use before the other one was taken: nothing to carry over from the other one
+      if (this.url === url) previousServer.taken();
+      else if (last) setItem(PREVIOUS_KEY, last);
       setItem(LAST_KEY, url);
     }
     if (!this.url) this.apply(url);

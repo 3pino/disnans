@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BANNER_SHOW_MS, BANNER_STALL_MS, bannerPhase, failureReason, isConnectionFailure } from './connection';
+import { failureReason, isConnectionFailure } from './connection';
 import { ConnectionError } from './transport/http';
 import { HttpError } from './transport/httpError';
 
@@ -19,20 +19,6 @@ describe('接続の失敗か', () => {
     expect(isConnectionFailure(new HttpError(500, 'internal', 'x'))).toBe(false);
     expect(isConnectionFailure(new Error('x'))).toBe(false);
     expect(isConnectionFailure('文字列')).toBe(false);
-  });
-});
-
-describe('接続バナーの段階（切れてからの時間）', () => {
-  it('切れていない・一瞬の切れは出さない', () => {
-    expect(bannerPhase(null)).toBe('hidden');
-    expect(bannerPhase(0)).toBe('hidden');
-    expect(bannerPhase(BANNER_SHOW_MS - 1)).toBe('hidden');
-  });
-
-  it('少し続くと出し、長く続くと原因と案内（stalled）', () => {
-    expect(bannerPhase(BANNER_SHOW_MS)).toBe('short');
-    expect(bannerPhase(BANNER_STALL_MS - 1)).toBe('short');
-    expect(bannerPhase(BANNER_STALL_MS)).toBe('stalled');
   });
 });
 

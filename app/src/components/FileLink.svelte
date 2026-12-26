@@ -106,7 +106,16 @@
     <img class="file-link-embed-image-img" src={view.src} alt={view.alt} loading="lazy" decoding="async" onerror={() => (broken = true)} />
   </button>
 {:else if view.kind === 'embedVideo'}
-  <VideoCard href={view.href} name={view.name} size={view.size} src={view.src} thumbKey={view.thumbKey} onplay={() => openVideo(view.name, view.src)} />
+  <VideoCard
+    class="file-link-embed-image"
+    imageClass="file-link-embed-image-img"
+    href={view.href}
+    name={view.name}
+    size={view.size}
+    src={view.src}
+    thumbKey={view.thumbKey}
+    onplay={() => openVideo(view.name, view.src)}
+  />
 {:else if view.kind === 'embedFile'}
   <a
     class="file-link-card"
@@ -166,7 +175,8 @@
   .file-link-video {
     cursor: pointer;
   }
-  .file-link-embed-image {
+  /* 埋め込みの画像と動画の大きさ。動画の枠（VideoCard）にも、同じ class を付ける */
+  :global(.file-link-embed-image) {
     display: inline-block;
     max-width: 100%;
     padding: 0;
@@ -177,7 +187,7 @@
     vertical-align: top;
     cursor: zoom-in;
   }
-  .file-link-embed-image-img {
+  :global(.file-link-embed-image-img) {
     display: block;
     max-width: 100%;
     /* 全デバイス共通。高さの上限はテーマの変数（添付の画像と同じ）。幅の最大はそのまま */
