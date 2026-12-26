@@ -55,12 +55,17 @@ export type FakeDecoding = {
   frames: number;
 };
 
+/**
+ * A chunk whose data is `WxH` is a key frame of that size. Like WebKitGTK 2.52, a decoder keeps giving out pictures
+ * of the size of the first key frame it decoded
+ */
 export function fakeDecoding(width = 320, height = 180): FakeDecoding {
   const fake: FakeDecoding = {
     mode: 'ok', decoded: [], decoders: 0, configs: [], closed: 0, frames: 0,
     env: {
       decoder(init) {
         fake.decoders++;
+        let size: { w: number; h: number } | null = null;
         const decoder: DecoderLike = {
           decodeQueueSize: 0,
           configure: (config) => { fake.configs.push(config); },
@@ -70,7 +75,11 @@ export function fakeDecoding(width = 320, height = 180): FakeDecoding {
             if (fake.mode === 'error') init.error(new Error('broken'));
             if (fake.mode !== 'ok') return;
             fake.frames++;
-            init.output({ displayWidth: width, displayHeight: height, close: () => {} } as unknown as DecodedFrame);
+            if (c.type === 'key' && !size) {
+              const sized = /^(\d+)x(\d+)$/.exec(String.fromCharCode(...c.data));
+              size = sized ? { w: Number(sized[1]), h: Number(sized[2]) } : { w: width, h: height };
+            }
+            init.output({ displayWidth: size?.w ?? width, displayHeight: size?.h ?? height, close: () => {} } as unknown as DecodedFrame);
           },
           close: () => { fake.closed++; },
         };

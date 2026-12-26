@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Receiving video: the receiver and the share state, with a fake call and a fake decoder.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ScreenReceiver, SCREEN_FRAME, SCREEN_STATE, VIDEO_RETRY_AFTER_MS } from './receiver.svelte';
+import { ScreenReceiver, LINK_RETRY_MS, SCREEN_FRAME, SCREEN_STATE, VIDEO_RETRY_AFTER_MS } from './receiver.svelte';
 import { ScreenShareStore } from './store.svelte';
 import { SCREEN_KEY, SCREEN_VIDEO, splitVideo, type VideoCodec } from './video';
 import { probeDecoders, webDecodeEnv } from './videoDecode';
@@ -63,13 +63,31 @@ describe('showing video', () => {
     key(0, 'smpte170m');
     h.sendVideo(1);
     key(2, 'smpte170m');
-    expect(h.decoding.configs).toEqual([
-      { codec: 'vp09.00.40.08', optimizeForLatency: true, colorSpace: { primaries: 'smpte170m', transfer: 'smpte170m', matrix: 'smpte170m', fullRange: false } },
-    ]);
+    const bt601 = { codec: 'vp09.00.40.08', optimizeForLatency: true, colorSpace: { primaries: 'smpte170m', transfer: 'smpte170m', matrix: 'smpte170m', fullRange: false } };
+    // One decoder for each key frame
+    expect(h.decoding.configs).toEqual([bt601, bt601]);
     key(3, 'bt709');
     key(4);
-    expect(h.decoding.configs.map((c) => c.colorSpace?.matrix)).toEqual(['smpte170m', 'bt709', undefined]);
+    expect(h.decoding.configs.map((c) => c.colorSpace?.matrix)).toEqual(['smpte170m', 'smpte170m', 'bt709', undefined]);
     expect(h.decoding.decoded).toHaveLength(5);
+  });
+
+  it('draws the picture at its new size when the size changes during a share', () => {
+    const h = make();
+    const key = (q: number, size: string) =>
+      splitVideo({ f: 1000 + q, q, key: true, codec: 'vp9' }, btoa(size)).forEach((c) => h.send(SCREEN_VIDEO, c));
+    const size = () => [h.sharer().video!.canvas!.width, h.sharer().video!.canvas!.height];
+    key(0, '1280x720');
+    h.sendVideo(1);
+    expect(size()).toEqual([1280, 720]);
+    // A window that was resized
+    key(2, '720x1280');
+    expect(size()).toEqual([720, 1280]);
+    h.sendVideo(3);
+    expect(size()).toEqual([720, 1280]);
+    key(4, '1920x1080');
+    expect(size()).toEqual([1920, 1080]);
+    expect(h.decoding.closed).toBe(2);
   });
 
   it('switches between images and video in the order they were sent', () => {
@@ -125,7 +143,11 @@ describe('showing video', () => {
     const h = make();
     h.decoding.mode = mode;
     h.sendVideo(0, key);
-    await run(8000);
+    for (let i = 0; i < 4; i++) {
+      await run(2000);
+      // The sharer is there: its state keeps coming
+      h.send(SCREEN_STATE, { on: true });
+    }
     expect(h.changed).toHaveBeenCalledTimes(1);
     expect(h.receiver.codecs()).toEqual([]);
     expect(h.receiver.missing()).toBe(true);
@@ -151,6 +173,55 @@ describe('showing video', () => {
     expect(h.receiver.codecs()).toEqual([]);
     h.receiver.clear();
     expect(h.receiver.codecs()).toEqual(['vp9', 'vp8']);
+  });
+
+  /** A key frame of two chunks */
+  const bigKey = (q: number) => splitVideo({ f: 1000 + q, q, key: true, codec: 'vp9' }, btoa('a key frame sent in two'), 20);
+
+  it('waits out a link that stops in the middle of a key frame, however often', async () => {
+    const h = make();
+    for (let n = 0; n < 4; n++) {
+      const chunks = bigKey(2 * n);
+      h.send(SCREEN_VIDEO, chunks[0]!);
+      // Nothing arrives for 7 seconds, then everything sent meanwhile does, in order
+      await run(7000);
+      for (const c of chunks.slice(1)) h.send(SCREEN_VIDEO, c);
+      h.send(SCREEN_STATE, { on: true, source: 'screen', vq: 2 * n });
+      expect(h.sharer().video).toBeTruthy();
+      await run(3000);
+    }
+    expect(h.changed).not.toHaveBeenCalled();
+    expect(h.receiver.codecs()).toEqual(['vp9', 'vp8']);
+    expect(h.decoding.decoded).toHaveLength(4);
+  });
+
+  it('falls back to images when chunks of the key frames keep being dropped, and never for the rest of the call', async () => {
+    const h = make();
+    let q = 0;
+    const dropping = async () => {
+      // Every key frame loses its second chunk; the frames after it arrive
+      for (let i = 0; i < 40 && h.receiver.codecs().length; i++) {
+        if (i % 5 === 0) h.send(SCREEN_VIDEO, bigKey(q++)[0]!);
+        h.sendVideo(q++);
+        await run(200);
+      }
+    };
+    for (const wait of [VIDEO_RETRY_AFTER_MS[0], VIDEO_RETRY_AFTER_MS[1], LINK_RETRY_MS, LINK_RETRY_MS]) {
+      await dropping();
+      expect(h.receiver.codecs()).toEqual([]);
+      await run(wait - 2000);
+      expect(h.receiver.codecs()).toEqual([]);
+      await run(2000);
+      expect(h.receiver.codecs()).toEqual(['vp9', 'vp8']);
+    }
+    expect(h.changed).toHaveBeenCalledTimes(4);
+  });
+
+  it('gives up on nothing while the sharer sends nothing at all', async () => {
+    const h = make();
+    h.sendVideo(1);
+    await run(60_000);
+    expect(h.changed).not.toHaveBeenCalled();
   });
 
   it('does not decode while nobody looks, and asks for a key frame when looked at again', () => {
@@ -215,6 +286,45 @@ describe('telling the sharers', () => {
     await run(100);
     expect(h.watches().at(-1)).toEqual({ on: true, codecs: ['vp9', 'vp8'] });
     h.s.dispose();
+  });
+
+  it('does not decode on Android while the app is in the background, except in picture-in-picture', async () => {
+    let pip = false;
+    let visibility = 'visible';
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility as DocumentVisibilityState);
+    const setWatching = vi.fn(async () => {});
+    const decoding = fakeDecoding();
+    const call: ScreenCallPort = {
+      joined: true, listed: true, myPeer: 'self', bufferedAmount: 0,
+      participants: [{ peer: 'self', userId: 'u', self: true }, { peer: 'a', userId: 'ua', self: false }], emit: vi.fn(),
+    };
+    const s = new ScreenShareStore({
+      call, capture: { supported: true, supportsCallRelay: true, setWatching } as unknown as ScreenCapturePort,
+      toast: vi.fn(), now: () => Date.now(), decoders: async () => ['vp9'], decodeEnv: decoding.env, pipActive: () => pip,
+      settings: { value: { fps: 5, quality: 'p720' }, patch: vi.fn(), subscribe: () => () => {} },
+      watchWindow: () => () => {},
+    });
+    s.onCallChange();
+    const from = (name: string, payload: unknown) => s.onEvent(name, { peer: 'a', userId: 'ua', payload });
+    from(SCREEN_STATE, { on: true });
+    s.showVideo({ remote: true, local: false });
+    await run(100);
+    const key = (q: number) => video(q, true).forEach((c) => from(SCREEN_VIDEO, c));
+    const turn = async (to: string) => { visibility = to; document.dispatchEvent(new Event('visibilitychange')); await run(100); };
+    key(0);
+    expect(decoding.decoded).toHaveLength(1);
+    await turn('hidden');
+    key(1);
+    expect(decoding.decoded).toHaveLength(1);
+    pip = true;
+    await turn('hidden');
+    key(2);
+    expect(decoding.decoded).toHaveLength(2);
+    pip = false;
+    await turn('visible');
+    key(3);
+    expect(decoding.decoded).toHaveLength(3);
+    s.dispose();
   });
 
   it('without a decoder, screen.watch stays as before', async () => {

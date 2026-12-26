@@ -108,12 +108,35 @@ describe('frame order', () => {
     expect(feed(order, [big[4]!], 4000)).toEqual([1]);
   });
 
-  it('a frame whose chunks stop arriving is lost', () => {
+  it('a frame whose chunks stop arriving while later messages come is lost', () => {
     const order = new VideoOrder();
     feed(order, frame(0, true));
     order.push(frame(1, false, 'abcd', 2)[0]!, 0);
+    order.passed();
     order.check(VIDEO_PARTIAL_MS);
     expect(order.needKey).toBe(true);
+  });
+
+  it('waits for the rest of a frame while nothing at all arrives (a stalled link)', () => {
+    const order = new VideoOrder();
+    const chunks = frame(0, true, 'abcd', 2);
+    order.push(chunks[0]!, 0);
+    order.check(60_000);
+    expect(feed(order, [chunks[1]!], 60_000)).toEqual([0]);
+    expect(order.lostKeys).toBe(0);
+  });
+
+  it('counts the key frames that arrived only in part, until one is whole', () => {
+    const order = new VideoOrder();
+    for (let n = 0; n < 3; n++) {
+      // The second chunk is dropped on the way, the next frame arrives
+      order.push(frame(2 * n, true, 'abcd', 2)[0]!, n * 2000);
+      feed(order, frame(2 * n + 1), n * 2000 + 100);
+      order.check(n * 2000 + VIDEO_PARTIAL_MS);
+      expect(order.lostKeys).toBe(n + 1);
+    }
+    feed(order, frame(10, true), 10_000);
+    expect(order.lostKeys).toBe(0);
   });
 
   it('knows that a key frame is on its way', () => {

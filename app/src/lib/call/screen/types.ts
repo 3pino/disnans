@@ -74,6 +74,8 @@ export type ScreenShareDeps = {
   encodeEnv?: EncodeEnv | null;
   /** The codecs this device can encode (tests replace the probe) */
   encoders?: (env: EncodeEnv) => Promise<VideoCodec[]>;
+  /** Android: the app is in its picture-in-picture window now */
+  pipActive?: () => boolean;
   /** デスクトップのウィンドウが見えているかを受ける（省くと Rust から）。戻り値で外す */
   watchWindow?: (run: (shown: boolean) => void) => () => void;
 };

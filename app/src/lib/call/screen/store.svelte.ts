@@ -357,9 +357,12 @@ export class ScreenShareStore {
     if (peers.length === 0 || peers.some((p) => !this.knownSharers.has(p))) this.signal.reset();
     this.knownSharers = new Set(peers);
     const on = this.shows('remote');
-    this.receiver.setWatching(on);
-    const codecs = this.receiver.codecs();
     const native = this.deps.capture.setWatching;
+    // Android keeps the page running in the background, where only the native side knows nobody is watching:
+    // nothing is decoded on a hidden page, except in the picture-in-picture window
+    const background = !!native && globalThis.document?.visibilityState === 'hidden' && !this.deps.pipActive?.();
+    this.receiver.setWatching(on && !background);
+    const codecs = this.receiver.codecs();
     if (native) {
       const state = `${on}:${codecs.join(',')}`;
       if (state === this.nativeWatching) return;
