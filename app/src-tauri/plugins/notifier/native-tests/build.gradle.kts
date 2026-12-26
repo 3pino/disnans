@@ -36,10 +36,12 @@ kotlin {
             "ShareRelayConfig.kt",
             "ShareRelayCore.kt",
             "ShareRelayInbox.kt",
+            "ScreenWatch.kt",
             "CaptureGate.kt",
             "**/NativeCall*Test*.kt",
             "**/ShareRelay*Test*.kt",
             "**/RelayInboxTest.kt",
+            "**/ScreenWatchTest.kt",
             "**/CaptureGateTest.kt",
         )
     }

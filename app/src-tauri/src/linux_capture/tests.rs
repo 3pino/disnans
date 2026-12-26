@@ -108,6 +108,20 @@ fn options_are_clamped_and_defaulted() {
 }
 
 #[test]
+fn pause_stays_until_it_is_lifted() {
+    let parse = |json: &str| serde_json::from_str::<ScreenOptions>(json).unwrap();
+    let paused = parse(r#"{"paused":true}"#)
+        .apply(Settings::default())
+        .unwrap();
+    assert!(paused.paused);
+    assert!(parse(r#"{"quality":0.5}"#).apply(paused).unwrap().paused);
+    assert_eq!(
+        parse(r#"{"paused":false}"#).apply(paused).unwrap(),
+        Settings::default()
+    );
+}
+
+#[test]
 fn options_reject_unknown_format_and_color() {
     let e = ScreenOptions {
         format: Some("webp".into()),

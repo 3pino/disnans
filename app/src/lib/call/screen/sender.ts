@@ -7,9 +7,12 @@ import { AppError } from '../../errors';
 import type { ScreenCallPort, ScreenFrame, ScreenSettingsPort } from './types';
 import { encodeFrame, fitSize } from './codec';
 import { splitFrame } from './protocol';
-import { BACKLOG_LIMIT, QUALITY_PRESETS, SERVER_BUDGET_KBPS, frameWeight, nextInterval, tuneQuality } from './pacing';
-import { frameDiff, framePeakDiff, isBlankFrame, shouldSend } from './diff';
+import { BACKLOG_LIMIT, QUALITY_PRESETS, SERVER_BUDGET_KBPS, frameWeight, nextInterval, resendAfter, tuneQuality } from './pacing';
+import { frameDiff, framePeakDiff, isBlankFrame, isChanged, shouldSend } from './diff';
+import type { AudienceState } from './watch';
 
+/** 途中で打ち切った画像を、短い間隔で再送する回数（上限を超える大きさの画像を送り続けない） */
+const MAX_CUT_RESENDS = 3;
 /** 見る人がいないときに様子を見る間隔（ミリ秒） */
 const IDLE_MS = 1000;
 /** 動画がまだ始まっていない（videoWidth が 0）ときのやり直しの間隔（ミリ秒） */
@@ -32,6 +35,8 @@ type Grabbed = { source: CanvasImageSource; w: number; h: number; close?: () => 
 type ImageCaptureLike = { grabFrame(): Promise<ImageBitmap> };
 type TuneState = { quality: number; scale: number };
 
+const ALWAYS_WATCHED: AudienceState = { wanted: true, supported: false };
+
 // Native と JS の取得を切り替えても、同じ peer の番号を 0 へ戻さない。
 let lastFrameId = Date.now();
 function nextFrameId(): number { return (lastFrameId = Math.max(lastFrameId + 1, Date.now())); }
@@ -43,6 +48,8 @@ export type ScreenSenderDeps = {
   onStall: (reason: string) => void;
   onTune?: (value: Readonly<TuneState>) => void;
   now?: () => number;
+  /** 見ている人がいるか（省くと、いつもいて、古い版とみなす）。いない間は、取り込みも画像にする処理もしない */
+  audience?: () => AudienceState;
 };
 
 export class ScreenSender {
@@ -51,6 +58,7 @@ export class ScreenSender {
   readonly #onStall: (reason: string) => void;
   readonly #onTune?: (value: Readonly<TuneState>) => void;
   readonly #now: () => number;
+  readonly #audience: () => AudienceState;
 
   #video: HTMLVideoElement | null = null;
   #stream: MediaStream | null = null;
@@ -74,11 +82,19 @@ export class ScreenSender {
   #startedAt = 0;
   #audienceKey = '';
   #stallReported = false;
+  /** web の取り込みを止めている（送る相手がいない） */
+  #idle = false;
+  /** 変化の後の再送がまだ */
+  #settling = false;
+  /** 続けて途中で打ち切った回数 */
+  #cuts = 0;
 
   #pendingNative: ScreenFrame | null = null;
+  #pendingChanged = false;
   #lastNative: ScreenFrame | null = null;
   #nativeTimer: ReturnType<typeof setTimeout> | null = null;
   #nativeNextAt = 0;
+  #resendTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(deps: ScreenSenderDeps) {
     this.#call = deps.call;
@@ -86,6 +102,7 @@ export class ScreenSender {
     this.#onStall = deps.onStall;
     this.#onTune = deps.onTune;
     this.#now = deps.now ?? (() => Date.now());
+    this.#audience = deps.audience ?? (() => ALWAYS_WATCHED);
   }
 
   /** 画面の映像（取り込み用。見せない・音は無い）。取り込みが無いときは null */
@@ -133,14 +150,18 @@ export class ScreenSender {
   /** ネイティブの取得のフレームを送る（予算の間隔で。送れない間に来た古いものは捨てる）。startNative のあいだだけ */
   offerNative(frame: ScreenFrame): void {
     if (this.#mode !== 'native' || !this.#active) return;
+    // 取得側の生存確認の再送（同じ画像）は数えない。再送する間隔は、ここで決める
+    if (this.#lastNative?.data === frame.data) return;
     this.#lastNative = frame;
-    this.#pendingNative = frame;
-    // 予約が遅れているときは、取り消していま送り直す
-    if (this.#nativeTimer !== null && this.#nativeNextAt <= this.#now()) {
-      clearTimeout(this.#nativeTimer);
-      this.#nativeTimer = null;
-    }
-    this.#flushNative();
+    this.#queueNative(frame, true);
+  }
+
+  /** 取得側を止めたので、覚えている画像は古くなる。再開したら、取得側の新しい 1 枚を送る */
+  dropNative(): void {
+    if (this.#resendTimer !== null) clearTimeout(this.#resendTimer);
+    this.#resendTimer = null;
+    this.#pendingNative = null;
+    this.#lastNative = null;
   }
 
   /** 見る人が増えた・問い合わせが来た: 共有中なら、画面をすぐに送り直す */
@@ -151,8 +172,7 @@ export class ScreenSender {
       if (!this.#inFlight()) this.#scheduleTick(0);
     } else if (this.#mode === 'native' && this.#lastNative && this.#hasAudience()) {
       this.#audienceKey = '';
-      this.#pendingNative = this.#lastNative;
-      this.#flushNative();
+      this.#queueNative(this.#lastNative, true);
     }
   }
 
@@ -176,8 +196,10 @@ export class ScreenSender {
     this.#timer = null;
     if (this.#nativeTimer !== null) clearTimeout(this.#nativeTimer);
     this.#nativeTimer = null;
-    this.#pendingNative = null;
-    this.#lastNative = null;
+    this.dropNative();
+    this.#idle = false;
+    this.#settling = false;
+    this.#cuts = 0;
     this.#lastDiff = null;
     this.#imageCapture = null;
     this.#stream = null;
@@ -197,7 +219,7 @@ export class ScreenSender {
   }
 
   #hasAudience(): boolean {
-    return this.#call.participants.some((p) => !p.self);
+    return this.#call.participants.some((p) => !p.self) && this.#audience().wanted;
   }
 
   #inFlight(): boolean {
@@ -225,9 +247,14 @@ export class ScreenSender {
         this.#onStall('left_call');
         return;
       }
-      if (!this.#call.listed || !this.#hasAudience()) delay = IDLE_MS;
-      else if ((this.#call.bufferedAmount ?? 0) > BACKLOG_LIMIT) delay = BACKLOG_RETRY_MS;
-      else delay = await this.#captureAndSend(epoch);
+      if (!this.#call.listed || !this.#hasAudience()) {
+        this.#idle = true;
+        delay = IDLE_MS;
+      } else if ((this.#call.bufferedAmount ?? 0) > BACKLOG_LIMIT) delay = BACKLOG_RETRY_MS;
+      else {
+        if (this.#idle) this.#resume();
+        delay = await this.#captureAndSend(epoch);
+      }
     } catch {
       if (epoch !== this.#epoch) return;
       this.stop();
@@ -238,6 +265,14 @@ export class ScreenSender {
     }
     if (epoch !== this.#epoch || !this.#active) return;
     if (this.#timer === null) this.#timer = setTimeout(() => void this.#frameTick(), Math.max(0, delay - (this.#now() - t0)));
+  }
+
+  /** 止めていた送りを再開する。次の 1 枚は、変わっていなくても送る。取り込みの失敗は、ここから数える */
+  #resume(): void {
+    this.#idle = false;
+    this.#lastDiff = null;
+    this.#startedAt = this.#now();
+    this.#lastGrabAt = 0;
   }
 
   /** 画面を 1 枚取り込む。<video> に描けなければ ImageCapture（あれば）を使う。まだ映像が無ければ null */
@@ -314,13 +349,17 @@ export class ScreenSender {
     this.#lastGrabAt = now;
     const key = this.#call.participants.map((p) => p.peer).join(',');
     const force = key !== this.#audienceKey;
+    const diff = frameDiff(this.#lastDiff, data);
+    const peak = framePeakDiff(this.#lastDiff, data);
     const send = shouldSend({
-      diff: frameDiff(this.#lastDiff, data),
-      peak: framePeakDiff(this.#lastDiff, data),
+      diff,
+      peak,
       sinceSentMs: now - this.#lastSentAt,
       force,
+      keepaliveMs: resendAfter(this.#audience().supported, this.#settling),
     });
     if (!send) return minInterval;
+    this.#settling = force || isChanged(diff, peak);
     this.#lastDiff = data;
     this.#audienceKey = key;
 
@@ -343,7 +382,7 @@ export class ScreenSender {
   }
 
   /**
-   * 符号化したフレームを分割して送る。分割数を返す。
+   * 符号化したフレームを分割して送る。送った分割数を返す。途中で打ち切った画像は、短い間隔で再送する（続けて 3 回まで）。
    * 通話の送信（1 本の WebSocket の順に出る）は音声と共有なので、映像のかけらは、送信待ちが上限を超えたら残りを捨てる。
    * 音声（別の送信側）は、ここでは止めない。捨てたフレームは受信側で組み立てられず、次のフレームで取り直す。
    */
@@ -355,7 +394,29 @@ export class ScreenSender {
       this.#call.emit(EVENT_FRAME, c);
       sent += 1;
     }
+    this.#cuts = sent < chunks.length ? this.#cuts + 1 : 0;
+    if (this.#cuts > 0 && this.#cuts <= MAX_CUT_RESENDS) this.#settling = true;
     return sent;
+  }
+
+  #queueNative(frame: ScreenFrame, changed: boolean): void {
+    this.#pendingNative = frame;
+    this.#pendingChanged = changed;
+    // 予約が遅れているときは、取り消していま送り直す
+    if (this.#nativeTimer !== null && this.#nativeNextAt <= this.#now()) {
+      clearTimeout(this.#nativeTimer);
+      this.#nativeTimer = null;
+    }
+    this.#flushNative();
+  }
+
+  /** ネイティブの取得は同じ画面を作り直さないので、再送は最後の 1 枚で行う */
+  #scheduleResend(): void {
+    if (this.#resendTimer !== null) clearTimeout(this.#resendTimer);
+    this.#resendTimer = setTimeout(() => {
+      this.#resendTimer = null;
+      if (this.#lastNative && !this.#pendingNative) this.#queueNative(this.#lastNative, false);
+    }, resendAfter(this.#audience().supported, this.#settling));
   }
 
   #flushNative(): void {
@@ -379,6 +440,7 @@ export class ScreenSender {
     }
     if (!this.#hasAudience()) return;
     try {
+      this.#settling = this.#pendingChanged;
       const chunks = this.#emitFrame(f.data);
       this.#lastSentAt = this.#now();
       this.#audienceKey = this.#call.participants.map((p) => p.peer).join(',');
@@ -392,6 +454,7 @@ export class ScreenSender {
       const changed = next.quality !== this.#tuned.quality || next.scale !== this.#tuned.scale;
       this.#tuned = next;
       if (changed) this.#onTune?.(next);
+      this.#scheduleResend();
     } catch {
       this.stop();
       this.#onStall('send_failed');

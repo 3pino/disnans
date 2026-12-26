@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import CallStreams from './CallStreams.svelte';
 import { LOCAL_VIEW } from '../lib/call/screen/types';
+import { ui } from '../lib/stores/ui.svelte';
 import { fakeScreen, sharer } from '../test-support/screenFake';
 import { reactiveScreen } from '../test-support/reactiveScreen.svelte';
 
@@ -45,6 +46,47 @@ describe('共有されている映像の並び', () => {
     expect(second.textContent).toContain('名前:thirdの画面');
     second.click();
     expect(s.openViewer).toHaveBeenCalledWith('o2');
+  });
+  it('表示している映像（相手・自分）を伝え、画面の外に出たり消えたりしたら伝え直す', async () => {
+    let intersect!: (visible: boolean) => void;
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(cb: IntersectionObserverCallback) { intersect = (visible) => cb([{ isIntersecting: visible } as IntersectionObserverEntry], this as never); }
+      observe() {}
+      disconnect() {}
+    });
+    const handle = { update: vi.fn(), remove: vi.fn() };
+    const s = fakeScreen({ sharers: [sharer('o1')], showVideo: vi.fn(() => handle) });
+    render(s);
+    expect(s.showVideo).toHaveBeenCalledWith({ remote: true, local: false, visible: true });
+    intersect(false);
+    expect(handle.update).toHaveBeenLastCalledWith({ remote: true, local: false, visible: false });
+    await unmount(instance!);
+    instance = undefined;
+    expect(handle.remove).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+  it('全画面・拡大表示・モバイルのパネルに覆われている間は、表示していないと伝える', () => {
+    const nothing = { remote: false, local: false, visible: true };
+    const covers: [() => void, () => void][] = [
+      [() => (ui.lightbox = { kind: 'image' } as never), () => (ui.lightbox = null)],
+      [() => { ui.isMobile = true; ui.panel = { kind: 'timeline', id: 't' } as never; }, () => { ui.isMobile = false; ui.panel = null; }],
+    ];
+    for (const [cover, uncover] of covers) {
+      const update = vi.fn();
+      const el = render(fakeScreen({ sharers: [sharer('o1')], showVideo: vi.fn(() => ({ update, remove: vi.fn() })) }));
+      cover();
+      flushSync();
+      expect(update).toHaveBeenLastCalledWith(nothing);
+      uncover();
+      flushSync();
+      expect(update).toHaveBeenLastCalledWith({ remote: true, local: false, visible: true });
+      void unmount(instance!);
+      instance = undefined;
+      el.remove();
+    }
+    const showVideo = vi.fn(() => ({ update: vi.fn(), remove: vi.fn() }));
+    render(fakeScreen({ sharers: [sharer('o1')], viewerOpen: true, showVideo }));
+    expect(showVideo).toHaveBeenCalledWith(nothing);
   });
   it('ここでは拡大・移動の操作を持たない（ホイール・ダブルタップを受けない）', () => {
     const el = render(fakeScreen({ sharers: [sharer('o1')] }));
