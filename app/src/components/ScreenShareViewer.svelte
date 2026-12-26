@@ -302,7 +302,7 @@
           <video class="screen-viewer-camera-video" use:videoStream={screen.localStream} muted playsinline aria-label="自分のカメラ"></video>
         </div>
       {:else}
-        <p class="muted screen-viewer-wait">映像を待っています</p>
+        <p class="muted screen-viewer-wait">映像の受信待ち</p>
       {/if}
     {/snippet}
   </LightboxView>

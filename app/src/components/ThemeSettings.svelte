@@ -42,7 +42,7 @@
     const priv = e.server?.visibility === 'private';
     const ok = await ui.confirm({
       title: `テーマ「${nameOf(e)}」を削除しますか？`,
-      body: `${priv ? 'あなたのすべてのデバイス' : '全員の一覧'}から消えます。使っていたデバイスでは、テーマなしに戻ります。`,
+      body: `${priv ? 'あなたのすべてのデバイス' : '全員の一覧'}から削除されます。使用していたデバイスでは、テーマなしになります。`,
       okLabel: '削除',
       danger: true,
     });

@@ -74,7 +74,7 @@ impl From<ClientError> for ReadFailure {
     fn from(error: ClientError) -> Self {
         match error {
             ClientError::InvalidDevUser => {
-                Self::invalid_request("開発用のユーザー名が HTTP ヘッダーに使えません")
+                Self::invalid_request("開発用のユーザー名が HTTP ヘッダーに使用できません")
             }
             ClientError::Request(err) => transport_failure(&err, None),
             ClientError::Http {
@@ -204,7 +204,7 @@ impl RestClient {
             ReadFailure::new(
                 Some(status.as_u16()),
                 "bad_response",
-                "サーバーの応答を読めませんでした",
+                "サーバーの応答を読み込めませんでした",
             )
         })
     }
@@ -260,9 +260,9 @@ pub fn shared_path(path: &str) -> Result<String, String> {
     for part in path.split('/') {
         match part {
             "" | "." => {}
-            ".." => return Err(format!("`..` は使えません: {path}")),
+            ".." => return Err(format!("`..` は使用できません: {path}")),
             part if part.contains('\\') => {
-                return Err(format!("`\\` は使えません（区切りは `/`）: {path}"));
+                return Err(format!("`\\` は使用できません（区切りは `/`）: {path}"));
             }
             part => parts.push(part),
         }
@@ -307,7 +307,7 @@ impl SharedDownload {
 
 fn shared_entry(value: Value) -> Result<disnans_shared::SharedEntry, ReadFailure> {
     serde_json::from_value(value)
-        .map_err(|_| ReadFailure::new(None, "bad_response", "サーバーの応答を読めませんでした"))
+        .map_err(|_| ReadFailure::new(None, "bad_response", "サーバーの応答を読み込めませんでした"))
 }
 
 impl RestClient {
@@ -410,7 +410,7 @@ fn send_failure(err: &reqwest::Error, idempotent: bool) -> ReadFailure {
         ReadFailure::new(
             None,
             "unknown_outcome",
-            "結果を確認できませんでした（送信されたかは分かりません）",
+            "サーバーから応答がありません。実行されたかは不明です",
         )
     } else {
         transport_failure(err, None)
@@ -434,7 +434,7 @@ async fn write_response(response: reqwest::Response) -> Result<Value, ReadFailur
         ReadFailure::new(
             Some(status.as_u16()),
             "bad_response",
-            "サーバーの応答を読めませんでした",
+            "サーバーの応答を読み込めませんでした",
         )
     })
 }
@@ -746,11 +746,14 @@ impl RestClient {
     ///
     /// 送信のたびに `progress(loaded, total)` を呼ぶ（`loaded` は送信ストリームに渡したバイト数）。
     /// `abort` が中止されると `aborted` で終わる。自動リトライはしない。全体の時間制限は無い。
+    /// `client_id` names this upload: a server that knows it answers a repeat with the file it
+    /// already stored.
     pub async fn upload_file(
         &self,
         data: Arc<Vec<u8>>,
         file_name: &str,
         mime: &str,
+        client_id: Option<&str>,
         progress: Arc<dyn Fn(u64, u64) + Send + Sync>,
         abort: UploadAbortRegistration,
     ) -> Result<Value, ReadFailure> {
@@ -775,8 +778,12 @@ impl RestClient {
             progress(loaded, total);
             Ok::<Vec<u8>, std::io::Error>(chunk)
         });
+        let path = match client_id {
+            Some(id) => format!("/api/files?client_id={}", encode_path_segment(id)),
+            None => "/api/files".to_owned(),
+        };
         let request = self
-            .upload_request(reqwest::Method::POST, "/api/files")
+            .upload_request(reqwest::Method::POST, &path)
             .header(reqwest::header::CONTENT_TYPE, multipart.content_type)
             .header(reqwest::header::CONTENT_LENGTH, total.to_string())
             .body(reqwest::Body::wrap_stream(body));
@@ -785,6 +792,17 @@ impl RestClient {
             Ok(Err(err)) => Err(send_failure(&err, false)),
             Ok(Ok(response)) => write_response(response).await,
         }
+    }
+
+    /// Takes back a send that has no answer (`POST /api/messages/cancel`). `posted` says whether it had
+    /// been posted; when it had not, the server never posts it, so it can be repeated.
+    pub async fn cancel_send(&self, client_id: &str) -> Result<Value, ReadFailure> {
+        send_write(
+            self.write_request(reqwest::Method::POST, "/api/messages/cancel")
+                .json(&serde_json::json!({ "client_id": client_id })),
+            true,
+        )
+        .await
     }
 
     /// プラグインを配布・更新する（`POST /api/plugins`）。`files` は `data` の範囲を順に並べたもの。

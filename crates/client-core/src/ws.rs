@@ -1,7 +1,8 @@
 //! WebSocket chat client (crate feature `ws`).
 //!
 //! * [`ChatConnection`] is one connection for sending messages and reading events. Sends are
-//!   confirmed by `client_id` and are never retried automatically.
+//!   confirmed by `client_id` and are never retried automatically. A caller that sends one again
+//!   sets [`SendRequest::resend`].
 //! * [`ChatWatch`] is a long-lived subscription that reconnects with backoff.
 //! * [`ChatSession`] is the same reconnecting subscription, plus sending through [`SessionSender`]
 //!   over the same connection. Use it when one client both reads and sends.
@@ -27,8 +28,8 @@ use std::{
     time::Duration,
 };
 
-use disnans_shared::ClientEvent;
 use disnans_shared::limits::MAX_BODY_CHARS;
+use disnans_shared::{ClientEvent, HelloFeatures};
 /// Shared wire types, re-exported so callers do not need a direct `disnans-shared` dependency.
 pub use disnans_shared::{Message, ServerEvent, User};
 use futures_util::{SinkExt, StreamExt};
@@ -69,10 +70,11 @@ const LAGGED: &str = "lagged";
 const COMMAND_QUEUE: usize = 64;
 /// Upper bound on a single frame write. A write that takes longer means the socket is stuck.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
-const NOT_CONNECTED: &str = "接続していないため送信しませんでした";
-const IDLE_REASON: &str = "無通信が続いたため送信しませんでした。接続し直してください";
+/// Why a connection was replaced after it left a send and then a ping unanswered
+const NO_ANSWER: &str = "応答がありません";
+const NOT_CONNECTED: &str = "未接続のため送信できませんでした";
 const DUPLICATE_ID: &str = "同じ client_id の送信が確認待ちのため送信しませんでした";
-const SESSION_ENDED: &str = "セッションが終了しているため送信しませんでした";
+const NO_DEDUP: &str = "サーバーが重複を判定しないため再送しませんでした";
 /// A connection that lived at least this long resets the backoff.
 const STABLE_CONNECTION: Duration = Duration::from_secs(30);
 
@@ -162,14 +164,34 @@ pub enum SendOutcome {
         code: String,
         message: String,
     },
-    /// The outcome is unknown: the message may or may not have been committed. Do not resend it
-    /// automatically; show the user the outcome and let them decide.
+    /// The outcome is unknown: the message may or may not have been committed. Send it again
+    /// only with [`SendRequest::resend`], so that it cannot be posted twice.
     Unknown {
         client_id: String,
         reason: UnknownReason,
     },
-    /// Refused before anything was written (empty, too long, or the connection is unusable).
-    NotSent { reason: String },
+    /// Refused before anything was written. `offline`: only because there is no connection to
+    /// write it to now (for a resend, none to a server that recognizes it), so sending it later
+    /// is right. Otherwise the request itself is refused (empty, too long).
+    NotSent { reason: String, offline: bool },
+}
+
+impl SendOutcome {
+    /// The request itself is refused.
+    fn invalid(reason: String) -> Self {
+        Self::NotSent {
+            reason,
+            offline: false,
+        }
+    }
+
+    /// There is no connection to write it to.
+    fn offline(reason: &str) -> Self {
+        Self::NotSent {
+            reason: reason.to_owned(),
+            offline: true,
+        }
+    }
 }
 
 /// Result of [`ChatConnection::react`].
@@ -210,6 +232,7 @@ pub struct ChatConnection {
     socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
     me: User,
     users: Vec<User>,
+    features: HelloFeatures,
     idle_timeout: Duration,
     /// Last time this side wrote a frame (messages or pongs). The server closes a connection that
     /// has been silent from the client side for its idle timeout, so sends are refused past that.
@@ -234,14 +257,16 @@ impl ChatConnection {
             Ok(Ok((socket, _response))) => socket,
             Ok(Err(err)) => return Err(map_connect_error(err)),
         };
-        let (me, users) = match timeout(opts.hello_timeout, wait_for_hello(&mut socket)).await {
-            Err(_) => return Err(WsError::Timeout),
-            Ok(result) => result?,
-        };
+        let (me, users, features) =
+            match timeout(opts.hello_timeout, wait_for_hello(&mut socket)).await {
+                Err(_) => return Err(WsError::Timeout),
+                Ok(result) => result?,
+            };
         Ok(Self {
             socket,
             me,
             users,
+            features,
             idle_timeout: opts.idle_timeout,
             last_sent: TokioInstant::now(),
             sendable: true,
@@ -256,6 +281,11 @@ impl ChatConnection {
     /// All users, from `hello`.
     pub fn users(&self) -> &[User] {
         &self.users
+    }
+
+    /// Whether this server answers a resent `client_id` instead of posting it again, from `hello`.
+    pub fn dedupes_client_id(&self) -> bool {
+        self.features.dedupes_client_id
     }
 
     /// Send one message to the main chat (no attachments, no reply), with a new
@@ -303,28 +333,25 @@ impl ChatConnection {
     ) -> SendOutcome {
         let request = &request;
         if let Err(reason) = validate_send(client_id, request) {
-            return SendOutcome::NotSent { reason };
+            return SendOutcome::invalid(reason);
         }
         if !self.sendable {
-            return SendOutcome::NotSent {
-                reason: "接続が切れているため送信できません".into(),
-            };
+            return SendOutcome::offline(NOT_CONNECTED);
         }
         if self.last_sent.elapsed() >= self.idle_timeout {
             // Not read for too long, so the server has likely dropped the connection. Nothing has
             // been written, so refusing is safe.
-            return SendOutcome::NotSent {
-                reason: "無通信が続いたため送信しませんでした。接続し直してください".into(),
-            };
+            return SendOutcome::offline(NOT_CONNECTED);
+        }
+        if request.resend && !self.features.dedupes_client_id {
+            return SendOutcome::offline(NO_DEDUP);
         }
 
         let client_id = client_id.to_owned();
         let text = match send_frame(&client_id, request) {
             Ok(text) => text,
             Err(err) => {
-                return SendOutcome::NotSent {
-                    reason: format!("送信データを作れません: {err}"),
-                };
+                return SendOutcome::invalid(format!("送信データを作成できません: {err}"));
             }
         };
 
@@ -434,7 +461,7 @@ impl ChatConnection {
         }
         if self.last_sent.elapsed() >= self.idle_timeout {
             return ReactOutcome::NotSent {
-                reason: IDLE_REASON.into(),
+                reason: NOT_CONNECTED.into(),
             };
         }
         let event = if add {
@@ -452,7 +479,7 @@ impl ChatConnection {
             Ok(text) => text,
             Err(err) => {
                 return ReactOutcome::NotSent {
-                    reason: format!("送信データを作れません: {err}"),
+                    reason: format!("送信データを作成できません: {err}"),
                 };
             }
         };
@@ -603,7 +630,7 @@ fn client_config() -> WebSocketConfig {
 
 async fn wait_for_hello(
     socket: &mut WebSocketStream<MaybeTlsStream<TcpStream>>,
-) -> Result<(User, Vec<User>), WsError> {
+) -> Result<(User, Vec<User>, HelloFeatures), WsError> {
     loop {
         match socket.next().await {
             None => {
@@ -623,7 +650,8 @@ async fn wait_for_hello(
                 if let Ok(ServerEvent::Hello { me, users }) =
                     serde_json::from_str::<ServerEvent>(text.as_str())
                 {
-                    return Ok((me, users));
+                    let features = serde_json::from_str(text.as_str()).unwrap_or_default();
+                    return Ok((me, users, features));
                 }
             }
             Some(Ok(WsMessage::Ping(_))) => {
@@ -681,12 +709,13 @@ pub enum WatchItem {
     /// A reconnect attempt is starting. `attempt` counts from 1 within one outage and restarts
     /// when a connection is up. Informational only: [`ChatWatch`] does not return it.
     Connecting { attempt: u32 },
-    /// A connection is ready (the first one, or after a reconnect). `users` is the list from
-    /// `hello` on that connection.
+    /// A connection is ready (the first one, or after a reconnect). `users` and
+    /// `dedupes_client_id` are from `hello` on that connection.
     Connected {
         generation: u64,
         me: User,
         users: Vec<User>,
+        dedupes_client_id: bool,
     },
     /// A server event from this generation's connection. In a [`ChatSession`] this includes the
     /// `message.created` that confirms one of its own sends, and the `error` events for them.
@@ -755,8 +784,11 @@ impl ChatWatch {
 ///   connection (`Confirmed`), or by an `error` with its own `client_id` (`Rejected` for the
 ///   allowlisted codes, `Unknown` otherwise). Errors for other IDs, and errors without an ID, do
 ///   not settle it; such a send ends as `Unknown { Timeout }` at its `ack_timeout`.
+/// - After such a timeout the server is pinged, and the connection is replaced unless an event
+///   arrives within a few seconds: one that died without closing would take the next send too.
 /// - If the connection ends before the send is settled, it is `Unknown { Disconnected }`. Sends
-///   are never retried automatically, even after reconnecting.
+///   are never retried automatically, even after reconnecting; a caller that sends one again
+///   sets [`SendRequest::resend`], and it is written only to a server that recognizes it.
 /// - Sends may run concurrently. Each `client_id` is independent; a `client_id` that is already
 ///   waiting for its acknowledgement is refused with `NotSent`.
 /// - Every server event is delivered through `next()`, including the confirmations of this
@@ -871,6 +903,9 @@ pub struct SendRequest {
     /// Reply target (a message in the main chat).
     pub reply_to: Option<String>,
     pub silent: bool,
+    /// The message may already have reached a server under this `client_id`: write it only to a
+    /// server that recognizes it, and refuse it (`NotSent { offline: true }`) otherwise. Not sent.
+    pub resend: bool,
 }
 
 /// Why [`SessionSender::emit`] did not deliver an event.
@@ -888,7 +923,7 @@ pub enum EmitError {
 impl fmt::Display for EmitError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotConnected => write!(f, "接続していないため送信しませんでした"),
+            Self::NotConnected => write!(f, "{NOT_CONNECTED}"),
             Self::WriteFailed => write!(f, "送信に失敗したか、結果が不明です"),
             Self::SendNotAllowed => {
                 write!(f, "message.send は send_request で送ってください")
@@ -933,7 +968,7 @@ impl SessionSender {
         ack_timeout: Duration,
     ) -> SendOutcome {
         if let Err(reason) = validate_send(client_id, &request) {
-            return SendOutcome::NotSent { reason };
+            return SendOutcome::invalid(reason);
         }
         let (reply, outcome) = oneshot::channel();
         let command = Command::Send(Outgoing {
@@ -943,9 +978,7 @@ impl SessionSender {
             reply,
         });
         if self.commands.send(command).await.is_err() {
-            return SendOutcome::NotSent {
-                reason: SESSION_ENDED.into(),
-            };
+            return SendOutcome::offline(NOT_CONNECTED);
         }
         // The task dropped the request without answering it (it was aborted): the outcome is
         // not known, so report Unknown rather than claim it was not sent.
@@ -1021,6 +1054,7 @@ fn connected(generation: u64, conn: &ChatConnection) -> WatchItem {
         generation,
         me: conn.me.clone(),
         users: conn.users.clone(),
+        dedupes_client_id: conn.features.dedupes_client_id,
     }
 }
 
@@ -1057,6 +1091,8 @@ async fn run_session(mut link: Link, first: ChatConnection) {
 /// when this returns is settled, and the connection is dropped before any backoff starts.
 async fn pump(mut conn: ChatConnection, link: &mut Link, generation: u64) -> Pumped {
     let mut pending = Pending::new();
+    // Set while a connection that left a send unanswered is asked whether it is alive
+    let mut probe: Option<TokioInstant> = None;
     let outcome = loop {
         let expiry = pending.values().map(|send| send.deadline).min();
         tokio::select! {
@@ -1066,9 +1102,23 @@ async fn pump(mut conn: ChatConnection, link: &mut Link, generation: u64) -> Pum
                     break Pumped::Ended(reason);
                 }
             }
-            _ = wait_until(expiry) => expire(&mut pending, TokioInstant::now()),
+            _ = wait_until(expiry) => {
+                // It may be dead without having closed: then a send written to it again, or a new
+                // one, would go nowhere. Ask, and replace it unless something arrives.
+                if expire(&mut pending, TokioInstant::now()) && probe.is_none() {
+                    let (reply, _) = oneshot::channel();
+                    if let Err(reason) = emit_frame(&mut conn, ClientEvent::Ping, reply).await {
+                        break Pumped::Ended(reason);
+                    }
+                    probe = Some(TokioInstant::now() + link.tuning.probe_timeout);
+                }
+            }
+            _ = wait_until(probe) => break Pumped::Ended(NO_ANSWER.into()),
             result = conn.next_event() => match result {
-                Ok(event) => route(&link.shared, generation, &mut pending, event),
+                Ok(event) => {
+                    probe = None;
+                    route(&link.shared, generation, &mut pending, event);
+                }
                 Err(Disconnected { reason }) => break Pumped::Ended(reason),
             },
         }
@@ -1128,13 +1178,18 @@ async fn start_send(
         return Ok(());
     }
     if conn.last_sent.elapsed() >= conn.idle_timeout {
-        refuse_send(outgoing, IDLE_REASON);
+        refuse_send(outgoing, NOT_CONNECTED);
+        return Ok(());
+    }
+    if outgoing.request.resend && !conn.features.dedupes_client_id {
+        refuse_send(outgoing, NO_DEDUP);
         return Ok(());
     }
     let text = match send_frame(&outgoing.client_id, &outgoing.request) {
         Ok(text) => text,
         Err(err) => {
-            refuse_send(outgoing, &format!("送信データを作れません: {err}"));
+            let reason = format!("送信データを作成できません: {err}");
+            let _ = outgoing.reply.send(SendOutcome::invalid(reason));
             return Ok(());
         }
     };
@@ -1251,16 +1306,18 @@ fn route(shared: &Shared, generation: u64, pending: &mut Pending, event: ServerE
     }
 }
 
-/// Answer every pending send whose acknowledgement deadline has passed.
-fn expire(pending: &mut Pending, now: TokioInstant) {
+/// Answer every pending send whose acknowledgement deadline has passed. True when there was one.
+fn expire(pending: &mut Pending, now: TokioInstant) -> bool {
     let due: Vec<String> = pending
         .iter()
         .filter(|(_, send)| send.deadline <= now)
         .map(|(client_id, _)| client_id.clone())
         .collect();
+    let any = !due.is_empty();
     for client_id in due {
         settle_one(pending, &client_id, UnknownReason::Timeout);
     }
+    any
 }
 
 fn settle_one(pending: &mut Pending, client_id: &str, reason: UnknownReason) {
@@ -1273,10 +1330,9 @@ fn settle_with(pending: &mut Pending, client_id: &str, outcome: SendOutcome) {
     }
 }
 
+/// Refuses a send for want of a connection that can take it now.
 fn refuse_send(outgoing: Outgoing, reason: &str) {
-    let _ = outgoing.reply.send(SendOutcome::NotSent {
-        reason: reason.to_owned(),
-    });
+    let _ = outgoing.reply.send(SendOutcome::offline(reason));
 }
 
 /// Refuse a command without writing anything.
@@ -1365,6 +1421,8 @@ struct Tuning {
     /// A connection that lived at least this long resets the backoff.
     stable_after: Duration,
     queue_capacity: usize,
+    /// How long a connection that left a send unanswered has to show that it is alive
+    probe_timeout: Duration,
 }
 
 impl Tuning {
@@ -1373,6 +1431,7 @@ impl Tuning {
         backoff_max: Duration::from_secs(30),
         stable_after: STABLE_CONNECTION,
         queue_capacity: 256,
+        probe_timeout: Duration::from_secs(5),
     };
 }
 

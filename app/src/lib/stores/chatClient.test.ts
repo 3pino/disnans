@@ -244,17 +244,24 @@ describe('chat over Rust: sending', () => {
     expect(chat.sends.map((d) => d.clientId)).toEqual([clientId, clientId]);
   });
 
-  it('notSent shows the reason from Rust, and the default text only when there is none', async () => {
+  it('a send refused for what it is shows the reason from Rust, when there is one', async () => {
     chat.respond = () => ({ outcome: 'notSent', reason: '本文が空です' });
     sendText('hi');
     await flush();
-    expect(toastTexts().some((t) => t.includes('本文が空です'))).toBe(true);
-    expect(toastTexts().some((t) => t.includes('サーバーに接続していない'))).toBe(false);
+    expect(toastTexts()).toContain('送信できませんでした: 本文が空です');
 
     chat.respond = () => ({ outcome: 'notSent', reason: '' });
     sendText('again');
     await flush();
-    expect(toastTexts().some((t) => t.includes('サーバーに接続していないため送れませんでした'))).toBe(true);
+    expect(toastTexts()).toContain('送信できませんでした');
+  });
+
+  it('a send there is no connection for stays "sending", without a toast', async () => {
+    chat.respond = () => ({ outcome: 'notSent', reason: 'offline', offline: true });
+    sendText('hi');
+    await flush();
+    expect(pendingOf()[0]).toMatchObject({ failed: false, unknown: false, sent: false });
+    expect(toastTexts()).toEqual([]);
   });
 
   it('a send that the bridge could not report is unknown and not retried', async () => {
@@ -267,7 +274,7 @@ describe('chat over Rust: sending', () => {
     expect(chat.sends).toHaveLength(1);
   });
 
-  it('notSent is a failed placeholder that can be retried', async () => {
+  it('a send refused before it was written can be retried', async () => {
     sendText('hi');
     await flush();
     const clientId = pendingOf()[0].client_id;
@@ -382,30 +389,22 @@ describe('chat over Rust: start and reconnect', () => {
       expect(FakeSocket.instances).toHaveLength(0);
     });
 
-    it('a failed chat_emit shows a toast and is not resent', async () => {
-      chat.emitError = { code: 'not_connected', message: 'x' };
-      const m = client.timeline().messages[0];
-      client.deleteMessage(m);
-      await flush();
-      expect(chat.emits).toHaveLength(1);
-      expect(ui.toasts.at(-1)?.text).toContain('接続中ではないため送れませんでした');
-      expect(ui.toasts.at(-1)?.kind).toBe('error');
+    it('an operation that may not have gone is not reported at once: it is written again later', async () => {
+      for (const error of [{ code: 'not_connected', message: 'x' }, { code: 'write_failed', message: 'x' }, new Error('ipc broke')]) {
+        chat.emitError = error;
+        client.deleteMessage(client.timeline().messages[0]);
+        await flush();
+      }
+      expect(toastTexts()).toEqual([]);
     });
 
-    it('write_failed is shown as unknown (never retried automatically)', async () => {
-      chat.emitError = { code: 'write_failed', message: 'x' };
-      client.toggleReaction(client.timeline().messages[0], '👍');
-      await flush();
-      expect(chat.emits).toHaveLength(1);
-      expect(ui.toasts.at(-1)?.text).toContain('送信できたか確認できません');
-    });
-
-    it('an unknown error shape is treated as write_failed (not success, not retried)', async () => {
-      chat.emitError = new Error('ipc broke');
+    it('an operation that cannot go from here shows a toast', async () => {
+      chat.emitError = { code: 'send_not_allowed', message: 'x' };
       client.deleteMessage(client.timeline().messages[0]);
       await flush();
       expect(chat.emits).toHaveLength(1);
-      expect(ui.toasts.at(-1)?.text).toContain('送信できたか確認できません');
+      expect(ui.toasts.at(-1)?.text).toBe('この操作はここからは実行できません');
+      expect(ui.toasts.at(-1)?.kind).toBe('error');
     });
   });
 
@@ -616,7 +615,7 @@ describe('chat over Rust: plugin and session emits while disconnected (S3)', () 
     client.send({ type: 'plugin.emit', plugin: 'p', name: 'n', payload: null });
     await flush();
     expect(chat.emits).toHaveLength(1);
-    expect(ui.toasts.at(-1)?.text).toContain('接続中ではないため送れませんでした');
+    expect(ui.toasts.at(-1)?.text).toBe('送信できませんでした');
     expect(ui.toasts.at(-1)?.kind).toBe('error');
 
     // つながり直しても、前の plugin.emit は送られない
@@ -640,11 +639,11 @@ describe('chat over Rust: plugin and session emits while disconnected (S3)', () 
     expect(FakeSocket.instances).toHaveLength(0);
   });
 
-  it('a write_failed plugin.emit is shown as unknown text, still one send only', async () => {
+  it('a write_failed plugin.emit may have gone: nothing is shown, still one send only', async () => {
     chat.emitError = { code: 'write_failed', message: '書けませんでした' };
     client.send({ type: 'plugin.emit', plugin: 'p', name: 'n', payload: null });
     await flush();
     expect(chat.emits).toHaveLength(1);
-    expect(ui.toasts.length).toBeGreaterThan(0);
+    expect(ui.toasts).toEqual([]);
   });
 });

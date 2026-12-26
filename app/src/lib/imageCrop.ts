@@ -287,7 +287,7 @@ export async function prepareUpload(file: File, crop: CropRect | null): Promise<
     // WebP を作れなければ（blob の形式が違えば）、PNG か JPEG にする
     const webp = await encodeAs(s, 'image/webp');
     const blob = webp ?? (await s.encode(outputMime(false, alpha), QUALITY));
-    if (!blob) throw new AppError('画像を切り抜けませんでした');
+    if (!blob) throw new AppError('画像を切り抜きできませんでした');
     const mime = blob.type || outputMime(false, alpha);
     return new File([blob], outputName(file.name, mime), {
       type: mime,

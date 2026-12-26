@@ -50,7 +50,7 @@
     } catch (e) {
       console.error('could not build the screen preview', commandErrorForLog(e));
       preview = null;
-      previewError = 'プレビューを作れませんでした';
+      previewError = 'プレビューを作成できませんでした';
     }
   }
 
@@ -71,7 +71,7 @@
       console.error('could not take the screen snapshot', commandErrorForLog(e));
       shot = null;
       preview = null;
-      previewError = 'この環境では画面のプレビューを撮れません';
+      previewError = 'この環境では画面のプレビューを撮影できません';
     } finally {
       if (my === shotSeq) previewing = false;
     }
@@ -114,7 +114,7 @@
   {#if snapshot}
     <SettingRow name="プレビュー">
       {#snippet control()}
-        <Button onclick={() => void takePreview()} disabled={previewing} icon={RefreshCw}>{previewing ? '撮っています…' : preview ? '撮り直す' : 'プレビューを撮る'}</Button>
+        <Button onclick={() => void takePreview()} disabled={previewing} icon={RefreshCw}>{previewing ? '撮影中' : preview ? '再撮影' : 'プレビューを撮影'}</Button>
       {/snippet}
     </SettingRow>
     {#if previewError}

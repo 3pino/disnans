@@ -53,7 +53,7 @@ export function encodeFrame(cv: EncodeCanvas, source: unknown, w: number, h: num
   cv.width = w;
   cv.height = h;
   const ctx = cv.getContext('2d');
-  if (!ctx) throw new AppError('canvas を使えません');
+  if (!ctx) throw new AppError('canvas を使用できません');
   ctx.drawImage(source, 0, 0, w, h);
   const url = cv.toDataURL('image/jpeg', o.quality);
   const b64 = url.slice(url.indexOf(',') + 1);

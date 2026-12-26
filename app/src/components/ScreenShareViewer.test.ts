@@ -131,9 +131,9 @@ describe('共有の全画面の表示', () => {
     expect(s.closeViewer).toHaveBeenCalled();
   });
 
-  it('映像がまだ無いときは「映像を待っています」、拡大は押せない', () => {
+  it('映像がまだ無いときは「映像の受信待ち」、拡大は押せない', () => {
     const el = render({ screen: fakeScreen({ sharers: [sharer('pa', { dataUrl: null })], viewerOpen: true }), nameOf });
-    expect(el.textContent).toContain('映像を待っています');
+    expect(el.textContent).toContain('映像の受信待ち');
     expect(btn(el, '小窓で見る')?.disabled ?? true).toBe(true);
     expect(stageOf(el)).toBeNull();
   });

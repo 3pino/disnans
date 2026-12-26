@@ -122,7 +122,7 @@ class NativeCallService : Service() {
       return NotificationCompat.Builder(context, CHANNEL)
         .setSmallIcon(R.drawable.disnans_notification)
         .setContentTitle("通話")
-        .setContentText("準備しています")
+        .setContentText("準備中")
         .setOngoing(true)
         .setOnlyAlertOnce(true)
         .setSilent(true)
@@ -303,7 +303,7 @@ class NativeCallService : Service() {
     val lock = try {
       ForegroundSupport.newPartialWakeLock(pm, TAG_LOCK)
     } catch (_: Exception) {
-      return diagWake("起動の保持を作れませんでした")
+      return diagWake("起動の保持を作成できませんでした")
     }
     try {
       lock.acquire(LOCK_MS)

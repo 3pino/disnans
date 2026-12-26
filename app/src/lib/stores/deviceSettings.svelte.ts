@@ -185,7 +185,7 @@ export class DeviceSettings {
       this.settle(view);
       this.notify();
     } catch (e) {
-      reportSettingsError(`デバイスの設定を読めませんでした: ${errorText(e)}`);
+      reportSettingsError(`デバイスの設定を読み込めませんでした: ${errorText(e)}`);
     } finally {
       this.ready = true;
     }
@@ -210,7 +210,7 @@ export class DeviceSettings {
       this.notify();
     } catch (e) {
       if (opts.quiet) console.warn('could not read the device settings', commandErrorForLog(e));
-      else reportSettingsError(`デバイスの設定を読めませんでした: ${errorText(e)}`);
+      else reportSettingsError(`デバイスの設定を読み込めませんでした: ${errorText(e)}`);
     }
   }
 

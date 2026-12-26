@@ -62,12 +62,12 @@ describe('取得のエラー', () => {
   });
 
   it('toSnapshotError: ネイティブの理由はそのまま、Tauri の英語のエラーは利用者向けに言い換える', () => {
-    expect(toSnapshotError({ message: '画面を撮れませんでした（PixelCopy が失敗: 時間切れ (ERROR_TIMEOUT)）' }).message).toBe(
-      '画面を撮れませんでした（PixelCopy が失敗: 時間切れ (ERROR_TIMEOUT)）',
+    expect(toSnapshotError({ message: '画面を撮影できませんでした: PixelCopy が失敗: 時間切れ (ERROR_TIMEOUT)' }).message).toBe(
+      '画面を撮影できませんでした: PixelCopy が失敗: 時間切れ (ERROR_TIMEOUT)',
     );
     expect(toSnapshotError('screen.snapshot not allowed. Command not found').message).toMatch(/^この版のアプリは画面の静止画に対応していません/);
     expect(toSnapshotError({ message: 'No command snapshot found for plugin dev.disnans.screen.ScreenPlugin' }).message).toMatch(/アプリを更新/);
-    expect(toSnapshotError(new Error('boom')).message).toBe('画面を撮れませんでした（boom）');
+    expect(toSnapshotError(new Error('boom')).message).toBe('画面を撮影できませんでした: boom');
   });
 });
 

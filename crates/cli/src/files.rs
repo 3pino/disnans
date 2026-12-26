@@ -152,7 +152,7 @@ pub async fn get(
         }
         if dest.exists() && !args.force {
             return Err(usage(format!(
-                "{} が既にあります。上書きするなら --force を付けてください",
+                "{} が既にあります。上書きする場合は --force を指定してください",
                 dest.display()
             )));
         }
@@ -215,7 +215,7 @@ async fn write_download(
 
 async fn put(client: RestClient, args: FilesPutArgs) -> Result<String, CliError> {
     let meta = std::fs::metadata(&args.local)
-        .map_err(|e| usage(format!("{} を読めません: {e}", args.local.display())))?;
+        .map_err(|e| usage(format!("{} を読み込めません: {e}", args.local.display())))?;
     if !meta.is_file() {
         return Err(usage(format!(
             "{} はファイルではありません",
@@ -244,7 +244,7 @@ async fn put(client: RestClient, args: FilesPutArgs) -> Result<String, CliError>
         }
         if !args.force {
             return Err(usage(format!(
-                "`{path}` が既にあります。上書きするなら --force を付けてください"
+                "`{path}` が既にあります。上書きする場合は --force を指定してください"
             )));
         }
     }
@@ -283,7 +283,7 @@ async fn rm(client: RestClient, args: FilesRmArgs) -> Result<String, CliError> {
         None => return Err(not_found(&path)),
         Some(e) if e.kind == SharedKind::Dir && !args.recursive => {
             return Err(usage(format!(
-                "`{path}` はフォルダです。フォルダごと削除するには -r を付けてください"
+                "`{path}` はフォルダです。フォルダごと削除するには -r を指定してください"
             )));
         }
         Some(_) => {}
@@ -313,7 +313,7 @@ async fn op(client: RestClient, args: FilesMoveArgs, is_move: bool) -> Result<St
     };
     let entry = client.shared_op(&request).await.map_err(|mut e| {
         if e.code == "exists" {
-            e.message = format!("{}（上書きするなら --force を付けてください）", e.message);
+            e.message = format!("{}。上書きする場合は --force を指定してください", e.message);
         }
         api(e)
     })?;

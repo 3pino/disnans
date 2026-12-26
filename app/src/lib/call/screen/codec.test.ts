@@ -102,6 +102,6 @@ describe('encodeFrame', () => {
 
   it('canvas の文脈が取れなければ、例外（送らない）', () => {
     const { cv } = fakeCanvas({ images: {}, ctxNull: true });
-    expect(() => encodeFrame(cv, {}, 1, 1, { quality: 0.5 })).toThrow('canvas を使えません');
+    expect(() => encodeFrame(cv, {}, 1, 1, { quality: 0.5 })).toThrow('canvas を使用できません');
   });
 });

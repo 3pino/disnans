@@ -96,7 +96,7 @@ describe('ui.statusLine', () => {
     expect(a.textContent).toBe('最新です');
     expect(a.firstElementChild?.getAttribute('width')).toBe('15');
     expect(ui.statusLine().className).toBe('status-line');
-    expect(ui.statusLine({ busy: true, icon: 'puzzle' }).firstElementChild?.getAttribute('class')).toContain('spin');
+    expect(ui.statusLine({ busy: true, icon: 'puzzle' }).firstElementChild?.querySelector('.spin')).not.toBeNull();
     expect(ui.statusLine({ children: '<i>x</i>' }).querySelector('i')).toBeNull();
     invalidArg(() => ui.statusLine({ kind: 'fancy' } as never));
   });

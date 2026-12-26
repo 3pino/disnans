@@ -131,7 +131,7 @@ describe('プレビュー', () => {
     });
     const el = render({ settings: port(), snapshot });
     takeButton(el).click();
-    await vi.waitFor(() => expect(el.textContent).toContain('この環境では画面のプレビューを撮れません'));
+    await vi.waitFor(() => expect(el.textContent).toContain('この環境では画面のプレビューを撮影できません'));
     expect(el.textContent).not.toContain('secret detail');
     instance = undefined;
     target?.remove();

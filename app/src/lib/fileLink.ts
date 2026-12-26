@@ -110,7 +110,7 @@ export function fileLinkView(
 export function attachmentNameError(name: string): string | null {
   const t = name.trim();
   if (t === '') return '名前を入力してください';
-  if (/[/\\[\]|\r\n]/.test(t)) return '名前に / \\ [ ] | と改行は使えません';
+  if (/[/\\[\]|\r\n]/.test(t)) return '名前に / \\ [ ] | と改行は使用できません';
   return null;
 }
 

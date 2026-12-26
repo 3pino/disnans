@@ -216,7 +216,7 @@ describe('DeviceSettings（Tauri: サーバーのデバイスの設定）', () =
     const s = new DeviceSettings(deps({ api }).d);
     await s.start();
     expect(s.ready).toBe(true);
-    expect(reported[0]).toContain('デバイスの設定を読めませんでした');
+    expect(reported[0]).toContain('デバイスの設定を読み込めませんでした');
     setSettingsErrorHandler((t) => console.error(t));
   });
 
@@ -277,7 +277,7 @@ describe('DeviceSettings（Tauri: サーバーのデバイスの設定）', () =
     api.read.mockRejectedValueOnce(new Error('オフライン'));
     t = 12_000;
     await s.refresh();
-    expect(reported[0]).toContain('デバイスの設定を読めませんでした');
+    expect(reported[0]).toContain('デバイスの設定を読み込めませんでした');
     warn.mockRestore();
     setSettingsErrorHandler((x) => console.error(x));
   });

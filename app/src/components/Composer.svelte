@@ -32,7 +32,7 @@
   import { uploadFile } from '../lib/api';
   import { discardUpload } from '../lib/transport/files';
   import { ComposerAttachments, type StagedItem } from '../lib/composerAttachments.svelte';
-  import { composerHandoff } from '../lib/updateRestart/handoff.svelte';
+  import { composerHandoff, type ComposerKeep, type StashedFile } from '../lib/updateRestart/handoff.svelte';
   import { fileStash } from '../lib/updateRestart/stash';
   import { sharedIndex } from '../lib/stores/sharedIndex.svelte';
   import { shareInbox } from '../lib/stores/shareInbox.svelte';
@@ -53,7 +53,8 @@
   /** 添付（アップロードの途中・できた・失敗）。できたものは本文に埋め込まれる（lib/composerAttachments） */
   const attach = new ComposerAttachments({
     prepare: prepareUpload,
-    upload: (file, onProgress) => uploadFile(file, onProgress),
+    upload: (file, onProgress, clientId) => uploadFile(file, onProgress, clientId),
+    repeatable: () => client.uploadsRepeatable,
     // 投稿前の添付を取り消す（本人の、本文に無いものだけ。消せなくても、24 時間後には掃除で消える）
     discard: (att) =>
       discardUpload(att.id).catch((e: unknown) => {
@@ -113,7 +114,7 @@
       if (shareInbox.files.length > 0 || shareInbox.text !== '') throw new Error('未処理の共有データがあります');
       const target = draftTarget;
       if (!target || !input) {
-        if (loadedDraft?.identity === draftIdentity && loadedDraft.failed) throw new Error('下書きを読み込めていません');
+        if (loadedDraft?.identity === draftIdentity && loadedDraft.failed) throw new Error('下書きを読み込めません');
         return;
       }
       const result = await saveDraftAt(target, input.getRawBody(), desktopShared);
@@ -135,17 +136,41 @@
     get busy() {
       return attach.uploading || running;
     },
+    get files() {
+      return attach.items.map((s) => `${s.key} ${s.stashed} ${!!s.attachment}`).join();
+    },
     async save() {
       const files = await attach.putAside(UPLOAD_WAIT_MS, STASH_WAIT_MS).catch((e: unknown) => {
         // The update is called off: say what stands in its way
         ui.toast('添付できていないファイルがあるため更新できません', 'error');
         throw e;
       });
-      const draft = await saveDraftNow();
-      return { ...(draft === null ? {} : { draft }), ...(files.length > 0 ? { files } : {}) };
+      return composerKeep(await saveDraftNow(), files);
     },
+    snapshot: async () => composerKeep(await draftNotStored(), attach.written()),
     interrupt: () => attach.interrupt(),
   }));
+
+  const composerKeep = (draft: string | null, files: StashedFile[]): ComposerKeep => ({
+    ...(draft === null ? {} : { draft }),
+    ...(files.length > 0 ? { files } : {}),
+  });
+
+  /**
+   * For while the app is in the background: the draft is saved as it is typed, and is not written then, when this
+   * window's text may be the older one (another client can share the draft). The text only when what is stored differs
+   */
+  async function draftNotStored(): Promise<string | null> {
+    await draftLoadPromise;
+    const target = draftTarget;
+    if (!target || !input) return null;
+    const body = input.getRawBody();
+    if (body.trim() === '') return null;
+    if (!desktopShared) return body === loadDraft(target.legacyKey) ? null : body;
+    // The copy on the device answers when the shared file cannot be read, and does not tell that the text is stored
+    const read = await desktopShared.getDraftWithStatus?.(target.serverUrl, target.userId, target.place);
+    return read?.status === 'shared' && read.value === body ? null : body;
+  }
 
   /** Quitting fires no event that would wait for the autosave. The text when saving failed, for the update to carry */
   async function saveDraftNow(): Promise<string | null> {
@@ -370,7 +395,7 @@
       return;
     }
     if (attach.uploading) {
-      ui.toast('添付をアップロードしています。終わってから送ってください');
+      ui.toast('添付のアップロード中です。完了後に送信してください');
       return;
     }
     if (!canSend) return;
@@ -380,7 +405,7 @@
       ui.toast(`メッセージが長すぎます（${body.length} / ${MAX_BODY}文字）`, 'error');
       return;
     }
-    client.sendMessage({ body, replyTo: reply.get(), silent });
+    client.sendMessage({ body, replyTo: reply.get(), silent, attachmentIds: attach.attachedIn(body) });
     // 本文に残った添付は送られる。埋め込みを消した添付は消す
     attach.settle(body);
     reply.clear();

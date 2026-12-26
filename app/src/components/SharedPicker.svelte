@@ -410,7 +410,7 @@
     </div>
 
     {#if error}
-      <p class="shared-picker-status muted" role="alert">一覧を読めませんでした: {error}</p>
+      <p class="shared-picker-status muted" role="alert">一覧を読み込めませんでした: {error}</p>
     {:else if loading}
       <p class="shared-picker-status muted">読み込み中…</p>
     {:else if entries.length === 0}

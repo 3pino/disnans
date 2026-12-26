@@ -498,7 +498,7 @@ fn nonempty_query(value: &str) -> Result<String, String> {
 
 fn dev_user(value: &str) -> Result<String, String> {
     if value.trim().is_empty() || value.chars().any(char::is_control) {
-        Err("開発用ユーザーには空文字や制御文字を使えません".to_owned())
+        Err("開発用ユーザーには空文字や制御文字を使用できません".to_owned())
     } else {
         Ok(value.to_owned())
     }

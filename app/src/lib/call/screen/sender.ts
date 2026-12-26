@@ -506,7 +506,7 @@ export class ScreenSender {
     dc.width = DIFF_W;
     dc.height = DIFF_H;
     const dctx = dc.getContext('2d', { willReadFrequently: true });
-    if (!dctx) throw new AppError('canvas を使えません');
+    if (!dctx) throw new AppError('canvas を使用できません');
     dctx.drawImage(g.source, 0, 0, DIFF_W, DIFF_H);
     const data = dctx.getImageData(0, 0, DIFF_W, DIFF_H).data;
     if (isBlankFrame(data)) {

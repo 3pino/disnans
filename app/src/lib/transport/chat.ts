@@ -11,7 +11,8 @@ import type { User } from '../protocol/User';
 /** Rust のチャット接続が JS へ流す項目（Tauri Channel。順序は保証される） */
 export type ChatItem =
   | { kind: 'connecting'; attempt: number }
-  | { kind: 'connected'; generation: number; me: User; users: User[] }
+  /** `dedupesClientId`: the server posts a resent client_id once */
+  | { kind: 'connected'; generation: number; me: User; users: User[]; dedupesClientId?: boolean }
   | { kind: 'event'; generation: number; event: ServerEvent }
   | { kind: 'gap'; generation: number; reason: string }
   | { kind: 'failed'; reason: string; httpStatus: number | null };
@@ -27,7 +28,8 @@ export type SendOutcome =
   | { outcome: 'confirmed'; clientId: string; message: Message }
   | { outcome: 'rejected'; clientId: string; code: string; message: string }
   | { outcome: 'unknown'; clientId: string; reason: UnknownReason }
-  | { outcome: 'notSent'; reason: string };
+  /** Nothing was written. `offline`: only for want of a connection, so sending it later is right */
+  | { outcome: 'notSent'; reason: string; offline?: boolean };
 
 export type MessageDraft = {
   clientId: string;
@@ -35,6 +37,8 @@ export type MessageDraft = {
   attachmentIds: string[];
   replyTo: string | null;
   silent: boolean;
+  /** Written before: written again only to a server that posts a client_id once */
+  resend?: boolean;
 };
 
 /**
