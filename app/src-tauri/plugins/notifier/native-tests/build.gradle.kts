@@ -32,6 +32,7 @@ kotlin {
             "NativeCallRuntime.kt",
             "NativeCallPump.kt",
             "NativeCallAudioLifecycle.kt",
+            "NativeCallWork.kt",
             "ShareRelayConfig.kt",
             "ShareRelayCore.kt",
             "ShareRelayInbox.kt",

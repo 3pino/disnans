@@ -1,5 +1,5 @@
 rootProject.name = "disnans-notifier-compile"
-include(":notifier", ":screen", ":tauri-android", ":tauri-plugin-pinohub", ":tauri-plugin-diag")
+include(":notifier", ":screen", ":tauri-android", ":tauri-plugin-pinohub", ":tauri-plugin-diag", ":tauri-plugin-update-restart")
 project(":notifier").projectDir = file("../android")
 project(":screen").projectDir = file("../../screen/android")
 
@@ -25,3 +25,13 @@ val diagDir = file(
 )
 require(diagDir.resolve("build.gradle.kts").isFile) { "TAURI_DIAG_DIR has no build.gradle.kts: $diagDir" }
 project(":tauri-plugin-diag").projectDir = diagDir
+
+// Saving and restoring across an update (tauri-plugin-update-restart of tauri-kit; the notifier plugin uses it)
+val updateRestartDir = file(
+    System.getenv("TAURI_UPDATE_RESTART_DIR")
+        ?: error("Set TAURI_UPDATE_RESTART_DIR to the android directory of the locked tauri-plugin-update-restart crate (tauri-kit)"),
+)
+require(updateRestartDir.resolve("build.gradle.kts").isFile) {
+    "TAURI_UPDATE_RESTART_DIR has no build.gradle.kts: $updateRestartDir"
+}
+project(":tauri-plugin-update-restart").projectDir = updateRestartDir
