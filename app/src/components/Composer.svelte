@@ -24,6 +24,7 @@
   import { getServerUrl } from '../lib/config';
   import { getDesktopSharedStorage, isDesktopStorageSupported } from '../lib/desktopStorage';
   import { errorForLog } from '../lib/logSafe';
+  import { AppError } from '../lib/errors';
   import ImageCropDialog from './ImageCropDialog.svelte';
   import CameraCapture from './CameraCapture.svelte';
   import AttachPanel from './AttachPanel.svelte';
@@ -112,16 +113,17 @@
       await tick();
       await draftLoadPromise;
       await tick();
-      if (attach.uploading) throw new Error('アップロード中の添付ファイルがあります');
-      if (running) throw new Error('コマンド実行中です');
-      if (shareInbox.files.length > 0 || shareInbox.text !== '') throw new Error('未処理の共有データがあります');
+      // サーバーの切り替えを待つ理由として、通知に出る
+      if (attach.uploading) throw new AppError('アップロード中');
+      if (running) throw new AppError('コマンドの実行中');
+      if (shareInbox.files.length > 0 || shareInbox.text !== '') throw new AppError('未処理の共有データ');
       const target = draftTarget;
       if (!target || !input) {
-        if (loadedDraft?.identity === draftIdentity && loadedDraft.failed) throw new Error('下書きを読み込めません');
+        if (loadedDraft?.identity === draftIdentity && loadedDraft.failed) throw new AppError('下書きを読み込めません');
         return;
       }
       const result = await saveDraftAt(target, input.getRawBody(), desktopShared);
-      if (result.status !== 'shared') throw new Error('A draft was not saved to shared storage');
+      if (result.status !== 'shared') throw new AppError('下書きを保存できません');
     });
   });
 

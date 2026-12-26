@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { draftKey, draftLocation, flushDraftSaves, loadDraft, loadDraftAt, saveDraft, saveDraftAt, type DraftStore } from './drafts';
+
+/** What the flush says when a draft did not reach the shared storage */
+const NOT_SAVED = '下書きを保存できません';
 import type { SharedStorage } from './sharedStorage';
 
 function memoryStore(): DraftStore & { map: Map<string, string> } {
@@ -104,7 +107,7 @@ describe('server namespace draft adapter', () => {
     await older;
     resolves[1]({ status: 'legacy-fallback' });
     await newer;
-    await expect(flushDraftSaves()).rejects.toThrow('not saved to shared storage');
+    await expect(flushDraftSaves()).rejects.toThrow(NOT_SAVED);
     const retry = saveDraftAt(location, 'latest body', shared);
     await Promise.resolve();
     resolves[2]({ status: 'shared' });
@@ -143,7 +146,7 @@ describe('server namespace draft adapter', () => {
 
     await expect(saveDraftAt(location, 'unsaved body', shared)).rejects.toThrow('storage failed');
     expect(await loadDraftAt(location, shared)).toBe('unsaved body');
-    await expect(flushDraftSaves()).rejects.toThrow('not saved to shared storage');
+    await expect(flushDraftSaves()).rejects.toThrow(NOT_SAVED);
     fail = false;
     expect(await saveDraftAt(location, 'unsaved body', shared)).toEqual({ status: 'shared' });
     await expect(flushDraftSaves()).resolves.toBeUndefined();
@@ -155,7 +158,7 @@ describe('server namespace draft adapter', () => {
       setDraft: async () => ({ status: 'legacy-fallback' as const }),
     } as unknown as SharedStorage;
     await saveDraftAt(location, 'body', shared);
-    await expect(flushDraftSaves()).rejects.toThrow('not saved to shared storage');
+    await expect(flushDraftSaves()).rejects.toThrow(NOT_SAVED);
     const recovery = { setDraft: async () => ({ status: 'shared' as const }) } as unknown as SharedStorage;
     await saveDraftAt(location, 'body', recovery);
     await expect(flushDraftSaves()).resolves.toBeUndefined();

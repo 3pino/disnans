@@ -92,8 +92,8 @@
     denied: 'Pinohub の利用不可',
     no_server: 'Pinohub のサーバーが未設定',
     stopped: 'Pinohub 停止中',
-    connecting: 'Pinohub 接続中',
-    unreachable: 'Pinohub 未接続',
+    connecting: 'Pinohub がサーバーに接続中',
+    unreachable: 'Pinohub がサーバーに未接続',
   };
 
   const changed = $derived(name.trim() !== '' && name.trim() !== client.me?.display_name);

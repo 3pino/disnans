@@ -17,16 +17,14 @@ fn key(user: &str) -> DraftKey {
 }
 
 #[test]
-fn malformed_configuration_is_not_overwritten_by_a_save() {
+fn a_malformed_configuration_is_an_error_and_is_kept() {
     let temp = tempfile::tempdir().unwrap();
     let store = LocalStore::open_at(temp.path()).unwrap();
-    store.set_server_url(Some("localhost:8080")).unwrap();
     let config = temp.path().join("config/config.json");
     let original = b"{this is not valid JSON";
     fs::write(&config, original).unwrap();
 
     assert!(store.server_url().is_err());
-    assert!(store.set_server_url(Some("localhost:9090")).is_err());
     assert_eq!(fs::read(config).unwrap(), original);
 }
 
@@ -88,10 +86,6 @@ fn concurrent_process_saves_are_complete_and_last_save_wins() {
         if let Some(value) = store.load_draft(&key("shared")).unwrap() {
             assert!(value == "a".repeat(4096) || value == "b".repeat(4096));
         }
-        // A reader sees a complete, valid configuration throughout replacement.
-        if let Some(server) = store.server_url().unwrap() {
-            ServerUrl::parse(&server).unwrap();
-        }
         if a.finished() && b.finished() {
             break;
         }
@@ -105,14 +99,9 @@ fn concurrent_process_saves_are_complete_and_last_save_wins() {
 
     // A save after both processes finished is the definite winner, independent of clock time.
     store.save_draft(&key("shared"), Some("last save")).unwrap();
-    store.set_server_url(Some("localhost:9999")).unwrap();
     assert_eq!(
         store.load_draft(&key("shared")).unwrap().as_deref(),
         Some("last save")
-    );
-    assert_eq!(
-        store.server_url().unwrap().as_deref(),
-        Some("http://localhost:9999")
     );
 }
 
@@ -130,12 +119,6 @@ fn storage_writer_subprocess() {
             .save_draft(&key("shared"), Some(&writer.repeat(4096)))
             .unwrap();
         store.save_draft(&key(&writer), Some(&writer)).unwrap();
-        let server = if writer == "a" {
-            "localhost:8001"
-        } else {
-            "localhost:8002"
-        };
-        store.set_server_url(Some(server)).unwrap();
     }
 }
 
@@ -162,7 +145,7 @@ fn explicit_directory_overrides_work_without_platform_default_environment() {
     let mut command = default_store_child(temp.path());
     command.env("DISNANS_STORAGE_DEFAULT_TEST_EXPECT", "success");
     TestChild::from_command(&mut command).assert_success();
-    assert!(temp.path().join("client-config/config.json").is_file());
+    assert!(temp.path().join("client-config/devices.json").is_file());
     assert!(temp.path().join("client-data/drafts").is_dir());
     assert!(!temp.path().join(".config").exists());
     assert!(!temp.path().join("AppData").exists());
@@ -212,14 +195,10 @@ fn storage_default_path_subprocess() {
         "error" => assert!(LocalStore::open_default().is_err()),
         "success" => {
             let store = LocalStore::open_default().unwrap();
-            store.set_server_url(Some("localhost:8080")).unwrap();
-            assert_eq!(
-                store.server_url().unwrap().as_deref(),
-                Some("http://localhost:8080")
-            );
+            store.device_id(disnans_client_core::Surface::Cli).unwrap();
             assert!(
                 std::path::Path::new(&root)
-                    .join("client-config/config.json")
+                    .join("client-config/devices.json")
                     .is_file()
             );
         }
@@ -234,7 +213,7 @@ fn dedicated_directories_and_all_files_have_private_permissions() {
 
     let temp = tempfile::tempdir().unwrap();
     let store = LocalStore::open_at(temp.path()).unwrap();
-    store.set_server_url(Some("localhost:8080")).unwrap();
+    store.device_id(disnans_client_core::Surface::Cli).unwrap();
     store
         .save_draft(&key("user"), Some("private text"))
         .unwrap();

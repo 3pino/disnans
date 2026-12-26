@@ -362,7 +362,13 @@ mod tests {
             root.join("unified"),
         )
         .unwrap();
-        store.set_server_url(Some("http://host:1")).unwrap();
+        std::fs::write(
+            root.join("unified/settings.jsonc"),
+            r#"{"schemaVersion":1,"server_url":"http://host:1"}"#,
+        )
+        .unwrap();
+        // Read once, as it is while the file is sound
+        store.server_url().unwrap();
         std::fs::write(root.join("unified/settings.jsonc"), "{").unwrap();
 
         assert_eq!(

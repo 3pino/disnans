@@ -126,8 +126,12 @@ export async function flushDraftSaves(): Promise<void> {
   while (inFlightDraftSaves.size > 0) {
     await Promise.allSettled([...inFlightDraftSaves]);
   }
+  // What a flusher says stands in the way is shown as it is
+  for (const result of flushResults) {
+    if (result.status === 'rejected' && result.reason instanceof AppError) throw result.reason;
+  }
   // Judge each key's latest autosave outcome; an earlier failed attempt may have been retried.
   if (flushResults.some((result) => result.status === 'rejected') || unresolvedSharedDrafts.size > 0) {
-    throw new AppError('A draft was not saved to shared storage');
+    throw new AppError('下書きを保存できません');
   }
 }

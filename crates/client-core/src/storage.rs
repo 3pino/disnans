@@ -222,19 +222,9 @@ impl LocalStore {
         self.notice.as_deref()
     }
 
-    /// `settings.jsonc` of the unified folder; `None` when the old folders are in use.
-    pub fn settings_path(&self) -> Option<PathBuf> {
-        self.unified.as_ref().map(Unified::settings_path)
-    }
-
     /// `logs/` of the unified folder; `None` when the old folders are in use.
     pub fn logs_dir(&self) -> Option<PathBuf> {
         self.unified.as_ref().map(Unified::logs_dir)
-    }
-
-    /// Why `settings.jsonc` cannot be used, when it is broken.
-    pub fn settings_error(&self) -> Option<String> {
-        self.unified.as_ref().and_then(Unified::settings_error)
     }
 
     /// The window state file of the unified folder, after taking over `old` when an older version wrote it.
@@ -290,45 +280,6 @@ impl LocalStore {
     /// `settings.jsonc` is broken.
     pub fn last_known_server(&self) -> Option<String> {
         self.unified.as_ref().and_then(Unified::last_known_server)
-    }
-
-    /// Explicitly set or clear the server URL. Clear is persisted as a tombstone.
-    pub fn set_server_url(&self, url: Option<&str>) -> Result<(), StoreError> {
-        let value = url
-            .map(ServerUrl::parse)
-            .transpose()?
-            .map(|u| u.as_str().to_owned());
-        if let Some(unified) = &self.unified {
-            return unified.set_server_url(value);
-        }
-        let _lock = FileLock::acquire(&self.config_dir.join("config.lock"))?;
-        // Fail closed on corrupt/unknown data; never replace it with a fresh config.
-        let _ = self.read_config()?;
-        self.write_config(value)
-    }
-
-    /// Import a legacy value only if no shared config has ever been written, including a clear.
-    /// Returns `true` only when the value was imported.
-    pub fn import_server_url_if_missing(&self, url: &str) -> Result<bool, StoreError> {
-        self.import_server_setting_if_missing(Some(url))
-    }
-
-    /// Import a legacy setting, including an explicit clear, without replacing existing data.
-    /// `None` is a tombstone; callers with no legacy setting should only read the current state.
-    pub fn import_server_setting_if_missing(&self, url: Option<&str>) -> Result<bool, StoreError> {
-        let value = url
-            .map(ServerUrl::parse)
-            .transpose()?
-            .map(|url| url.as_str().to_owned());
-        if let Some(unified) = &self.unified {
-            return unified.import_server(value);
-        }
-        let _lock = FileLock::acquire(&self.config_dir.join("config.lock"))?;
-        if self.read_config()?.is_some() {
-            return Ok(false);
-        }
-        self.write_config(value)?;
-        Ok(true)
     }
 
     /// Load a draft while preserving the distinction between no record and an explicit clear.
@@ -436,10 +387,6 @@ impl LocalStore {
 
     fn read_config(&self) -> Result<Option<ConfigFile>, StoreError> {
         read_config_file(&self.config_dir.join(CONFIG_FILE))
-    }
-
-    fn write_config(&self, server_url: Option<String>) -> Result<(), StoreError> {
-        write_config_file(&self.config_dir.join(CONFIG_FILE), server_url)
     }
 
     fn draft_path(&self, key: &DraftKey) -> PathBuf {
@@ -706,31 +653,23 @@ mod tests {
     }
 
     #[test]
-    fn config_round_trip_clear_and_import_does_not_resurrect() {
+    fn the_saved_address_is_missing_set_or_cleared() {
         let dir = tempfile::tempdir().unwrap();
         let store = LocalStore::open_at(dir.path()).unwrap();
         assert_eq!(store.server_setting().unwrap(), StoredValue::Missing);
-        assert!(
-            store
-                .import_server_url_if_missing("homeserver:8080")
-                .unwrap()
-        );
+        // As earlier versions saved it
+        let path = dir.path().join("config/config.json");
+        fs::write(
+            &path,
+            r#"{"schema_version":1,"server_url":"homeserver:8080"}"#,
+        )
+        .unwrap();
         assert_eq!(
             store.server_url().unwrap().as_deref(),
             Some("http://homeserver:8080")
         );
-        assert!(
-            !store
-                .import_server_url_if_missing("localhost:9000")
-                .unwrap()
-        );
-        store.set_server_url(None).unwrap();
+        fs::write(&path, r#"{"schema_version":1,"server_url":null}"#).unwrap();
         assert_eq!(store.server_setting().unwrap(), StoredValue::Cleared);
-        assert!(
-            !store
-                .import_server_url_if_missing("localhost:9000")
-                .unwrap()
-        );
     }
 
     #[test]
@@ -755,38 +694,12 @@ mod tests {
     }
 
     #[test]
-    fn importing_an_explicit_clear_does_not_replace_an_existing_setting() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = LocalStore::open_at(dir.path()).unwrap();
-        assert!(store.import_server_setting_if_missing(None).unwrap());
-        assert_eq!(store.server_setting().unwrap(), StoredValue::Cleared);
-        assert!(
-            !store
-                .import_server_url_if_missing("localhost:8080")
-                .unwrap()
-        );
-
-        store.set_server_url(Some("localhost:9090")).unwrap();
-        assert!(!store.import_server_setting_if_missing(None).unwrap());
-        assert_eq!(
-            store.server_url().unwrap().as_deref(),
-            Some("http://localhost:9090")
-        );
-    }
-
-    #[test]
-    fn malformed_config_is_preserved_by_reads_writes_and_import() {
+    fn malformed_config_is_an_error_and_is_preserved() {
         let dir = tempfile::tempdir().unwrap();
         let store = LocalStore::open_at(dir.path()).unwrap();
         let path = dir.path().join("config/config.json");
         fs::write(&path, b"{broken").unwrap();
         assert!(store.server_url().is_err());
-        assert!(store.set_server_url(Some("localhost:8080")).is_err());
-        assert!(
-            store
-                .import_server_url_if_missing("localhost:8080")
-                .is_err()
-        );
         assert_eq!(fs::read(path).unwrap(), b"{broken");
     }
 
@@ -835,7 +748,6 @@ mod tests {
         let data = br#"{"schema_version":999,"server_url":null}"#;
         fs::write(&path, data).unwrap();
         assert!(store.server_url().is_err());
-        assert!(store.set_server_url(Some("localhost:8080")).is_err());
         assert_eq!(fs::read(path).unwrap(), data);
     }
 

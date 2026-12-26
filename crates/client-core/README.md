@@ -1,6 +1,6 @@
 # disnans-client-core
 
-最終更新: v0.2.98-beta.7
+最終更新: v0.2.99-beta.1
 
 GUI（Tauri）・CLI・TUI が共有するクライアント側の部品。URL の解釈、REST、WebSocket、共通ファイル（設定・下書き）、デバイスの方針、表示データ（`view`）を持つ。
 
@@ -28,7 +28,7 @@ GUI（Tauri）・CLI・TUI が共有するクライアント側の部品。URL �
 
 | File | Content |
 | --- | --- |
-| `settings.jsonc` | `server_url`. Users may edit it: comments are kept, and a broken file is never overwritten |
+| `settings.jsonc` | `server_url`, as an earlier version saved it. Nothing connects to it (the address comes from Pinohub); it is read to carry drafts over. A broken file is never overwritten |
 | `drafts/<sha256>.json` | one draft each |
 | `local/device.json` | device ID per surface, and the GUI's device name |
 | `local/state.json`, `local/migration-state.json` | what the new and old folders last agreed on; the record of the move |

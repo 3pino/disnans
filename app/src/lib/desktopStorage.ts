@@ -1,6 +1,6 @@
 import { AppError } from './errors';
 import { capabilities, supportsDesktopStoragePlatform } from './platform';
-import { previousServerAddress } from './stores/pinohubServer.svelte';
+import { previousServer } from './stores/pinohubServer.svelte';
 
 // 判定の本体は platform.ts（Rust の値を優先し、無ければ UA）。ここからも従来どおり読めるように再エクスポートする
 export { supportsDesktopStoragePlatform };
@@ -61,7 +61,7 @@ export function createDesktopSharedStorage(
       return fromState(await call<StorageState>('client_storage_import', { args }));
     },
   };
-  return createSharedStorage({ enabled: true, files, legacy, previousServer: previousServerAddress });
+  return createSharedStorage({ enabled: true, files, legacy, previousServer });
 }
 
 let desktopShared: SharedStorage | null = null;

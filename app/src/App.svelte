@@ -7,6 +7,7 @@
   import Lightbox from './components/Lightbox.svelte';
   import { applyServerUrl } from './lib/config';
   import { flushDraftSaves } from './lib/drafts';
+  import { NOTICE_MS, ServerMove } from './lib/serverMove';
   import { isTauri } from './lib/platform';
   import { pinohubServer } from './lib/stores/pinohubServer.svelte';
   import { outage } from './lib/stores/outage.svelte';
@@ -27,7 +28,7 @@
   import { startHapticsPreferences } from './lib/haptics';
   import { startDevCliBridge } from './lib/devCliBridge';
   import { commandErrorForLog } from './lib/logSafe';
-  import { startUpdateRestart } from './lib/updateRestart/register.svelte';
+  import { holdForReload, startUpdateRestart } from './lib/updateRestart/register.svelte';
 
   ui.init();
   // At startup, not in a screen: what is restored waits in the stores until the screens are there
@@ -72,25 +73,29 @@
     void prefs.refresh();
   }));
 
-  // Pinohub のサーバーが変わったら、下書きを保存して読み込み直す
-  async function startOver(url: string): Promise<void> {
-    try {
+  // Pinohub のサーバーが変わったら、下書きなどを保存して読み込み直す
+  const serverMove = new ServerMove({
+    latest: () => pinohubServer.latest,
+    keep: async () => {
       await flushDraftSaves();
+      return holdForReload();
+    },
+    restart: (url, commit) => {
       // 読み込み直す前に伝える（通話から抜ける。プラグインの session.onServerChange）
       applyServerUrl(url);
+      commit();
       location.reload();
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      ui.toast(`サーバーを切り替えられません: ${reason}`, 'error', { label: '再試行', run: () => void startOver(url) }, 60_000);
-    }
-  }
+    },
+    notify: (text, retry) => ui.toast(text, 'error', { label: '再試行', run: retry }, NOTICE_MS),
+    dismiss: (id) => ui.dismiss(id),
+  });
 
   // 接続が切れている間の表示（画面の中央・通知・入力欄のアイコン・設定の「接続」）
   onMount(() => (isTauri() ? outage.start(outageDeps()) : undefined));
 
   onMount(() => {
     const stop = pinohubServer.start({
-      moved: (url) => void startOver(url),
+      moved: (url) => serverMove.to(url),
       reached: () => {
         if (client.status !== 'open') client.reconnect();
       },
