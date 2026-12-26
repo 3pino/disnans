@@ -147,7 +147,8 @@ export class ComposerAttachments {
     let written = 0;
     void Promise.all(
       rest.map(async (s, i) => {
-        const id = await stash.put(s.file);
+        // Put aside once: saving again (Android) must not depend on writing it in time again
+        const id = s.stashed ?? (await stash.put(s.file));
         written++;
         // Too late, or attached or removed while it was written
         if (late || id === null || !this.find(s.key) || s.attachment) return;

@@ -569,6 +569,16 @@ describe('before the app quits for an update', () => {
     expect(unstash).toHaveBeenCalledWith('s2');
   });
 
+  it('saves a file put aside before without writing it again (Android saves twice)', async () => {
+    const { store } = setup();
+    store.add([file('a.png')]);
+    await flush();
+    const s = stash();
+    const first = await store.putAside(s, 0, 100);
+    expect(await store.putAside(s, 0, 0)).toEqual(first);
+    expect(s.put).toHaveBeenCalledOnce();
+  });
+
   it('interrupt stops the uploads and keeps their files to be retried (the app goes on, on Android)', async () => {
     const { store, net } = setup();
     store.add([file('a.png')]);
