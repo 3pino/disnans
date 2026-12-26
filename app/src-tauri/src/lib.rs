@@ -326,7 +326,7 @@ pub fn run() {
     builder = builder.manage(downloads::DownloadRegistry::default());
 
     // アップデート: デスクトップは公式の updater、Android は自前のプラグイン
-    // 通知: デスクトップは公式の notification、Android は常駐サービスを持つ自前のプラグイン
+    // 通知: デスクトップは公式の notification、Android は Pinohub から受け取る自前のプラグイン
     // dialog: 開発用フォルダを選ぶ（デスクトップだけ）
     // fs / clipboard-manager: Linux でのファイルのドロップ（capabilities/linux.json）、クリップボードの画像とピクチャのフォルダの読み込み（capabilities/desktop.json）
     #[cfg(desktop)]

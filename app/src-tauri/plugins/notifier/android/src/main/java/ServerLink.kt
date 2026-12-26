@@ -5,12 +5,12 @@ import java.util.concurrent.TimeUnit
 
 /**
  * サーバーへの接続の共通の処理: URL の変換（http→ws の /api/ws）、OkHttp の既定、開発用の身元の検査。
- * 再接続・待ち時間の方針は、各経路（通知・通話・既読）がそれぞれ持つ（ここでは決めない）。
+ * 再接続・待ち時間の方針は、各経路がそれぞれ持つ（ここでは決めない）。
  */
 internal object ServerLink {
   const val WS_PATH = "/api/ws"
 
-  /** 開発用の身元を送るヘッダー。送るのは通話の経路（NativeCallWire）だけ。通知の経路は送らない */
+  /** 開発用の身元を送るヘッダー。送るのは通話の経路（NativeCallWire）だけ */
   const val DEV_USER_HEADER = "X-Dev-User"
 
   /**

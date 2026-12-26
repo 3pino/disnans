@@ -44,7 +44,7 @@ pub struct Capabilities {
     pub rust_api: bool,
     /// 本体の渡し方: "raw"（バイト列）・"base64"（Android の WebView）
     pub body_mode: &'static str,
-    /// 通知の出し方: "android"（常駐サービス）・"desktop"（公式の通知）・"bell"（TUI。ターミナルのベル＋画面内表示）・"none"（CLI）
+    /// 通知の出し方: "android"（Pinohub 経由）・"desktop"（公式の通知）・"bell"（TUI。ターミナルのベル＋画面内表示）・"none"（CLI）
     pub notify_backend: &'static str,
     /// アップデートの経路: "desktop"・"android"・"cli"（CLI・TUI の self-update）・None（対象外）
     pub updater: Option<&'static str>,

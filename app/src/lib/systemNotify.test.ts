@@ -85,7 +85,7 @@ describe('デスクトップの送信（Rust の desktop_notify を呼ぶ）', (
   });
 });
 
-describe('Android は JS から送らない（常駐サービスが出す）', () => {
+describe('Android は JS から送らない（ネイティブ側が出す）', () => {
   it('送らず false を返す（invoke も使わない）', () => {
     expect(sendSystemNote('android', note)).toBe(false);
     expect(h.invoke).not.toHaveBeenCalled();

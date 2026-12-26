@@ -2,7 +2,7 @@
  * システム通知の出し方と、押したときの動作を 1 か所にまとめる。
  *
  * 押したときは、どの環境でも同じ動作（呼び出し側の onOpen。チャットを表示する openTarget）:
- * - android: 常駐サービス（Kotlin）が出す。押すと notifier の open が来る（JS は送らない）
+ * - android: notifier プラグイン（Kotlin）が、Pinohub から受け取って出す。押すと notifier の open が来る（JS は送らない）
  * - desktop（Tauri の Windows・Linux）: Rust の desktop_notify が出す。押すと Rust がウィンドウを前面に出し、
  *   desktop-notification-clicked を送る（src-tauri/src/desktop_notify.rs）。プラグインの通知は押しても何もしないので使わない
  */
@@ -34,7 +34,7 @@ export async function listenSystemOpen(backend: SystemBackend, onOpen: OnOpen): 
 }
 
 /**
- * システム通知を出す。Android は常駐サービスが出すので、ここでは出さない（false）。
+ * システム通知を出す。Android はネイティブ側が出すので、ここでは出さない（false）。
  * デスクトップは Rust に頼む（失敗は記録だけする。同期の結果は true）。押したときは listenSystemOpen のリスナーが呼ぶ
  */
 export function sendSystemNote(backend: SystemBackend, note: SystemNote): boolean {

@@ -6,18 +6,22 @@ import androidx.core.app.NotificationManagerCompat
 import app.tauri.PermissionState
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
+import java.util.concurrent.Executors
 
-/** 常駐サービス（通知を受け取る）・通知の許可・通知から開いたときの行き先（電池の最適化は、tauri-plugin-shizuku の「直す」で外す） */
+/** 通知の許可・通知が届くかの状態・通知から開いたときの行き先。通知は pinohub が渡す（[DisnansPushHandler]） */
 internal class NotifierNotify(private val bridge: NotifierBridge) {
   private val activity get() = bridge.activity
   private val prefs get() = bridge.prefs
+
+  /** 状態の確認は通信することがあるので、画面のスレッドではやらない */
+  private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "disnans-notify-status").apply { isDaemon = true } }
 
   /** 通知から起動したときの行き先。JS の準備ができたら take_launch_target で受け取る */
   private var launchTarget: JSObject? = null
 
   /** 読み込み（プラグインの load から）。通知のチャンネルを作り、起動時の行き先を読む */
   fun load() {
-    NotifyService.createChannels(activity)
+    NotifyShow.createChannels(activity)
     launchTarget = targetOf(activity.intent)
   }
 
@@ -28,10 +32,10 @@ internal class NotifierNotify(private val bridge: NotifierBridge) {
   }
 
   private fun targetOf(intent: Intent?): JSObject? {
-    if (intent?.getBooleanExtra(NotifyService.EXTRA_OPEN, false) != true) return null
+    if (intent?.getBooleanExtra(NotifyShow.EXTRA_OPEN, false) != true) return null
     val target = JSObject()
     // 同じ intent で2回開かないようにする
-    intent.removeExtra(NotifyService.EXTRA_OPEN)
+    intent.removeExtra(NotifyShow.EXTRA_OPEN)
     return target
   }
 
@@ -42,35 +46,19 @@ internal class NotifierNotify(private val bridge: NotifierBridge) {
     invoke.resolve(ret)
   }
 
-  /** 常駐サービスを有効にして始める（すでに動いていれば、新しい URL でつなぎ直す） */
-  fun start(invoke: Invoke) {
-    val args = invoke.parseArgs(StartArgs::class.java)
-    prefs.serverUrl = args.serverUrl
-    prefs.enabled = true
-    try {
-      // pinohub が通知を渡す間は、常駐サービスは要らない（入っていない・止まっているときだけ、これまでどおり）
-      if (PushRoute.viaPinohub(activity)) NotifyService.stop(activity) else NotifyService.start(activity)
-      invoke.resolve()
-    } catch (ex: Exception) {
-      DiagLog.w("[notify] could not start the background service", ex, includeErrorMessage = true)
-      invoke.reject(ex.message)
-    }
+  /** 接続先を保存する（通知のアカウントと、pinohub のサーバーが別かどうかの確認に使う） */
+  fun setServer(invoke: Invoke) {
+    prefs.serverUrl = invoke.parseArgs(ServerArgs::class.java).serverUrl
+    invoke.resolve()
   }
 
   fun status(invoke: Invoke) {
-    invoke.resolve(statusObject())
-  }
-
-  private fun statusObject(): JSObject {
-    val ret = JSObject()
-    ret.put("enabled", prefs.enabled)
-    // pinohub が通知を渡している間は、常駐サービスと同じ。「動いている・つながっている」と答える
-    val viaPinohub = PushRoute.viaPinohub(activity)
-    ret.put("running", NotifyService.running || viaPinohub)
-    ret.put("connected", NotifyService.connected || viaPinohub)
-    ret.put("viaPinohub", viaPinohub)
-    ret.put("permission", NotificationManagerCompat.from(activity).areNotificationsEnabled())
-    return ret
+    worker.execute {
+      val ret = JSObject()
+      ret.put("permission", NotificationManagerCompat.from(activity).areNotificationsEnabled())
+      ret.put("delivery", PushRoute.delivery(activity).code)
+      invoke.resolve(ret)
+    }
   }
 
   /** 通知の許可を求める（Android 13 以降）。結果は status と同じ形で返す */
@@ -78,7 +66,7 @@ internal class NotifierNotify(private val bridge: NotifierBridge) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
       bridge.permissionState("notifications") == PermissionState.GRANTED
     ) {
-      invoke.resolve(statusObject())
+      status(invoke)
     } else {
       bridge.requestPermission("notifications", invoke, PERMISSION_CALLBACK)
     }
@@ -86,7 +74,7 @@ internal class NotifierNotify(private val bridge: NotifierBridge) {
 
   /** 許可の結果（@PermissionCallback から） */
   fun permissionResult(invoke: Invoke) {
-    invoke.resolve(statusObject())
+    status(invoke)
   }
 
   companion object {
