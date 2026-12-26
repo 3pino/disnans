@@ -36,6 +36,7 @@ export const LOCAL_KEYS: readonly LocalKey[] = [
   { key: 'disnans.prefs', scope: 'local', owner: 'lib/stores/prefs.svelte.ts', purpose: 'ユーザー共通の設定のキャッシュ（起動を速くする）', kind: 'cache' },
   { key: 'disnans.devicePrefs', scope: 'local', owner: 'lib/stores/deviceSettings.svelte.ts', purpose: 'このデバイスの設定のキャッシュ（起動を速くする）', kind: 'cache' },
   { key: 'disnans.customTheme.cache', scope: 'local', owner: 'lib/plugins/themes.svelte.ts', purpose: '独自テーマの CSS のキャッシュ（上限あり）', kind: 'cache' },
+  { key: 'disnans.videoSizes', scope: 'local', owner: 'lib/videoSizes.ts', purpose: 'サムネイルを作った動画の縦横の大きさ（再表示のときに、最初から同じ形の枠にする。上限あり）', kind: 'cache' },
   { key: 'disnans.diagLog', scope: 'local', owner: 'lib/diagCapture.ts', purpose: '以前の版が診断ログを残した行（起動のときに削除する。レポートには入れない）', kind: 'cache' },
 
 

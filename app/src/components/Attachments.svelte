@@ -68,6 +68,7 @@
         {:else}
           <!-- 動画は、画像と同じ拡大表示で再生する。保存はそこのボタンから -->
           <VideoCard
+            class={media.length === 1 ? 'attachment-image attachment-image-single' : 'attachment-image'}
             href={fileUrl(a.id)}
             name={a.file_name}
             size={a.size}
@@ -148,18 +149,14 @@
   .attachment-images > .attachment-item {
     flex: none;
   }
-  .attachment-images-row :global(.video-card) {
-    --video-height: min(var(--chat-image-row-height), var(--chat-image-max-height));
-    max-width: none;
-  }
   /* 全デバイス共通。複数は行の高さ、1 枚は長辺の上限（元より大きくはしない）に収め、どちらも高さは --chat-image-max-height まで。
-     縦横の比は保つ（切り取らない）。数字はテーマの変数（app.css に既定） */
-  .attachment-image {
+     縦横の比は保つ（切り取らない）。数字はテーマの変数（app.css に既定）。動画の枠（VideoCard）も同じ class で決める */
+  .attachment-images :global(.attachment-image) {
     --att-fit: min(var(--chat-image-row-height), var(--chat-image-max-height));
     height: var(--att-fit);
     width: calc(var(--att-fit) * var(--att-r));
   }
-  .attachment-image-single {
+  .attachment-images :global(.attachment-image-single) {
     --att-fit: min(
       var(--att-h, var(--chat-image-single-max)),
       var(--chat-image-single-max),
@@ -167,7 +164,7 @@
       var(--chat-image-max-height)
     );
   }
-  .attachment-image {
+  .attachment-images :global(.attachment-image) {
     display: block;
     padding: 0;
     border: 1px solid var(--border);
@@ -182,6 +179,10 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+  /* 動画は押すと再生する（拡大の印にしない） */
+  .attachment-images :global(.video-card) {
+    cursor: pointer;
   }
   .attachment-files {
     display: flex;
