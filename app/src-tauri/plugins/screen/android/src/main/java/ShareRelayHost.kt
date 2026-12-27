@@ -16,6 +16,18 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
+/** 中継が取得側に頼む動画のこと（中継の実行のスレッドから呼ばれる） */
+interface VideoCapture {
+  /** codec の動画を作る（null は画像） */
+  fun videoMode(codec: String?)
+  fun videoKey()
+  /** 受け取った 1 枚を手放した（sent は送り切った） */
+  fun videoDone(sent: Boolean)
+  fun videoTooLarge(chars: Int)
+  /** 見る人がいなくなった */
+  fun videoIdle()
+}
+
 /**
  * 通話（NativeCallHost）と、中継の本体（ShareRelay）をつなぐアダプタ。Android の実物はここだけ。
  * 受信キューは RelayInbox（上限つき）。すべての送信と状態の変更は、ひとつの実行（disnans-screen-relay）で行う。
@@ -29,12 +41,13 @@ class ShareRelayHost(
   private val oversizeSink: () -> Unit,
   private val endedSink: (String) -> Unit,
   private val demandSink: (Boolean) -> Unit = {},
+  private val video: VideoCapture? = null,
 ) : RelayPort {
   private val app = appContext.applicationContext
   private val exec = Executors.newSingleThreadScheduledExecutor { r ->
     Thread(r, "disnans-screen-relay").apply { isDaemon = true }
   }
-  private val relay = ShareRelay(config, fps, this, ids)
+  private val relay = ShareRelay(config, fps, this, ids, { if (video == null) emptyList() else ScreenEncoders.codecs }, videoSeq)
   private val inbox = RelayInbox()
   private val queryName = config.names.query
   private val stateName = config.names.state
@@ -54,6 +67,8 @@ class ShareRelayHost(
 
     /** プロセス全体で 1 つ。画面取得をまたいでも f が戻らないように、時計の値から始める */
     private val ids: FrameIdSource = FrameIdAllocator(System.currentTimeMillis(), System::currentTimeMillis)
+    /** 送った動画の番号（プロセス全体で 1 つ。受け手は、飛んだ番号を欠けたと読む） */
+    private val videoSeq = AtomicLong(-1)
 
     /** 自分以外の参加者 */
     fun others(s: NativeCallSnapshot): Set<String> = s.members.map { it.peer }.filter { it != s.peer }.toSet()
@@ -74,6 +89,7 @@ class ShareRelayHost(
           wanted = s.wanted,
         ),
         others(s),
+        s.peer,
       )
     }
   }
@@ -121,6 +137,11 @@ class ShareRelayHost(
     if (inbox.offerFrame(frame.data)) submitDrain()
   }
 
+  /** 取得側で符号化した動画 */
+  fun videoSink(): (EncodedVideo) -> Unit = { v -> if (!ended.get() && inbox.offerVideo(v)) submitDrain() }
+
+  fun videoFailedSink(): (String) -> Unit = { codec -> if (!ended.get() && inbox.offerVideoFailed(codec)) submitDrain() }
+
   /** 途中の画像を JS へ渡さなかった数（ログ用） */
   fun notePreviewSuppressed() {
     previewSuppressed.incrementAndGet()
@@ -163,7 +184,13 @@ class ShareRelayHost(
         if (q != null && r.name == q && inbox.offerQuery(r.session, r.generation)) submitDrain()
         if (r.name == ScreenEvents.WATCH) {
           val on = r.payload.get("on")?.takeIf { it.isBoolean }?.booleanValue() ?: return
-          if (inbox.offerWatch(ViewerSignal(r.session, r.generation, r.peer, on))) submitDrain()
+          val codecs = r.payload.get("codecs")?.takeIf { it.isArray }?.mapNotNull { it.textValue() }.orEmpty()
+            .filter { it in VideoRules.CODECS }
+          if (inbox.offerWatch(ViewerSignal(r.session, r.generation, r.peer, on, codecs))) submitDrain()
+        }
+        if (r.name == ScreenEvents.KEY) {
+          val to = r.payload.get("to")?.textValue() ?: return
+          if (inbox.offerKey(KeyRequest(r.session, r.generation, to))) submitDrain()
         }
       }
     }
@@ -243,6 +270,24 @@ class ShareRelayHost(
   override fun onDemand(wanted: Boolean) {
     DiagLog.i(if (wanted) "[screen-relay] 見る人がいるので送る" else "[screen-relay] 見る人がいないので送らない")
     demandSink(wanted)
+    if (!wanted) video?.videoIdle()
+  }
+
+  override fun onVideoMode(codec: String?) {
+    DiagLog.i(if (codec != null) "[screen-relay] $codec の動画で送る" else "[screen-relay] 画像で送る")
+    video?.videoMode(codec)
+  }
+
+  override fun onKeyWanted() {
+    video?.videoKey()
+  }
+
+  override fun onVideoDone(sent: Boolean) {
+    video?.videoDone(sent)
+  }
+
+  override fun onVideoTooLarge(chars: Int) {
+    video?.videoTooLarge(chars)
   }
 
   override fun onEnded(code: String) {

@@ -407,6 +407,19 @@ describe('web capture (Windows screen and camera)', () => {
     expect(viewer.store.sharers[0].dataUrl).toContain('data:image/jpeg;base64,');
   });
 
+  it('shrinks frames longer than this call takes at once (Android)', async () => {
+    const encoding = fakeEncoding();
+    encoding.bytes = (config) => (config.width > 1000 ? 200_000 : 1000);
+    const sharer = join('sharer', { encodeEnv: encoding.env, encoders: async () => ['vp9'], maxVideoChars: 160 * 1024 });
+    const viewer = join('viewer');
+    look(viewer);
+    await sharer.store.toggleCamera();
+    await run(5000);
+    expect(videos(sharer).length).toBeGreaterThan(0);
+    expect(videos(sharer).every((v) => v.n === 1)).toBe(true);
+    expect(encoding.configs.at(-1)!.width).toBeLessThan(1000);
+  });
+
   it('a window being resized gives at most one new size a second', async () => {
     const encoding = fakeEncoding();
     const { sharer } = await sharing(encoding);

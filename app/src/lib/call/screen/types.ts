@@ -20,6 +20,8 @@ export type ScreenCaptureOptions = {
   maxEdge: number; quality: number; fps: number; format?: 'jpeg' | 'webp';
   diffThreshold?: number; keepaliveMs?: number;
   onEnd?: () => void; callRelay?: ScreenRelay;
+  /** Android with `callRelay`: the target of the video the capture encodes (bits per second) */
+  bitrate?: number;
   /** Linux: the frames encoded when `update` names a `videoCodec` */
   onVideo?: (frame: ScreenVideoFrame) => void;
   onVideoFailed?: () => void;
@@ -76,6 +78,8 @@ export type ScreenShareDeps = {
   encoders?: (env: EncodeEnv) => Promise<VideoCodec[]>;
   /** The encoder may read the bitrate as bits per frame (WebKitGTK) */
   perFrameBitrate?: boolean;
+  /** The longest video frame (base64 characters) of a web capture, where the call cannot take the usual size */
+  maxVideoChars?: number;
   /** Android: the app is in its picture-in-picture window now */
   pipActive?: () => boolean;
   /** デスクトップのウィンドウが見えているかを受ける（省くと Rust から）。戻り値で外す */

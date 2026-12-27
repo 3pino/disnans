@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "note": "synthetic base64 only. Each frame is split at chunkChars; chunks are the exact JSON the Android sender writes.",
+  "chunkChars": 8,
+  "frames": [
+    {
+      "f": 42,
+      "q": 7,
+      "codec": "vp8",
+      "key": true,
+      "matrix": "bt709",
+      "data": "QUJDREVGR0hJSktM",
+      "chunks": [
+        "{\"f\":42,\"q\":7,\"k\":1,\"c\":\"vp8\",\"m\":\"bt709\",\"i\":0,\"n\":2,\"d\":\"QUJDREVG\"}",
+        "{\"f\":42,\"q\":7,\"k\":1,\"c\":\"vp8\",\"m\":\"bt709\",\"i\":1,\"n\":2,\"d\":\"R0hJSktM\"}"
+      ]
+    },
+    {
+      "f": 43,
+      "q": 8,
+      "codec": "vp8",
+      "key": false,
+      "matrix": null,
+      "data": "TU5P",
+      "chunks": [
+        "{\"f\":43,\"q\":8,\"k\":0,\"c\":\"vp8\",\"i\":0,\"n\":1,\"d\":\"TU5P\"}"
+      ]
+    }
+  ]
+}

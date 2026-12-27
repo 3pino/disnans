@@ -11,6 +11,7 @@ object ScreenEvents {
   const val STATE = "screen.state"
   const val WATCH = "screen.watch"
   const val VIDEO = "screen.video"
+  const val KEY = "screen.key"
 }
 
 object WatchTiming {
@@ -31,16 +32,16 @@ object WatchTiming {
  * 合図の無い相手（古い版・入った直後・つなぎ直した直後）と、合図の途切れた相手は、見ているとみなす。
  */
 class Audience {
-  private class Viewer(val on: Boolean, val at: Long, val watchedAt: Long?)
+  private class Viewer(val on: Boolean, val at: Long, val watchedAt: Long?, val codecs: List<String>)
 
   private val viewers = HashMap<String, Viewer>()
 
-  /** 合図を記録する。その相手が見始めた（前は見ていない・合図が無い・途切れていた）なら true */
-  fun note(peer: String, on: Boolean, nowMs: Long): Boolean {
+  /** 合図を記録する。その相手が見始めた（前は見ていない・合図が無い・途切れていた）なら true。codecs are what the peer can decode */
+  fun note(peer: String, on: Boolean, nowMs: Long, codecs: List<String> = emptyList()): Boolean {
     val before = viewers[peer]
     // 見るのをやめた時刻も「見ていた」に数える
     val watchedAt = if (on || before?.on == true) nowMs else before?.watchedAt
-    viewers[peer] = Viewer(on, nowMs, watchedAt)
+    viewers[peer] = Viewer(on, nowMs, watchedAt, codecs)
     return on && (before == null || !before.on || nowMs - before.at > WatchTiming.STALE_MS)
   }
 
@@ -61,6 +62,15 @@ class Audience {
 
   /** 相手の全員が screen.watch を送る版 */
   fun supported(peers: Set<String>): Boolean = peers.isNotEmpty() && peers.all { it in viewers }
+
+  /**
+   * peers の全員が復号できる動画の方式（mine の順）。1 人でも伝えていなければ（古い版・合図がまだ無い）null：
+   * 画像で送る
+   */
+  fun videoCodec(peers: Set<String>, mine: List<String>): String? {
+    if (peers.isEmpty()) return null
+    return mine.firstOrNull { codec -> peers.all { viewers[it]?.codecs?.contains(codec) == true } }
+  }
 }
 
 /** このデバイスが他の人の映像を見ているかを、いつ伝えるか */

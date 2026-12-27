@@ -107,7 +107,7 @@ abstract class NativeScreenSource implements ScreenSourcePort {
     await this.capture.start({
       maxEdge: preset.maxEdge, quality: preset.quality, fps: settings.fps,
       format: 'jpeg', diffThreshold: DIFF_THRESHOLD, keepaliveMs: KEEPALIVE_FRAME_MS,
-      ...(this.relay ? { callRelay: { frameEvent: SCREEN_FRAME, stateEvent: SCREEN_STATE, queryEvent: SCREEN_QUERY, state: { source: 'screen' } } } : {}),
+      ...(this.relay ? { callRelay: { frameEvent: SCREEN_FRAME, stateEvent: SCREEN_STATE, queryEvent: SCREEN_QUERY, state: { source: 'screen' } }, bitrate: preset.bitrate } : {}),
       onEnd: hooks.onEnd,
       ...(hooks.onVideo ? { onVideo: hooks.onVideo, onVideoFailed: hooks.onVideoFailed } : {}),
     }, hooks.onFrame);
