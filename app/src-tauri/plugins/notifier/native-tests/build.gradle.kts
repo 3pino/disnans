@@ -37,11 +37,13 @@ kotlin {
             "ShareRelayCore.kt",
             "ShareRelayInbox.kt",
             "ScreenWatch.kt",
+            "ScreenVideoRules.kt",
             "CaptureGate.kt",
             "**/NativeCall*Test*.kt",
             "**/ShareRelay*Test*.kt",
             "**/RelayInboxTest.kt",
             "**/ScreenWatchTest.kt",
+            "**/ScreenVideoTest.kt",
             "**/CaptureGateTest.kt",
         )
     }
