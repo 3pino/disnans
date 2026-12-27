@@ -45,11 +45,17 @@ class CaptureConfig(
   /** JS が付けた画面の番号（イベントと停止をこの番号で絞る）。0 は無し */
   val captureId: Long = 0,
   val relayBinding: RelayBinding? = null,
+  /** 動画の目標の速さ（bps） */
+  val bitrate: Int = defaultBitrate(maxEdge),
 ) {
   // 送信先も一回の取得に固定する。古い取得の完了を、新しい送信先へ流さない。
   @Volatile var relaySink: ((CapturedFrame) -> Unit)? = null
   var previewSink: ((CapturedFrame) -> Unit)? = null
   var endedSink: ((Long, String) -> Unit)? = null
+  @Volatile var videoSink: ((EncodedVideo) -> Unit)? = null
+  @Volatile var videoFailedSink: ((String) -> Unit)? = null
+  /** 中継が求める動画の方式（null は画像で送る） */
+  @Volatile var videoCodec: String? = null
 
   /** 自分のプレビューを表示している（JS が伝える） */
   @Volatile var previewShown = true
@@ -65,7 +71,8 @@ class CaptureConfig(
 
   fun deliver(frame: CapturedFrame) {
     if (frame.captureId != captureId) return
-    if (relayWanted) relaySink?.invoke(frame)
+    // 動画で送っている間の画像は、自分のプレビューだけ
+    if (relayWanted && videoCodec == null) relaySink?.invoke(frame)
     if (!previewNeeded) return
     try { previewSink?.invoke(frame) } catch (_: Exception) {
       // プレビューの失敗で、ネイティブ送信を止めない。
@@ -82,7 +89,15 @@ class CaptureConfig(
       quality = a.quality.coerceIn(0.1, 1.0),
       captureId = a.captureId,
       relayBinding = binding,
+      bitrate = if (a.bitrate > 0) a.bitrate.coerceIn(100_000, 8_000_000) else defaultBitrate(a.maxEdge),
     )
+
+    /** JS の QUALITY_PRESETS の bitrate（JS から届かないとき） */
+    fun defaultBitrate(maxEdge: Int): Int = when {
+      maxEdge <= 854 -> 800_000
+      maxEdge <= 1280 -> 1_500_000
+      else -> 3_000_000
+    }
   }
 }
 
@@ -161,6 +176,27 @@ class CaptureService : Service() {
       val s = activeService ?: return
       s.handler?.postDelayed({ if (s.config === c) s.process(force = true) }, delayMs)
     }
+
+    /** 動画を作る側に伝える（取得のスレッドで）。まだ取得が始まっていなければ、始まったときに設定を読む */
+    private fun video(c: CaptureConfig, action: (ScreenVideoPump) -> Unit) {
+      val s = activeService ?: return
+      s.handler?.post { if (s.config === c) s.pump?.let(action) }
+    }
+
+    /** 中継からの動画の指示を、この取得に伝えるインターフェース（中継の実行のスレッドから呼ばれる） */
+    fun videoControl(c: CaptureConfig): VideoCapture = object : VideoCapture {
+      override fun videoMode(codec: String?) {
+        c.videoCodec = codec
+        video(c) { it.sync() }
+        // 画像に戻ったら、いまの画面を 1 枚送る
+        if (codec == null) refresh(c)
+      }
+
+      override fun videoKey() = video(c) { it.key() }
+      override fun videoDone(sent: Boolean) = video(c) { it.done(sent) }
+      override fun videoTooLarge(chars: Int) = video(c) { it.tooLarge(chars) }
+      override fun videoIdle() = video(c) { it.sync() }
+    }
   }
 
   private var projection: MediaProjection? = null
@@ -176,6 +212,8 @@ class CaptureService : Service() {
   private var latest: Bitmap? = null
   /** 画像にしない間の最新の 1 枚。画素を写さずに持ち、必要になったら写す */
   private var held: Image? = null
+  /** 中継するときだけ。取得のスレッドで使う */
+  @Volatile private var pump: ScreenVideoPump? = null
   private var prevSample: IntArray? = null
   private var lastSentAt = 0L
   private var lastProcessAt = 0L
@@ -235,6 +273,18 @@ class CaptureService : Service() {
     thread = t
     val h = Handler(t.looper)
     handler = h
+    if (cfg.relayBinding != null) {
+      pump = ScreenVideoPump(
+        h,
+        mode = { cfg.videoCodec },
+        wanted = { cfg.relayWanted },
+        picture = { if (flushHeld()) latest else null },
+        fps = cfg.fps,
+        bitrate = cfg.bitrate,
+        output = { cfg.videoSink?.invoke(it) },
+        failed = { cfg.videoFailedSink?.invoke(it) },
+      )
+    }
     // Android 14 以降は、VirtualDisplay を作る前にコールバックを登録する必要がある
     p.registerCallback(object : MediaProjection.Callback() {
       override fun onStop() {
@@ -335,20 +385,24 @@ class CaptureService : Service() {
     }
   }
 
+  /** 写していない最新の 1 枚を写す。false は停止と同時に閉じられた */
+  private fun flushHeld(): Boolean {
+    val image = held ?: return true
+    held = null
+    return try {
+      keep(image)
+      true
+    } catch (_: IllegalStateException) {
+      false
+    }
+  }
+
   /** 最新のフレームを、変化があれば（force なら必ず）符号化して渡す */
   private fun process(force: Boolean) {
     val c = config ?: return
     // 見ている人も、表示している自分のプレビューも無ければ、画像にしない
     if (!c.needsFrames) return
-    held?.let {
-      held = null
-      try {
-        keep(it)
-      } catch (_: IllegalStateException) {
-        // 停止と同時に閉じられた
-        return
-      }
-    }
+    if (!flushHeld()) return
     val bmp = latest ?: return
     val now = SystemClock.elapsedRealtime()
     lastProcessAt = now
@@ -361,6 +415,11 @@ class CaptureService : Service() {
     val preview = c.previewSink
     val relay = c.relaySink
     if (preview == null && relay == null) return
+    if (c.videoCodec != null) {
+      if (changed) pump?.changed()
+      // 画像は、表示している自分のプレビューの分だけ作る
+      if (!c.previewNeeded) return
+    }
     val frame = encode(bmp, c) ?: return
     lastSentAt = now
     c.deliver(frame)
@@ -437,6 +496,8 @@ class CaptureService : Service() {
     }
     config = null
     c?.relaySink = null
+    c?.videoSink = null
+    c?.videoFailedSink = null
     c?.previewSink = null
     c?.endedSink?.invoke(c.captureId, "service_destroyed")
     c?.endedSink = null
@@ -454,8 +515,13 @@ class CaptureService : Service() {
       projection?.stop()
     } catch (_: Exception) {
     }
-    latest?.recycle()
+    // 符号化器は、使うスレッドで閉じる（quitSafely は、ここまでに積んだ分を実行する）。符号化が読んでいる最後の
+    // 画面も、その後に捨てる
+    val p = pump
+    val last = latest
+    pump = null
     latest = null
+    if (p == null || handler?.post { p.release(); last?.recycle() } != true) last?.recycle()
     thread?.quitSafely()
     display = null
     reader = null

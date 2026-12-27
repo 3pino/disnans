@@ -44,6 +44,8 @@ class StartCaptureArgs {
   var keepaliveMs: Long = 5000
   /** JS が付ける画面の番号（イベントと停止をこの番号で絞る）。0 は無し */
   var captureId: Long = 0
+  /** 動画で送るときの目標の速さ（bps）。0 は既定 */
+  var bitrate: Int = 0
 }
 
 @InvokeArg
@@ -316,6 +318,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
             cfg.relayWanted = wanted
             if (wanted) CaptureService.refresh(cfg)
           },
+          CaptureService.videoControl(cfg),
         )
         if (!h.begin(now)) {
           CaptureService.owner.release(p.captureId)
@@ -335,6 +338,8 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
         }
       }
       cfg.relaySink = host?.sink()
+      cfg.videoSink = host?.videoSink()
+      cfg.videoFailedSink = host?.videoFailedSink()
       CaptureService.start(activity, result.resultCode, data, cfg)
       invoke.resolve()
     } catch (ex: Exception) {

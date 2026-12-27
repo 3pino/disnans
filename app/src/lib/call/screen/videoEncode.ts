@@ -13,6 +13,8 @@ type EncoderInit = { output: (chunk: EncodedChunk, metadata?: EncodedMetadata) =
 export type EncoderSettings = {
   codec: string; width: number; height: number; bitrate: number; framerate: number;
   latencyMode: 'realtime'; bitrateMode: 'variable'; contentHint: 'text' | 'motion';
+  /** Only to ask whether there is a hardware encoder */
+  hardwareAcceleration?: 'prefer-hardware';
 };
 export type EncoderLike = {
   readonly encodeQueueSize: number;
@@ -109,6 +111,20 @@ export async function probeEncoders(env: EncodeEnv | null = webEncodeEnv()): Pro
     }
   }
   return found;
+}
+
+/**
+ * The codecs in the order of what they cost in CPU and battery, as the Android screen encoder orders them
+ * (ScreenVideoRules.kt): VP9 then VP8 in hardware, then VP8 before VP9 in software
+ */
+export async function probeEncodersByCost(env: EncodeEnv): Promise<VideoCodec[]> {
+  const found = await probeEncoders(env);
+  const hardware: VideoCodec[] = [];
+  for (const codec of found) {
+    const config = { ...encoderSettings(codec, 1280, 720, 1_200_000, 5, 'camera'), hardwareAcceleration: 'prefer-hardware' as const };
+    if (await env.supported(config).catch(() => false)) hardware.push(codec);
+  }
+  return [...new Set([...hardware, ...[...found].reverse()])];
 }
 
 export type VideoOutgoingDeps = {

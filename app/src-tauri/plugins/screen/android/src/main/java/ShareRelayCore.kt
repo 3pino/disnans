@@ -27,6 +27,8 @@ object RelayLimits {
   /** 途中で捨てた画像を、短い間隔で再送する回数（sender.ts と同じ） */
   const val MAX_CUT_RESENDS = 3
   const val RETRY_MS = 30L
+  /** 動画のかけらは、送信待ちが減るのを短い間隔で見直す（途中で捨てないので、遅いと次のフレームが遅れる） */
+  const val VIDEO_RETRY_MS = 10L
   /** 通話が一覧に居ない（回復中など）あいだ、状態を見直す間隔 */
   const val PAUSED_POLL_MS = 1000L
   /** 途中のフレームを、この時間を過ぎたら捨てる（新しいフレームに替える） */
@@ -65,8 +67,8 @@ data class RelayEmit(val ok: Boolean, val code: String? = null)
 sealed class BindingRead {
   object Unavailable : BindingRead()
   object NoCall : BindingRead()
-  /** others は自分以外の参加者（分からなければ null） */
-  class Call(val binding: RelayBinding, val others: Set<String>? = null) : BindingRead()
+  /** others は自分以外の参加者（分からなければ null）、self は自分の peer */
+  class Call(val binding: RelayBinding, val others: Set<String>? = null, val self: String? = null) : BindingRead()
 }
 
 /** 受け手に見せる f の番号。プロセス全体で増え続けること（画面取得をまたいでも戻さない） */
@@ -90,7 +92,7 @@ class FrameIdAllocator(seed: Long, private val clock: () -> Long = { seed }) : F
 interface RelayPort {
   /** 通話の読み取り（読むだけ） */
   fun binding(): BindingRead
-  /** 世代つきの送信（Host が世代を実行の中で確認する）。name は frame か state のどちらか */
+  /** 世代つきの送信（Host が世代を実行の中で確認する）。name は frame・state・screen.video のどれか */
   fun emit(b: RelayBinding, name: String, payloadJson: String): RelayEmit
   /** 送信待ちのバイト数。読めないときは null（送らずに待つ。0 とは扱わない） */
   fun queuedBytes(): Long?
@@ -100,6 +102,14 @@ interface RelayPort {
   fun onEnded(code: String)
   /** 見ている人の有無が変わった。false の間は画像が要らない。true になったら、いまの画面を 1 枚受け取りたい */
   fun onDemand(wanted: Boolean) {}
+  /** 送る形が変わった。codec の動画を作るか、null なら画像（いまの画面を 1 枚受け取りたい） */
+  fun onVideoMode(codec: String?) {}
+  /** 動画のキーフレームが要る */
+  fun onKeyWanted() {}
+  /** 受け取った動画 1 枚を手放した（sent は送り切った）。取得側は、手放すまで次を作らない */
+  fun onVideoDone(sent: Boolean) {}
+  /** 動画 1 枚が大きすぎて送らない（手放したことも兼ねる） */
+  fun onVideoTooLarge(chars: Int) {}
 }
 
 /** 固定の名前だけを数える（ID やペイロードは入れない） */
@@ -125,6 +135,12 @@ enum class RelayCount(val wire: String) {
   QUEUE_UNKNOWN("queue_unknown"),
   /** 見る人がいなくて送らなかった画像 */
   UNWATCHED("unwatched"),
+  /** 送り切った動画の枚数 */
+  VIDEO_FRAMES("video_frames"),
+  /** 送らなかった動画の枚数 */
+  VIDEO_DROPPED("video_dropped"),
+  /** 送った画像と動画の base64 の文字数（通信量の目安） */
+  SENT_CHARS("sent_chars"),
 }
 
 class RelayCounters {
@@ -132,6 +148,10 @@ class RelayCounters {
 
   fun inc(c: RelayCount) {
     values[c.ordinal]++
+  }
+
+  fun add(c: RelayCount, n: Int) {
+    values[c.ordinal] += n.toLong()
   }
 
   fun get(c: RelayCount): Long = values[c.ordinal]
@@ -224,18 +244,32 @@ object RelayWire {
     val to = min(data.length, from + RelayLimits.CHUNK_CHARS)
     return "{\"f\":$frameId,\"i\":$index,\"n\":$total,\"d\":\"" + data.substring(from, to) + "\"}"
   }
+
+  /** screen.video の 1 かけら（受け手の parseVideoChunk の形）。m（色の変換）はキーフレームのみ */
+  fun videoJson(frameId: Long, seq: Long, frame: EncodedVideo, index: Int, total: Int, chunkChars: Int = VideoRules.CHUNK_CHARS): String {
+    val from = index * chunkChars
+    val to = min(frame.data.length, from + chunkChars)
+    val matrix = if (frame.key && frame.matrix != null) ",\"m\":\"${frame.matrix}\"" else ""
+    return "{\"f\":$frameId,\"q\":$seq,\"k\":${if (frame.key) 1 else 0},\"c\":\"${frame.codec}\"$matrix,\"i\":$index,\"n\":$total,\"d\":\"" +
+      frame.data.substring(from, to) + "\"}"
+  }
 }
 
 /**
  * 送る側の本体（1 回の画面の共有）。latest（1 枚）と in-flight（1 枚）だけを持つ。
  * 1 回の step で、かけら 1 つだけを送る（待つときは短く戻る）。
  * 見ている人がいない間（自分だけを含む）は、状態の通知だけを送る。
+ * 他の参加者の全員が同じ動画の方式を復号できる間は、画像の代わりに取得側で符号化した動画を送る（codecs はこのデバイスが
+ * 符号化できる方式を、使う順に並べたもの。空ならいつも画像）。送った動画のかけらは途中で捨てない。
  */
 class ShareRelay(
   private val config: RelayConfig,
   private val fps: Int,
   private val port: RelayPort,
   private val ids: FrameIdSource = FrameIdAllocator(System.currentTimeMillis()),
+  private val codecs: () -> List<String> = { emptyList() },
+  /** 送り切った最後の動画の番号。画面取得をまたいでも、飛ばずに増える */
+  private val videoSeq: java.util.concurrent.atomic.AtomicLong = java.util.concurrent.atomic.AtomicLong(-1),
 ) {
   val counters = RelayCounters()
 
@@ -261,10 +295,24 @@ class ShareRelay(
   private var settling = false
   /** 続けて途中で捨てた回数 */
   private var cuts = 0
+  /** 送っている動画の方式（null は画像） */
+  private var videoCodec: String? = null
+  /** この共有で使えなかった方式 */
+  private val failedCodecs = HashSet<String>()
+  private val videos = ArrayDeque<EncodedVideo>()
+  /** 動画が 1 枚欠けたので、キーフレームまで送れない */
+  private var broken = false
+  /** 今の方式で送り切った最後の番号（screen.state の vq） */
+  private var sentSeq: Long? = null
+  /** 最後の番号を伝える時刻 */
+  private var tailAt: Long? = null
+  private var self: String? = null
 
-  private class Sending(val frameId: Long, val data: String, val chunks: Int, val startedAt: Long) {
+  private class Sending(val frameId: Long, val data: String, val chunks: Int, val startedAt: Long, val video: VideoHead? = null) {
     var next = 0
   }
+
+  private class VideoHead(val seq: Long, val frame: EncodedVideo)
 
   val isRunning: Boolean get() = running
 
@@ -290,6 +338,13 @@ class ShareRelay(
     resending = false
     settling = false
     cuts = 0
+    videoCodec = null
+    failedCodecs.clear()
+    videos.clear()
+    broken = false
+    sentSeq = null
+    tailAt = null
+    self = null
     return true
   }
 
@@ -301,6 +356,8 @@ class ShareRelay(
       counters.inc(RelayCount.DROPPED_INVALID)
       return
     }
+    // 動画で送っている間の画像は、切り替えの前に作られたもの
+    if (videoCodec != null) return
     // 見ている人がいなければ覚えない（見始めたら、いまの画面を受け取る）
     if (!demand) {
       counters.inc(RelayCount.UNWATCHED)
@@ -322,10 +379,13 @@ class ShareRelay(
   }
 
   /** 相手の「見ている・見ていない」（同じ通話のときだけ）。見始めた相手には、最新の 1 枚を送り直す */
-  fun onWatch(session: String, generation: Long, peer: String, on: Boolean, nowMs: Long) {
+  fun onWatch(session: String, generation: Long, peer: String, on: Boolean, nowMs: Long, codecs: List<String> = emptyList()) {
     val b = bound ?: return
     if (!running || session != b.session || generation != b.generation) return
-    if (audience.note(peer, on, nowMs)) needAnnounce = true
+    if (audience.note(peer, on, nowMs, codecs)) {
+      needAnnounce = true
+      if (videoCodec != null) port.onKeyWanted()
+    }
   }
 
   /** 相手が問い合わせた（同じ通話のときだけ）。状態と最新の 1 枚をすぐ送り直す */
@@ -334,6 +394,76 @@ class ShareRelay(
     if (!running || session != b.session || generation != b.generation) return
     counters.inc(RelayCount.QUERY)
     needAnnounce = true
+    if (videoCodec != null) port.onKeyWanted()
+  }
+
+  /** 相手がキーフレームを頼んだ（自分宛てで、動画で送っているときだけ） */
+  fun onKey(request: KeyRequest) {
+    val b = bound ?: return
+    if (!running || request.session != b.session || request.generation != b.generation) return
+    if (request.to != self || videoCodec == null) return
+    port.onKeyWanted()
+  }
+
+  /** 取得側の符号化が使えなかった。この共有の間は使わない（次の step で、他の方式か画像にする） */
+  fun onVideoFailed(codec: String) {
+    if (running) failedCodecs.add(codec)
+  }
+
+  /** 取得側で符号化した 1 枚。受け取ったら、必ず onVideoDone か onVideoTooLarge を 1 回呼ぶ */
+  fun offerVideo(frame: EncodedVideo) {
+    if (!running) return
+    if (frame.codec != videoCodec || !demand || paused) {
+      dropped()
+      return
+    }
+    if (broken && !frame.key) {
+      dropped()
+      port.onKeyWanted()
+      return
+    }
+    if (!RelayWire.isBase64(frame.data)) {
+      counters.inc(RelayCount.DROPPED_INVALID)
+      dropped()
+      return
+    }
+    if (frame.data.length > VideoRules.MAX_FRAME_CHARS) {
+      counters.inc(RelayCount.VIDEO_DROPPED)
+      broken = true
+      port.onVideoTooLarge(frame.data.length)
+      return
+    }
+    if (frame.key) broken = false
+    videos.addLast(frame)
+  }
+
+  /** 上限で捨てられた動画（RelayInbox） */
+  private fun onVideoLost(count: Int) {
+    repeat(count) {
+      counters.inc(RelayCount.VIDEO_DROPPED)
+      port.onVideoDone(false)
+    }
+    broken = true
+    port.onKeyWanted()
+  }
+
+  /** 受け取った動画を 1 枚送らない（後のフレームは、キーフレームまで送れない） */
+  private fun dropped() {
+    counters.inc(RelayCount.VIDEO_DROPPED)
+    broken = true
+    port.onVideoDone(false)
+  }
+
+  /** 送っている途中の動画と、まだ送っていない動画を捨てる */
+  private fun dropVideo() {
+    if (sending?.video != null) {
+      sending = null
+      dropped()
+    }
+    while (videos.isNotEmpty()) {
+      videos.removeFirst()
+      dropped()
+    }
   }
 
   /** 一覧の人が変わった（入った・出た）。now は自分以外。状態と最新の 1 枚を送り直す */
@@ -354,8 +484,12 @@ class ShareRelay(
   fun apply(batch: RelayInbox.Batch?, nowMs: Long) {
     if (batch == null) return
     batch.members?.let { onMembers(it) }
-    batch.watches.forEach { onWatch(it.session, it.generation, it.peer, it.on, nowMs) }
+    batch.watches.forEach { onWatch(it.session, it.generation, it.peer, it.on, nowMs, it.codecs) }
     batch.query?.let { onQuery(it.first, it.second) }
+    batch.keys.forEach { onKey(it) }
+    batch.failedCodecs.forEach { onVideoFailed(it) }
+    if (batch.droppedVideos > 0) onVideoLost(batch.droppedVideos)
+    batch.videos.forEach { offerVideo(it) }
     batch.frame?.let { offer(it, nowMs) }
   }
 
@@ -376,6 +510,8 @@ class ShareRelay(
         if (!paused) {
           paused = true
           counters.inc(RelayCount.PAUSED)
+          dropVideo()
+          tailAt = null
           if (sending != null) {
             counters.inc(RelayCount.DROPPED_PAUSED)
             sending = null
@@ -385,7 +521,10 @@ class ShareRelay(
       }
       Verdict.Active -> {}
     }
-    (read as? BindingRead.Call)?.others?.let { onMembers(it) }
+    (read as? BindingRead.Call)?.let { call ->
+      self = call.self
+      call.others?.let { onMembers(it) }
+    }
     if (paused) {
       // 同じ通話に戻った。状態と、最後の 1 枚を新しい番号で送り直す。相手の合図は忘れて送る
       paused = false
@@ -393,15 +532,23 @@ class ShareRelay(
       audience.reset()
     }
     followAudience(nowMs)
+    followVideo()
     if (needAnnounce) {
       needAnnounce = false
       sendState(b, nowMs)
       if (latest == null && sending == null) latest = lastData
     }
     if (nowMs - lastStateAt >= RelayLimits.HEARTBEAT_MS) sendState(b, nowMs)
+    // 動画が止まったら、最後の番号をすぐ伝える（最後の 1 枚が欠けた相手が、取り直せる）
+    tailAt?.let {
+      if (nowMs >= it) {
+        tailAt = null
+        sendState(b, nowMs)
+      }
+    }
 
     sending?.let {
-      if (nowMs - it.startedAt > RelayLimits.EXPIRY_MS) {
+      if (it.video == null && nowMs - it.startedAt > RelayLimits.EXPIRY_MS) {
         counters.inc(RelayCount.DROPPED_EXPIRED)
         abandon(nowMs)
       }
@@ -410,6 +557,11 @@ class ShareRelay(
       latest = lastData
       resending = true
       counters.inc(RelayCount.KEEPALIVE)
+    }
+    if (sending == null && videos.isNotEmpty()) {
+      val v = videos.removeFirst()
+      val chunks = (v.data.length + VideoRules.CHUNK_CHARS - 1) / VideoRules.CHUNK_CHARS
+      sending = Sending(ids.next(), v.data, chunks, nowMs, VideoHead(videoSeq.get() + 1, v))
     }
     if (sending == null) {
       val l = latest
@@ -424,34 +576,76 @@ class ShareRelay(
     }
 
     val s = sending ?: return idleDelay(nowMs)
-    // 送信待ちが読めない・多いときは送らない（まとめて吐き出さない。古くなった途中のフレームは期限で捨てる）
+    val video = s.video
+    val retry = if (video == null) RelayLimits.RETRY_MS else RelayLimits.VIDEO_RETRY_MS
+    // 送信待ちが読めない・多いときは送らない（まとめて吐き出さない。古くなった途中の画像は期限で捨てる）
     val queued = port.queuedBytes()
     if (queued == null) {
       counters.inc(RelayCount.QUEUE_UNKNOWN)
-      return RelayLimits.RETRY_MS
+      return retry
     }
     if (queued > RelayLimits.QUEUE_LIMIT_BYTES) {
       counters.inc(RelayCount.QUEUE_WAIT)
-      return RelayLimits.RETRY_MS
+      return retry
     }
-    val r = port.emit(b, config.names.frame, RelayWire.chunkJson(s.frameId, s.next, s.chunks, s.data))
+    val r = if (video == null) {
+      port.emit(b, config.names.frame, RelayWire.chunkJson(s.frameId, s.next, s.chunks, s.data))
+    } else {
+      port.emit(b, ScreenEvents.VIDEO, RelayWire.videoJson(s.frameId, video.seq, video.frame, s.next, s.chunks))
+    }
     if (!r.ok) {
       // 途中のフレームは捨てる（かけらを後から送り直さない）
       counters.inc(RelayCount.EMIT_REFUSED)
-      counters.inc(RelayCount.DROPPED_REFUSED)
-      abandon(nowMs)
+      if (video == null) {
+        counters.inc(RelayCount.DROPPED_REFUSED)
+        abandon(nowMs)
+      } else {
+        sending = null
+        dropped()
+        port.onKeyWanted()
+      }
       return RelayLimits.RETRY_MS
     }
     counters.inc(RelayCount.SENT_CHUNKS)
+    counters.add(RelayCount.SENT_CHARS, min(s.data.length - s.next * chunkChars(s), chunkChars(s)))
     s.next++
     if (s.next >= s.chunks) {
       sending = null
       lastFrameAt = nowMs
-      cuts = 0
-      nextFrameAt = nowMs + RelayPacing.intervalMs(fps, s.chunks, s.data.length)
-      counters.inc(RelayCount.SENT_FRAMES)
+      if (video == null) {
+        cuts = 0
+        nextFrameAt = nowMs + RelayPacing.intervalMs(fps, s.chunks, s.data.length)
+        counters.inc(RelayCount.SENT_FRAMES)
+      } else {
+        videoSeq.set(video.seq)
+        sentSeq = video.seq
+        tailAt = nowMs + VideoRules.TAIL_MS
+        counters.inc(RelayCount.VIDEO_FRAMES)
+        port.onVideoDone(true)
+      }
     }
     return 0L
+  }
+
+  private fun chunkChars(s: Sending): Int = if (s.video == null) RelayLimits.CHUNK_CHARS else VideoRules.CHUNK_CHARS
+
+  /** 他の参加者の全員が復号できる方式に合わせる。1 人でも伝えていなければ画像 */
+  private fun followVideo() {
+    val want = audience.videoCodec(members, codecs().filter { it !in failedCodecs })
+    if (want == videoCodec) return
+    videoCodec = want
+    dropVideo()
+    // 切り替えの前の画像は送らない（取得側の新しい 1 枚から始める）
+    sending = null
+    latest = null
+    lastData = null
+    settling = false
+    cuts = 0
+    sentSeq = null
+    tailAt = null
+    broken = want != null
+    needAnnounce = true
+    port.onVideoMode(want)
   }
 
   /** 送りかけの画像を捨てる。短い間隔で再送する（続けて 3 回まで） */
@@ -467,10 +661,12 @@ class ShareRelay(
     if (wanted == demand) return
     demand = wanted
     // 止めている間に画面は変わるので、覚えている画像は捨てる
+    dropVideo()
     latest = null
     lastData = null
     sending = null
     port.onDemand(wanted)
+    if (wanted && videoCodec != null) port.onKeyWanted()
   }
 
   private fun resendAfter(): Long = when {
@@ -483,12 +679,15 @@ class ShareRelay(
     var d = RelayLimits.HEARTBEAT_MS - (nowMs - lastStateAt)
     if (lastData != null) d = min(d, resendAfter() - (nowMs - lastFrameAt))
     if (latest != null) d = min(d, nextFrameAt - nowMs)
+    tailAt?.let { d = min(d, it - nowMs) }
     return d.coerceIn(RelayLimits.RETRY_MS, RelayLimits.HEARTBEAT_MS)
   }
 
   private fun sendState(b: RelayBinding, nowMs: Long) {
     lastStateAt = nowMs
-    val r = port.emit(b, config.names.state, config.onStateJson)
+    val vq = sentSeq
+    val state = if (vq == null) config.onStateJson else config.onStateJson.dropLast(1) + ",\"vq\":$vq}"
+    val r = port.emit(b, config.names.state, state)
     if (r.ok) counters.inc(RelayCount.STATE_SENT) else counters.inc(RelayCount.EMIT_REFUSED)
   }
 
@@ -504,6 +703,7 @@ class ShareRelay(
       }
     }
     sending = null
+    videos.clear()
     latest = null
     lastData = null
     port.onEnded(code)

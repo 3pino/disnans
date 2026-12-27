@@ -80,6 +80,8 @@ export type ScreenSenderDeps = {
   encodeEnv?: EncodeEnv | null;
   /** That encoder may read the bitrate as bits per frame (WebKitGTK) */
   perFrameBitrate?: boolean;
+  /** The longest video frame (base64 characters) this call can take at once */
+  maxVideoChars?: number;
   /** The encoder of the web capture does not work */
   onVideoFail?: (reason: string) => void;
   /** No video frame for a moment after some were sent: tell the newest number */
@@ -233,7 +235,7 @@ export class ScreenSender {
       this.#askCaptureForKey();
       return;
     }
-    if (frame.data.length > VIDEO_MAX_CHARS) {
+    if (frame.data.length > this.#maxVideoChars) {
       if (this.#dropTooLarge()) this.#askCaptureForKey();
       return;
     }
@@ -356,6 +358,10 @@ export class ScreenSender {
   #resetTuning(): void {
     this.#tuned = { quality: QUALITY_PRESETS[this.#settings.value.quality].quality, scale: 1 };
     this.#stallReported = false;
+  }
+
+  get #maxVideoChars(): number {
+    return this.#deps.maxVideoChars ?? VIDEO_MAX_CHARS;
   }
 
   #hasAudience(): boolean {
@@ -643,10 +649,10 @@ export class ScreenSender {
       return;
     }
     const b64 = toBase64(data);
-    if (b64.length > VIDEO_MAX_CHARS) {
+    if (b64.length > this.#maxVideoChars) {
       if (!this.#dropTooLarge()) return;
       // The next key frame is encoded small enough to fit, with some margin
-      this.#videoScale = Math.max(LEAST_VIDEO_SIZE, this.#videoScale * Math.sqrt(VIDEO_MAX_CHARS / b64.length) * 0.9);
+      this.#videoScale = Math.max(LEAST_VIDEO_SIZE, this.#videoScale * Math.sqrt(this.#maxVideoChars / b64.length) * 0.9);
       this.#shrunkAt = this.#now();
       return;
     }

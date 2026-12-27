@@ -10,7 +10,8 @@ import { callSettings } from './settings.svelte';
 import { CallStore } from './store.svelte';
 import { viewTexts } from '../viewTexts';
 import { isAndroid, isLinuxDesktop, isTauri } from '../platform';
-import { probeEncoders, type EncodeEnv } from './screen/videoEncode';
+import { probeEncoders, probeEncodersByCost, type EncodeEnv } from './screen/videoEncode';
+import { CHUNK_CHARS } from './screen/protocol';
 import { createTauriNativePort } from './nativePort';
 import { devUser, getServerUrl, onServerChange } from '../config';
 import { pipApi, screenCaptureApi } from '../media/nativeScreen';
@@ -25,8 +26,9 @@ export const call = new CallStore({
   screen: {
     capture: screenCaptureApi, settings: screenShareSettings, toast: (text, kind) => ui.toast(text, kind),
     pipActive: () => pipApi.active,
-    // Android sends images: its camera goes through the same sender as on PC, and video is not sent from Android yet
-    ...(isAndroid() ? { encodeEnv: null } : {}),
+    // The camera on Android (the screen is encoded and sent by the native side). Its call socket is closed when more
+    // than 256 KiB wait to be sent, and a video frame goes out all at once
+    ...(isAndroid() ? { encoders: probeEncodersByCost, maxVideoChars: 4 * CHUNK_CHARS } : {}),
     // The camera on Linux (the screen is encoded by the capture): WebKitGTK encodes VP8 with less than half the
     // CPU of VP9, at no worse quality, so it comes first. It also reads the bitrate as bits per frame
     ...(isLinuxDesktop() ? { encoders: async (env: EncodeEnv) => [...(await probeEncoders(env))].reverse(), perFrameBitrate: true } : {}),

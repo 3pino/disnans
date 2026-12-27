@@ -233,6 +233,7 @@ function capturePort(): ScreenCapturePort {
       await invokeCapture(backend, 'start', {
         captureId: seq,
         ...(relay === null ? {} : { callRelay: relay }),
+        ...(opts.bitrate === undefined ? {} : { bitrate: opts.bitrate }),
         maxEdge: opts.maxEdge,
         quality: opts.quality,
         fps: opts.fps,

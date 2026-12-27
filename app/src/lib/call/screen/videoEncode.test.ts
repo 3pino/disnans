@@ -1,6 +1,6 @@
 // The WebCodecs encoder wrapper, with a stand-in encoder
 import { describe, expect, it, vi } from 'vitest';
-import { VideoOutgoing, encoderSettings, evenSize, type EncodeEnv, type EncoderSettings } from './videoEncode';
+import { VideoOutgoing, encoderSettings, evenSize, probeEncodersByCost, type EncodeEnv, type EncoderSettings } from './videoEncode';
 
 /** An encoder whose frames have the size `frameBytes` says for the configuration */
 function encoderOf(frameBytes: (config: EncoderSettings) => number) {
@@ -62,6 +62,24 @@ describe('VideoOutgoing', () => {
     run(env, 20, 30, false);
     expect(configs).toHaveLength(1);
     expect(configs[0].bitrate).toBe(1_500_000);
+  });
+});
+
+describe('probeEncodersByCost (Android camera)', () => {
+  const order = async (hardware: string[]) => {
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
+    const { env } = encoderOf(() => 1000);
+    env.supported = async (c) => c.hardwareAcceleration !== 'prefer-hardware' || hardware.includes(c.codec);
+    const codecs = await probeEncodersByCost(env);
+    vi.unstubAllGlobals();
+    return codecs;
+  };
+
+  it('puts hardware first, and VP8 before VP9 in software', async () => {
+    expect(await order(['vp09.00.40.08', 'vp8'])).toEqual(['vp9', 'vp8']);
+    expect(await order(['vp8'])).toEqual(['vp8', 'vp9']);
+    expect(await order(['vp09.00.40.08'])).toEqual(['vp9', 'vp8']);
+    expect(await order([])).toEqual(['vp8', 'vp9']);
   });
 });
 

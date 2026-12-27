@@ -40,13 +40,36 @@ class ShareRelayCoreTest {
     /** 自分以外の参加者（合図の無い相手は、見ているとみなす） */
     var others: Set<String> = setOf("a")
     val demands = ArrayList<Boolean>()
+    val modes = ArrayList<String?>()
+    var keys = 0
+    val done = ArrayList<Boolean>()
+    val tooLarge = ArrayList<Int>()
 
     class Sent(val at: Long, val name: String, val payload: String)
 
     override fun binding(): BindingRead =
-      if (unavailable) BindingRead.Unavailable else bind?.let { BindingRead.Call(it, others) } ?: BindingRead.NoCall
+      if (unavailable) BindingRead.Unavailable else bind?.let { BindingRead.Call(it, others, "me") } ?: BindingRead.NoCall
+
+    override fun onVideoMode(codec: String?) {
+      modes.add(codec)
+    }
+
+    override fun onKeyWanted() {
+      keys++
+    }
+
+    override fun onVideoDone(sent: Boolean) {
+      done.add(sent)
+    }
+
+    override fun onVideoTooLarge(chars: Int) {
+      tooLarge.add(chars)
+    }
+
+    var refuseVideo = false
 
     override fun emit(b: RelayBinding, name: String, payloadJson: String): RelayEmit {
+      if (refuseVideo && name == ScreenEvents.VIDEO) return RelayEmit(false, "queue_full")
       if (name == FRAME) frameEmits++
       if (name == FRAME && frameEmits >= refuseFrom) return RelayEmit(false, "queue_full")
       sent.add(Sent(clock, name, payloadJson))
@@ -68,6 +91,7 @@ class ShareRelayCoreTest {
 
     fun frames(): List<Sent> = sent.filter { it.name == FRAME }
     fun states(): List<Sent> = sent.filter { it.name == STATE }
+    fun videos(): List<Sent> = sent.filter { it.name == ScreenEvents.VIDEO }
   }
 
   companion object {
@@ -659,6 +683,193 @@ class ShareRelayCoreTest {
     assertEquals(RelayLimits.MIN_QUALITY, q, 1e-9)
     assertEquals(RelayLimits.MIN_SCALE, s, 1e-9)
     assertNull(RelayPacing.lowerQuality(RelayLimits.MIN_QUALITY, RelayLimits.MIN_SCALE))
+  }
+
+  // ---- 動画（screen.video） ----
+
+  private val json = ObjectMapper()
+
+  private fun sharingWith(port: FakePort, codecs: List<String> = listOf("vp9", "vp8")): ShareRelay {
+    val relay = ShareRelay(names(), 5, port, FrameIdAllocator(WALL), { codecs })
+    port.bind = active()
+    relay.start(active(), 0, port.others)
+    return relay
+  }
+
+  private fun frame(codec: String, key: Boolean, chars: Int = 400) = EncodedVideo(codec, gen(chars), key, if (key) "bt709" else null)
+
+  @Test fun videoStartsOnceEveryPeerCanDecodeTheSameCodec() {
+    val port = FakePort()
+    port.others = setOf("a", "b")
+    val relay = sharingWith(port)
+    relay.onWatch(SESSION, 1L, "a", true, 0, listOf("vp9", "vp8"))
+    relay.offer(gen(300), 0)
+    run(relay, port, 0, 500)
+    assertTrue("one peer has not said what it decodes", port.modes.isEmpty())
+    assertEquals(1, port.frames().size)
+
+    relay.onWatch(SESSION, 1L, "b", false, 500, listOf("vp8"))
+    run(relay, port, 500, 600)
+    assertEquals(listOf<String?>("vp8"), port.modes)
+    // 切り替えの前に作られた画像は送らない
+    relay.offer(gen(300, seed = 3L), 600)
+    run(relay, port, 600, 700)
+    assertEquals(1, port.frames().size)
+
+    relay.offerVideo(frame("vp8", key = true, chars = VideoRules.CHUNK_CHARS + 8))
+    run(relay, port, 700, 800)
+    val chunks = port.videos().map { json.readTree(it.payload) }
+    assertEquals(listOf(0, 1), chunks.map { it.get("i").asInt() })
+    assertEquals(listOf(0L, 0L), chunks.map { it.get("q").asLong() })
+    assertTrue(chunks.all { it.get("n").asInt() == 2 && it.get("k").asInt() == 1 && it.get("m").asText() == "bt709" })
+    assertTrue(chunks[0].get("f").asLong() > json.readTree(port.frames().last().payload).get("f").asLong())
+    assertEquals(listOf(true), port.done)
+
+    // 最後の番号を、止まったらすぐ知らせる
+    val before = port.states().size
+    run(relay, port, 800, 1_600)
+    assertTrue(port.states().size > before)
+    assertEquals("{\"on\":true,\"source\":\"screen\",\"vq\":0}", port.states().last().payload)
+  }
+
+  @Test fun anOldPeerKeepsImagesUntilItLeaves() {
+    val port = FakePort()
+    port.others = setOf("a", "old")
+    val relay = sharingWith(port)
+    relay.onWatch(SESSION, 1L, "a", true, 0, listOf("vp9"))
+    relay.offer(gen(300), 0)
+    run(relay, port, 0, 500)
+    assertTrue(port.modes.isEmpty())
+    assertEquals(1, port.frames().size)
+    port.others = setOf("a")
+    run(relay, port, 500, 600)
+    assertEquals(listOf<String?>("vp9"), port.modes)
+    // 古い相手が戻ると、画像に戻る
+    port.others = setOf("a", "old")
+    run(relay, port, 600, 700)
+    assertEquals(listOf<String?>("vp9", null), port.modes)
+    relay.offer(gen(300, seed = 5L), 700)
+    run(relay, port, 700, 1_500)
+    assertEquals(2, port.frames().size)
+    assertFalse(port.states().last().payload.contains("vq"))
+  }
+
+  @Test fun videoChunksWaitForTheQueueAndAreNeverCut() {
+    val port = FakePort()
+    val relay = sharingWith(port)
+    relay.onWatch(SESSION, 1L, "a", true, 0, listOf("vp8"))
+    run(relay, port, 0, 100)
+    port.queued = RelayLimits.QUEUE_LIMIT_BYTES + 1
+    relay.offerVideo(frame("vp8", key = true, chars = 3 * VideoRules.CHUNK_CHARS))
+    run(relay, port, 100, 5_000)
+    assertTrue(port.videos().isEmpty())
+    assertTrue(port.done.isEmpty())
+    port.queued = 0L
+    run(relay, port, 5_000, 5_200)
+    assertEquals(3, port.videos().size)
+    assertEquals(listOf(true), port.done)
+  }
+
+  @Test fun afterALostFrameOnlyAKeyFrameIsSent() {
+    val port = FakePort()
+    val relay = sharingWith(port)
+    relay.onWatch(SESSION, 1L, "a", true, 0, listOf("vp8"))
+    run(relay, port, 0, 100)
+    relay.offerVideo(frame("vp8", key = false))
+    run(relay, port, 100, 200)
+    assertTrue("a delta frame cannot start the video", port.videos().isEmpty())
+    assertTrue(port.keys > 0)
+    relay.offerVideo(frame("vp8", key = true))
+    run(relay, port, 200, 300)
+    port.refuseVideo = true
+    relay.offerVideo(frame("vp8", key = false))
+    run(relay, port, 300, 400)
+    port.refuseVideo = false
+    relay.offerVideo(frame("vp8", key = false))
+    run(relay, port, 400, 500)
+    assertEquals(1, port.videos().size)
+    relay.offerVideo(frame("vp8", key = true))
+    run(relay, port, 500, 600)
+    assertEquals("q has no holes", listOf(0L, 1L), port.videos().map { json.readTree(it.payload).get("q").asLong() })
+    assertEquals(listOf(false, true, false, false, true), port.done)
+  }
+
+  @Test fun aTooLargeVideoFrameIsNotSent() {
+    val port = FakePort()
+    val relay = sharingWith(port)
+    relay.onWatch(SESSION, 1L, "a", true, 0, listOf("vp8"))
+    run(relay, port, 0, 100)
+    relay.offerVideo(EncodedVideo("vp8", "A".repeat(VideoRules.MAX_FRAME_CHARS + 4), true))
+    run(relay, port, 100, 200)
+    assertTrue(port.videos().isEmpty())
+    assertEquals(listOf(VideoRules.MAX_FRAME_CHARS + 4), port.tooLarge)
+    assertTrue(port.done.isEmpty())
+  }
+
+  @Test fun nothingIsEncodedForNobodyAndAKeyFrameFollows() {
+    val port = FakePort()
+    val relay = sharingWith(port)
+    relay.onWatch(SESSION, 1L, "a", true, 0, listOf("vp8"))
+    run(relay, port, 0, 100)
+    runWatchingVideo(relay, port, on = false, fromMs = 100, toMs = 30_000)
+    assertEquals(listOf(false), port.demands)
+    relay.offerVideo(frame("vp8", key = true))
+    assertEquals(listOf(false), port.done)
+    val keys = port.keys
+    relay.onWatch(SESSION, 1L, "a", true, 30_000, listOf("vp8"))
+    port.clock = 30_000
+    relay.step(30_000)
+    assertEquals(listOf(false, true), port.demands)
+    assertTrue(port.keys > keys)
+    assertEquals("the codec stays", listOf<String?>("vp8"), port.modes)
+  }
+
+  private fun runWatchingVideo(relay: ShareRelay, port: FakePort, on: Boolean, fromMs: Long, toMs: Long) {
+    var next = fromMs
+    run(relay, port, fromMs, toMs) { t ->
+      if (t >= next) {
+        relay.onWatch(SESSION, 1L, "a", on, t, listOf("vp8"))
+        next = t + 3_000L
+      }
+    }
+  }
+
+  @Test fun aKeyRequestForThisDeviceAsksTheCapture() {
+    val port = FakePort()
+    val relay = sharingWith(port)
+    relay.onWatch(SESSION, 1L, "a", true, 0, listOf("vp8"))
+    run(relay, port, 0, 100)
+    val before = port.keys
+    relay.onKey(KeyRequest(SESSION, 1L, "someone-else"))
+    relay.onKey(KeyRequest("other", 1L, "me"))
+    assertEquals(before, port.keys)
+    relay.onKey(KeyRequest(SESSION, 1L, "me"))
+    assertEquals(before + 1, port.keys)
+  }
+
+  @Test fun aCodecThatFailsGivesWayToTheNextOneAndThenToImages() {
+    val port = FakePort()
+    val relay = sharingWith(port)
+    relay.onWatch(SESSION, 1L, "a", true, 0, listOf("vp9", "vp8"))
+    run(relay, port, 0, 100)
+    relay.onVideoFailed("vp9")
+    run(relay, port, 100, 200)
+    relay.onVideoFailed("vp8")
+    run(relay, port, 200, 300)
+    assertEquals(listOf("vp9", "vp8", null), port.modes)
+    relay.offer(gen(300), 300)
+    run(relay, port, 300, 800)
+    assertEquals(1, port.frames().size)
+  }
+
+  @Test fun withoutAnEncoderImagesAreSentAsBefore() {
+    val port = FakePort()
+    val relay = sharingWith(port, codecs = emptyList())
+    relay.onWatch(SESSION, 1L, "a", true, 0, listOf("vp9", "vp8"))
+    relay.offer(gen(300), 0)
+    run(relay, port, 0, 500)
+    assertTrue(port.modes.isEmpty())
+    assertEquals(1, port.frames().size)
   }
 
   @Test fun countersPrintFixedNamesOnly() {
