@@ -173,7 +173,7 @@ class ScreenVideoTest {
     assertFalse(inbox.offerVideo(videos[0]))
   }
 
-  /** 同じ golden を JS（nativeVideoWire.test.ts）でも読み、受け手の組み立てまで確かめる */
+  /** 同じ golden を JS（nativeVideoWire.test.ts）でも読み、受け手の組み立てまで確認する */
   @Test fun videoJsonMatchesGolden() {
     val golden = ObjectMapper().readTree(javaClass.getResource("/screen-relay/video-golden-v1.json")!!.readText())
     val chunkChars = golden.get("chunkChars").asInt()
