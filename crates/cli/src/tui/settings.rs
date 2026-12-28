@@ -127,12 +127,10 @@ pub struct Info<'a> {
 
 /// 保存する内容。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Save {
-    Pref {
-        scope: Scope,
-        key: String,
-        value: Value,
-    },
+pub struct Save {
+    pub scope: Scope,
+    pub key: String,
+    pub value: Value,
 }
 
 fn show(value: &Value) -> String {
@@ -386,7 +384,7 @@ pub fn to_save(row: &Row, input: &str, loaded: &Loaded) -> Result<Save, String> 
 }
 
 fn pref(scope: Scope, key: &str, value: Value) -> Save {
-    Save::Pref {
+    Save {
         scope,
         key: key.to_owned(),
         value,
@@ -475,9 +473,7 @@ mod tests {
             .iter()
             .find(|r| r.target == Target::Field("enterKeys.shift"))
             .unwrap();
-        let Save::Pref { scope, key, value } = to_save(shift, "送信", &l).unwrap() else {
-            panic!()
-        };
+        let Save { scope, key, value } = to_save(shift, "送信", &l).unwrap();
         assert_eq!((scope, key.as_str()), (Scope::User, "enterKeys"));
         assert_eq!(value["shift"], "send");
         assert_eq!(value["ctrl"], "send");
@@ -485,7 +481,7 @@ mod tests {
         let theme = &page(SETTINGS_TOP)[0];
         assert_eq!(
             to_save(theme, "ライト", &l).unwrap(),
-            Save::Pref {
+            Save {
                 scope: Scope::User,
                 key: "theme".into(),
                 value: json!("light")
@@ -504,9 +500,7 @@ mod tests {
             })
             .unwrap();
         assert!(to_save(react, "j, bogus-key", &l).is_err());
-        let Save::Pref { scope, key, value } = to_save(react, "e, Enter", &l).unwrap() else {
-            panic!()
-        };
+        let Save { scope, key, value } = to_save(react, "e, Enter", &l).unwrap();
         assert_eq!((scope, key.as_str()), (Scope::Device, "tuiKeys"));
         assert_eq!(
             value["select"][commands::MESSAGE_REACT],
@@ -515,9 +509,7 @@ mod tests {
         // 空は既定に戻す（項目を消す）
         let mut l2 = l.clone();
         l2.device = json!({"tuiKeys": value});
-        let Save::Pref { value, .. } = to_save(react, "", &l2).unwrap() else {
-            panic!()
-        };
+        let Save { value, .. } = to_save(react, "", &l2).unwrap();
         assert!(value["select"].get(commands::MESSAGE_REACT).is_none());
         let version = page(SETTINGS_TOP).into_iter().last().unwrap();
         assert!(to_save(&version, "1", &l).is_err());
@@ -540,9 +532,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!((row.value.as_str(), row.input.as_str()), ("100%", "100"));
-        let Save::Pref { value, .. } = to_save(&row, "150", &loaded()).unwrap() else {
-            panic!()
-        };
+        let Save { value, .. } = to_save(&row, "150", &loaded()).unwrap();
         assert_eq!(value, json!(1.5));
         assert!(to_save(&row, "300", &loaded()).is_err());
     }

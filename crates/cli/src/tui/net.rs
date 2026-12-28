@@ -494,16 +494,13 @@ fn spawn_settings(
         let loaded = device::load(&store, &rest, told.as_ref()).await;
         let _ = tx.send(NetEvent::Settings(loaded.map(Box::new)));
         while let Some((device_id, save)) = save_rx.recv().await {
-            let result = match save {
-                Save::Pref { scope, key, value } => {
-                    device::save(&rest, &device_id, scope, &key, value)
-                        .await
-                        .map(|prefs| match scope {
-                            Scope::User => SavedPrefs::User(prefs),
-                            _ => SavedPrefs::Device(prefs),
-                        })
-                }
-            };
+            let Save { scope, key, value } = save;
+            let result = device::save(&rest, &device_id, scope, &key, value)
+                .await
+                .map(|prefs| match scope {
+                    Scope::User => SavedPrefs::User(prefs),
+                    _ => SavedPrefs::Device(prefs),
+                });
             let _ = tx.send(NetEvent::PrefSaved(result));
         }
     });
