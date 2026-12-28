@@ -36,6 +36,8 @@ describe('診断ログ', () => {
     row!.click();
     flushSync();
     expect(ui.settingsSub).toBe('diag');
+    // The report is built when asked for
+    [...target.querySelectorAll('button')].find((b) => b.textContent?.trim() === '作成')!.click();
     await vi.waitFor(() => expect(target!.querySelector('.diag-preview')?.textContent).toBe('report text'));
     expect(target.querySelector('.diag-send')?.textContent).toContain('サーバーに送信');
     const context = h.invoke.mock.calls.find(([, cmd]) => cmd === 'diag_set_context')?.[2] as { entries: { key: string }[] };
