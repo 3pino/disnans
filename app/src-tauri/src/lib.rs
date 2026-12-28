@@ -312,9 +312,12 @@ pub fn run() {
     set_linux_audio_latency();
     #[cfg(target_os = "linux")]
     disable_webkit_gl_video_sink();
-    // Held while this process runs: a later version does not move the data folder into `app/` meanwhile
+    // Before anything keeps a path of the data folder: what Disnans manages moves into its `app/`, and the folder is
+    // held while this process runs, so that nothing moves under it
     #[cfg(all(desktop, any(windows, target_os = "linux")))]
-    disnans_client_core::LocalStore::hold_default_folder();
+    let not_moved = disnans_client_core::LocalStore::move_default_folder_into_app();
+    #[cfg(all(desktop, not(any(windows, target_os = "linux"))))]
+    let not_moved: Option<String> = None;
     // Before the storage moves below, so that a panic there is recorded too
     #[cfg(all(desktop, any(windows, target_os = "linux")))]
     if let Ok(dir) = tauri_plugin_diag::diag_log::desktop_logs_dir("disnans") {
@@ -464,7 +467,13 @@ pub fn run() {
             }
             _ => {}
         });
-        builder = builder.setup(|app| {
+        builder = builder.setup(move |app| {
+            {
+                use tauri_plugin_diag::DiagExt;
+                if let Some(line) = &not_moved {
+                    app.diag().warn("data", line);
+                }
+            }
             setup_tray(app)?;
             // Linux の WebKitGTK は、WebRTC とメディアストリーム（getUserMedia）が既定でオフ
             #[cfg(target_os = "linux")]

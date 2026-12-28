@@ -334,6 +334,30 @@ fn the_folders_are_followed_into_app() {
     );
 }
 
+/// What a start does first (`LocalStore::move_default_folder_into_app`)
+#[test]
+fn the_moved_folder_is_read_in_app_and_the_drafts_stay() {
+    let env = Env::new();
+    env.previous_version();
+    env.open().save_draft(&key("u1"), Some("続き")).unwrap();
+
+    let app = app_paths::AppPaths::from_root(env.path("works/disnans")).unwrap();
+    let done = app_paths::layout::move_into_app(&app, &[], || Ok(())).unwrap();
+    assert!(done.left.is_empty(), "{:?}", done.left);
+
+    let store = env.open();
+    assert_eq!(store.notice(), None);
+    assert_eq!(store.server_setting().unwrap(), value(SERVER));
+    assert_eq!(store.device_id(Surface::Tauri).unwrap(), TAURI_ID);
+    assert_eq!(
+        store.load_draft(&key("u1")).unwrap().as_deref(),
+        Some("続き")
+    );
+    assert!(env.unified(&format!("drafts/{DRAFT_U1}")).is_file());
+    assert!(!env.unified("local").exists());
+    assert!(env.unified("app/local/migration-state.json").is_file());
+}
+
 #[test]
 fn a_second_start_changes_nothing() {
     let env = Env::new();
