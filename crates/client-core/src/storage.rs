@@ -3,7 +3,7 @@ use std::{
     fs::{self, File, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
-    sync::{Mutex, PoisonError},
+    sync::{Mutex, OnceLock, PoisonError},
 };
 
 use serde::{Deserialize, Serialize};
@@ -131,7 +131,10 @@ impl LocalStore {
         if config_override.is_none() && data_override.is_none() {
             let (config_dir, data_dir) = platform_defaults()?;
             match app_paths::WorksHome::resolve().and_then(|home| home.app(unified::APP_ID)) {
-                Ok(app) => return Self::open_once_a_run(config_dir, data_dir, app.root()),
+                Ok(app) => {
+                    hold_in_use(&app);
+                    return Self::open_once_a_run(config_dir, data_dir, app.root());
+                }
                 Err(e) => notice = Some(format!("the old folders stay in use: {e}")),
             }
         }
@@ -146,6 +149,21 @@ impl LocalStore {
         let mut store = Self::open_at_paths(config_dir, data_dir)?;
         store.notice = notice;
         Ok(store)
+    }
+
+    /// Marks that this process uses the unified folder, until it ends, so that a later version does not move the
+    /// folder meanwhile ([`app_paths::layout::hold`]). [`Self::open_default`] does it; a program which keeps a path
+    /// of the folder before that calls this at its start.
+    pub fn hold_default_folder() {
+        let overridden = ["DISNANS_CLIENT_CONFIG_DIR", "DISNANS_CLIENT_DATA_DIR"]
+            .iter()
+            .any(|name| std::env::var_os(name).is_some());
+        if overridden {
+            return;
+        }
+        if let Ok(app) = app_paths::WorksHome::resolve().and_then(|home| home.app(unified::APP_ID)) {
+            hold_in_use(&app);
+        }
     }
 
     /// Open the unified folder `unified_dir` (absolute), moving what is in the old `config_dir` / `data_dir` there
@@ -586,6 +604,13 @@ impl FileLock {
         file.lock()?;
         Ok(Self { _file: file })
     }
+}
+
+/// [`app_paths::layout::hold`], once and for as long as the process runs. A failure is not tried again: it only means
+/// that a later version may move the folder while this one runs.
+fn hold_in_use(app: &app_paths::AppPaths) {
+    static HELD: OnceLock<Option<app_paths::layout::InUse>> = OnceLock::new();
+    HELD.get_or_init(|| app_paths::layout::hold(app).ok());
 }
 
 fn absolute_override(name: &str) -> Result<Option<PathBuf>, StoreError> {

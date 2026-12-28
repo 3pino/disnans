@@ -308,6 +308,32 @@ fn the_data_of_a_previous_version_moves_and_the_old_files_stay() {
     }
 }
 
+/// A later version moves what the app manages into `app/`: after going back to this version, it is read there
+#[test]
+fn the_folders_are_followed_into_app() {
+    let env = Env::new();
+    env.previous_version();
+    env.open().save_draft(&key("u1"), Some("続き")).unwrap();
+    fs::create_dir(env.unified("app")).unwrap();
+    fs::rename(env.unified("local"), env.unified("app/local")).unwrap();
+
+    let store = env.open();
+    assert_eq!(store.notice(), None);
+    assert_eq!(store.logs_dir(), Some(env.unified("app").join("logs")));
+    assert_eq!(store.server_setting().unwrap(), value(SERVER));
+    assert_eq!(store.device_id(Surface::Tauri).unwrap(), TAURI_ID);
+    // The drafts stay at the top
+    assert_eq!(
+        store.load_draft(&key("u1")).unwrap().as_deref(),
+        Some("続き")
+    );
+    assert!(env.unified(&format!("drafts/{DRAFT_U1}")).is_file());
+    assert!(
+        !env.unified("local").exists(),
+        "nothing is made again at the top"
+    );
+}
+
 #[test]
 fn a_second_start_changes_nothing() {
     let env = Env::new();
