@@ -12,7 +12,7 @@ clap = { version = "4", features = ["derive"] }
 disnans-client-core = { path = "../client-core" }
 disnans-shared = { path = "../shared" }
 # The server's address as pinohub holds it (the CLI has no setting of its own)
-pinohub-link = { git = "https://github.com/3pino/tauri-kit", tag = "v0.21.0" }
+pinohub-link = { git = "https://github.com/3pino/tauri-kit", tag = "v0.22.0" }
 serde = "1"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "time", "io-util", "io-std", "fs"] }
@@ -33,6 +33,6 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Securit
 [dev-dependencies]
 axum = "0.8"
 # The server lives in 3pino/pino-works-server (the root Cargo.toml patches its disnans-shared to crates/shared)
-disnans-server = { git = "https://github.com/3pino/pino-works-server", tag = "v0.3.19", features = ["test-support"] }
+disnans-server = { git = "https://github.com/3pino/pino-works-server", tag = "v0.3.20", features = ["test-support"] }
 tempfile = "3"
 tokio-tungstenite = "0.29"
