@@ -341,9 +341,10 @@ fn the_moved_folder_is_read_in_app_and_the_drafts_stay() {
     env.previous_version();
     env.open().save_draft(&key("u1"), Some("続き")).unwrap();
 
-    let app = app_paths::AppPaths::from_root(env.path("works/disnans")).unwrap();
+    let app = app_paths::AppPaths::from_root(env.path(".3pino-works/disnans")).unwrap();
     let done = app_paths::layout::move_into_app(&app, &[], || Ok(())).unwrap();
     assert!(done.left.is_empty(), "{:?}", done.left);
+    assert!(env.unified("app/local/migration-state.json").is_file());
 
     let store = env.open();
     assert_eq!(store.notice(), None);
@@ -355,7 +356,6 @@ fn the_moved_folder_is_read_in_app_and_the_drafts_stay() {
     );
     assert!(env.unified(&format!("drafts/{DRAFT_U1}")).is_file());
     assert!(!env.unified("local").exists());
-    assert!(env.unified("app/local/migration-state.json").is_file());
 }
 
 #[test]
