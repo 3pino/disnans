@@ -1,6 +1,6 @@
 # Disnans
 
-最終更新: v0.2.99-beta.1
+最終更新: v0.2.104
 
 Discord 代替の SNS
 
@@ -68,7 +68,7 @@ Disnans は、Pinohub のサーバーに接続します。Disnans にアドレ�
 scripts/log-linux.sh                             # deb で入れた disnans-app
 ```
 
-GTK・GStreamer・Rust のログを `~/.3pino-works/disnans/logs/` に保存して起動します（保存先は起動時に表示）。ターミナルを閉じても記録は続き、ファイルはその利用者のみが読める権限で作ります。JavaScript の Console はこのログに保存されません。普段の起動設定は変わりません。
+GTK・GStreamer・Rust のログを `~/.3pino-works/disnans/app/logs/` に保存して起動します（保存先は起動時に表示）。ターミナルを閉じても記録は続き、ファイルはその利用者のみが読める権限で作ります。JavaScript の Console はこのログに保存されません。普段の起動設定は変わりません。
 
 `DISNANS_LOG_DIR` で保存先、`GST_DEBUG` で詳細度（既定は `3`）を指定できます。ログは自動で削除しないので、不要なものは手動で整理してください。共有前にマシン名・パスなどの個人情報を確認してください。
 

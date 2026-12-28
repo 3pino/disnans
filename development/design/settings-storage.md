@@ -1,6 +1,6 @@
 # 設定の保存先
 
-最終更新: v0.2.99-beta.1
+最終更新: v0.2.104
 
 方針は「設定は原則サーバーに保存」。デバイス ID のように接続前に必要な情報はローカルに置く。サーバーのアドレスは Pinohub が持ち、Disnans には接続先の設定が無い。以下は現行の保存先。
 
@@ -19,6 +19,8 @@
 ## ローカルのファイル
 
 場所は `~/.3pino-works/disnans/`（Windows は `%USERPROFILE%\.3pino-works\disnans\`、Android は `filesDir/3pino-works/disnans/`）。
+
+Windows・Linux では、下の表の `local/` と `logs/` は `app/` の下にある。GUI が起動のときに一番上のものを `app/` に移し、移せないものは今の場所で使う（`LocalStore::move_default_folder_into_app`）。Android は移さない。
 
 | ファイル | 内容 |
 |---|---|
