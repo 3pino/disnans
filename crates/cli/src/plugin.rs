@@ -112,7 +112,7 @@ async fn resolve_dev_dir(client: &RestClient) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// GUI の既定のデバイス名（OS 名）。
+/// GUI が名前を聞けないときのデバイス名（OS 名）。
 fn default_device_name() -> &'static str {
     match host_os() {
         "windows" => "Windows",
@@ -156,8 +156,19 @@ async fn devdir(
     // 書き込みだけ、GUI と同じ方法でデバイスを作る（登録 → GET → 1 キーだけ変えて PUT）。
     let store = LocalStore::open_default()?;
     let id = store.device_id(Surface::Tauri)?;
+    // 名前は GUI と同じ: Pinohub が言う名前、聞けなければ最後に聞いた名前
+    let told = tokio::task::spawn_blocking(crate::server::this_device)
+        .await
+        .ok()
+        .flatten();
+    let name = match &told {
+        Some(told) => told.name.clone(),
+        None => store
+            .device_name(None)?
+            .unwrap_or_else(|| default_device_name().to_owned()),
+    };
     client
-        .put_device(&id, default_device_name())
+        .put_device(&id, &name, told.as_ref().and_then(|t| t.id.as_deref()))
         .await
         .map_err(CliError::Api)?;
     let mut prefs = match client.get_device_prefs(&id).await {

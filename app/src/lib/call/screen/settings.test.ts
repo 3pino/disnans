@@ -125,7 +125,7 @@ function fakeServer(prefs: Record<string, unknown> | null) {
 }
 
 function devices(api: DeviceApi, local: ReturnType<typeof memory>) {
-  const d: DeviceDeps = { api, get: local.get, set: local.set, defaultName: () => 'Linux' };
+  const d: DeviceDeps = { api, get: local.get, set: local.set };
   return new DeviceSettings(d);
 }
 

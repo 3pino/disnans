@@ -57,7 +57,7 @@
 | GET | `/api/me/prefs` | 自分の設定（ホットキー・Enter キーの動作など。まだなければ `{}`） | JSON オブジェクト |
 | PUT | `/api/me/prefs` | 自分の設定をまるごと置き換える（body: JSON オブジェクト） | JSON オブジェクト |
 | GET | `/api/me/devices` | 自分のデバイスの一覧（`device_id`, `name`, `created_at`, `last_seen_at`, `has_prefs`。新しい順） | `[DeviceInfo]` |
-| PUT | `/api/me/devices/{device_id}` | デバイスを登録する・名前を変える（body: `{ "name": "…" }`）。台数の上限なし | `DeviceInfo` |
+| PUT | `/api/me/devices/{device_id}` | デバイスを登録する・名前を変える（body: `{ "name": "…", "pinohub_device": "…" }`。`pinohub_device` は Pinohub のデバイス ID で省略可）。台数の上限なし | `DeviceInfo` |
 | DELETE | `/api/me/devices/{device_id}` | デバイスと、その設定を消す | `204`（なければ `404`） |
 | GET | `/api/me/devices/{device_id}/prefs` | このデバイスの設定。未保存・デバイスがなければ `404` | `{ "prefs": {…}, "updated_at": n }` |
 | PUT | `/api/me/devices/{device_id}/prefs` | このデバイスの設定をまるごと置き換える（body: `{ "prefs": {…} }`）。デバイスを登録していなければ `404` | `{ "prefs": {…}, "updated_at": n }` |

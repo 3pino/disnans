@@ -3,4 +3,8 @@
 /**
  * `PUT /api/me/devices/{device_id}`（デバイスの登録と名前の変更）
  */
-export type PutDevice = { name: string, };
+export type PutDevice = { name: string, 
+/**
+ * このデバイスの Pinohub の ID。サーバーは、Pinohub がいま持つ名前で一覧に出す。
+ */
+pinohub_device?: string, };

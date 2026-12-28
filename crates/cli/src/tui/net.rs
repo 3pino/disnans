@@ -486,7 +486,12 @@ fn spawn_settings(
             )));
             return;
         };
-        let loaded = device::load(&store, &rest).await;
+        // Pinohub に聞くのは待つので、別のスレッドで
+        let told = tokio::task::spawn_blocking(crate::server::this_device)
+            .await
+            .ok()
+            .flatten();
+        let loaded = device::load(&store, &rest, told.as_ref()).await;
         let _ = tx.send(NetEvent::Settings(loaded.map(Box::new)));
         while let Some((device_id, save)) = save_rx.recv().await {
             let result = match save {
@@ -498,9 +503,6 @@ fn spawn_settings(
                             _ => SavedPrefs::Device(prefs),
                         })
                 }
-                Save::Rename(name) => device::rename(&rest, &device_id, &name)
-                    .await
-                    .map(|()| SavedPrefs::Renamed(name)),
             };
             let _ = tx.send(NetEvent::PrefSaved(result));
         }

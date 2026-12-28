@@ -176,27 +176,16 @@ pub async fn client_device_id() -> Result<String, String> {
     .map_err(|e| format!("storage task failed: {e}"))?
 }
 
-/// このデバイスの名前（`local/device.json`）。`local` は WebView が持つコピー（以前の版が変える）: 空文字列は「そちらで消した」、
-/// `null` は「まだ何も持たない」。使う名前を返す（`null` は OS の名前）
-#[tauri::command]
-pub async fn client_device_name(local: Option<String>) -> Result<Option<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let store = open_store().map_err(store_error)?;
-        store.device_name(local.as_deref()).map_err(store_error)
-    })
-    .await
-    .map_err(|e| format!("storage task failed: {e}"))?
+/// このデバイスの名前（`local/device.json`）: Pinohub から最後に聞いた名前。聞いていなければ、以前の版で付けた名前。
+pub(crate) fn saved_device_name() -> Option<String> {
+    open_store().ok()?.device_name(None).ok()?
 }
 
-/// 利用者が付けた名前を保存する（空は OS の名前）
-#[tauri::command]
-pub async fn client_set_device_name(name: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let store = open_store().map_err(store_error)?;
-        store.set_device_name(Some(&name)).map_err(store_error)
-    })
-    .await
-    .map_err(|e| format!("storage task failed: {e}"))?
+pub(crate) fn keep_device_name(name: &str) {
+    let kept = open_store().and_then(|store| store.set_device_name(Some(name)));
+    if let Err(e) = kept {
+        eprintln!("disnans: could not save the device name: {e}");
+    }
 }
 
 #[tauri::command]

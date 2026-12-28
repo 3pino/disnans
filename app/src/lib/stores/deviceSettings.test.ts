@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { DEVICE_CACHE_KEY, DEVICE_NAME_KEY, DeviceSettings, defaultDeviceName, type DeviceDeps, type DeviceNameStore } from './deviceSettings.svelte';
+import { DEVICE_CACHE_KEY, DeviceSettings, type DeviceDeps } from './deviceSettings.svelte';
 import { setSettingsErrorHandler } from '../settingsModel';
 import { HttpError } from '../transport/httpError';
 import type { DeviceApi, DeviceView } from '../transport/device';
@@ -20,7 +20,7 @@ function fakeApi(opts: { saved?: boolean; prefs?: Record<string, unknown>; failW
   let server: Record<string, unknown> | null = opts.saved === false ? null : { ...(opts.prefs ?? {}) };
   const api = {
     id: vi.fn(async () => 'dev-1'),
-    register: vi.fn(async (_id: string, _name: string) => {}),
+    register: vi.fn(async (_id: string) => {}),
     read: vi.fn(async (_id: string): Promise<DeviceView> => ({ prefs: server ?? {}, updatedAt: server ? 1 : null, saved: server !== null })),
     write: vi.fn(async (_id: string, body: Record<string, unknown>): Promise<DeviceView> => {
       if (opts.failWrite) throw new Error('書けません');
@@ -39,20 +39,10 @@ function deps(over: Partial<DeviceDeps> & { api?: DeviceApi; local?: ReturnType<
     api: over.api ?? fakeApi().api,
     get: local.get,
     set: local.set,
-    defaultName: () => 'Linux',
     now: over.now,
   };
   return { d, local };
 }
-
-describe('defaultDeviceName', () => {
-  it('OS の名前（ホスト名は取れないので付けない）', () => {
-    expect(defaultDeviceName('windows')).toBe('Windows');
-    expect(defaultDeviceName('linux')).toBe('Linux');
-    expect(defaultDeviceName('android')).toBe('Android');
-    expect(defaultDeviceName('')).toBe('このデバイス');
-  });
-});
 
 describe('DeviceSettings（手元の値: キャッシュと取り込み。起動の前・オフラインでも値が出る）', () => {
   it('操作時の振動は既定で有効。オフを保存すると、起動直後もオフのまま', () => {
@@ -93,83 +83,15 @@ describe('DeviceSettings（手元の値: キャッシュと取り込み。起動
     s.set('pluginsDisabled', []);
     expect(fn).toHaveBeenCalledTimes(1);
   });
-
-  it('デバイスの名前は保存したものが優先、無ければ既定', async () => {
-    const local = memory();
-    const s = new DeviceSettings(deps({ local }).d);
-    expect(s.deviceName()).toBe('Linux');
-    await s.renameDevice('  自宅のPC  ');
-    expect(s.deviceName()).toBe('自宅のPC');
-    expect(local.m.get(DEVICE_NAME_KEY)).toBe('自宅のPC');
-    await s.renameDevice('  ');
-    expect(s.deviceName()).toBe('Linux');
-  });
-});
-
-describe('デバイスの名前の正本（local/device.json）', () => {
-  /** 正本の代わり。渡された WebView の値を記録して、answer を返す */
-  function names(answer: string | null) {
-    const store = { sync: vi.fn(async (_local: string | null) => answer), save: vi.fn(async (_name: string) => {}) };
-    return store satisfies DeviceNameStore;
-  }
-
-  it('登録の前に合わせ、正本の名前で登録して WebView にも写す', async () => {
-    const { api } = fakeApi();
-    const local = memory();
-    const store = names('自宅のPC');
-    const s = new DeviceSettings({ ...deps({ api, local }).d, names: store });
-    await s.start();
-    expect(store.sync).toHaveBeenCalledWith(null);
-    expect(api.register).toHaveBeenCalledWith('dev-1', '自宅のPC');
-    expect(local.m.get(DEVICE_NAME_KEY)).toBe('自宅のPC');
-  });
-
-  it('設定の写しがあるのに名前が無ければ、消した名前として渡す', async () => {
-    const store = names(null);
-    const local = memory({ [DEVICE_CACHE_KEY]: '{}' });
-    const s = new DeviceSettings({ ...deps({ local }).d, names: store });
-    await s.start();
-    expect(store.sync).toHaveBeenCalledWith('');
-    expect(s.deviceName()).toBe('Linux');
-  });
-
-  it('合わせるのに失敗したら、WebView の名前のまま登録する', async () => {
-    const { api } = fakeApi();
-    const local = memory({ [DEVICE_NAME_KEY]: '旧名' });
-    const store = names(null);
-    store.sync.mockRejectedValueOnce(new Error('storage'));
-    const s = new DeviceSettings({ ...deps({ api, local }).d, names: store });
-    await s.start();
-    expect(api.register).toHaveBeenCalledWith('dev-1', '旧名');
-    expect(local.m.get(DEVICE_NAME_KEY)).toBe('旧名');
-  });
-
-  it('名前を変えると正本へ保存する', async () => {
-    const store = names(null);
-    const s = new DeviceSettings({ ...deps().d, names: store });
-    await s.renameDevice('  書斎  ');
-    expect(store.save).toHaveBeenCalledWith('書斎');
-  });
 });
 
 describe('DeviceSettings（Tauri: サーバーのデバイスの設定）', () => {
-  it('自デバイスの名前変更が失敗したら呼び出し側へ返し、次回再送されるローカル名も変えない', async () => {
-    const { api } = fakeApi();
-    const local = memory({ [DEVICE_NAME_KEY]: '旧名' });
-    const s = new DeviceSettings(deps({ api, local }).d);
-    await s.start();
-    api.register.mockRejectedValueOnce(new Error('offline'));
-    await expect(s.renameDevice('新名')).rejects.toThrow('offline');
-    expect(s.deviceName()).toBe('旧名');
-    expect(local.m.get(DEVICE_NAME_KEY)).toBe('旧名');
-  });
-
   it('登録して読む。サーバーに設定があれば、それを使う', async () => {
     const { api } = fakeApi({ prefs: { deviceKind: 'monitor', orientation: 'media' } });
     const s = new DeviceSettings(deps({ api }).d);
     await s.start();
     expect(api.id).toHaveBeenCalled();
-    expect(api.register).toHaveBeenCalledWith('dev-1', 'Linux');
+    expect(api.register).toHaveBeenCalledWith('dev-1');
     expect(s.deviceKind).toBe('monitor');
     expect(s.orientation).toBe('media');
     expect(s.ready).toBe(true);
@@ -281,14 +203,6 @@ describe('DeviceSettings（Tauri: サーバーのデバイスの設定）', () =
     expect(reported[0]).toContain('デバイスの設定を読み込めませんでした');
     warn.mockRestore();
     setSettingsErrorHandler((x) => console.error(x));
-  });
-
-  it('名前を変えたら、登録し直す', async () => {
-    const { api } = fakeApi({ prefs: {} });
-    const s = new DeviceSettings(deps({ api }).d);
-    await s.start();
-    await s.renameDevice('書斎');
-    expect(api.register).toHaveBeenLastCalledWith('dev-1', '書斎');
   });
 });
 

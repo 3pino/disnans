@@ -1,4 +1,3 @@
-import { osName } from '../platform';
 import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
 import { devUser, getServerUrl } from '../config';
 import { createDeviceApi, type DeviceApi, type DeviceView } from '../transport/device';
@@ -11,40 +10,11 @@ import { isConnectionFailure } from '../connection';
 
 /** デバイスごとの設定の起動時キャッシュ（サーバーの値を受けるたびに書き直す。起動直後に使える） */
 export const DEVICE_CACHE_KEY = 'disnans.devicePrefs';
-/** このデバイスの名前（このデバイスだけ。登録のときに送る）。正本は local/device.json で、これはそのコピー（以前の版も読む） */
-export const DEVICE_NAME_KEY = 'disnans.deviceName';
-
-/** 名前の正本（local/device.json）との合わせ */
-export type DeviceNameStore = {
-  /** WebView の値を渡し、使う名前を受け取る。'' は WebView 側で消した名前、null は WebView にまだ何も無い */
-  sync: (local: string | null) => Promise<string | null>;
-  save: (name: string) => Promise<void>;
-};
-
-/** デバイスの名前の既定（OS の名前。ホスト名は取れないので付けない。後で変えられる） */
-export function defaultDeviceName(os: string): string {
-  switch (os) {
-    case 'windows':
-      return 'Windows';
-    case 'linux':
-      return 'Linux';
-    case 'android':
-      return 'Android';
-    case 'ios':
-      return 'iOS';
-    default:
-      return 'このデバイス';
-  }
-}
-
 export type DeviceDeps = {
   /** デバイスの API（Tauri のデバイス。Windows・Linux・Android） */
   api: DeviceApi;
   get: (key: string) => string | null;
   set: (key: string, value: string | null) => void;
-  defaultName: () => string;
-  /** 名前の正本。省くと get / set の値だけ */
-  names?: DeviceNameStore;
   /** 時刻（ミリ秒）。再読み込みの間引きに使う。省くと Date.now */
   now?: () => number;
 };
@@ -130,12 +100,6 @@ export class DeviceSettings {
     return () => this.listeners.delete(fn);
   }
 
-  /** このデバイスの名前（保存したもの。なければ OS の名前） */
-  deviceName(): string {
-    const saved = this.deps.get(DEVICE_NAME_KEY)?.trim();
-    return saved ? saved : this.deps.defaultName();
-  }
-
   // ---- 変更 ----
 
   /** 1項目を変えて保存する（キャッシュにはすぐ残す。サーバーへは順番に送る） */
@@ -143,33 +107,6 @@ export class DeviceSettings {
     // サーバーと合わせる前の変更は、送らずに覚える（既定の全体を送って、サーバーの値を消さないため）
     if (!this.synced) this.unsent.add(key);
     this.commit({ ...this.raw, [key]: value });
-  }
-
-  /** このデバイスの名前を変える（登録し直す）。空なら OS の名前に戻す */
-  async renameDevice(name: string): Promise<void> {
-    const trimmed = name.trim();
-    // 失敗を呼び出し側へ返す。先にローカル名を変えると、失敗しても
-    // 次の起動の登録でその名前を再送してしまうため、成功してから保存する。
-    if (this.id) {
-      await this.deps.api.register(this.id, trimmed || this.deps.defaultName());
-    }
-    this.deps.set(DEVICE_NAME_KEY, trimmed === '' ? null : trimmed);
-    // 正本への保存に失敗しても、次の起動で WebView の値を取り込む
-    await this.deps.names?.save(trimmed).catch((e: unknown) => console.warn('could not save the device name', commandErrorForLog(e)));
-  }
-
-  /** 名前を正本と合わせる。失敗したら WebView の名前のまま */
-  private async syncName(): Promise<void> {
-    const names = this.deps.names;
-    if (!names) return;
-    try {
-      const saved = this.deps.get(DEVICE_NAME_KEY);
-      // 設定のキャッシュがあるのに名前が無いのは、消した名前。どちらも無ければ、WebView はまだ何も持たない
-      const name = await names.sync(saved ?? (this.deps.get(DEVICE_CACHE_KEY) === null ? null : ''));
-      if (name !== saved) this.deps.set(DEVICE_NAME_KEY, name);
-    } catch (e) {
-      console.warn('could not read the device name', commandErrorForLog(e));
-    }
   }
 
   // ---- 読み込み ----
@@ -188,7 +125,6 @@ export class DeviceSettings {
     this.started = true;
     try {
       this.id = await this.deps.api.id();
-      await this.syncName();
       await this.load();
     } catch (e) {
       this.loadFailed(e);
@@ -203,7 +139,7 @@ export class DeviceSettings {
       const id = this.id;
       if (!id || this.synced) return;
       try {
-        await this.deps.api.register(id, this.deviceName());
+        await this.deps.api.register(id);
         this.settle(await this.deps.api.read(id));
         this.notify();
       } catch (e) {
@@ -318,11 +254,6 @@ function realDeps(): DeviceDeps {
     api: createDeviceApi(tauriInvoke, { server: () => getServerUrl(), devUser }),
     get: (key) => getItem(key),
     set: (key, value) => setItem(key, value),
-    defaultName: () => defaultDeviceName(osName()),
-    names: {
-      sync: (local) => tauriInvoke<string | null>('client_device_name', { local }),
-      save: (name) => tauriInvoke<void>('client_set_device_name', { name }),
-    },
   };
 }
 

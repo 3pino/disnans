@@ -6,12 +6,11 @@
   import Loader from '@3pino/ui-kit-web/Loader.svelte';
   import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
   import StatusLine from '@3pino/ui-kit-web/StatusLine.svelte';
-  import TextInput from '@3pino/ui-kit-web/TextInput.svelte';
   import { deviceList } from '../lib/stores/deviceList.svelte';
   import { ui } from '../lib/stores/ui.svelte';
   import type { DeviceInfo } from '../lib/transport/device';
 
-  // 設定の「デバイス」: 同じアカウントのデバイスの一覧。名前の変更と、古いデバイスの削除。
+  // 設定の「デバイス」: 同じアカウントのデバイスの一覧と、古いデバイスの削除。名前は tailnet の名前。
   // このデバイス自身は削除できない（削除すると、このデバイスの設定が保存できなくなるため）。
   // 削除したデバイスの設定も消える。確認のあと1件ずつ消す。読み込みは設定を書かない。
 
@@ -32,11 +31,6 @@
     parts.push(`最終ログイン ${when(d.last_seen_at)}`);
     if (!d.has_prefs) parts.push('設定はまだありません');
     return parts.join(' · ');
-  }
-
-  async function rename(d: DeviceInfo, value: string) {
-    if (value.trim() === d.name) return;
-    await deviceList.rename(d.device_id, value);
   }
 
   async function remove(d: DeviceInfo) {
@@ -74,49 +68,17 @@
   {@const self = deviceList.isSelf(d.device_id)}
   <SettingRow name={d.name} description={meta(d)} class="device-list-settings-row">
     {#snippet control()}
-      <div class="device-list-settings-controls">
-        <TextInput
-          class="device-list-settings-name"
-          aria-label="デバイスの名前"
-          value={d.name}
-          disabled={busy}
-          spellcheck={false}
-          autocomplete="off"
-          onchange={(e) => void rename(d, e.currentTarget.value)}
-        />
-        {#if !self}
-          <IconButton class="device-list-settings-delete" label="このデバイスを削除" disabled={busy} onclick={() => void remove(d)}>
-            <Trash2 size={16} />
-          </IconButton>
-        {:else}
-          <!-- 削除ボタンの幅を空けて、入力欄の位置をそろえる -->
-          <span class="device-list-settings-delete-space" aria-hidden="true"></span>
-        {/if}
-      </div>
+      {#if !self}
+        <IconButton class="device-list-settings-delete" label="このデバイスを削除" disabled={busy} onclick={() => void remove(d)}>
+          <Trash2 size={16} />
+        </IconButton>
+      {/if}
     {/snippet}
   </SettingRow>
 {/each}
 
 <style>
-  /* 名前の入力と削除ボタンを 1 段に並べる */
-  .device-list-settings-controls {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    flex: 1;
-    min-width: 0;
-  }
-  .device-list-settings-controls :global(.device-list-settings-name) {
-    flex: 1;
-    min-width: 160px;
-  }
-  .device-list-settings-controls :global(.device-list-settings-delete) {
-    flex: none;
+  :global(.device-list-settings-delete) {
     color: var(--danger);
-  }
-  /* IconButton（34px）と同じ幅 */
-  .device-list-settings-delete-space {
-    flex: none;
-    width: 34px;
   }
 </style>

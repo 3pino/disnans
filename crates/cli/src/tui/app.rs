@@ -131,7 +131,6 @@ pub enum NetEvent {
 pub enum SavedPrefs {
     User(serde_json::Value),
     Device(serde_json::Value),
-    Renamed(String),
 }
 
 #[derive(Debug, Clone)]
@@ -1203,7 +1202,7 @@ impl App {
                     self.open_settings_page(page, None);
                 }
             }
-            Editor::Number { .. } | Editor::Keys | Editor::Name => {
+            Editor::Number { .. } | Editor::Keys => {
                 self.modals.push(Modal::Prompt(Prompt {
                     title: row.label.clone(),
                     command,
@@ -1624,7 +1623,6 @@ impl App {
                     match saved {
                         SavedPrefs::User(v) => loaded.user = v,
                         SavedPrefs::Device(v) => loaded.device = v,
-                        SavedPrefs::Renamed(name) => loaded.device_name = name,
                     }
                     let loaded = loaded.clone();
                     self.apply_settings(&loaded);

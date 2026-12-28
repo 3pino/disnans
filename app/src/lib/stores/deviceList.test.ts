@@ -25,8 +25,8 @@ function fakeApi(init: DeviceInfo[] = [device(SELF, '自宅'), device(OTHER, '�
       calls.push('list');
       return [...list];
     }),
-    register: vi.fn(async (id: string, name: string) => {
-      calls.push(`register ${id} ${name}`);
+    register: vi.fn(async (id: string) => {
+      calls.push(`register ${id}`);
     }),
     remove: vi.fn(async (id: string) => {
       calls.push(`remove ${id}`);
@@ -46,10 +46,9 @@ function fakeApi(init: DeviceInfo[] = [device(SELF, '自宅'), device(OTHER, '�
 
 function make(over: Partial<DeviceListDeps> & { api?: DeviceApi } = {}) {
   const f = over.api === undefined ? fakeApi() : { api: over.api, raw: null, calls: [] as string[] };
-  const renameSelf = over.renameSelf ?? vi.fn(async () => {});
   const scope = { value: 'https://a.example\u0000alice' };
-  const list = new DeviceList({ api: f.api, renameSelf, scope: over.scope ?? (() => scope.value) });
-  return { list, renameSelf, scope, ...f };
+  const list = new DeviceList({ api: f.api, scope: over.scope ?? (() => scope.value) });
+  return { list, scope, ...f };
 }
 
 /** 読み込み（list）を、外から解放するまで止める */
@@ -63,7 +62,7 @@ function holdList(raw: { list: { mockImplementationOnce: (fn: () => Promise<Devi
   return () => release();
 }
 
-describe('DeviceList（一覧・名前変更・削除）', () => {
+describe('DeviceList（一覧・削除）', () => {
   it('読み込みは一覧と自分の ID を取るだけ。設定は読まず・書かず・登録もしない', async () => {
     const { list, calls, raw } = make();
     await list.load();
@@ -163,70 +162,16 @@ describe('DeviceList（一覧・名前変更・削除）', () => {
       const pending = list.remove(OTHER);
       expect(list.busy).toBe(OTHER);
       expect(await list.remove(THIRD)).toBe(false);
-      expect(await list.rename(THIRD, '新しい')).toBe(false);
       expect(raw!.remove).toHaveBeenCalledTimes(1);
       release();
       expect(await pending).toBe(true);
       expect(list.busy).toBeNull();
     });
   });
-
-  describe('名前の変更', () => {
-    it('ほかのデバイスは名前だけ送る（前後の空白は除く）', async () => {
-      const { list, raw, renameSelf } = make();
-      await list.load();
-      expect(await list.rename(OTHER, '  仕事のPC  ')).toBe(true);
-      expect(raw!.register).toHaveBeenCalledWith(OTHER, '仕事のPC');
-      expect(renameSelf).not.toHaveBeenCalled();
-      expect(list.busy).toBeNull();
-    });
-
-    it('このデバイスは既存の名前変更（ローカルの名前も直す）に任せる。直接は送らない', async () => {
-      const { list, raw, renameSelf } = make();
-      await list.load();
-      expect(await list.rename(SELF, '書斎のPC')).toBe(true);
-      expect(renameSelf).toHaveBeenCalledWith('書斎のPC');
-      expect(raw!.register).not.toHaveBeenCalled();
-    });
-
-    it('空欄は送らず、エラーを出す', async () => {
-      const { list, raw } = make();
-      await list.load();
-      expect(await list.rename(OTHER, '   ')).toBe(false);
-      expect(raw!.register).not.toHaveBeenCalled();
-      expect(list.error).toContain('名前を入力してください');
-    });
-
-    it('一覧にないデバイスは名前を変えない（PUT で作り直してしまうのを防ぐ）', async () => {
-      const { list, raw } = make();
-      await list.load();
-      expect(await list.rename('ghost', '名前')).toBe(false);
-      expect(raw!.register).not.toHaveBeenCalled();
-    });
-
-    it('失敗したらエラーを出し、一覧は読み直して現在の名前に戻す', async () => {
-      const { list, raw } = make();
-      await list.load();
-      raw!.register.mockRejectedValueOnce(new Error('保存できません'));
-      expect(await list.rename(OTHER, '新名')).toBe(false);
-      expect(list.error).toContain('保存できません');
-      expect(raw!.list).toHaveBeenCalledTimes(2);
-      expect(list.busy).toBeNull();
-    });
-
-    it('成功したら一覧を読み直す（サーバーの値に合わせる）', async () => {
-      const { list, raw } = make();
-      await list.load();
-      raw!.list.mockClear();
-      await list.rename(OTHER, '新名');
-      expect(raw!.list).toHaveBeenCalledTimes(1);
-      expect(raw!.write).not.toHaveBeenCalled();
-    });
-  });
 });
 
 describe('DeviceList（読み込みの競合と接続先の切替）', () => {
-  it('読み込み中の名前変更・削除は受けない（API を呼ばず）、遅い読み込みの結果で一覧が戻る', async () => {
+  it('読み込み中の削除は受けない（API を呼ばず）、遅い読み込みの結果で一覧が戻る', async () => {
     const { list, raw } = make();
     await list.load();
     const release = holdList(raw!, [device(SELF, '自宅'), device(THIRD, '旧PC')]);
@@ -234,9 +179,7 @@ describe('DeviceList（読み込みの競合と接続先の切替）', () => {
     expect(list.loading).toBe(true);
     expect(await list.remove(OTHER)).toBe(false);
     expect(list.error).toContain('読み込み中');
-    expect(await list.rename(OTHER, '新名')).toBe(false);
     expect(raw!.remove).not.toHaveBeenCalled();
-    expect(raw!.register).not.toHaveBeenCalled();
     release();
     await pending;
     // 読み込みの結果がそのまま入る（操作で先に消した・変えた値を、遅い読み込みで戻さない）
@@ -283,17 +226,6 @@ describe('DeviceList（読み込みの競合と接続先の切替）', () => {
     // 消したあとは、読み直すまで操作できない
     expect(await list.remove(THIRD)).toBe(false);
     expect(raw!.remove).not.toHaveBeenCalled();
-  });
-
-  it('接続先が変わったあとの名前変更も、古い ID を新しいサーバーへ送らない', async () => {
-    const { list, raw, renameSelf, scope } = make();
-    await list.load();
-    scope.value = 'https://b.example\u0000bob';
-    expect(await list.rename(OTHER, '新名')).toBe(false);
-    expect(await list.rename(SELF, '新名')).toBe(false);
-    expect(raw!.register).not.toHaveBeenCalled();
-    expect(renameSelf).not.toHaveBeenCalled();
-    expect(list.items).toEqual([]);
   });
 
   it('読み込み中に接続先が変わったら、その読み込みの結果は捨てる', async () => {

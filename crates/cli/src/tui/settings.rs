@@ -56,7 +56,6 @@ pub enum Target {
     Field(&'static str),
     /// キーの割り当て（デバイスの設定 `tuiKeys`）。
     Keys(Mode, &'static str),
-    DeviceName,
     /// 下の階層のページへ入る。
     Page(Page),
     /// 変えられない（表示だけ・補足の文）。
@@ -76,7 +75,6 @@ pub enum Editor {
     },
     /// `j, Down` のようなキー名の並び。空は既定に戻す。
     Keys,
-    Name,
     /// 選ぶとサブページへ入る。
     Open,
     /// 表示だけ（選べるが変えられない）。
@@ -135,7 +133,6 @@ pub enum Save {
         key: String,
         value: Value,
     },
-    Rename(String),
 }
 
 fn show(value: &Value) -> String {
@@ -250,8 +247,8 @@ fn slot_rows(
             section,
             "このデバイスの名前",
             loaded.device_name.clone(),
-            Target::DeviceName,
-            Editor::Name,
+            Target::None,
+            Editor::Static,
         )],
         "version" => vec![Row::new(
             section,
@@ -309,13 +306,6 @@ pub fn to_save(row: &Row, input: &str, loaded: &Loaded) -> Result<Save, String> 
     let input = input.trim();
     match (&row.target, &row.editor) {
         (Target::Page(_) | Target::None, _) => Err("この項目は変更できません".into()),
-        (Target::DeviceName, _) => {
-            if input.is_empty() || input.chars().count() > 64 {
-                Err("名前は 1〜64 文字にしてください".into())
-            } else {
-                Ok(Save::Rename(input.to_owned()))
-            }
-        }
         (Target::Keys(mode, command), _) => {
             let mode_name = commands::MODE_NAMES
                 .iter()
@@ -464,7 +454,8 @@ mod tests {
         assert_eq!(enter[1].value, "改行", "shift は既定");
         assert!(!enter.last().unwrap().selectable(), "補足の文は選択できない");
         let devices = page("devices");
-        assert_eq!(devices[0].target, Target::DeviceName);
+        assert_eq!(devices[0].value, "Linux (TUI)");
+        assert_eq!(devices[0].editor, Editor::Static);
         let keys = page("tuiKeys");
         let next = keys
             .iter()
@@ -501,11 +492,7 @@ mod tests {
             }
         );
         let name = &page("devices")[0];
-        assert!(to_save(name, "  ", &l).is_err());
-        assert_eq!(
-            to_save(name, " 机 ", &l).unwrap(),
-            Save::Rename("机".into())
-        );
+        assert!(to_save(name, "机", &l).is_err());
         let keys = page("tuiKeys");
         let react = keys
             .iter()
