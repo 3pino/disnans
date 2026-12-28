@@ -345,6 +345,8 @@ pub fn run() {
         builder = builder.manage(chat_bridge::ChatHub::default());
     }
 
+    // Windows: no process starts once a sign-out or shutdown begins (it would show a dialog that holds it up)
+    builder = builder.with_session_end();
     builder = builder.with_platform(platform::GLOBAL_NAME, &platform::info());
     builder = builder.plugin(tauri_plugin_opener::init());
     #[cfg(any(all(desktop, any(windows, target_os = "linux")), target_os = "android"))]
