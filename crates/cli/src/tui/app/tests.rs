@@ -877,7 +877,7 @@ fn slash_names_run_tui_commands_and_are_not_sent() {
     let effects = press(&mut app, KeyCode::Enter, KeyModifiers::NONE);
     assert!(matches!(
         &effects[..],
-        [Effect::SaveSetting { device_id, save: Save::Pref { key, .. } }]
+        [Effect::SaveSetting { device_id, save: Save { key, .. } }]
             if device_id == "dev" && key == "theme"
     ));
     // 設定画面は残る。保存後の値で上書きされ、失敗時は反映されない
@@ -1010,7 +1010,7 @@ fn the_enter_keys_page_skips_the_note_and_saves_one_combo() {
     let effects = press(&mut app, KeyCode::Enter, KeyModifiers::NONE);
     assert!(matches!(
         &effects[..],
-        [Effect::SaveSetting { save: Save::Pref { key, value, .. }, .. }]
+        [Effect::SaveSetting { save: Save { key, value, .. }, .. }]
             if key == "enterKeys" && value["alt"] == "newline" && value["enter"] == "newline"
     ));
 }

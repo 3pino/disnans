@@ -618,15 +618,46 @@ pub async fn api_create_plugin(request: Request<'_>) -> Result<Value, ReadFailur
 
 // ---- デバイス（ステップ8・V5）: /api/me/devices。デバイス ID は client_device_id（LocalStore）が決める ----
 
-/// デバイスの登録・名前の変更（PUT /api/me/devices/{id}）
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DeviceRegisterArgs {
-    pub server: String,
-    #[serde(default)]
-    pub dev_user: Option<String>,
-    pub id: String,
+/// 登録するこのデバイスの名前と、Pinohub の ID（`this_device`）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThisDevice {
     pub name: String,
+    pub pinohub: Option<String>,
+}
+
+impl ThisDevice {
+    /// 名前は Pinohub が持つ tailnet の名前（アプリでは付けない）。Pinohub が言わないとき（古い版など）は、
+    /// `fallback`。
+    pub fn new(name: String, id: String, fallback: impl FnOnce() -> String) -> Self {
+        Self {
+            name: Some(name)
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(fallback),
+            pinohub: Some(id).filter(|id| !id.is_empty()),
+        }
+    }
+}
+
+fn this_device(app: &tauri::AppHandle) -> ThisDevice {
+    let server = tauri_plugin_pinohub::get_server(app).unwrap_or_default();
+    // Pinohub が答えないときに、最後に聞いた名前を使えるように残す
+    if !server.device_name.is_empty() {
+        crate::client_storage::keep_device_name(&server.device_name);
+    }
+    ThisDevice::new(server.device_name, server.device_id, || {
+        crate::client_storage::saved_device_name().unwrap_or_else(|| os_name().to_owned())
+    })
+}
+
+/// 名前が分からないときの OS の名前。
+fn os_name() -> &'static str {
+    match disnans_client_core::host_os() {
+        "windows" => "Windows",
+        "linux" => "Linux",
+        "android" => "Android",
+        "ios" => "iOS",
+        _ => "このデバイス",
+    }
 }
 
 /// デバイスの設定の結果。`saved` が false は「まだ設定が無い」（またはデバイスが未登録）。`prefs` は正規化済み。
@@ -648,9 +679,10 @@ fn device_prefs_view(value: &Value, saved: bool) -> DevicePrefsView {
     }
 }
 
-pub async fn device_register(args: &DeviceRegisterArgs) -> Result<Value, ReadFailure> {
+/// デバイスの登録・名前の更新（PUT /api/me/devices/{id}）。
+pub async fn device_register(args: &IdArgs, device: &ThisDevice) -> Result<Value, ReadFailure> {
     client(&args.server, args.dev_user.as_deref())?
-        .put_device(&args.id, &args.name)
+        .put_device(&args.id, &device.name, device.pinohub.as_deref())
         .await
 }
 
@@ -695,8 +727,19 @@ pub fn api_markdown_tree(body: String) -> Value {
 }
 
 #[tauri::command]
-pub async fn api_device_register(args: DeviceRegisterArgs) -> Result<Value, ReadFailure> {
-    device_register(&args).await
+pub async fn api_device_register(
+    app: tauri::AppHandle,
+    args: IdArgs,
+) -> Result<Value, ReadFailure> {
+    // Pinohub に聞くのは、結果を待つ（非同期のスレッドを止めない）
+    let device = tauri::async_runtime::spawn_blocking(move || this_device(&app))
+        .await
+        .map_err(|e| ReadFailure {
+            status: None,
+            code: "internal".into(),
+            message: e.to_string(),
+        })?;
+    device_register(&args, &device).await
 }
 
 #[tauri::command]

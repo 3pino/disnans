@@ -633,11 +633,20 @@ impl RestClient {
     }
 
     /// デバイスを登録する、または名前を変える（`PUT /api/me/devices/{id}`）。冪等。
-    pub async fn put_device(&self, id: &str, name: &str) -> Result<Value, ReadFailure> {
+    /// `pinohub_device`: このデバイスの Pinohub の ID（分からなければ省く）。
+    pub async fn put_device(
+        &self,
+        id: &str,
+        name: &str,
+        pinohub_device: Option<&str>,
+    ) -> Result<Value, ReadFailure> {
         let path = with_id("/api/me/devices/", id, "");
+        let body = disnans_shared::PutDevice {
+            name: name.to_owned(),
+            pinohub_device: pinohub_device.map(str::to_owned),
+        };
         send_write(
-            self.write_request(reqwest::Method::PUT, &path)
-                .json(&serde_json::json!({ "name": name })),
+            self.write_request(reqwest::Method::PUT, &path).json(&body),
             true,
         )
         .await

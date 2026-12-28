@@ -277,8 +277,6 @@ macro_rules! shared_handler {
             client_storage::client_device_id,
             client_storage::client_storage_write,
             client_storage::client_storage_import,
-            client_storage::client_device_name,
-            client_storage::client_set_device_name,
         ]
     };
 }

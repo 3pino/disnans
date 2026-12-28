@@ -1,6 +1,7 @@
 //! TUI のデバイス登録と、設定（ユーザー共通・デバイスごと）の読み書き。GUI と同じ規則:
 //! - デバイス ID は `LocalStore` が surface `tui` ごとに決める。
-//! - 起動時の登録は、サーバーの一覧に無いときだけ（名前は黙って書き換えない）。失敗しても起動は続ける。
+//! - 名前は Pinohub が持つ tailnet の名前（ここでは付けない）。聞けたら起動時に登録し直す。
+//!   聞けないときは、サーバーの一覧に無い場合だけ既定の名前で登録する。失敗しても起動は続ける。
 //! - このデバイス自身は削除しない（この画面に削除は無い）。
 //! - 保存は「読む → 1 項目だけ変える → まるごと書く」。他の項目（GUI や新しい版のもの）は残す。
 
@@ -9,6 +10,8 @@ use disnans_client_core::view::settings::{
 };
 use disnans_client_core::{LocalStore, ReadFailure, RestClient, Surface, host_os};
 use serde_json::{Map, Value};
+
+use crate::server::Told;
 
 /// 読み込んだ設定とデバイスの情報。
 #[derive(Debug, Clone, PartialEq)]
@@ -19,7 +22,7 @@ pub struct Loaded {
     pub device: Value,
 }
 
-/// このデバイスの既定の名前。
+/// Pinohub に聞けないときの、このデバイスの名前。
 pub fn default_name() -> String {
     let os = match host_os() {
         "windows" => "Windows",
@@ -33,8 +36,12 @@ fn failure(e: ReadFailure) -> String {
     e.message
 }
 
-/// 登録（無ければ）と設定の読み込み。ID が取れなければ設定は読まない。
-pub async fn load(store: &LocalStore, rest: &RestClient) -> Result<Loaded, String> {
+/// 登録と設定の読み込み。ID が取れなければ設定は読まない。
+pub async fn load(
+    store: &LocalStore,
+    rest: &RestClient,
+    told: Option<&Told>,
+) -> Result<Loaded, String> {
     let id = store.device_id(Surface::Tui).map_err(|e| e.to_string())?;
     let list = rest.list_devices().await.map_err(failure)?;
     let known = list.as_array().and_then(|items| {
@@ -42,15 +49,21 @@ pub async fn load(store: &LocalStore, rest: &RestClient) -> Result<Loaded, Strin
             .iter()
             .find(|d| d.get("device_id").and_then(Value::as_str) == Some(&id))
     });
-    let name = match known {
-        Some(d) => d
+    let name = match (told, known) {
+        (Some(told), _) => {
+            rest.put_device(&id, &told.name, told.id.as_deref())
+                .await
+                .map_err(failure)?;
+            told.name.clone()
+        }
+        (None, Some(d)) => d
             .get("name")
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned(),
-        None => {
+        (None, None) => {
             let name = default_name();
-            rest.put_device(&id, &name).await.map_err(failure)?;
+            rest.put_device(&id, &name, None).await.map_err(failure)?;
             name
         }
     };
@@ -103,14 +116,6 @@ pub async fn save(
         }
         Scope::Local => Err("このデバイス固有の設定は、この画面では変更できません".into()),
     }
-}
-
-/// デバイスの名前を変える（登録済みのこのデバイスだけ）。
-pub async fn rename(rest: &RestClient, device_id: &str, name: &str) -> Result<(), String> {
-    rest.put_device(device_id, name)
-        .await
-        .map(|_| ())
-        .map_err(failure)
 }
 
 fn object(value: Value) -> Map<String, Value> {

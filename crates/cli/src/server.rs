@@ -81,6 +81,25 @@ pub fn ask_pinohub() -> Server {
     Server::absent()
 }
 
+/// Pinohub が言う、このデバイスの名前と ID。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Told {
+    pub name: String,
+    pub id: Option<String>,
+}
+
+/// このデバイスの名前（tailnet の名前）と ID。Pinohub が言わないときは `None`（待たずに 1 回だけ尋ねる）。
+pub fn this_device() -> Option<Told> {
+    #[cfg(any(windows, target_os = "linux"))]
+    let server = pinohub_link::pc::status("disnans");
+    #[cfg(not(any(windows, target_os = "linux")))]
+    let server = Server::absent();
+    (!server.device_name.is_empty()).then(|| Told {
+        name: server.device_name,
+        id: Some(server.device_id).filter(|id| !id.is_empty()),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

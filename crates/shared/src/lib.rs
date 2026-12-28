@@ -388,6 +388,10 @@ pub struct DeviceInfo {
 #[ts(export)]
 pub struct PutDevice {
     pub name: String,
+    /// このデバイスの Pinohub の ID。サーバーは、Pinohub がいま持つ名前で一覧に出す。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pinohub_device: Option<String>,
 }
 
 /// デバイスごとの設定（`GET/PUT /api/me/devices/{device_id}/prefs`）。

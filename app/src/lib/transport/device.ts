@@ -11,8 +11,8 @@ export type DeviceView = { prefs: Record<string, unknown>; updatedAt: number | n
 export type DeviceApi = {
   /** このデバイスの ID（Rust の LocalStore が決める。無ければ作る） */
   id(): Promise<string>;
-  /** デバイスの登録（初回は作る。名前の変更も同じ） */
-  register(id: string, name: string): Promise<void>;
+  /** デバイスの登録（初回は作る）。名前は Rust が Pinohub のものを入れる */
+  register(id: string): Promise<void>;
   /** デバイスの設定を読む（未登録・設定なしは saved: false と既定値） */
   read(id: string): Promise<DeviceView>;
   /** デバイスの設定をまるごと書く（Rust で正規化したものが返る） */
@@ -35,8 +35,8 @@ export function createDeviceApi(invoke: Invoke, ctx: BridgeContext): DeviceApi {
   const base = () => ({ server: ctx.server(), devUser: ctx.devUser });
   return {
     id: () => call<string>('client_device_id'),
-    register: async (id, name) => {
-      await call('api_device_register', { args: { ...base(), id, name } });
+    register: async (id) => {
+      await call('api_device_register', { args: { ...base(), id } });
     },
     read: (id) => call<DeviceView>('api_device_prefs_read', { args: { ...base(), id } }),
     write: (id, body) => call<DeviceView>('api_device_prefs_write', { args: { ...base(), id, body } }),

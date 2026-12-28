@@ -56,7 +56,6 @@ pub enum Target {
     Field(&'static str),
     /// キーの割り当て（デバイスの設定 `tuiKeys`）。
     Keys(Mode, &'static str),
-    DeviceName,
     /// 下の階層のページへ入る。
     Page(Page),
     /// 変えられない（表示だけ・補足の文）。
@@ -76,7 +75,6 @@ pub enum Editor {
     },
     /// `j, Down` のようなキー名の並び。空は既定に戻す。
     Keys,
-    Name,
     /// 選ぶとサブページへ入る。
     Open,
     /// 表示だけ（選べるが変えられない）。
@@ -129,13 +127,10 @@ pub struct Info<'a> {
 
 /// 保存する内容。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Save {
-    Pref {
-        scope: Scope,
-        key: String,
-        value: Value,
-    },
-    Rename(String),
+pub struct Save {
+    pub scope: Scope,
+    pub key: String,
+    pub value: Value,
 }
 
 fn show(value: &Value) -> String {
@@ -250,8 +245,8 @@ fn slot_rows(
             section,
             "このデバイスの名前",
             loaded.device_name.clone(),
-            Target::DeviceName,
-            Editor::Name,
+            Target::None,
+            Editor::Static,
         )],
         "version" => vec![Row::new(
             section,
@@ -309,13 +304,6 @@ pub fn to_save(row: &Row, input: &str, loaded: &Loaded) -> Result<Save, String> 
     let input = input.trim();
     match (&row.target, &row.editor) {
         (Target::Page(_) | Target::None, _) => Err("この項目は変更できません".into()),
-        (Target::DeviceName, _) => {
-            if input.is_empty() || input.chars().count() > 64 {
-                Err("名前は 1〜64 文字にしてください".into())
-            } else {
-                Ok(Save::Rename(input.to_owned()))
-            }
-        }
         (Target::Keys(mode, command), _) => {
             let mode_name = commands::MODE_NAMES
                 .iter()
@@ -396,7 +384,7 @@ pub fn to_save(row: &Row, input: &str, loaded: &Loaded) -> Result<Save, String> 
 }
 
 fn pref(scope: Scope, key: &str, value: Value) -> Save {
-    Save::Pref {
+    Save {
         scope,
         key: key.to_owned(),
         value,
@@ -464,7 +452,8 @@ mod tests {
         assert_eq!(enter[1].value, "改行", "shift は既定");
         assert!(!enter.last().unwrap().selectable(), "補足の文は選択できない");
         let devices = page("devices");
-        assert_eq!(devices[0].target, Target::DeviceName);
+        assert_eq!(devices[0].value, "Linux (TUI)");
+        assert_eq!(devices[0].editor, Editor::Static);
         let keys = page("tuiKeys");
         let next = keys
             .iter()
@@ -484,9 +473,7 @@ mod tests {
             .iter()
             .find(|r| r.target == Target::Field("enterKeys.shift"))
             .unwrap();
-        let Save::Pref { scope, key, value } = to_save(shift, "送信", &l).unwrap() else {
-            panic!()
-        };
+        let Save { scope, key, value } = to_save(shift, "送信", &l).unwrap();
         assert_eq!((scope, key.as_str()), (Scope::User, "enterKeys"));
         assert_eq!(value["shift"], "send");
         assert_eq!(value["ctrl"], "send");
@@ -494,18 +481,14 @@ mod tests {
         let theme = &page(SETTINGS_TOP)[0];
         assert_eq!(
             to_save(theme, "ライト", &l).unwrap(),
-            Save::Pref {
+            Save {
                 scope: Scope::User,
                 key: "theme".into(),
                 value: json!("light")
             }
         );
         let name = &page("devices")[0];
-        assert!(to_save(name, "  ", &l).is_err());
-        assert_eq!(
-            to_save(name, " 机 ", &l).unwrap(),
-            Save::Rename("机".into())
-        );
+        assert!(to_save(name, "机", &l).is_err());
         let keys = page("tuiKeys");
         let react = keys
             .iter()
@@ -517,9 +500,7 @@ mod tests {
             })
             .unwrap();
         assert!(to_save(react, "j, bogus-key", &l).is_err());
-        let Save::Pref { scope, key, value } = to_save(react, "e, Enter", &l).unwrap() else {
-            panic!()
-        };
+        let Save { scope, key, value } = to_save(react, "e, Enter", &l).unwrap();
         assert_eq!((scope, key.as_str()), (Scope::Device, "tuiKeys"));
         assert_eq!(
             value["select"][commands::MESSAGE_REACT],
@@ -528,9 +509,7 @@ mod tests {
         // 空は既定に戻す（項目を消す）
         let mut l2 = l.clone();
         l2.device = json!({"tuiKeys": value});
-        let Save::Pref { value, .. } = to_save(react, "", &l2).unwrap() else {
-            panic!()
-        };
+        let Save { value, .. } = to_save(react, "", &l2).unwrap();
         assert!(value["select"].get(commands::MESSAGE_REACT).is_none());
         let version = page(SETTINGS_TOP).into_iter().last().unwrap();
         assert!(to_save(&version, "1", &l).is_err());
@@ -553,9 +532,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!((row.value.as_str(), row.input.as_str()), ("100%", "100"));
-        let Save::Pref { value, .. } = to_save(&row, "150", &loaded()).unwrap() else {
-            panic!()
-        };
+        let Save { value, .. } = to_save(&row, "150", &loaded()).unwrap();
         assert_eq!(value, json!(1.5));
         assert!(to_save(&row, "300", &loaded()).is_err());
     }
