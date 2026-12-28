@@ -155,15 +155,26 @@ impl LocalStore {
     /// folder meanwhile ([`app_paths::layout::hold`]). [`Self::open_default`] does it; a program which keeps a path
     /// of the folder before that calls this at its start.
     pub fn hold_default_folder() {
-        let overridden = ["DISNANS_CLIENT_CONFIG_DIR", "DISNANS_CLIENT_DATA_DIR"]
-            .iter()
-            .any(|name| std::env::var_os(name).is_some());
-        if overridden {
-            return;
-        }
-        if let Ok(app) = app_paths::WorksHome::resolve().and_then(|home| home.app(unified::APP_ID)) {
+        if let Some(app) = default_folder() {
             hold_in_use(&app);
         }
+    }
+
+    /// Moves what Disnans manages into `app/` of the unified folder ([`app_paths::layout::move_into_app`]), when no
+    /// other process uses it, and then does [`Self::hold_default_folder`]. For the start of the app, before the store
+    /// is opened and before any path of the folder is kept. `drafts/` stays at the top. What cannot be moved is used
+    /// where it is, and a later start tries again: then this returns a line for the log.
+    pub fn move_default_folder_into_app() -> Option<String> {
+        let app = default_folder()?;
+        // Older versions of the command line (a TUI left running) do not hold the folder and keep its paths
+        let stop = || app_paths::layout::alone_without(&["disnans"]);
+        let line = match app_paths::layout::move_into_app(&app, &[], stop) {
+            Ok(done) if done.left.is_empty() => None,
+            Ok(done) => Some(format!("not moved into app/: {:?}", done.left)),
+            Err(e) => Some(format!("not moved into app/: {e}")),
+        };
+        hold_in_use(&app);
+        line
     }
 
     /// Open the unified folder `unified_dir` (absolute), moving what is in the old `config_dir` / `data_dir` there
@@ -604,6 +615,20 @@ impl FileLock {
         file.lock()?;
         Ok(Self { _file: file })
     }
+}
+
+/// The unified folder which [`LocalStore::open_default`] uses; `None` with a folder override or without a home
+/// folder.
+fn default_folder() -> Option<app_paths::AppPaths> {
+    let overridden = ["DISNANS_CLIENT_CONFIG_DIR", "DISNANS_CLIENT_DATA_DIR"]
+        .iter()
+        .any(|name| std::env::var_os(name).is_some());
+    if overridden {
+        return None;
+    }
+    app_paths::WorksHome::resolve()
+        .and_then(|home| home.app(unified::APP_ID))
+        .ok()
 }
 
 /// [`app_paths::layout::hold`], once and for as long as the process runs. A failure is not tried again: it only means
