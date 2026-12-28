@@ -312,6 +312,9 @@ pub fn run() {
     set_linux_audio_latency();
     #[cfg(target_os = "linux")]
     disable_webkit_gl_video_sink();
+    // Held while this process runs: a later version does not move the data folder into `app/` meanwhile
+    #[cfg(all(desktop, any(windows, target_os = "linux")))]
+    disnans_client_core::LocalStore::hold_default_folder();
     // Before the storage moves below, so that a panic there is recorded too
     #[cfg(all(desktop, any(windows, target_os = "linux")))]
     if let Ok(dir) = tauri_plugin_diag::diag_log::desktop_logs_dir("disnans") {
