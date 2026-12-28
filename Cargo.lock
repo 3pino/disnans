@@ -85,7 +85,7 @@ dependencies = [
 [[package]]
 name = "app-paths"
 version = "0.1.0"
-source = "git+https://github.com/3pino/tauri-kit?tag=v0.21.0#18a6193a4f9f1c3c866df3435644225fc05f2f90"
+source = "git+https://github.com/3pino/tauri-kit?tag=v0.22.0#aa9ac79b932c971e2dbbcc213fef75cc4dd532b6"
 dependencies = [
  "serde",
  "serde_json",
@@ -712,7 +712,7 @@ dependencies = [
 
 [[package]]
 name = "disnans-cli"
-version = "0.2.103-beta.2"
+version = "0.2.103"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -738,7 +738,7 @@ dependencies = [
 
 [[package]]
 name = "disnans-client-core"
-version = "0.2.103-beta.2"
+version = "0.2.103"
 dependencies = [
  "app-paths",
  "disnans-shared",
@@ -760,8 +760,8 @@ dependencies = [
 
 [[package]]
 name = "disnans-server"
-version = "0.3.19"
-source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.19#0904e88f5b57bf34950f7d3f2126b4aab68c9aea"
+version = "0.3.20"
+source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.20#e68c0704956fa6985105e8c767c2971aba60a8dd"
 dependencies = [
  "axum",
  "bytes",
@@ -2142,7 +2142,7 @@ checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 [[package]]
 name = "pinohub-link"
 version = "0.1.0"
-source = "git+https://github.com/3pino/tauri-kit?tag=v0.21.0#18a6193a4f9f1c3c866df3435644225fc05f2f90"
+source = "git+https://github.com/3pino/tauri-kit?tag=v0.22.0#aa9ac79b932c971e2dbbcc213fef75cc4dd532b6"
 dependencies = [
  "app-paths",
  "dirs",
@@ -2814,8 +2814,8 @@ dependencies = [
 
 [[package]]
 name = "server-kit"
-version = "0.3.19"
-source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.19#0904e88f5b57bf34950f7d3f2126b4aab68c9aea"
+version = "0.3.20"
+source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.20#e68c0704956fa6985105e8c767c2971aba60a8dd"
 dependencies = [
  "axum",
  "http-body-util",
