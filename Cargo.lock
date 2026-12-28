@@ -760,8 +760,8 @@ dependencies = [
 
 [[package]]
 name = "disnans-server"
-version = "0.3.17"
-source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.17#3328756cae902f7e0fa0c0415f151953383bb912"
+version = "0.3.18"
+source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.18#2f3233cdd8074af206287bc464a9b488902890e3"
 dependencies = [
  "axum",
  "bytes",
@@ -2814,8 +2814,8 @@ dependencies = [
 
 [[package]]
 name = "server-kit"
-version = "0.3.17"
-source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.17#3328756cae902f7e0fa0c0415f151953383bb912"
+version = "0.3.18"
+source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.18#2f3233cdd8074af206287bc464a9b488902890e3"
 dependencies = [
  "axum",
  "http-body-util",
