@@ -4,6 +4,7 @@
   import SwitchCamera from '@lucide/svelte/icons/switch-camera';
   import Modal from '@3pino/ui-kit-web/Modal.svelte';
   import Button from '@3pino/ui-kit-web/Button.svelte';
+  import Loader from '@3pino/ui-kit-web/Loader.svelte';
   import { captureJpeg, cameraErrorText, photoFileName } from '../lib/camera';
   import { errorForLog } from '../lib/logSafe';
 
@@ -82,14 +83,17 @@
 
 <Modal title="写真を撮影" {onclose} width={480}>
   <div class="camera-capture">
-    <video bind:this={video} class="camera-capture-preview" playsinline muted autoplay aria-label="カメラの映像"></video>
+    <div class="camera-capture-frame">
+      <video bind:this={video} class="camera-capture-preview" playsinline muted autoplay aria-label="カメラの映像"></video>
+      {#if !ready && !error}<Loader center label="カメラを起動中" class="camera-capture-wait" />{/if}
+    </div>
     {#if error}<p class="camera-capture-error" role="alert">{error}</p>{/if}
     <div class="modal-actions camera-capture-actions">
       {#if cameras > 1}
         <Button class="camera-capture-switch" icon={SwitchCamera} onclick={switchCamera}>カメラを切り替え</Button>
       {/if}
       <Button class="camera-capture-cancel" onclick={onclose}>閉じる</Button>
-      <Button class="camera-capture-shoot" variant="primary" icon={Camera} disabled={!ready || busy} onclick={shoot}>撮影</Button>
+      <Button class="camera-capture-shoot" variant="primary" icon={Camera} disabled={!ready} {busy} onclick={shoot}>撮影</Button>
     </div>
   </div>
 </Modal>
@@ -99,6 +103,14 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-5);
+  }
+  .camera-capture-frame {
+    position: relative;
+    display: flex;
+  }
+  .camera-capture-frame :global(.camera-capture-wait) {
+    position: absolute;
+    inset: 0;
   }
   .camera-capture-preview {
     width: 100%;

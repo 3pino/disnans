@@ -791,7 +791,7 @@ const confirmOk = async (text, { optional = false } = {}) => {
   const tid = ulid();
   trash.set(tid, { id: tid, original_path: 'tmp.txt', kind: 'file', size: 3, deleted_at: Date.now(), items: [e] });
   changed('tmp.txt', '.trash');
-  expect('共有フォルダへ戻って .trash を開き直せる', (await pressCrumb('共有フォルダ')) && (await openRow('.trash')));
+  expect('共有フォルダへ戻って .trash をもう一度開ける', (await pressCrumb('共有フォルダ')) && (await openRow('.trash')));
   expect('.trash: 追加した tmp.txt が元の名前で並ぶ', await waitFor(`window.__tc.names().includes('tmp.txt')`));
   await selectRow('tmp.txt', true);
   m = mark();

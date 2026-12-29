@@ -134,7 +134,7 @@ describe('ui.closePanel / forgetPanel', () => {
     expect(ui.backDepth()).toBe(0);
   });
 
-  it('消えたパネルは、戻る操作で開き直さない', () => {
+  it('消えたパネルは、戻る操作で再表示しない', () => {
     ui.openTimeline(1);
     ui.openReplyTree('m1');
     ui.forgetPanel((p) => p.kind === 'timeline' && p.id === 1);

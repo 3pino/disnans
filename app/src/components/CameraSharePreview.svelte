@@ -4,6 +4,7 @@
   import SwitchCamera from '@lucide/svelte/icons/switch-camera';
   import Modal from '@3pino/ui-kit-web/Modal.svelte';
   import Button from '@3pino/ui-kit-web/Button.svelte';
+  import Loader from '@3pino/ui-kit-web/Loader.svelte';
   import { cameraErrorText } from '../lib/camera';
   import { facingOf, pickVideo, stopTracks, switchableCamera } from '../lib/call/screen/webCapture';
   import type { ScreenShareView } from '../lib/call/screen/view';
@@ -85,7 +86,10 @@
 
 <Modal title="カメラを共有" {onclose} width={480}>
   <div class="camera-share-preview">
-    <video bind:this={video} class="camera-share-preview-video" class:camera-share-preview-mirror={facing === 'user'} playsinline muted autoplay aria-label="共有するカメラの映像"></video>
+    <div class="camera-share-preview-frame">
+      <video bind:this={video} class="camera-share-preview-video" class:camera-share-preview-mirror={facing === 'user'} playsinline muted autoplay aria-label="共有するカメラの映像"></video>
+      {#if !ready && !error}<Loader center label="カメラを起動中" class="camera-share-preview-wait" />{/if}
+    </div>
     {#if error}<p class="camera-share-preview-error" role="alert">{error}</p>{/if}
     <div class="modal-actions camera-share-preview-actions">
       {#if canSwitch}
@@ -102,6 +106,14 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-5);
+  }
+  .camera-share-preview-frame {
+    position: relative;
+    display: flex;
+  }
+  .camera-share-preview-frame :global(.camera-share-preview-wait) {
+    position: absolute;
+    inset: 0;
   }
   .camera-share-preview-video {
     width: 100%;

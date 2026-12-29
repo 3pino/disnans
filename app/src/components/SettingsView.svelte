@@ -223,7 +223,7 @@
                 enterkeyhint="done"
                 onkeydown={onNameKeydown}
               />
-              <IconButton type="submit" label="保存" class="settings-display-name-save" disabled={saving}><Check size={18} /></IconButton>
+              <IconButton type="submit" label="保存" class="settings-display-name-save" busy={saving}><Check size={18} /></IconButton>
               <IconButton label="キャンセル" class="settings-display-name-cancel" onclick={cancelEditName}><X size={18} /></IconButton>
             </form>
             {#if error}<p class="settings-display-name-error">{error}</p>{/if}

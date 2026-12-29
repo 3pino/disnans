@@ -1,6 +1,6 @@
 # Disnans CLI
 
-最終更新: v0.2.104
+最終更新: v0.2.105-beta.1
 
 `disnans` は Linux / Windows 向けの CLI/TUI クライアント。コマンドは下の「現在使えるコマンド」にあります。Windows インストーラと Linux `.deb` に同梱しています。共通部品の境界は [`crates/client-core/README.md`](../client-core/README.md)を参照してください。
 
@@ -38,7 +38,7 @@ disnans update
 
 - `plugin publish <ID> | --dir <PATH> [--private | --public] [--dry-run] [--json]` / `plugin list [--json]` / `plugin remove <ID> [--json]` / `plugin devdir [PATH | --clear] [--json]`: プラグイン・テーマの配布・一覧・削除（`POST/GET/DELETE /api/plugins`）と、開発用フォルダの表示・設定。
   - **開発用フォルダ**は GUI の設定と同一で、このマシンの GUI（Tauri）のデバイス設定 `pluginsDevDir`（`/api/me/devices/{id}/prefs`）のみが出どころです（オプション・環境変数はありません）。`plugin devdir` は今の値を表示（未設定は終了 0 で「未設定」、`--json` は `{"dir":null|"…"}`）、`plugin devdir <PATH>` は絶対パスにして保存（フォルダが無ければ 2）、`--clear` で未設定に戻します。書き込みは GET → `pluginsDevDir` のみ変えて PUT で、ほかのキーは保ちます。GUI のデバイス ID が無いときは書き込みの時にのみ作り、GUI と同じようにデバイスを登録します（名前は tailnet の名前。聞けないときは、最後に聞いた名前か OS 名）。読み取り（`list`・`publish`・`devdir` 表示）では作りません。
-  - **GUI への反映**: GUI は起動中に設定を自動では読み直しません（起動時と設定画面を開いたときにサーバーから読みます）。CLI で変えたら、GUI の設定画面を開き直すか GUI を再起動してください。
+  - **GUI への反映**: GUI は起動中に設定を自動では読み直しません（起動時と設定画面を開いたときにサーバーから読みます）。CLI で変えたら、GUI の設定画面をもう一度開くか、GUI を再起動してください。
   - `publish <ID>` は開発用フォルダ（サブフォルダ 1 つ = 1 プラグイン）の中から、**フォルダ名ではなく manifest.json の `id`** で探して配布します（見つからない・重複・開発用フォルダ未設定は終了 2）。パスで送るなら `--dir <PATH>`。
   - `list` の列は id・version・type・出どころ（`dev` / `public` / `private`）・name で、同じ id が開発中と配布済みの両方にあれば両方の行を出します（`--json` は `source` を持つ配列）。開発用フォルダが未設定なら配布済みのみを出し、stderr に注記します。
   - `publish` は `manifest.json`・`main.js`・`styles.css`・`theme.css`・`icon.svg` のうち存在するものを送り、送る前に manifest の `id` / `version` を結果に含めます（`--dry-run` なら送らず表示のみ）。範囲は `--private` / `--public` で指定し、**省略すると既存の公開状態を保ちます**（まだ無ければ public）。manifest 不備・必須ファイルなし・合計 5 MB 超は接続前に 2、サーバーの拒否（`409 plugin_id_taken` など）は 1、接続失敗は 3、送信後に結果が分からない場合は 4（自動再送しません。`plugin list` で確認）。開発用フォルダの走査は client-core の `dev_plugins` を GUI と共有しています。

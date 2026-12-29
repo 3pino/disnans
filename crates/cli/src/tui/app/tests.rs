@@ -208,7 +208,7 @@ fn search_flows_from_query_to_results_to_jump_and_back_with_esc() {
     assert_eq!(app.search.phase, Phase::Editing);
     press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
     assert_eq!(app.mode, Mode::Input);
-    // 開き直すと前の結果から。履歴にある結果へは、選択モードで移る。
+    // もう一度開くと前の結果から。履歴にある結果へは、選択モードで移る。
     ctrl_f(&mut app);
     assert_eq!(app.search.phase, Phase::Browsing);
     press(&mut app, KeyCode::Up, KeyModifiers::NONE);
