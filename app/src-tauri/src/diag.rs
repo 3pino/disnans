@@ -1,5 +1,5 @@
 //! Disnans's part of the shared diagnostic log (`tauri-plugin-diag`, which holds the screen's
-//! commands, the files in `~/.3pino-works/disnans/logs/` and the upload). Reports can be sent to the
+//! commands, the files in `~/.3pino-works/disnans/app/logs/` and the upload). Reports can be sent to the
 //! server, so nothing recorded here may carry message text, drafts, attachment names or contents,
 //! search words, other people's names, tokens or what is said in a call.
 

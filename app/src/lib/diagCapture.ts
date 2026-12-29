@@ -1,5 +1,5 @@
 // The WebView's part of the diagnostic log. The shared `tauri-plugin-diag` writes these lines to
-// `app.log` in `~/.3pino-works/disnans/logs/` (the notification and call services write `native.log`
+// `app.log` in `~/.3pino-works/disnans/app/logs/` (the notification and call services write `native.log`
 // beside it), and the 診断ログ screen shows, saves and sends them. Recorded: console.info / warn /
 // error, page events and uncaught errors. Reports can be sent to the server: log IDs, states and
 // codes, never message text, attachment names or people's names (errors go through `logSafe.ts`).

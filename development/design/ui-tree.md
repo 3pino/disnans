@@ -1,6 +1,6 @@
 # GUI と TUI の共通の画面の木
 
-最終更新: v0.2.96
+最終更新: v0.2.104
 
 GUI（Svelte）と TUI（ratatui）で、同じ画面の構造（どのページに・どの節を・どの部品で・どの順に出すか）を 1 か所に置き、
 それぞれが自分の描き方で解釈する仕組みです。いまの対象は**設定画面**と**ナビゲーションバー**です。
@@ -46,7 +46,7 @@ Page（id・title・show）
 
 ## TUI
 
-- `crates/cli/src/tui/settings.rs` の `rows` が木から行を作る。TUI が描く Slot は `tuiKeys`（キー割り当て）・`deviceList`（このデバイスの名前）・`server`・`version`
+- `crates/cli/src/tui/settings.rs` の `rows` が木から行を作る。TUI が描く Slot は `tuiKeys`（キー割り当て）・`deviceList`（このデバイスの名前）・`version`
 - サブページは `Link` から開き、`Esc` / `←` で開いた行へ戻る。Note はカーソルを置かない
 - 保存は Field の key の定義（`Scope`）に従い、`enterKeys.shift` のような項目はオブジェクトの他の項目を残して 1 つのみ変える
 - 下の画面切替バーは `tui_nav_items`: ユーザー共通の `navBarItems`・`navBarLabels`（GUI のナビゲーションバーと同じ設定）に従い、
