@@ -442,6 +442,10 @@
     flex: 1;
     min-width: 0;
   }
+  /* 押した直後に反応を見せる（loader の 200ms の遅れは使わない） */
+  .settings-display-name-form > :global(.settings-display-name-save) {
+    --loader-delay: 0ms;
+  }
   .settings-small-text {
     font-size: var(--fs-sm);
     margin: 0;

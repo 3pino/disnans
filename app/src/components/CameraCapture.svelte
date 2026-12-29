@@ -104,6 +104,10 @@
     flex-direction: column;
     gap: var(--space-5);
   }
+  /* 押した直後に反応を見せる（loader の 200ms の遅れは使わない） */
+  :global(.camera-capture-shoot) {
+    --loader-delay: 0ms;
+  }
   .camera-capture-frame {
     position: relative;
     display: flex;
