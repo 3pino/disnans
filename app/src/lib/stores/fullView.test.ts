@@ -63,7 +63,7 @@ describe('全画面の view を開いている間の規則', () => {
     expect(ui.panel).toBeNull();
   });
 
-  it('全画面の view は、開き直しても同じ view の扱い（openPluginView の full は panel に残る）', () => {
+  it('全画面の view は、もう一度開いても同じ view の扱い（openPluginView の full は panel に残る）', () => {
     ui.openPluginView('files', 'browse', null, true);
     expect(ui.panel).toMatchObject({ kind: 'plugin', plugin: 'files', view: 'browse', full: true });
     ui.openPluginView('dice', 'roll', null);

@@ -43,7 +43,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-/** 描画を閉じる（同じテストの中で開き直すとき） */
+/** 描画を閉じる（同じテストの中でもう一度開くとき） */
 async function closeNow(): Promise<void> {
   if (instance) await unmount(instance);
   target?.remove();

@@ -202,7 +202,7 @@ describe('標準の共有は CallStore が直接所有する', () => {
     expect(getUserMedia.mock.calls[2][0].video.facingMode).toEqual({ ideal: 'user' });
   });
 
-  it('プレビューで開いた映像は、そのまま共有に使う（開き直さない）。止めると映像も閉じる', async () => {
+  it('プレビューで開いた映像は、そのまま共有に使う（カメラを取得し直さない）。止めると映像も閉じる', async () => {
     const h = make({ supported: false, supportsCallRelay: false }); await joined(h);
     const preview = videoStream();
     const getUserMedia = vi.fn();
