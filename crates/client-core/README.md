@@ -30,7 +30,7 @@ GUI（Tauri）・CLI・TUI が共有するクライアント側の部品。URL �
 | --- | --- |
 | `settings.jsonc` | `server_url`, as an earlier version saved it. Nothing connects to it (the address comes from Pinohub); it is read to carry drafts over. A broken file is never overwritten |
 | `drafts/<sha256>.json` | one draft each |
-| `local/device.json` | device ID per surface, and the GUI's device name |
+| `local/device.json` | device ID per surface, and the device name Pinohub last told |
 | `local/state.json`, `local/migration-state.json` | what the new and old folders last agreed on; the record of the move |
 | `local/window-state.json` | written by the desktop GUI |
 | `logs/` | the diagnostic log (the shared `tauri-plugin-diag`, and the Android services) |
