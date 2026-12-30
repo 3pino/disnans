@@ -4,7 +4,7 @@ import { closeHistory, undo } from 'prosemirror-history';
 import { TextSelection, type EditorState } from 'prosemirror-state';
 import { describe, expect, it } from 'vitest';
 import { editorState } from './editor';
-import { applyFormat, editLine, formatText, type ComposerFormat, type InlineFormat } from './format';
+import { applyFormat, editLine, formatText, scriptAt, type ComposerFormat, type InlineFormat } from './format';
 import { bodyFromDoc, docFromText } from './markdown';
 import { schema } from './schema';
 
@@ -145,6 +145,49 @@ describe('an inline format at the cursor', () => {
   });
 });
 
+describe('superscript and subscript as tags', () => {
+  it.each([
+    ['x«2»', 'sup', 'x<sup>«2»</sup>'],
+    ['H«2»O', 'sub', 'H<sub>«2»</sub>O'],
+    ['x<sup>«2»</sup>', 'sup', 'x«2»'],
+    ['x«<sup>2</sup>»', 'sup', 'x«2»'],
+    ['x<sup>a«b»c</sup>', 'sup', 'xa«b»c'],
+    // one takes the other's place
+    ['x<sup>«2»</sup>', 'sub', 'x<sub>«2»</sub>'],
+    ['x<sup>a«b»c</sup>', 'sub', 'x<sub>a«b»c</sub>'],
+    ['«a<sup>1</sup>b»', 'sub', '<sub>«a1b»</sub>'],
+    // inside the symbols of another format
+    ['**«重要»**', 'sup', '**<sup>«重要»</sup>**'],
+    ['**<sup>«重要»</sup>**', 'bold', '<sup>«重要»</sup>'],
+    ['a**«b»**c', 'sub', 'a**<sub>«b»</sub>**c'],
+    // a format that the selection only cuts into is taken whole
+    ['**a«b**c»', 'sup', '<sup>«**ab**c»</sup>'],
+    ['`«x»`', 'sup', '<sup>«`x`»</sup>'],
+    // it goes on as one with the same beside it
+    ['<sup>a</sup>«b»', 'sup', '<sup>a«b»</sup>'],
+    // at the cursor
+    ['x|', 'sup', 'x<sup>|</sup>'],
+    ['x<sup>|</sup>', 'sup', 'x|'],
+    ['x<sup>|</sup>', 'sub', 'x<sub>|</sub>'],
+    ['x<sup>2|</sup>', 'sup', 'x<sup>2</sup>|'],
+    ['x<sup>2</sup>|', 'sup', 'x<sup>2|</sup>'],
+    ['x<sup>|2</sup>', 'sup', 'x|<sup>2</sup>'],
+    ['x<sup>2|3</sup>', 'sup', 'x2|3'],
+    ['x<sup>2|3</sup>', 'sub', 'x<sub>2|3</sub>'],
+    ['x<sup>2|</sup>', 'sub', 'x<sup>2</sup><sub>|</sub>'],
+    ['`a|b`', 'sup', '<sup>`a|b`</sup>'],
+    // inside code a tag is text
+    ['`<sup>`«x»', 'sup', '`<sup>`<sup>«x»</sup>'],
+  ] as const)('%s %s', (before, format, after) => {
+    expect(line(before, format)).toBe(after);
+  });
+
+  it('goes on the selected lines of the plain input', () => {
+    expect(plain('«a\nb»', 'sup')).toBe('<sup>«a</sup>\n<sup>b»</sup>');
+    expect(plain('<sup>«a</sup>\n<sup>b»</sup>', 'sup')).toBe('«a\nb»');
+  });
+});
+
 describe('the plain input', () => {
   it('formats each selected line, after its markers', () => {
     expect(plain('«a\nb»', 'bold')).toBe('**«a**\n**b»**');
@@ -219,6 +262,54 @@ describe('the rich input', () => {
     const state = press(rich('«ab\ncd»'), 'strike');
     expect(body(state)).toBe('~~ab~~\n~~cd~~');
     expect(body(press(state, 'strike'))).toBe('ab\ncd');
+  });
+
+  it('shows superscript and subscript as they will look, and takes them off', () => {
+    let state = press(rich('x«2»です'), 'sup');
+    expect(body(state)).toBe('x<sup>2</sup>です');
+    expect(selected(state)).toBe('2');
+    expect(scriptAt(state)).toBe('sup');
+    state = press(state, 'sub');
+    expect(body(state)).toBe('x<sub>2</sub>です');
+    expect(scriptAt(state)).toBe('sub');
+    state = press(state, 'sub');
+    expect(body(state)).toBe('x2です');
+    expect(scriptAt(state)).toBeNull();
+    undo(state, (tr) => (state = state.apply(tr)));
+    expect(body(state)).toBe('x<sub>2</sub>です');
+  });
+
+  it('keeps the symbols of another format outside superscript', () => {
+    expect(body(press(rich('**«重要»**'), 'sup'))).toBe('**<sup>重要</sup>**');
+    expect(body(press(rich('«**重要**»'), 'sup'))).toBe('**<sup>重要</sup>**');
+    expect(body(press(rich('**a«b**c»'), 'sup'))).toBe('<sup>**ab**c</sup>');
+  });
+
+  it('turns superscript on and off at the cursor, for what is typed next', () => {
+    const type = (state: EditorState, text: string) => state.apply(state.tr.insertText(text, state.selection.from, state.selection.to));
+    let state = press(rich('x|'), 'sup');
+    expect(body(state)).toBe('x');
+    expect(scriptAt(state)).toBe('sup');
+    state = type(state, '2');
+    expect(body(state)).toBe('x<sup>2</sup>');
+    expect(scriptAt(state)).toBe('sup');
+    state = press(state, 'sup');
+    expect(scriptAt(state)).toBeNull();
+    state = type(state, '。');
+    expect(body(state)).toBe('x<sup>2</sup>。');
+    // pressed twice with nothing typed: nothing is left
+    state = press(press(state, 'sub'), 'sub');
+    expect(scriptAt(state)).toBeNull();
+    expect(body(type(state, 'a'))).toBe('x<sup>2</sup>。a');
+  });
+
+  it('takes superscript off, or changes it, in the middle of it', () => {
+    const inside = () => {
+      const state = press(rich('x«23»'), 'sup');
+      return state.apply(state.tr.setSelection(TextSelection.create(state.doc, 3)));
+    };
+    expect(body(press(inside(), 'sup'))).toBe('x23');
+    expect(body(press(inside(), 'sub'))).toBe('x<sub>23</sub>');
   });
 
   it('keeps a mention whole', () => {

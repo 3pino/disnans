@@ -3833,6 +3833,90 @@
       ]
     },
     {
+      "name": "inline/sup_inside_bold",
+      "body": "**<sup>重要</sup>**",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "bold",
+                "children": [
+                  {
+                    "type": "sup",
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "重要"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/sup_around_bold",
+      "body": "<sup>**ab**c</sup>",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "sup",
+                "children": [
+                  {
+                    "type": "bold",
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "ab"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "text": "c"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline/sub_around_code",
+      "body": "x<sub>`n`</sub>",
+      "expected": [
+        {
+          "type": "paragraph",
+          "lines": [
+            [
+              {
+                "type": "text",
+                "text": "x"
+              },
+              {
+                "type": "sub",
+                "children": [
+                  {
+                    "type": "code",
+                    "text": "n"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "name": "inline/html_unclosed_stays_text",
       "body": "\\<b>x\\</i>",
       "expected": [

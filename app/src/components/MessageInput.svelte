@@ -82,6 +82,10 @@
   export function format(kind: ComposerFormat): void {
     inner?.format(kind);
   }
+  /** The format on at the cursor that the text does not show by itself (reactive; the plain input shows its tags) */
+  export function activeFormat(): ComposerFormat | null {
+    return inner && 'activeFormat' in inner ? inner.activeFormat() : null;
+  }
   /** 本文の中に、その文字があるか */
   export function includesText(part: string): boolean {
     return inner ? inner.includesText(part) : initial.includes(part);

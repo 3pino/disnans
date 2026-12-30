@@ -49,8 +49,10 @@ describe('FormatBar', () => {
     const { bar, onformat } = render();
     const buttons = [...bar.querySelectorAll('button')];
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
-      '太字', '斜体', '取り消し線', 'コード', '引用', '箇条書き', '番号付きリスト', 'マーカー', 'コードブロック',
+      '太字', '斜体', '取り消し線', '上付き', '下付き', 'コード', '引用', '箇条書き', '番号付きリスト', 'マーカー', 'コードブロック',
     ]);
+    // nothing is on: no button says it is
+    expect(bar.querySelector('[aria-pressed]')).toBeNull();
     const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
     buttons[0].dispatchEvent(down);
     expect(down.defaultPrevented).toBe(true);

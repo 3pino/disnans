@@ -2,19 +2,27 @@
 // A press on a selection puts the format on it, or takes it off. A press at the cursor puts a pair of symbols
 // there to type between, and the next press leaves it. The symbols are the ones lib/composer/live.ts draws and
 // Rust's parser reads; where one of them would not be read, another way of writing the format is taken.
+// Superscript and subscript have no symbols: they are tags, and marks in the rich composer (lib/composer/schema.ts).
 // The rich composer uses applyFormat (a ProseMirror command), the plain one formatText.
-import type { Node as PMNode, NodeType, ResolvedPos } from 'prosemirror-model';
+import type { MarkType, Node as PMNode, NodeType, ResolvedPos } from 'prosemirror-model';
 import { liftListItem, wrapInList } from 'prosemirror-schema-list';
-import { TextSelection, type Command, type Transaction } from 'prosemirror-state';
+import { TextSelection, type Command, type EditorState, type Transaction } from 'prosemirror-state';
 import { canJoin, liftTarget } from 'prosemirror-transform';
-import { parseInline, type Span } from './live';
+import { parseInline, type Span as SymbolSpan } from './live';
 import { schema } from './schema';
 
-export type InlineFormat = 'bold' | 'italic' | 'strike' | 'highlight' | 'code';
+export type ScriptFormat = 'sup' | 'sub';
+export type InlineFormat = 'bold' | 'italic' | 'strike' | 'highlight' | 'code' | ScriptFormat;
 export type BlockFormat = 'quote' | 'bulletList' | 'orderedList' | 'codeBlock';
 export type ComposerFormat = InlineFormat | BlockFormat;
 
-const isInline = (f: ComposerFormat): f is InlineFormat => f === 'bold' || f === 'italic' || f === 'strike' || f === 'highlight' || f === 'code';
+/** A format in a line's text: one written with symbols (lib/composer/live.ts), or a `<sup>` / `<sub>` */
+type Span = Omit<SymbolSpan, 'format'> & { format: SymbolSpan['format'] | ScriptFormat };
+
+const isScript = (f: string): f is ScriptFormat => f === 'sup' || f === 'sub';
+const isInline = (f: ComposerFormat): f is InlineFormat =>
+  f === 'bold' || f === 'italic' || f === 'strike' || f === 'highlight' || f === 'code' || isScript(f);
+const otherScript = (f: ScriptFormat): ScriptFormat => (f === 'sup' ? 'sub' : 'sup');
 
 // ---- inline formats in one line ----
 
@@ -24,9 +32,13 @@ export type Change = { from: number; to: number; insert: string };
 export type LineEdit = { changes: Change[]; from: number; to: number };
 
 /** The symbols of a format (the first is the usual one) */
-const MARKS: Record<InlineFormat, string[]> = { bold: ['**'], italic: ['*', '_'], strike: ['~~'], highlight: ['=='], code: ['`'] };
-/** A format that has a tag too, for the places where its symbols are not read (the writer does the same, lib/composer/markdown.ts) */
-const TAGS: Partial<Record<InlineFormat, string>> = { bold: 'b', italic: 'i' };
+const MARKS: Record<InlineFormat, string[]> = { bold: ['**'], italic: ['*', '_'], strike: ['~~'], highlight: ['=='], code: ['`'], sup: [], sub: [] };
+/** A format that has a tag: sup and sub have only that, bold and italic where their symbols are not read (the writer does the same, lib/composer/markdown.ts) */
+const TAGS: Partial<Record<InlineFormat, string>> = { bold: 'b', italic: 'i', sup: 'sup', sub: 'sub' };
+
+/** What is written before and after the text of a format (the usual way) */
+const pairOf = (format: InlineFormat): [string, string] =>
+  isScript(format) ? [`<${format}>`, `</${format}>`] : [MARKS[format][0], MARKS[format][0]];
 /** Symbols that can stand around an empty cursor (longer ones first) */
 const PAIRS = ['**', '__', '~~', '==', '*', '_', '`'];
 
@@ -86,6 +98,27 @@ function draft(line: string) {
 
 const unchanged = (from: number, to = from): LineEdit => ({ changes: [], from, to });
 
+/** The formats of a line: the ones written with symbols, and `<sup>` / `<sub>` */
+function spansOf(line: string): Span[] {
+  const spans: Span[] = parseInline(line).spans;
+  const code = spans.filter((s) => s.format === 'code');
+  const open: { format: ScriptFormat; at: [number, number] }[] = [];
+  const tags: Span[] = [];
+  for (const m of line.matchAll(/<(\/?)(sup|sub)>/gi)) {
+    const at: [number, number] = [m.index, m.index + m[0].length];
+    // inside code a tag is text
+    if (code.some((s) => at[0] >= s.open[1] && at[1] <= s.close[0])) continue;
+    const format = m[2].toLowerCase() as ScriptFormat;
+    if (!m[1]) {
+      open.push({ format, at });
+      continue;
+    }
+    const i = open.map((o) => o.format).lastIndexOf(format);
+    if (i >= 0) tags.push({ format, open: open.splice(i)[0].at, close: at });
+  }
+  return [...spans, ...tags].sort((a, b) => a.open[0] - b.open[0]);
+}
+
 /** The innermost span of a format that has the whole selection inside */
 function around(spans: Span[], format: InlineFormat, a: number, b: number): Span | undefined {
   return spans.filter((s) => s.format === format && s.open[1] <= a && b <= s.close[0]).pop();
@@ -117,19 +150,42 @@ function textRange(line: string, spans: Span[], from: number, to: number): [numb
 
 /** Whether the selection of a line has the format already */
 export function isFormatted(line: string, from: number, to: number, format: InlineFormat): boolean {
-  const { spans } = parseInline(line);
+  const spans = spansOf(line);
   const [a, b] = textRange(line, spans, from, to);
   return around(spans, format, a, b) !== undefined || tagAround(line, format, a, b) !== null || (from < to && tagAround(line, format, from, to) !== null);
 }
 
 /** What one press of an inline format does to a line with the selection [from, to] (from === to: a cursor) */
 export function editLine(line: string, from: number, to: number, format: InlineFormat): LineEdit {
-  const { spans } = parseInline(line);
+  const spans = spansOf(line);
   const [a, b] = textRange(line, spans, from, to);
   // a tag is looked for around the selection as it is too: it may have a symbol at its edge (`<b>*x* y</b>`)
   const tag = tagAround(line, format, a, b) ?? (from < to ? tagAround(line, format, from, to) : null);
   if (tag) return remove(line, spans, { open: tag[0], close: tag[1] }, a, b);
+  if (isScript(format)) {
+    const other = around(spans, otherScript(format), a, b);
+    if (other) return swapScript(line, other, a, b, format);
+  }
   return a === b ? atCursor(line, spans, a, format) : onSelection(line, spans, a, b, format);
+}
+
+/** Inside subscript a press of superscript (and the other way round) turns it into that; at an end of it, the new one goes beside it */
+function swapScript(line: string, other: Span, a: number, b: number, format: ScriptFormat): LineEdit {
+  const d = draft(line);
+  const [open, close] = pairOf(format);
+  const empty = other.open[1] === other.close[0];
+  if (a === b && !empty && (a === other.open[1] || a === other.close[0])) {
+    const at = a === other.close[0] ? other.close[1] : other.open[0];
+    d.open(at, open);
+    d.close(at, close);
+    return d.done(at, at);
+  }
+  d.drop(other.open);
+  d.drop(other.close);
+  d.open(other.open[0], open);
+  d.close(other.close[0], close);
+  // the two tags are as long as each other, so the selection stays where it was
+  return { ...d.done(a, b), from: a, to: b };
 }
 
 /** The symbols (or tags) of a format taken off */
@@ -160,6 +216,7 @@ function remove(line: string, spans: Span[], own: Pick<Span, 'open' | 'close'>, 
  * With bold, an italic `*` that would touch the new `**` (and read as `***`) is rewritten with `_` in the draft
  */
 function marksFor(line: string, spans: Span[], d: ReturnType<typeof draft>, a: number, b: number, format: InlineFormat): [string, string] | null {
+  if (isScript(format)) return pairOf(format);
   const tags: [string, string] | null = TAGS[format] ? [`<${TAGS[format]}>`, `</${TAGS[format]}>`] : null;
   const prev = line[a - 1];
   const next = line[b];
@@ -181,14 +238,11 @@ function marksFor(line: string, spans: Span[], d: ReturnType<typeof draft>, a: n
       d.put(s.close[0], '_');
     }
   }
-  return [MARKS[format][0], MARKS[format][0]];
+  return pairOf(format);
 }
 
-function onSelection(line: string, spans: Span[], from: number, to: number, format: InlineFormat): LineEdit {
-  const own = around(spans, format, from, to);
-  if (own) return remove(line, spans, own, from, to);
-  // Add. Symbols at the edges stay outside (the new ones go inside them), and a format that the selection only
-  // cuts into is taken whole, so that symbols never cross. Inside code nothing is a format: the whole code is taken
+/** The selection made to take whole every format it only cuts into, so that symbols never cross. Inside code nothing is a format: the whole code is taken */
+function grow(spans: Span[], from: number, to: number): [number, number] {
   let [a, b] = [from, to];
   for (let grown = true; grown; ) {
     grown = false;
@@ -201,6 +255,14 @@ function onSelection(line: string, spans: Span[], from: number, to: number, form
       grown = true;
     }
   }
+  return [a, b];
+}
+
+function onSelection(line: string, spans: Span[], from: number, to: number, format: InlineFormat): LineEdit {
+  const own = around(spans, format, from, to);
+  if (own) return remove(line, spans, own, from, to);
+  // Add. Symbols at the edges stay outside (the new ones go inside them)
+  let [a, b] = grow(spans, from, to);
   // What stays selected: the text that was formatted
   let [x, y] = [a, b];
   if (format === 'bold') {
@@ -211,9 +273,10 @@ function onSelection(line: string, spans: Span[], from: number, to: number, form
     }
   }
   const d = draft(line);
-  // The same format inside (and, for code, every format) goes
+  // The same format inside goes (for code every format, and superscript and subscript take each other's place)
   for (const s of spans) {
-    if (s.open[0] < a || s.close[1] > b || (s.format !== format && format !== 'code')) continue;
+    const goes = s.format === format || format === 'code' || (isScript(format) && isScript(s.format));
+    if (s.open[0] < a || s.close[1] > b || !goes) continue;
     d.drop(s.open);
     d.drop(s.close);
   }
@@ -221,7 +284,7 @@ function onSelection(line: string, spans: Span[], from: number, to: number, form
   let marks = marksFor(line, spans, d, a, b, format);
   if (!marks) return unchanged(from, to);
   // One right next to it goes on as one with it: two pairs side by side (`**a****b**`) would not be read
-  const symbol = (s: Span) => line.slice(s.open[0], s.open[1]);
+  const symbol = (s: Span) => line.slice(...s.open);
   let left = spans.find((s) => s.format === format && s.close[1] === a);
   let right = spans.find((s) => s.format === format && s.open[0] === b && (!left || symbol(s) === symbol(left)));
   const beside = left ?? right;
@@ -229,11 +292,13 @@ function onSelection(line: string, spans: Span[], from: number, to: number, form
     const mark = symbol(beside);
     // the one new symbol of the joined pair has to be read where it goes
     const reads = (outer: string, inner: string) => inner !== mark[0] && (mark === '_' ? !isWord(outer) : outer !== mark[0]);
+    // tags are read anywhere
     const fits =
-      !(format === 'bold' && marks[0] !== '**') &&
-      (left !== undefined || reads(d.inner(a - 1, a), d.inner(a, a + 1))) &&
-      (right !== undefined || reads(d.inner(b, b + 1), d.inner(b - 1, b)));
-    if (fits) marks = [mark, mark];
+      isScript(format) ||
+      (!(format === 'bold' && marks[0] !== '**') &&
+        (left !== undefined || reads(d.inner(a - 1, a), d.inner(a, a + 1))) &&
+        (right !== undefined || reads(d.inner(b, b + 1), d.inner(b - 1, b))));
+    if (fits) marks = [mark, line.slice(...beside.close)];
     else left = right = undefined;
   }
   if (left) d.drop(left.close);
@@ -313,8 +378,9 @@ function atCursor(line: string, spans: Span[], at: number, format: InlineFormat)
     const bare = line[at - 1] === '`' && line[at] === '`';
     if (code || bare) {
       const [start, end] = code ? [code.open[0], code.close[1]] : [at - 1, at + 1];
-      d.open(start, marks[0]);
-      d.close(end, marks[0]);
+      const [open, close] = pairOf(format);
+      d.open(start, open);
+      d.close(end, close);
       return d.done(at, at);
     }
   }
@@ -480,6 +546,7 @@ function codeText(text: string, lines: string[], starts: number[], first: number
 
 /** One press of a format button */
 export function applyFormat(format: ComposerFormat): Command {
+  if (isScript(format)) return script(format);
   if (isInline(format)) return inline(format);
   if (format === 'quote') return quote;
   if (format === 'codeBlock') return codeBlock;
@@ -518,6 +585,103 @@ function inline(format: InlineFormat): Command {
     const end = tr.mapping.map(last.at, -1) + (edited.get(last)?.to ?? last.b);
     tr.setSelection(TextSelection.create(tr.doc, anchor <= head ? start : end, anchor <= head ? end : start));
     dispatch(tr.scrollIntoView());
+    return true;
+  };
+}
+
+/** Superscript or subscript where the cursor or the whole selection is (what the next letters get), for the button to show */
+export function scriptAt(state: EditorState): ScriptFormat | null {
+  const { from, to, empty, $from } = state.selection;
+  const names: ScriptFormat[] = ['sup', 'sub'];
+  if (empty) {
+    const marks = state.storedMarks ?? $from.marks();
+    return names.find((n) => schema.marks[n].isInSet(marks)) ?? null;
+  }
+  return (
+    names.find((n) => {
+      let all = true;
+      let any = false;
+      state.doc.nodesBetween(from, to, (node) => {
+        if (!node.isInline) return true;
+        any = true;
+        if (!schema.marks[n].isInSet(node.marks)) all = false;
+        return false;
+      });
+      return any && all;
+    }) ?? null
+  );
+}
+
+/** The text of a line around a cursor that has the mark, as positions in the document */
+function markRun(state: EditorState, type: MarkType): [number, number] {
+  const { $from } = state.selection;
+  let from = $from.pos;
+  let to = $from.pos;
+  $from.parent.forEach((node, offset) => {
+    const start = $from.start() + offset;
+    if (!type.isInSet(node.marks) || start > to) return;
+    if (start + node.nodeSize < from) return;
+    from = Math.min(from, start);
+    to = Math.max(to, start + node.nodeSize);
+  });
+  return [from, to];
+}
+
+/**
+ * Superscript and subscript in the rich input: they are marks, shown as they will look.
+ * At a cursor the mark is for what is typed next; in the middle of marked text it is taken off that text (or changed to the other one)
+ */
+function script(format: ScriptFormat): Command {
+  return (state, dispatch) => {
+    const type = schema.marks[format];
+    const other = schema.marks[otherScript(format)];
+    const { from, to, empty, $from } = state.selection;
+    if (empty) {
+      if (!$from.parent.isTextblock || $from.parent.type.spec.code) return false;
+      const marks = state.storedMarks ?? $from.marks();
+      const inside = (t: MarkType) => !!$from.nodeBefore && !!$from.nodeAfter && !!t.isInSet($from.nodeBefore.marks) && !!t.isInSet($from.nodeAfter.marks);
+      const tr = state.tr;
+      if (inside(type)) tr.removeMark(...markRun(state, type), type);
+      else if (inside(other)) {
+        const run = markRun(state, other);
+        tr.removeMark(...run, other).addMark(...run, type.create());
+      } else if (type.isInSet(marks)) tr.removeStoredMark(type);
+      else tr.addStoredMark(type.create());
+      dispatch?.(tr);
+      return true;
+    }
+    // The same ranges as the other formats take: without the spaces and the symbols at the edges, and symbols are never cut
+    const ranges: [number, number][] = [];
+    state.doc.nodesBetween(from, to, (node, pos) => {
+      if (!node.isTextblock) return true;
+      if (node.type.spec.code) return false;
+      const text = node.textBetween(0, node.content.size, undefined, '\uFFFC');
+      const at = pos + 1;
+      const clamp = (p: number) => Math.max(0, Math.min(p - at, text.length));
+      const spans = spansOf(text);
+      const [a, b] = textRange(text, spans, clamp(from), clamp(to));
+      if (a < b) {
+        const [x, y] = grow(spans, a, b);
+        ranges.push([at + x, at + y]);
+      }
+      return false;
+    });
+    if (ranges.length === 0) return false;
+    const has = ([a, b]: [number, number]) => {
+      let all = true;
+      state.doc.nodesBetween(a, b, (node) => {
+        if (node.isInline && !type.isInSet(node.marks)) all = false;
+      });
+      return all;
+    };
+    const off = ranges.every(has);
+    const tr = state.tr;
+    for (const range of ranges) {
+      if (off) tr.removeMark(...range, type);
+      // adding takes the other one off (the schema excludes it)
+      else tr.addMark(...range, type.create());
+    }
+    dispatch?.(tr.scrollIntoView());
     return true;
   };
 }
