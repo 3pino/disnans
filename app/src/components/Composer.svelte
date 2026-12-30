@@ -589,10 +589,6 @@
 
   <!-- 「ファイルを追加」を開いている間は入力欄を出さない（キーボードを出さず、パネルが画面を埋めて nav-bar がずれるのを防ぐ。閉じると戻る） -->
   <div class="composer-row" class:composer-row-hidden={searching || attachPanel.open} class:composer-row-formatting={formatting}>
-    {#if formatting}
-      <FormatBar active={input?.activeFormat()} onformat={(kind) => input?.format(kind)} />
-    {/if}
-
     <div class="composer-plus">
       <IconButton
         class="composer-plus-button"
@@ -666,6 +662,10 @@
         <Send size={18} />
       {/if}
     </button>
+
+    {#if formatting}
+      <FormatBar active={input?.activeFormat()} onformat={(kind) => input?.format(kind)} />
+    {/if}
   </div>
 
   <input bind:this={fileEl} type="file" class="composer-file-input" multiple hidden onchange={onpicked} />
@@ -724,9 +724,10 @@
   .composer-row-hidden {
     display: none;
   }
-  /* 書式ボタンは、入力欄の上の行 */
+  /* 書式ボタンは、入力欄の下の行。本文からの間隔は FormatBar が取る */
   .composer-row-formatting {
     flex-wrap: wrap;
+    row-gap: 0;
   }
   .composer-search {
     align-items: center;
