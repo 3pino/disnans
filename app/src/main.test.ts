@@ -10,6 +10,7 @@ vi.mock('svelte', () => ({ mount: h.mount }));
 vi.mock('./App.svelte', () => ({ default: {} }));
 vi.mock('./lib/platform', () => ({ isTauri: () => h.tauri }));
 vi.mock('./lib/diagCapture', () => ({ installDiag: h.installDiag }));
+vi.mock('./lib/sharedTheme', () => ({ sharedTheme: {}, usesSharedTheme: () => false }));
 
 beforeEach(() => {
   vi.resetModules();

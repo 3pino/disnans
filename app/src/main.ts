@@ -4,9 +4,13 @@ import './app.css';
 import App from './App.svelte';
 import { installDiag } from './lib/diagCapture';
 import { isTauri } from './lib/platform';
+import { sharedTheme, usesSharedTheme } from './lib/sharedTheme';
 
 // 起動の途中のエラーも残せるよう、画面を作る前に入れる
 installDiag();
+
+// 前回のテーマの CSS は、画面を作る前に適用される
+if (usesSharedTheme()) void sharedTheme.start();
 
 const target = document.getElementById('app')!;
 

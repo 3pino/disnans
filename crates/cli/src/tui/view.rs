@@ -1363,7 +1363,7 @@ mod tests {
         assert!(lines.iter().any(|l| l.contains("外観")));
         // 項目と文言は GUI と共通の木から（GUI だけの節は出さない）
         assert!(
-            lines.iter().any(|l| l.contains("テーマダーク")),
+            lines.iter().any(|l| l.contains("明暗ダーク")),
             "{lines:?}"
         );
         assert!(lines.iter().any(|l| l.contains("入力欄のキー›")));
@@ -1383,7 +1383,7 @@ mod tests {
         // 選択肢の文言は切らずに出す（印の幅も数える）
         app.modals
             .push(Modal::Choice(crate::tui::ui::modal::Choice::new(
-                "テーマ",
+                "明暗",
                 "settings.set.0",
                 vec!["自動".into(), "ライト".into(), "ダーク".into()],
                 0,

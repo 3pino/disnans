@@ -18,7 +18,7 @@
   import { ui } from '../lib/stores/ui.svelte';
 
   // 設定の「プラグイン」セクション: 配布済み・開発中の一覧、開発用フォルダ（PC 版）
-  // テーマの一覧は「外観」（ThemeSettings）。開発用フォルダは、テーマにも使う。
+  // テーマは「外観」（PC は全アプリ共通のファイルで、開発用フォルダは使わない）。
   // 一覧の各行の右側は「アップデート（あるときだけ）・有効/無効・設定（歯車）」。歯車から開く、プラグインごとの画面（PluginSettingsPage）に、設定タブと「配布と削除」を置く
 
   const entries = $derived(pluginHost.entries);
@@ -175,7 +175,7 @@
       <Button type="submit" disabled={devDir.trim() === pluginHost.devDir}><FolderOpen size={15} />設定</Button>
     </div>
     <p class="muted plugin-settings-small">
-      フォルダの中のサブフォルダ（manifest.json と main.js、テーマなら theme.css）を、このデバイスでのみ読み込みます。保存すると自動で読み込み直します。
+      フォルダの中のサブフォルダ（manifest.json と main.js）を、このデバイスでのみ読み込みます。保存すると自動で読み込み直します。
     </p>
     {#if pluginHost.devError}
       <StatusLine kind="error" icon={CircleAlert}>{pluginHost.devError}</StatusLine>

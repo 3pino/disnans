@@ -431,7 +431,7 @@ mod tests {
         });
         // GUI と同じ順。プロフィール・通知・プラグインは GUI だけ
         assert_eq!(sections, ["外観", "操作", "接続", "アプリについて"]);
-        assert_eq!(top[0].label, "テーマ");
+        assert_eq!(top[0].label, "明暗");
         assert_eq!(top[0].value, "ダーク", "選択肢は木の文言で表示する");
         assert!(
             matches!(top[0].editor, Editor::Choice(o) if o.iter().any(|o| o.value == "system"))
