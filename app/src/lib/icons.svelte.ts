@@ -10,6 +10,6 @@ export * from '@3pino/ui-kit-web/icons';
 
 // アプリのロゴ（app/public/icon.svg と同じ形）。Lucide のアイコンと並べて使えるように作ってある
 defineBuiltinIcon('disnans-logo', {
-  body: '<path d="m3.6 17.4-1.065 3.29a1 1 0 001.236 1.168l3.413-.998A10 10 0 103.6 6.4z"/>',
+  body: '<path d="M4 6.708V17.333a2 2 0 0 1-.4 1.2L2.2 20.4a1 1 0 0 0 1.057 1.567l3.413-.998a2 2 0 0 1 1.099.092A10 10 0 1 0 4.5 5.386A2 2 0 0 0 4 6.708z"/>',
   attrs: {},
 });
