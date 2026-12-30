@@ -24,7 +24,7 @@
   import { schema } from '../lib/composer/schema';
   import { bodyFromDoc, commandText, docFromText, docFromTree } from '../lib/composer/markdown';
   import { caretAt, editorState, isEmptyDoc, lineAtCursor, newline } from '../lib/composer/editor';
-  import { applyFormat, type ComposerFormat } from '../lib/composer/format';
+  import { applyFormat, scriptAt, type ComposerFormat, type ScriptFormat } from '../lib/composer/format';
   import { closeHistory } from 'prosemirror-history';
 
   let {
@@ -55,6 +55,8 @@
   let view: EditorView | undefined;
   /** The document as last seen (for the hint and the empty check) */
   let doc = $state.raw<PMNode | null>(null);
+  /** Superscript or subscript is on at the cursor or the selection (FormatBar shows it) */
+  let script = $state<ScriptFormat | null>(null);
   let suggest = $state<(Suggestion & { index: number; base: number }) | null>(null);
   let suggestList: SuggestList<SuggestItem> | undefined = $state();
 
@@ -92,6 +94,7 @@
     const fresh = editorState(schema.node('doc', null, [schema.node('paragraph')]));
     view.updateState(fresh);
     doc = fresh.doc;
+    script = null;
     suggest = null;
   }
   /** 本文の末尾に文章を足す（共有で受け取った本文など） */
@@ -136,6 +139,10 @@
     view.focus();
     picking = false;
     updateSuggest();
+  }
+  /** The format on at the cursor that the text does not show by itself (reactive) */
+  export function activeFormat(): ComposerFormat | null {
+    return script;
   }
   /** 本文（送る形）の中に、その文字があるか */
   export function includesText(part: string): boolean {
@@ -319,6 +326,7 @@
         const next = view.state.apply(tr);
         view.updateState(next);
         doc = next.doc;
+        script = scriptAt(next);
         if (tr.docChanged) {
           oninput?.(body());
           updateSuggest();

@@ -1222,6 +1222,21 @@
       ]
     },
     {
+      "name": "sup_inside_bold",
+      "input": "**<sup>重要</sup>**",
+      "expected": [{ "type": "bold", "children": [{ "type": "sup", "children": [{ "type": "text", "text": "重要" }] }] }]
+    },
+    {
+      "name": "sup_around_bold",
+      "input": "<sup>**ab**c</sup>",
+      "expected": [{ "type": "sup", "children": [{ "type": "bold", "children": [{ "type": "text", "text": "ab" }] }, { "type": "text", "text": "c" }] }]
+    },
+    {
+      "name": "sub_around_code",
+      "input": "x<sub>`n`</sub>",
+      "expected": [{ "type": "text", "text": "x" }, { "type": "sub", "children": [{ "type": "code", "text": "n" }] }]
+    },
+    {
       "name": "html_unclosed_stays_text",
       "input": "<b>x</i>",
       "expected": [{ "type": "text", "text": "<b>x</i>" }]
