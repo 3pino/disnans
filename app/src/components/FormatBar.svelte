@@ -92,7 +92,7 @@
     gap: var(--space-1);
     /* Android の選択ハンドル（本文の行の下に出る）と重ならない間隔。選んでいない間も空けておき、選んだ瞬間にボタンも本文も動かないようにする。
        ボタン列の内側の余白なので、ここを押してもフォーカスとキーボードは残る */
-    padding-top: var(--format-bar-clearance, 28px);
+    padding-top: var(--format-bar-clearance, 24px);
     scrollbar-width: none;
     -webkit-user-select: none;
     user-select: none;
