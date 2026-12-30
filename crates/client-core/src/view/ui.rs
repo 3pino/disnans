@@ -259,7 +259,7 @@ pub const SETTINGS_PAGES: &[Page] = &[
                 items: &[
                     Item::Field {
                         id: "theme",
-                        label: "テーマ",
+                        label: "明暗",
                         icon: None,
                         key: "theme",
                         control: Control::Segmented {

@@ -376,7 +376,9 @@ pub fn run() {
             .plugin(tauri_plugin_notification::init())
             .plugin(tauri_plugin_dialog::init())
             .plugin(tauri_plugin_fs::init())
-            .plugin(tauri_plugin_clipboard_manager::init());
+            .plugin(tauri_plugin_clipboard_manager::init())
+            // The theme shared by the apps
+            .plugin(tauri_plugin_theme::init("disnans"));
         #[cfg(not(target_os = "linux"))]
         {
             builder = builder.invoke_handler(desktop_handler!());

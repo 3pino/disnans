@@ -77,6 +77,7 @@ export class Prefs {
   /** 保存中の数（その間に届いた prefs.updated は、自分の保存の通知なので無視する） */
   private saving = 0;
   private started = false;
+  private loaded = false;
   private listeners = new Set<() => void>();
   private gate: { allow(): boolean };
 
@@ -105,6 +106,11 @@ export class Prefs {
   readonly navBarLabels = $derived(this.view.navBarLabels as Record<string, string>);
   /** 通話の設定のうち、ユーザー共通のもの（機器の項目は含まない） */
   readonly callUser = $derived(callUserOf(this.view));
+
+  /** サーバーの値を一度でも読んだか（それまでは、デバイスのキャッシュ） */
+  get fromServer(): boolean {
+    return this.loaded;
+  }
 
   /** 接続を始めたあとに1回呼ぶ。hello のたびにサーバーから読み直し、他のデバイスでの変更を受け取る */
   start(): void {
@@ -154,6 +160,7 @@ export class Prefs {
 
   private apply(v: PrefsResult): void {
     if (!isObject(v.raw) || !isObject(v.view)) return;
+    this.loaded = true;
     const m = migrateRaw(v.raw);
     // 足りない項目だけ既定で埋める（値の型は直さない。直すのは Rust の正規化）
     this.set(m.value, fillUserDefaults(v.view));

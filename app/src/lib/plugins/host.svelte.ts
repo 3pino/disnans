@@ -19,6 +19,7 @@ import { devFolderSupported, readDevPlugin, scanDevFolder } from './dev';
 import { manifestOf, parsePackageManifest, permissionsOf } from './manifest';
 import { sharedApi } from '../transport/shared';
 import { THEME_STYLE_SELECTOR, themeHost } from './themes.svelte';
+import { takeOverThemes, usesSharedTheme } from '../sharedTheme';
 import { PluginBase, PluginRuntime, type ViewHandle } from './runtime';
 import { toPluginUser } from './sessions';
 import { plainPluginErrors, PluginError, VersionConflictError } from './errors';
@@ -412,7 +413,7 @@ export class PluginHost {
   start(): void {
     if (this.started) return;
     this.started = true;
-    themeHost.boot();
+    if (!usesSharedTheme()) themeHost.boot();
     const host: Disnans.Host = Object.freeze({
       apiVersion: API_VERSION,
       Plugin: PluginBase,
@@ -707,7 +708,9 @@ export class PluginHost {
   reconcile(): Promise<void> {
     if (!this.helloSeen) return this.queue;
     this.syncIcons();
-    themeHost.sync(this.server, this.dev, this.devReady);
+    // PC は全アプリ共通のテーマ。サーバーのテーマは取り込むのみ
+    if (usesSharedTheme()) void takeOverThemes(this.server, this.dev, this.devReady);
+    else themeHost.sync(this.server, this.dev, this.devReady);
     this.queue = this.queue.then(() => this.reconcileNow()).catch((e) => console.error('[plugins] reconcile failed', errorForLog(e)));
     return this.queue;
   }

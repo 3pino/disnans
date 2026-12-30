@@ -34,7 +34,7 @@ export const SETTINGS_PAGES: readonly UiPage[] = [
           {
             "type": "field",
             "id": "theme",
-            "label": "テーマ",
+            "label": "明暗",
             "icon": null,
             "key": "theme",
             "control": {

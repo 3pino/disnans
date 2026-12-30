@@ -10,7 +10,7 @@
 
 ### 本体の CSS 変数
 
-本体の色や大きさは CSS 変数（`--bg`・`--surface`・`--text`・`--accent`・`--radius`・`--font` など）です。これを使えば、**ライト・ダークのどちらでも**本体に合う見た目になります（テーマが変わると変数の値が変わる）。変数の一覧と値は [themes.md の「CSS 変数の一覧」](../themes.md#css-変数の一覧) にあります。
+本体の色や大きさは CSS 変数（`--bg`・`--surface`・`--text`・`--accent`・`--radius`・`--font` など）です。これを使えば、**ライト・ダークのどちらでも**本体に合う見た目になります（テーマが変わると変数の値が変わる）。変数の一覧は [テーマの作り方](https://github.com/3pino/works/blob/main/docs/themes.md#色)、値は [design-system の tokens.css](https://github.com/3pino/design-system/blob/master/src/tokens.css) にあります。
 
 ### 共通クラス
 

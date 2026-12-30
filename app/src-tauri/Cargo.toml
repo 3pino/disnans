@@ -50,6 +50,8 @@ tauri-plugin-notification = "2"
 # updater と process の登録は tauri-kit の with_updater。権限（updater:default など）を見つけるために、直接の依存にも置く
 tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
+# The theme shared by the apps (works' docs/themes.md)
+tauri-plugin-theme = { git = "https://github.com/3pino/tauri-kit", tag = "v0.24.1" }
 # 開発用フォルダを選ぶダイアログ
 tauri-plugin-dialog = "2"
 # Linux: ドロップされたファイルを読む（パスから File にする）
