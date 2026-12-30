@@ -1,6 +1,6 @@
 [package]
 name = "disnans-app"
-version = "0.2.105"
+version = "0.2.106-beta.1"
 description = "disnans client"
 edition = "2021"
 publish = false
