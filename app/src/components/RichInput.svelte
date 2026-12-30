@@ -24,6 +24,8 @@
   import { schema } from '../lib/composer/schema';
   import { bodyFromDoc, commandText, docFromText, docFromTree } from '../lib/composer/markdown';
   import { caretAt, editorState, isEmptyDoc, lineAtCursor, newline } from '../lib/composer/editor';
+  import { applyFormat, type ComposerFormat } from '../lib/composer/format';
+  import { closeHistory } from 'prosemirror-history';
 
   let {
     tree = [],
@@ -124,6 +126,17 @@
     view.dispatch(tr);
     return true;
   }
+  /** A press of a format button (FormatBar). One undo takes it back, and the focus stays */
+  export function format(kind: ComposerFormat): void {
+    if (!view) return;
+    letGoOfIme();
+    // apart in the history from what was typed right before and after
+    applyFormat(kind)(view.state, (tr) => view!.dispatch(closeHistory(tr)));
+    view.dispatch(closeHistory(view.state.tr));
+    view.focus();
+    picking = false;
+    updateSuggest();
+  }
   /** 本文（送る形）の中に、その文字があるか */
   export function includesText(part: string): boolean {
     return body().includes(part);
@@ -174,17 +187,24 @@
 
   /** IME で変換中か */
   let composing = false;
-  /** 候補を選ぶために、こちらからフォーカスを外している間 */
+  /** 候補の選択か書式ボタンのために、こちらからフォーカスを外している間 */
   let picking = false;
 
-  function pick(it: SuggestItem) {
-    if (!suggest || !view) return;
-    // 変換中の文字を確定させてから置き換える（MessageInput の textarea と同じ理由。Android は compositionstart が来ないことがある）
-    if (composing || pasteSource().android) {
+  /**
+   * 変換中の文字を確定させてから、本文を書き換える（PlainInput の textarea と同じ理由。Android は compositionstart が来ないことがある）。
+   * 同じ処理の中でフォーカスを戻すので、キーボードは閉じない
+   */
+  function letGoOfIme() {
+    if (view && (composing || pasteSource().android)) {
       picking = true;
       (view.dom as HTMLElement).blur();
       composing = false;
     }
+  }
+
+  function pick(it: SuggestItem) {
+    if (!suggest || !view) return;
+    letGoOfIme();
     const from = suggest.base + suggest.start;
     const to = Math.max(from, view.state.selection.from);
     const tr = view.state.tr;

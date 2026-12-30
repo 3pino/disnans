@@ -8,6 +8,7 @@
   import { prefs } from '../lib/stores/prefs.svelte';
   import { markdownTreeOf } from '../lib/transport/markdownTree';
   import type { Block } from '../lib/markdown';
+  import type { ComposerFormat } from '../lib/composer/format';
 
   let props: {
     initial?: string;
@@ -76,6 +77,10 @@
   /** 本文の中の最初の一致を置き換える。見つからなければ false（本文は変えない） */
   export function replaceText(from: string, to: string): boolean {
     return inner?.replaceText(from, to) ?? false;
+  }
+  /** 選択した文字かキャレットの位置に、書式を付け外しする */
+  export function format(kind: ComposerFormat): void {
+    inner?.format(kind);
   }
   /** 本文の中に、その文字があるか */
   export function includesText(part: string): boolean {

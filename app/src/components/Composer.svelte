@@ -10,6 +10,8 @@
   import { outage } from '../lib/stores/outage.svelte';
   import { openConnectionSettings } from '../lib/connectionCheck';
   import MessageInput from './MessageInput.svelte';
+  import FormatBar from './FormatBar.svelte';
+  import { isAndroid } from '../lib/platform';
   import ReplyBar from './ReplyBar.svelte';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
   import Menu from '@3pino/ui-kit-web/Menu.svelte';
@@ -80,6 +82,8 @@
     toast: (text) => ui.toast(text, 'error'),
     stash: fileStash,
   });
+  /** 書式ボタンを出す（Android。設定で隠せる） */
+  const formatting = $derived(isAndroid() && prefs.formatButtons);
   /** 切り抜く範囲を選んでいる画像 */
   let cropping = $state<StagedItem | null>(null);
   let menuOpen = $state(false);
@@ -584,7 +588,7 @@
   {/if}
 
   <!-- 「ファイルを追加」を開いている間は入力欄を出さない（キーボードを出さず、パネルが画面を埋めて nav-bar がずれるのを防ぐ。閉じると戻る） -->
-  <div class="composer-row" class:composer-row-hidden={searching || attachPanel.open}>
+  <div class="composer-row" class:composer-row-hidden={searching || attachPanel.open} class:composer-row-formatting={formatting}>
     <div class="composer-plus">
       <IconButton
         class="composer-plus-button"
@@ -658,6 +662,10 @@
         <Send size={18} />
       {/if}
     </button>
+
+    {#if formatting}
+      <FormatBar onformat={(kind) => input?.format(kind)} />
+    {/if}
   </div>
 
   <input bind:this={fileEl} type="file" class="composer-file-input" multiple hidden onchange={onpicked} />
@@ -715,6 +723,10 @@
   }
   .composer-row-hidden {
     display: none;
+  }
+  /* 書式ボタンは、入力欄の下の行 */
+  .composer-row-formatting {
+    flex-wrap: wrap;
   }
   .composer-search {
     align-items: center;

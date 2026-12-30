@@ -48,6 +48,7 @@ const BINDINGS: Record<string, FieldBinding> = {
   orientation: { get: () => orientation.mode, set: (v) => orientation.set(v as OrientationMode) },
   hideNavigationBar: { get: () => ui.hideNavigationBar, set: (v) => ui.setHideNavigationBar(!!v) },
   richComposer: { get: () => prefs.richComposer, set: (v) => prefs.setRichComposer(!!v) },
+  formatButtons: { get: () => prefs.formatButtons, set: (v) => prefs.setFormatButtons(!!v) },
   hapticsEnabled: { get: () => deviceSettings.hapticsEnabled, set: (v) => deviceSettings.set('hapticsEnabled', !!v) },
   joinMode: {
     get: () => callSettings.value.joinMode,

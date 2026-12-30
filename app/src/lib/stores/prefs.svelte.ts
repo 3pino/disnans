@@ -91,6 +91,8 @@ export class Prefs {
   readonly enterKeys = $derived((this.view.enterKeys ?? DEFAULT_ENTER_KEYS) as EnterKeyPrefs);
   /** 入力欄で書式をそのまま表示する（切ると記号のまま書く入力欄） */
   readonly richComposer = $derived(this.view.richComposer !== false);
+  /** 入力欄に書式ボタンを出す（Android） */
+  readonly formatButtons = $derived(this.view.formatButtons !== false);
   /** 入力欄の「＋」メニューの並び順と出す項目 */
   readonly composerMenu = $derived(this.view.composerMenu as ComposerMenuPrefs);
   /** テーマ（system・light・dark）。起動直後はデバイスのキャッシュの値 */
@@ -212,6 +214,10 @@ export class Prefs {
 
   setRichComposer(on: boolean): void {
     void this.update('richComposer', on);
+  }
+
+  setFormatButtons(on: boolean): void {
+    void this.update('formatButtons', on);
   }
 
   setEnterAction(combo: EnterCombo, action: EnterAction): void {
