@@ -9,8 +9,6 @@ vi.mock('./stores/client.svelte', () => ({ client }));
 vi.mock('./stores/prefs.svelte', () => ({ prefs }));
 vi.mock('./api', () => ({ api: { pluginFile: async (id: string) => `${id}{}` } }));
 
-const { sharedTheme, takeOverThemes } = await import('./sharedTheme');
-
 function theme(id: string, updatedBy: string, type: PluginInfo['type'] = 'theme'): PluginInfo {
   return {
     id,
