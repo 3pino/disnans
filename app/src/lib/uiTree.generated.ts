@@ -471,6 +471,20 @@ export const SETTINGS_PAGES: readonly UiPage[] = [
               "gui": "always",
               "tui": false
             }
+          },
+          {
+            "type": "field",
+            "id": "formatButtons",
+            "label": "書式ボタンを表示する",
+            "icon": null,
+            "key": "formatButtons",
+            "control": {
+              "type": "toggle"
+            },
+            "show": {
+              "gui": "android",
+              "tui": false
+            }
           }
         ],
         "show": {

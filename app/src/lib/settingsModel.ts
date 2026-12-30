@@ -66,6 +66,7 @@ export function userDefaults(): Raw {
     enterKeys: { ...DEFAULT_ENTER_KEYS },
     composerMenu: { ...DEFAULT_COMPOSER_MENU },
     richComposer: true,
+    formatButtons: true,
   };
 }
 

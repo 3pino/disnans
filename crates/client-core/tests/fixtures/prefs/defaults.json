@@ -27,6 +27,7 @@
       "hidden": []
     },
     "richComposer": true,
+    "formatButtons": true,
     "inputId": "",
     "output": null,
     "deviceKind": null,

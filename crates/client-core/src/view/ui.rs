@@ -402,6 +402,17 @@ pub const SETTINGS_PAGES: &[Page] = &[
                         text: "太字やリストを、送ったあとと同じ見た目で書けます。切ると、記号のまま書く入力欄になります",
                         show: GUI_ONLY,
                     },
+                    Item::Field {
+                        id: "formatButtons",
+                        label: "書式ボタンを表示する",
+                        icon: None,
+                        key: "formatButtons",
+                        control: Control::Toggle,
+                        show: Show {
+                            gui: Gui::Android,
+                            tui: false,
+                        },
+                    },
                 ],
             },
         ],

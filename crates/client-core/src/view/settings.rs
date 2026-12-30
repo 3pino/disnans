@@ -229,6 +229,12 @@ pub const DEFINITIONS: &[Def] = &[
         default: DefaultValue::Bool(true),
     },
     Def {
+        key: "formatButtons",
+        scope: Scope::User,
+        kind: Kind::Bool,
+        default: DefaultValue::Bool(true),
+    },
+    Def {
         key: "composerMenu",
         scope: Scope::User,
         kind: Kind::ComposerMenu,

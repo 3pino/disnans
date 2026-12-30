@@ -16,6 +16,7 @@
   import { prefs } from '../lib/stores/prefs.svelte';
   import { enterComboOf, insertNewline, insertsNewlineByDefault } from '../lib/enterKeys';
   import { insertAt, replaceFirst } from '../lib/composerAttach';
+  import { formatText, type ComposerFormat, type TextEdit } from '../lib/composer/format';
 
   let {
     initial = '',
@@ -93,6 +94,34 @@
     const next = replaceFirst(text, from, to);
     if (next) applyEdit(next);
     return next !== null;
+  }
+  /** A press of a format button (FormatBar). One undo takes it back, and the focus stays */
+  export function format(kind: ComposerFormat): void {
+    if (!ta) return;
+    letGoOfIme();
+    const edit = formatText(ta.value, ta.selectionStart, ta.selectionEnd, kind);
+    ta.focus();
+    if (edit) {
+      if (edit.from !== edit.to || edit.insert) rewrite(edit);
+      ta.setSelectionRange(edit.selectionStart, edit.selectionEnd);
+    }
+    picking = false;
+    updateSuggest();
+  }
+  /** Replaces a range as typing does, so that the textarea's own undo takes it back */
+  function rewrite({ from, to, insert }: TextEdit): void {
+    if (!ta) return;
+    const next = ta.value.slice(0, from) + insert + ta.value.slice(to);
+    // moving the caret away first keeps the edit out of the undo step of the typing before it
+    ta.setSelectionRange(0, 0);
+    ta.setSelectionRange(from, to);
+    // jsdom has no execCommand
+    document.execCommand?.(insert ? 'insertText' : 'delete', false, insert);
+    if (ta.value !== next) ta.value = next;
+    if (text !== ta.value) {
+      text = ta.value;
+      oninput?.(text);
+    }
   }
   /** 本文の中に、その文字があるか */
   export function includesText(part: string): boolean {
@@ -210,21 +239,26 @@
 
   /** IME で変換中（compositionstart〜compositionend）か */
   let composing = false;
-  /** 候補を選ぶために、こちらから入力欄のフォーカスを外している間 */
+  /** 候補の選択か書式ボタンのために、こちらから入力欄のフォーカスを外している間 */
   let picking = false;
 
-  function pick(it: SuggestItem) {
-    if (!suggest || !ta) return;
-    const start = suggest.start;
-    // IME が打っている途中の文字（`:sa` の `sa` など）を変換中のまま値を書き換えると、
-    // IME（とくに Android の Gboard）は変換中の文字を覚えたままなので、あとで確定したときに `:sa` が戻ってくる。
-    // フォーカスを一度外すと、ブラウザが変換を今の文字のまま確定させ、IME にも入力のやり直し（restartInput）が伝わる。
-    // Android は compositionstart が来ないまま変換中の範囲を作ることがあるので、いつも外す
-    if (composing || pasteSource().android) {
+  // IME が打っている途中の文字（`:sa` の `sa` など）を変換中のまま値を書き換えると、
+  // IME（とくに Android の Gboard）は変換中の文字を覚えたままなので、あとで確定したときに `:sa` が戻ってくる。
+  // フォーカスを一度外すと、ブラウザが変換を今の文字のまま確定させ、IME にも入力のやり直し（restartInput）が伝わる。
+  // Android は compositionstart が来ないまま変換中の範囲を作ることがあるので、いつも外す。
+  // 呼んだ側が、同じ処理の中でフォーカスを戻す
+  function letGoOfIme() {
+    if (ta && (composing || pasteSource().android)) {
       picking = true;
       ta.blur();
       composing = false;
     }
+  }
+
+  function pick(it: SuggestItem) {
+    if (!suggest || !ta) return;
+    const start = suggest.start;
+    letGoOfIme();
     // 確定で値やキャレットが変わることがあるので、外したあとの値から置き換える
     const value = ta.value;
     const next = applySuggestion(value, { start, end: Math.max(start, ta.selectionStart) }, it.insert);

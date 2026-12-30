@@ -11,6 +11,7 @@
   import Reactions from './Reactions.svelte';
   import EmojiPicker from './EmojiPicker.svelte';
   import MessageInput from './MessageInput.svelte';
+  import FormatBar from './FormatBar.svelte';
   import ActionSheet from './ActionSheet.svelte';
   import MessageCard from './MessageCard.svelte';
   import Button from '@3pino/ui-kit-web/Button.svelte';
@@ -679,6 +680,9 @@
               onsubmit={saveEdit}
               oncancel={() => (ui.editing = null)}
             />
+            {#if isAndroid() && prefs.formatButtons}
+              <FormatBar onformat={(kind) => editor?.format(kind)} />
+            {/if}
           </div>
           <div class="message-edit-hint">
             {#if ui.isMobile}
@@ -974,6 +978,8 @@
   }
   .message-editor {
     display: flex;
+    /* 書式ボタンは、入力欄の下の行 */
+    flex-direction: column;
     width: 100%;
     margin-top: var(--space-1);
     padding: var(--space-1) var(--space-4);
