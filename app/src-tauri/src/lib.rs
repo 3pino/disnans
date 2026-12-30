@@ -354,6 +354,8 @@ pub fn run() {
         builder = builder.plugin(tauri_plugin_diag::init(diag::config()));
         // The server's address, from pinohub (the app has no server setting of its own)
         builder = builder.plugin(tauri_plugin_pinohub::init());
+        // The theme shared by the apps (on Android, pinohub has the files)
+        builder = builder.plugin(tauri_plugin_theme::init("disnans"));
     }
     // 添付・共有フォルダのファイルの直接保存（downloads.rs）。この実行で保存したものだけを開く
     builder = builder.manage(downloads::DownloadRegistry::default());
@@ -376,9 +378,7 @@ pub fn run() {
             .plugin(tauri_plugin_notification::init())
             .plugin(tauri_plugin_dialog::init())
             .plugin(tauri_plugin_fs::init())
-            .plugin(tauri_plugin_clipboard_manager::init())
-            // The theme shared by the apps
-            .plugin(tauri_plugin_theme::init("disnans"));
+            .plugin(tauri_plugin_clipboard_manager::init());
         #[cfg(not(target_os = "linux"))]
         {
             builder = builder.invoke_handler(desktop_handler!());

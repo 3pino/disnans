@@ -141,18 +141,16 @@ describe('Prefs（ユーザーごとの設定）', () => {
     expect(saved).not.toHaveProperty('limitDb');
   });
 
-  it('setTheme・setCustomTheme は保存し、手元にもすぐ反映する', async () => {
+  it('setTheme は保存し、手元にもすぐ反映する', async () => {
     apiMock.prefs.mockResolvedValue(res({ ...BASE }));
     const p = new Prefs();
     await LOAD(p);
     const fn = vi.fn();
     p.subscribe(fn);
     p.setTheme('dark');
-    p.setCustomTheme('midnight');
     expect(p.theme).toBe('dark');
-    expect(p.customTheme).toBe('midnight');
     expect(fn).toHaveBeenCalled();
-    await vi.waitFor(() => expect(apiMock.setPrefs).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(apiMock.setPrefs).toHaveBeenCalledTimes(1));
   });
 
   it('setCallUser は機器の項目を無視し、ユーザーごとの項目だけ保存する', async () => {

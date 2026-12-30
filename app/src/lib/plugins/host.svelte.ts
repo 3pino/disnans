@@ -18,8 +18,7 @@ import { ui } from '../stores/ui.svelte';
 import { devFolderSupported, readDevPlugin, scanDevFolder } from './dev';
 import { manifestOf, parsePackageManifest, permissionsOf } from './manifest';
 import { sharedApi } from '../transport/shared';
-import { THEME_STYLE_SELECTOR, themeHost } from './themes.svelte';
-import { takeOverThemes, usesSharedTheme } from '../sharedTheme';
+import { takeOverThemes } from '../sharedTheme';
 import { PluginBase, PluginRuntime, type ViewHandle } from './runtime';
 import { toPluginUser } from './sessions';
 import { plainPluginErrors, PluginError, VersionConflictError } from './errors';
@@ -62,19 +61,16 @@ type DevFile = { name: string; text: string; type: string };
 /** サーバーがハッシュを計算するときの順（FILE_NAMES と同じ） */
 const PACKAGE_ORDER = ['manifest.json', 'main.js', 'styles.css', 'theme.css', 'icon.svg'];
 
-/** 開発中のものを配布するときの中身（サーバーに送るのと同じ。読めていなければ例外） */
+/** 開発中のプラグインを配布するときの中身（サーバーに送るのと同じ。読めていなければ例外。テーマは配布しない） */
 function devFiles(d: DevPlugin): DevFile[] {
-  const body = d.kind === 'theme' ? d.theme : d.main;
-  if (!d.manifest || d.manifestText === null || body === null) {
-    throw new Error(d.error ?? (d.kind === 'theme' ? 'manifest.json と theme.css が必要です' : 'manifest.json と main.js が必要です'));
+  if (!d.manifest || d.manifestText === null || d.main === null) {
+    throw new Error(d.error ?? 'manifest.json と main.js が必要です');
   }
-  const files: DevFile[] = [{ name: 'manifest.json', text: d.manifestText, type: 'application/json' }];
-  if (d.kind === 'theme') {
-    files.push({ name: 'theme.css', text: body, type: 'text/css' });
-  } else {
-    files.push({ name: 'main.js', text: body, type: 'text/javascript' });
-    if (d.styles !== null) files.push({ name: 'styles.css', text: d.styles, type: 'text/css' });
-  }
+  const files: DevFile[] = [
+    { name: 'manifest.json', text: d.manifestText, type: 'application/json' },
+    { name: 'main.js', text: d.main, type: 'text/javascript' },
+  ];
+  if (d.styles !== null) files.push({ name: 'styles.css', text: d.styles, type: 'text/css' });
   if (d.icon !== null) files.push({ name: 'icon.svg', text: d.icon, type: 'image/svg+xml' });
   return files;
 }
@@ -128,24 +124,8 @@ export function pluginIconName(id: string): string {
   return `plugin:${id}`;
 }
 
-/** 設定のテーマの一覧に出す1件 */
-export type ThemeEntry = {
-  id: string;
-  manifest: Manifest | null;
-  server: PluginInfo | null;
-  dev: DevPlugin | null;
-  /** このデバイスで選んでいるか */
-  selected: boolean;
-  /** いま適用しているか */
-  applied: boolean;
-  error: string | null;
-  /** アイコンの名前（icon.svg → manifest.icon → palette） */
-  icon: string;
-};
-
 /** 既定のアイコン */
 const DEFAULT_PLUGIN_ICON = 'puzzle';
-const DEFAULT_THEME_ICON = 'palette';
 
 /** 動いているプラグイン1つ */
 type Loaded = {
@@ -413,7 +393,6 @@ export class PluginHost {
   start(): void {
     if (this.started) return;
     this.started = true;
-    if (!usesSharedTheme()) themeHost.boot();
     const host: Disnans.Host = Object.freeze({
       apiVersion: API_VERSION,
       Plugin: PluginBase,
@@ -585,52 +564,14 @@ export class PluginHost {
     return [...map.values()].sort((a, b) => a.id.localeCompare(b.id));
   }
 
-  /** 設定のテーマの一覧（配布済み・開発中をまとめたもの）。ID 順 */
-  get themeEntries(): ThemeEntry[] {
-    void this.rev;
-    const map = new Map<string, ThemeEntry>();
-    const get = (id: string): ThemeEntry => {
-      let e = map.get(id);
-      if (!e) {
-        e = {
-          id,
-          manifest: null,
-          server: null,
-          dev: null,
-          selected: themeHost.selected === id,
-          applied: themeHost.applied === id,
-          error: themeHost.selected === id ? themeHost.error : null,
-          icon: DEFAULT_THEME_ICON,
-        };
-        map.set(id, e);
-      }
-      return e;
-    };
-    for (const p of this.server) {
-      if (p.type !== 'theme') continue;
-      const e = get(p.id);
-      e.server = p;
-      e.manifest = manifestOf(p);
-    }
-    for (const d of this.dev) {
-      if (d.kind !== 'theme') continue;
-      const e = get(d.manifest?.id ?? d.folder);
-      e.dev = d;
-      if (d.manifest) e.manifest = d.manifest;
-      if (d.error && !e.error) e.error = d.error;
-    }
-    for (const e of map.values()) e.icon = this.iconOf(e.id, e.manifest, DEFAULT_THEME_ICON);
-    return [...map.values()].sort((a, b) => a.id.localeCompare(b.id));
-  }
-
   // ---- アイコン ----
 
   /** icon.svg を登録したもの（ID ごと）。key は何を読んだか（変わったら読み直す） */
   private icons = new Map<string, { key: string; off: (() => void) | null }>();
 
-  private iconOf(id: string, manifest: Manifest | null, fallback = DEFAULT_PLUGIN_ICON): string {
+  private iconOf(id: string, manifest: Manifest | null): string {
     if (this.icons.get(id)?.off) return pluginIconName(id);
-    return manifest?.icon || fallback;
+    return manifest?.icon || DEFAULT_PLUGIN_ICON;
   }
 
   /**
@@ -708,9 +649,8 @@ export class PluginHost {
   reconcile(): Promise<void> {
     if (!this.helloSeen) return this.queue;
     this.syncIcons();
-    // PC は全アプリ共通のテーマ。サーバーのテーマは取り込むのみ
-    if (usesSharedTheme()) void takeOverThemes(this.server, this.dev, this.devReady);
-    else themeHost.sync(this.server, this.dev, this.devReady);
+    // サーバーに置いていたテーマは、全アプリ共通のファイルに取り込む（PC）
+    void takeOverThemes(this.server, this.dev, this.devReady);
     this.queue = this.queue.then(() => this.reconcileNow()).catch((e) => console.error('[plugins] reconcile failed', errorForLog(e)));
     return this.queue;
   }
@@ -825,8 +765,7 @@ export class PluginHost {
       style = document.createElement('style');
       style.dataset.plugin = id;
       style.textContent = files.styles;
-      // テーマ（あれば）が後ろに来るように、その前に入れる
-      document.head.insertBefore(style, document.head.querySelector(THEME_STYLE_SELECTOR));
+      document.head.append(style);
     }
     const runtime = new PluginRuntime(Object.freeze({ ...w.manifest, permissions: files.permissions }), this.services);
     this.loaded.set(id, { runtime, sig: w.sig, style });
@@ -944,7 +883,7 @@ export class PluginHost {
 
   // ---- 開発用フォルダ ----
 
-  /** 開発用フォルダを1回は読み終えたか（テーマを外してよいかの判定に使う） */
+  /** 開発用フォルダを1回は読み終えたか（テーマの取り込みは、読み終えてから） */
   private devScanned = false;
 
   private get devReady(): boolean {

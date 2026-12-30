@@ -8,6 +8,8 @@ const prefs = { fromServer: false, customTheme: 'used' as string | null };
 vi.mock('./stores/client.svelte', () => ({ client }));
 vi.mock('./stores/prefs.svelte', () => ({ prefs }));
 vi.mock('./api', () => ({ api: { pluginFile: async (id: string) => `${id}{}` } }));
+const platform = { desktop: true };
+vi.mock('./platform', () => ({ isDesktopWindowsOrLinuxTauri: () => platform.desktop }));
 
 function theme(id: string, updatedBy: string, type: PluginInfo['type'] = 'theme'): PluginInfo {
   return {
@@ -50,6 +52,7 @@ describe('takeOverThemes', () => {
   beforeEach(() => {
     vi.resetModules();
     prefs.fromServer = false;
+    platform.desktop = true;
   });
 
   async function load() {
@@ -73,6 +76,14 @@ describe('takeOverThemes', () => {
       ],
       'used',
     );
+  });
+
+  it('takes nothing over on a phone, which cannot write the files', async () => {
+    platform.desktop = false;
+    const { take, takeOverThemes } = await load();
+    prefs.fromServer = true;
+    await takeOverThemes(server, [], true);
+    expect(take).not.toHaveBeenCalled();
   });
 
   it('takes the one in use from the developing folder, once it is read', async () => {
