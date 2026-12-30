@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The format buttons of a message input (Android). Put at the top of the box of the input, they take a line above the text
-  // while it is written in. A press leaves the focus in the input, so the keyboard, the cursor and the selection stay
+  // The format buttons of a message input (Android). Put at the end of the box of the input, they take a line under the text
+  // while it is written in, apart from it by the height of a selection handle (development/design/composer.md).
+  // A press leaves the focus in the input, so the keyboard, the cursor and the selection stay
   import { onMount } from 'svelte';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
   import Bold from '@lucide/svelte/icons/bold';
@@ -89,6 +90,9 @@
     flex-basis: 100%;
     min-width: 0;
     gap: var(--space-1);
+    /* Android の選択ハンドル（本文の行の下に出る）と重ならない間隔。選んでいない間も空けておき、選んだ瞬間にボタンも本文も動かないようにする。
+       ボタン列の内側の余白なので、ここを押してもフォーカスとキーボードは残る */
+    padding-top: var(--format-bar-clearance, 28px);
     scrollbar-width: none;
     -webkit-user-select: none;
     user-select: none;

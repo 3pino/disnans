@@ -673,9 +673,6 @@
       <div class="message-stack" style:transform="translateX({swipeX}px)">
         {#if editing}
           <div class="message-editor">
-            {#if isAndroid() && prefs.formatButtons}
-              <FormatBar active={editor?.activeFormat()} onformat={(kind) => editor?.format(kind)} />
-            {/if}
             <MessageInput
               bind:this={editor}
               initial={editHandoff.restored?.id === message.id ? editHandoff.restored.body : message.body}
@@ -683,6 +680,9 @@
               onsubmit={saveEdit}
               oncancel={() => (ui.editing = null)}
             />
+            {#if isAndroid() && prefs.formatButtons}
+              <FormatBar active={editor?.activeFormat()} onformat={(kind) => editor?.format(kind)} />
+            {/if}
           </div>
           <div class="message-edit-hint">
             {#if ui.isMobile}
@@ -978,7 +978,7 @@
   }
   .message-editor {
     display: flex;
-    /* 書式ボタンは、入力欄の上の行 */
+    /* 書式ボタンは、入力欄の下の行。本文からの間隔は FormatBar が取る */
     flex-direction: column;
     width: 100%;
     margin-top: var(--space-1);
