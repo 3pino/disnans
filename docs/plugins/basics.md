@@ -1,6 +1,6 @@
 # プラグインの基本（manifest・main.js・ライフサイクル・ホスト API）
 
-最終更新: v0.2.96
+最終更新: v0.2.107
 
 この文書はプラグインの作り方（[README.md](README.md)）の一部です。
 
@@ -32,7 +32,7 @@
 }
 ```
 
-ダイスは `icon.svg`（立方体のサイコロ）も同梱しているので、アイコンにはそちらが使われます。manifest の `icon` は、`icon.svg` を読めなかったときの予備です。
+ダイスは `icon.svg` を同梱していないので、アイコンには manifest の `icon`（`dice-5`）が使われます。
 
 配布できるのは `manifest.json`・`main.js`・`styles.css`（任意）・`icon.svg`（任意）の4つのみで、合計 5 MB までです。
 `icon.svg` はプラグインのアイコンにする SVG です（UTF-8、64 KB まで）。Lucide にないアイコンを使いたいときに置きます。

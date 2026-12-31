@@ -14,7 +14,6 @@
  * 使っている API（→ docs/plugins/README.md）:
  * - onload / onunload ............................. DicePlugin
  * - loadData / saveData / addSettingTab ............ 「設定」の節（ui.setting / toggle / segmented / button / divider / confirm）
- * - addIcon ........................................ DIE_ICON（独自のアイコン）
  * - addCommand（icon・hotkey・slash・args・suggestArgs）... `/dice` と Ctrl+Shift+D
  * - addCommand（パレットだけ）........................ 「20面のサイコロを用意する」
  * - addComposerAction（Lucide のアイコン）........... 「＋」メニューの「サイコロ（2d6）」
@@ -50,22 +49,8 @@ const SHAKE_TIMEOUT_MS = 5000;
 /** 一時的なイベントの名前（session.emit / session.on） */
 const EVENT_SHAKE = 'shake';
 
-/** 独自のアイコンの名前。ほかのプラグインとぶつからないように、プラグイン ID を前に付ける */
-const DIE_ICON = 'dice-cube';
-
-/**
- * 立方体のサイコロ（24x24）。<svg> の中身だけを渡すと、既定は
- * fill="none" stroke="currentColor" stroke-width="2"（Lucide と同じ）になる。目は塗りつぶす
- */
-const DIE_SVG = [
-  '<path d="M12 2 21 7v10l-9 5-9-5V7z"/>',
-  '<path d="m3 7 9 5 9-5M12 12v10"/>',
-  '<g fill="currentColor" stroke="none">',
-  '<circle cx="12" cy="7" r="1.3"/>',
-  '<circle cx="5.9" cy="11.6" r="1.1"/><circle cx="9.1" cy="17.4" r="1.1"/>',
-  '<circle cx="14.4" cy="13.4" r="1.1"/><circle cx="16.5" cy="14.5" r="1.1"/><circle cx="18.6" cy="15.6" r="1.1"/>',
-  '</g>',
-].join('');
+/** ダイスのアイコン（Lucide の名前。manifest の icon と同じ） */
+const DIE_ICON = 'dice-5';
 
 /**
  * セッションの state（全員で共有する。サーバーに保存される）。
@@ -126,12 +111,9 @@ export default class DicePlugin extends Plugin {
   async onload() {
     this.settings = await this.loadSettings();
 
-    // 独自のアイコン。以後、アイコン名を受け取るところならどこでも 'dice-cube' と書ける
-    this.addIcon(DIE_ICON, DIE_SVG);
-
     // コマンド。コマンドパレット（Ctrl+P）と設定のショートカットの一覧に出る。
     // hotkey は既定のショートカット（デスクトップ。Mod は Ctrl。利用者が設定で変えられる）、
-    // slash を付けると入力欄の `/dice` にもなる。icon を省くとプラグインのアイコン（icon.svg）になる
+    // slash を付けると入力欄の `/dice` にもなる。icon を省くとプラグインのアイコン（manifest の icon）になる
     this.addCommand({
       id: 'roll',
       name: 'サイコロを用意する',

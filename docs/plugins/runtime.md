@@ -1,6 +1,6 @@
 # 一時的なイベント・通知・設定・共有フォルダ・保存
 
-最終更新: v0.2.96
+最終更新: v0.2.107
 
 この文書はプラグインの作り方（[README.md](README.md)）の一部です。
 
@@ -130,7 +130,7 @@ displaySettings(containerEl) {
   ui.setting(containerEl, {
     name: '既定のサイコロ',
     description: '/dice だけで送ったときと、ホットキーで用意するサイコロ',
-    icon: 'dice-cube',
+    icon: 'dice-5',
     control: ui.segmented({
       label: '既定のサイコロ',
       value: this.settings.defaultSpec,

@@ -1,6 +1,6 @@
 # view・カード・セッション・エラー
 
-最終更新: v0.2.96
+最終更新: v0.2.107
 
 この文書はプラグインの作り方（[README.md](README.md)）の一部です。
 
@@ -26,7 +26,7 @@ class DiceView {
     this.plugin = plugin;
     this.session = session;
     this.title = 'ダイス';    // パネルの上部の題名（省略するとプラグイン名。'' なら出さない）
-    this.icon = 'dice-cube'; // パネルの上部のアイコン（省略するとプラグインのアイコン。'' なら出さない）
+    this.icon = 'dice-5'; // パネルの上部のアイコン（省略するとプラグインのアイコン。'' なら出さない）
     this.tab = 'result';
   }
 
@@ -43,7 +43,7 @@ class DiceView {
       label: 'ダイスのタブ',
       selected: this.tab,
       items: [
-        { id: 'result', label: '結果', icon: 'dice-cube' },
+        { id: 'result', label: '結果', icon: 'dice-5' },
         { id: 'help', label: '使い方', icon: 'book-open' },
       ],
       onSelect: (id) => {
@@ -89,7 +89,7 @@ class DiceView {
 this.registerCardRenderer((el, card) => {
   // card は { sessionId, title, text }。el は本体のカードの枠の中
   const head = h('div', 'dice-card-head');
-  head.append(disnans.ui.icon('dice-cube', { size: 14 }), h('span', 'dice-card-title', card.title));
+  head.append(disnans.ui.icon('dice-5', { size: 14 }), h('span', 'dice-card-title', card.title));
   const done = card.text.startsWith('🎲');
   el.replaceChildren(head, h('div', done ? 'dice-card-text dice-card-done' : 'dice-card-text', card.text));
 });
