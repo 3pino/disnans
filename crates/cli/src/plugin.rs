@@ -33,10 +33,7 @@ fn collect(
     dir: &Path,
 ) -> Result<(Vec<u8>, Vec<(String, std::ops::Range<usize>)>, Local), CliError> {
     if !dir.is_dir() {
-        return Err(usage(format!(
-            "ディレクトリではありません: {}",
-            dir.display()
-        )));
+        return Err(usage(format!("not a directory: {}", dir.display())));
     }
     let mut data = Vec::new();
     let mut files = Vec::new();
@@ -47,7 +44,7 @@ fn collect(
             continue;
         }
         let bytes = std::fs::read(&path)
-            .map_err(|e| usage(format!("{} を読み込めません: {e}", path.display())))?;
+            .map_err(|e| usage(format!("cannot read {}: {e}", path.display())))?;
         if name == "manifest.json" {
             local = Some(read_manifest(&bytes)?);
         }
@@ -55,18 +52,18 @@ fn collect(
         data.extend_from_slice(&bytes);
         files.push((name.to_owned(), start..data.len()));
     }
-    let local = local.ok_or_else(|| usage("manifest.json がありません"))?;
+    let local = local.ok_or_else(|| usage("no manifest.json"))?;
     if data.len() > MAX_TOTAL {
         return Err(usage(format!(
-            "ファイルの合計が大きすぎます（{} バイト。上限は 5 MB）",
+            "the files are too large ({} bytes, at most 5 MB)",
             data.len()
         )));
     }
     if local.kind == "theme" {
-        return Err(usage("テーマは配布できません"));
+        return Err(usage("a theme cannot be published"));
     }
     if !files.iter().any(|(n, _)| n == "main.js") {
-        return Err(usage("main.js がありません"));
+        return Err(usage("no main.js"));
     }
     Ok((data, files, local))
 }
@@ -120,7 +117,7 @@ async fn devdir(
         if json {
             Ok(output::json_value(&json!({ "dir": dir }))?)
         } else {
-            Ok(dir.map_or("未設定".to_owned(), output::escape_human))
+            Ok(dir.map_or("not set".to_owned(), output::escape_human))
         }
     };
     if args.path.is_none() && !args.clear {
@@ -129,13 +126,13 @@ async fn devdir(
     let value = match &args.path {
         Some(path) => {
             let abs = std::path::absolute(path)
-                .map_err(|e| usage(format!("パスを解決できません: {e}")))?;
+                .map_err(|e| usage(format!("cannot resolve the path: {e}")))?;
             if !abs.is_dir() {
-                return Err(usage(format!("フォルダがありません: {}", abs.display())));
+                return Err(usage(format!("no such folder: {}", abs.display())));
             }
             let text = abs
                 .to_str()
-                .ok_or_else(|| usage("パスが UTF-8 ではありません"))?
+                .ok_or_else(|| usage("the path is not UTF-8"))?
                 .to_owned();
             Value::String(text)
         }
@@ -187,9 +184,9 @@ async fn list(
         .map_err(CliError::Api)?;
     let mut rows: Vec<Value> = Vec::new();
     match resolve_dev_dir(&client).await {
-        None => eprintln!(
-            "開発用フォルダが未設定です（`disnans plugin devdir <PATH>` か GUI の設定で指定）"
-        ),
+        None => {
+            eprintln!("no dev folder; set it with `disnans plugin devdir <PATH>` or in the GUI")
+        }
         Some(dir) => match dev_plugins::list(&dir) {
             Ok(entries) => {
                 for entry in entries {
@@ -222,7 +219,7 @@ async fn list(
         return Ok(output::json_value(&rows)?);
     }
     if rows.is_empty() {
-        return Ok("プラグインはありません".to_owned());
+        return Ok("no plugins".to_owned());
     }
     let field = |item: &Value, key: &str| {
         output::escape_human(item.get(key).and_then(Value::as_str).unwrap_or(""))
@@ -265,11 +262,11 @@ async fn publish(
         (Some(dir), _) => dir.clone(),
         (None, Some(id)) => {
             let base = resolve_dev_dir(&client).await.ok_or_else(|| {
-                usage("開発用フォルダが未設定です: `disnans plugin devdir <PATH>` か GUI の設定で指定してください（パスで送るなら --dir <PATH>）")
+                usage("no dev folder; set it with `disnans plugin devdir <PATH>` or in the GUI, or use --dir <PATH>")
             })?;
             dev_plugins::find_by_id(&base, id).map_err(usage)?
         }
-        (None, None) => return Err(usage("id か --dir を指定してください")),
+        (None, None) => return Err(usage("give an id or --dir")),
     };
     let (data, files, local) = collect(&dir)?;
     let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
@@ -295,7 +292,7 @@ async fn publish(
     });
     if args.dry_run {
         report["published"] = json!(false);
-        return render(&report, args.json, "配布しません（--dry-run）");
+        return render(&report, args.json, "not published (--dry-run)");
     }
     let info = client
         .create_plugin(&visibility, &data, &files)
@@ -304,7 +301,7 @@ async fn publish(
     report["published"] = json!(true);
     report["hash"] = info.get("hash").cloned().unwrap_or(Value::Null);
     report["server_version"] = info.get("version").cloned().unwrap_or(Value::Null);
-    render(&report, args.json, "配布しました")
+    render(&report, args.json, "published")
 }
 
 fn render(report: &Value, json: bool, headline: &str) -> Result<String, CliError> {
@@ -344,7 +341,7 @@ async fn remove(
             &json!({ "id": args.id, "removed": true }),
         )?)
     } else {
-        Ok(format!("{} を削除しました", output::escape_human(&args.id)))
+        Ok(format!("removed {}", output::escape_human(&args.id)))
     }
 }
 

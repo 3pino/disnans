@@ -788,7 +788,7 @@ async fn close_after_send_is_unknown_and_never_resent() {
     .await;
     assert_eq!(out.status.code(), Some(4), "{}", out.stderr);
     assert!(out.stdout.is_empty());
-    assert!(out.stderr.contains("再送"), "{}", out.stderr);
+    assert!(out.stderr.contains("not resent"), "{}", out.stderr);
 
     fake.settle_sends(1).await;
     assert_eq!(fake.connections(), 1, "切断後に再接続していない");

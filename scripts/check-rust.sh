@@ -15,7 +15,7 @@ if nice -n 10 cargo test --workspace "${J[@]}" --no-fail-fast >"$LOG" 2>&1; then
   echo "test: ok"
 else
   grep -E "^test .* FAILED|panicked|^error|^---- " "$LOG" | head -40
-  echo "test: FAILED（全文: $LOG）"
+  echo "test: FAILED (full output: $LOG)"
   exit 1
 fi
 # 生成物（ts-rs の型・絵文字の表・画面の構造）は、テストが書き出したあとで、コミット済みの内容と一致すること

@@ -15,7 +15,7 @@ pub fn event_line(generation: u64, event: &ServerEvent, json_mode: bool) -> Opti
             )
         } else {
             format!(
-                "新着 {}",
+                "new {}",
                 output::human_messages(std::slice::from_ref(message), &[])
             )
         }),
@@ -25,7 +25,7 @@ pub fn event_line(generation: u64, event: &ServerEvent, json_mode: bool) -> Opti
             )
         } else {
             format!(
-                "更新 {}",
+                "edited {}",
                 output::human_messages(std::slice::from_ref(message), &[])
             )
         }),
@@ -34,7 +34,7 @@ pub fn event_line(generation: u64, event: &ServerEvent, json_mode: bool) -> Opti
                 json!({"type": "message.deleted", "generation": generation, "message_id": message_id}),
             )
         } else {
-            format!("削除 [{}]", output::escape_human(message_id))
+            format!("deleted [{}]", output::escape_human(message_id))
         }),
         _ => None,
     }
@@ -44,7 +44,7 @@ pub fn connected_line(generation: u64, json_mode: bool) -> String {
     if json_mode {
         json_line(json!({"type": "stream.connected", "generation": generation}))
     } else {
-        format!("-- 接続しました (世代 {generation})")
+        format!("-- connected (generation {generation})")
     }
 }
 
@@ -54,12 +54,10 @@ pub fn gap_line(generation: u64, reason: &str, json_mode: bool) -> String {
     if json_mode {
         json_line(json!({"type": "stream.gap", "generation": generation, "reason": reason}))
     } else if reason == "lagged" {
-        format!(
-            "-- 取りこぼしの可能性あり (世代 {generation}): 今すぐ `disnans messages` で再取得してください"
-        )
+        format!("-- some events may be lost (generation {generation}): run `disnans messages` now")
     } else {
         format!(
-            "-- 切断 (世代 {generation}): {}。次の接続通知の後に `disnans messages` で再取得してください",
+            "-- disconnected (generation {generation}): {}; after the next `connected`, run `disnans messages`",
             output::escape_human(reason)
         )
     }
@@ -125,7 +123,7 @@ mod tests {
             false,
         )
         .unwrap();
-        assert!(line.starts_with("更新 "));
+        assert!(line.starts_with("edited "));
         assert!(!line.chars().any(char::is_control));
         let gap = gap_line(2, "切断\n中", false);
         assert!(!gap.chars().any(char::is_control));

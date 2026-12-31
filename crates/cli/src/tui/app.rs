@@ -367,8 +367,8 @@ impl App {
             SendState::Idle => None,
             SendState::Sending { client_id, .. } | SendState::Unknown { client_id, .. } => {
                 Some(format!(
-                    "送信結果が確認できないまま終了しました。再送していません (client_id: {client_id})。\
-                     `disnans messages` で確認してください。入力は下書きに残しています"
+                    "quit before the send was confirmed, not resent (client_id: {client_id}); \
+                     check with `disnans messages` (the text is kept as a draft)"
                 ))
             }
         }

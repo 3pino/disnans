@@ -51,7 +51,7 @@ pub fn human_user(user: &User) -> String {
 
 pub fn human_messages(messages: &[Message], users: &[User]) -> String {
     if messages.is_empty() {
-        return "メッセージはありません".to_owned();
+        return "no messages".to_owned();
     }
     let mut lines = Vec::with_capacity(messages.len());
     for message in messages {
@@ -72,11 +72,11 @@ pub fn human_messages(messages: &[Message], users: &[User]) -> String {
             line.push_str(&format!(" [bot: {}]", escape_human(&bot.name)));
         }
         if let Some(reply_id) = &message.reply_to {
-            line.push_str(&format!(" [返信: {}]", escape_human(reply_id)));
+            line.push_str(&format!(" [reply to: {}]", escape_human(reply_id)));
         }
         if let Some(card) = &message.card {
             line.push_str(&format!(
-                " [カード: {} — {}]",
+                " [card: {} — {}]",
                 escape_human(&card.title),
                 escape_human(&card.text)
             ));
@@ -90,7 +90,7 @@ pub fn human_messages(messages: &[Message], users: &[User]) -> String {
             .map(|attachment| escape_human(&attachment.file_name))
             .collect::<Vec<_>>();
         if !names.is_empty() {
-            line.push_str(&format!(" [添付: {}]", names.join(", ")));
+            line.push_str(&format!(" [attachments: {}]", names.join(", ")));
         }
         lines.push(line);
     }
@@ -178,8 +178,8 @@ mod tests {
             deleted: false,
         });
         let rendered = human_messages(&[msg], &[]);
-        assert!(rendered.contains("[カード: 題\\u{1B}[2J — 本文\\n2]"));
-        assert!(rendered.contains("[添付: 写真\\u{1B}[31m.png]"));
+        assert!(rendered.contains("[card: 題\\u{1B}[2J — 本文\\n2]"));
+        assert!(rendered.contains("[attachments: 写真\\u{1B}[31m.png]"));
         assert!(!rendered.chars().any(|c| c.is_control()));
     }
 
@@ -190,9 +190,9 @@ mod tests {
             ..message_with_attachment("a.png")
         };
         let rendered = human_messages(std::slice::from_ref(&msg), &[]);
-        assert!(!rendered.contains("[添付:"), "{rendered}");
+        assert!(!rendered.contains("[attachments:"), "{rendered}");
         msg.body = "本文のみ".into();
-        assert!(human_messages(&[msg], &[]).contains("[添付: a.png]"));
+        assert!(human_messages(&[msg], &[]).contains("[attachments: a.png]"));
     }
 
     fn message_with_attachment(name: &str) -> Message {

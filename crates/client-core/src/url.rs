@@ -48,31 +48,27 @@ impl ServerUrl {
             && !scheme.eq_ignore_ascii_case("http")
             && !scheme.eq_ignore_ascii_case("https")
         {
-            return Err(UrlError(
-                "サーバーURLはhttpまたはhttpsで指定してください".into(),
-            ));
+            return Err(UrlError("the server URL must be http or https".into()));
         }
         let normalized = normalize_server_url(input);
         if normalized.is_empty() {
-            return Err(UrlError("サーバーURLが空です".into()));
+            return Err(UrlError("the server URL is empty".into()));
         }
         let parsed =
-            Url::parse(&normalized).map_err(|e| UrlError(format!("サーバーURLが不正です: {e}")))?;
+            Url::parse(&normalized).map_err(|e| UrlError(format!("invalid server URL: {e}")))?;
         if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
-            return Err(UrlError(
-                "サーバーURLはhttpまたはhttpsで指定してください".into(),
-            ));
+            return Err(UrlError("the server URL must be http or https".into()));
         }
         let has_userinfo = normalized
             .split_once("://")
             .and_then(|(_, rest)| rest.split(['/', '?', '#']).next())
             .is_some_and(|authority| authority.contains('@'));
         if has_userinfo || !parsed.username().is_empty() || parsed.password().is_some() {
-            return Err(UrlError("サーバーURLに認証情報は指定できません".into()));
+            return Err(UrlError("the server URL cannot have credentials".into()));
         }
         if parsed.query().is_some() || parsed.fragment().is_some() {
             return Err(UrlError(
-                "サーバーURLにquery/fragmentは指定できません".into(),
+                "the server URL cannot have a query or fragment".into(),
             ));
         }
         Ok(Self(parsed.as_str().trim_end_matches('/').to_owned()))

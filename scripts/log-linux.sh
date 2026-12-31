@@ -3,25 +3,25 @@
 set -euo pipefail
 
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
-  printf '使い方: %s [実行ファイル [引数...]]\n' "$0"
-  printf '既定: disnans-app（deb）。\n'
-  printf '先にトレイの「終了」で完全に終了してください。\n'
-  printf '保存先: ~/.3pino-works/disnans/app/logs。移る前のデバイスでは ~/.3pino-works/disnans/logs\n'
-  printf 'DISNANS_LOG_DIR / GST_DEBUG / G_MESSAGES_DEBUG / RUST_BACKTRACE で変更できます。\n'
+  printf 'usage: %s [PROGRAM [ARG...]]\n' "$0"
+  printf 'PROGRAM is disnans-app (the deb) when omitted.\n'
+  printf 'Quit Disnans from the tray (終了) first.\n'
+  printf 'Logs: ~/.3pino-works/disnans/app/logs (disnans/logs before the move)\n'
+  printf 'Settings: DISNANS_LOG_DIR, GST_DEBUG, G_MESSAGES_DEBUG, RUST_BACKTRACE\n'
   exit 0
 fi
 
 if [[ $(uname -s) != Linux ]]; then
-  echo 'このスクリプトは Linux 用です。' >&2
+  echo 'this script is for Linux' >&2
   exit 1
 fi
 if command -v pgrep >/dev/null && pgrep -u "$(id -u)" -x disnans-app >/dev/null; then
-  echo 'disnans が起動中です。トレイの「終了」で完全に終了してから実行してください。' >&2
+  echo 'Disnans is running; quit it from the tray (終了), then run this again' >&2
   exit 2
 fi
 if [[ $# == 0 ]]; then set -- disnans-app; fi
 if ! command -v "$1" >/dev/null; then
-  echo "実行ファイルを開けません: $1" >&2
+  echo "cannot run: $1" >&2
   exit 1
 fi
 
@@ -47,8 +47,8 @@ nohup env \
   G_MESSAGES_DEBUG="${G_MESSAGES_DEBUG:-all}" \
   "$@" >> "$log" 2>&1 </dev/null &
 pid=$!
-printf '診断用に起動しました（PID: %s）。ログ: %s\n' "$pid" "$log"
+printf 'started for diagnosis (PID: %s), log: %s\n' "$pid" "$log"
 if [[ $log == "$data_dir/logs/"* ]]; then
-  printf '起動のときに移った場合のログ: %s\n' "$data_dir/app/logs/${log##*/}"
+  printf 'if the start moved the logs: %s\n' "$data_dir/app/logs/${log##*/}"
 fi
-printf '通話などで再現してください。ログにはマシン名・パスなどが含まれる場合があります。\n'
+printf 'now reproduce the problem; the log may hold the machine name and paths\n'

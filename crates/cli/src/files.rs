@@ -30,7 +30,7 @@ fn not_found(path: &str) -> CliError {
     CliError::Api(ReadFailure {
         status: Some(404),
         code: "not_found".to_owned(),
-        message: format!("共有フォルダに `{path}` がありません"),
+        message: format!("`{path}` is not in the shared folder"),
     })
 }
 
@@ -38,7 +38,7 @@ fn not_found(path: &str) -> CliError {
 fn norm(path: &str, allow_root: bool) -> Result<String, CliError> {
     let path = shared_path(path).map_err(usage)?;
     if path.is_empty() && !allow_root {
-        return Err(usage("共有フォルダの直下そのものは指定できません"));
+        return Err(usage("the shared folder itself cannot be used here"));
     }
     Ok(path)
 }
@@ -47,7 +47,7 @@ fn base_name(path: &Path) -> Result<String, CliError> {
     path.file_name()
         .and_then(|n| n.to_str())
         .map(str::to_owned)
-        .ok_or_else(|| usage(format!("ファイル名を決められません: {}", path.display())))
+        .ok_or_else(|| usage(format!("no file name: {}", path.display())))
 }
 
 fn join(dir: &str, name: &str) -> String {
@@ -98,7 +98,7 @@ pub async fn run(
         FilesAction::Mv(args) => op(RestClient::new(server, dev_user)?, args, true).await,
         FilesAction::Cp(args) => op(RestClient::new(server, dev_user)?, args, false).await,
         FilesAction::Mkdir(args) => mkdir(RestClient::new(server, dev_user)?, args).await,
-        FilesAction::Get(_) => Err(usage("`files get` は直接実行するコマンドです")),
+        FilesAction::Get(_) => Err(usage("`files get` is run directly")),
     }
 }
 
@@ -120,7 +120,7 @@ async fn ls(client: RestClient, args: FilesLsArgs) -> Result<String, CliError> {
         return json_of(&listing);
     }
     if listing.entries.is_empty() {
-        return Ok("（空）".to_owned());
+        return Ok("(empty)".to_owned());
     }
     Ok(listing
         .entries
@@ -152,7 +152,7 @@ pub async fn get(
         }
         if dest.exists() && !args.force {
             return Err(usage(format!(
-                "{} が既にあります。上書きする場合は --force を指定してください",
+                "{} already exists; use --force to overwrite",
                 dest.display()
             )));
         }
@@ -162,7 +162,7 @@ pub async fn get(
         None => return Err(not_found(&path)),
         Some(e) if e.kind == SharedKind::Dir => {
             return Err(usage(format!(
-                "`{path}` はフォルダです（ファイルのみ取得できます）"
+                "`{path}` is a folder; only a file can be downloaded"
             )));
         }
         Some(_) => {}
@@ -195,7 +195,7 @@ pub async fn get(
         let _ = tokio::fs::remove_file(&part).await;
         return Err(CliError::Io(e));
     }
-    eprintln!("保存しました: {} ({total} バイト)", dest.display());
+    eprintln!("saved: {} ({total} bytes)", dest.display());
     Ok(())
 }
 
@@ -215,12 +215,9 @@ async fn write_download(
 
 async fn put(client: RestClient, args: FilesPutArgs) -> Result<String, CliError> {
     let meta = std::fs::metadata(&args.local)
-        .map_err(|e| usage(format!("{} を読み込めません: {e}", args.local.display())))?;
+        .map_err(|e| usage(format!("cannot read {}: {e}", args.local.display())))?;
     if !meta.is_file() {
-        return Err(usage(format!(
-            "{} はファイルではありません",
-            args.local.display()
-        )));
+        return Err(usage(format!("{} is not a file", args.local.display())));
     }
     let name = base_name(&args.local)?;
     let given = args.path.as_deref().unwrap_or("");
@@ -240,11 +237,11 @@ async fn put(client: RestClient, args: FilesPutArgs) -> Result<String, CliError>
     }
     if let Some(e) = &existing {
         if e.kind == SharedKind::Dir {
-            return Err(usage(format!("`{path}` はフォルダです")));
+            return Err(usage(format!("`{path}` is a folder")));
         }
         if !args.force {
             return Err(usage(format!(
-                "`{path}` が既にあります。上書きする場合は --force を指定してください"
+                "`{path}` already exists; use --force to overwrite"
             )));
         }
     }
@@ -271,7 +268,7 @@ async fn put(client: RestClient, args: FilesPutArgs) -> Result<String, CliError>
         return json_of(&entry);
     }
     Ok(format!(
-        "送信しました: {} ({} バイト)",
+        "sent: {} ({} bytes)",
         output::escape_human(&entry.path),
         entry.size
     ))
@@ -283,7 +280,7 @@ async fn rm(client: RestClient, args: FilesRmArgs) -> Result<String, CliError> {
         None => return Err(not_found(&path)),
         Some(e) if e.kind == SharedKind::Dir && !args.recursive => {
             return Err(usage(format!(
-                "`{path}` はフォルダです。フォルダごと削除するには -r を指定してください"
+                "`{path}` is a folder; use -r to remove it with its contents"
             )));
         }
         Some(_) => {}
@@ -292,7 +289,7 @@ async fn rm(client: RestClient, args: FilesRmArgs) -> Result<String, CliError> {
     if args.json {
         return json_of(&json!({ "path": path, "removed": true }));
     }
-    Ok(format!("削除しました: {}", output::escape_human(&path)))
+    Ok(format!("removed: {}", output::escape_human(&path)))
 }
 
 async fn op(client: RestClient, args: FilesMoveArgs, is_move: bool) -> Result<String, CliError> {
@@ -313,18 +310,14 @@ async fn op(client: RestClient, args: FilesMoveArgs, is_move: bool) -> Result<St
     };
     let entry = client.shared_op(&request).await.map_err(|mut e| {
         if e.code == "exists" {
-            e.message = format!("{}。上書きする場合は --force を指定してください", e.message);
+            e.message = format!("{} (use --force to overwrite)", e.message);
         }
         api(e)
     })?;
     if args.json {
         return json_of(&entry);
     }
-    let verb = if is_move {
-        "移動しました"
-    } else {
-        "コピーしました"
-    };
+    let verb = if is_move { "moved" } else { "copied" };
     Ok(format!("{verb}: {}", output::escape_human(&entry.path)))
 }
 
@@ -337,8 +330,5 @@ async fn mkdir(client: RestClient, args: FilesMkdirArgs) -> Result<String, CliEr
     if args.json {
         return json_of(&entry);
     }
-    Ok(format!(
-        "作成しました: {}/",
-        output::escape_human(&entry.path)
-    ))
+    Ok(format!("created: {}/", output::escape_human(&entry.path)))
 }

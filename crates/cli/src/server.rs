@@ -41,11 +41,11 @@ pub fn choose(
                 state: None,
             });
         }
-        Phase::Unset => return Err(PinohubError::State("Pinohub のサーバーが未設定です")),
-        Phase::Missing => "Pinohub が必要です",
-        Phase::Old => "Pinohub の更新が必要です",
-        Phase::Stopped => "Pinohub が停止中です",
-        Phase::Denied => "Pinohub を利用できません",
+        Phase::Unset => return Err(PinohubError::State("no server set in Pinohub")),
+        Phase::Missing => "Pinohub is required",
+        Phase::Old => "Pinohub needs an update",
+        Phase::Stopped => "Pinohub is not running",
+        Phase::Denied => "cannot use Pinohub",
     };
     let saved = saved().ok_or(PinohubError::State(state))?;
     Ok(Found {
@@ -146,7 +146,7 @@ mod tests {
         // A server removed in pinohub is not used again
         assert!(matches!(
             choose(&answer(Phase::Unset, ""), || Some("http://s:8100".into())),
-            Err(PinohubError::State(text)) if text.contains("未設定")
+            Err(PinohubError::State(text)) if text.contains("no server set")
         ));
     }
 }

@@ -9,8 +9,8 @@ use crossterm::event::{self, KeyEventKind};
 use disnans_client_core::view::settings::Scope;
 use disnans_client_core::{
     ChatSession, ClientEvent, ConnectOptions, DraftKey, DraftPlace, LocalStore, MessagesQuery,
-    RestClient, SendOutcome, SendRequest, ServerUrl, StoreError, StoredValue, WatchItem,
-    new_client_id,
+    RestClient, SendOutcome, SendRequest, ServerUrl, StoreError, StoredValue, UnknownReason,
+    WatchItem, new_client_id,
 };
 use disnans_shared::ServerEvent;
 use ratatui::Terminal;
@@ -38,7 +38,7 @@ const DRAFT_DEBOUNCE: Duration = Duration::from_millis(500);
 pub async fn run(server: ServerUrl, dev_user: Option<String>) -> Result<(), CliError> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(CliError::Usage(
-            "tui はターミナル（TTY）で実行してください。パイプやリダイレクトでは使用できません".into(),
+            "run `tui` in a terminal (TTY), not with a pipe or redirect".into(),
         ));
     }
     let ack_timeout = live::ack_timeout()?;
@@ -576,11 +576,23 @@ fn spawn_send(
             SendOutcome::Rejected { code, message, .. } => SendResult::Rejected { code, message },
             SendOutcome::NotSent { reason, .. } => SendResult::NotSent { reason },
             SendOutcome::Unknown { reason, .. } => SendResult::Unknown {
-                detail: live::unknown_reason(&reason),
+                detail: unknown_reason(&reason),
             },
         };
         let _ = tx.send(NetEvent::SendResult { client_id, result });
     });
+}
+
+/// 画面に出す、成否が分からない理由（コマンドの出力は英語、画面の文は日本語）。
+fn unknown_reason(reason: &UnknownReason) -> String {
+    match reason {
+        UnknownReason::Disconnected => "確認前に接続が切れました".into(),
+        UnknownReason::Timeout => "確認応答がタイムアウトしました".into(),
+        UnknownReason::WriteFailed => "送信データの書き込みに失敗しました".into(),
+        UnknownReason::ServerError { code, message } => {
+            format!("サーバーのエラー {code}: {message}")
+        }
+    }
 }
 
 /// リアクションの付け外し。確認の応答は無く、結果は `reaction.updated` で届く。書けなかったときのみ表示する。
