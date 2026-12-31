@@ -103,22 +103,19 @@ impl std::fmt::Display for CliError {
                 message,
             } => write!(
                 f,
-                "サーバーが投稿を受け付けませんでした ({code}): {message} [client_id: {client_id}]"
+                "the server rejected the message ({code}): {message} [client_id: {client_id}]"
             ),
             Self::SendNotSent(reason) => write!(f, "{reason}"),
             Self::ReactRejected { code, message } => {
-                write!(
-                    f,
-                    "サーバーがリアクションを受け付けませんでした ({code}): {message}"
-                )
+                write!(f, "the server rejected the reaction ({code}): {message}")
             }
             Self::ReactUnknown(detail) => write!(
                 f,
-                "リアクションの結果が不明です。再送していません。`disnans messages --json` で確認してください ({detail})"
+                "reaction result unknown, not resent; check with `disnans messages --json` ({detail})"
             ),
             Self::SendUnknown { client_id, detail } => {
                 f.write_str(
-                    "送信結果が不明です。二重投稿を避けるため再送していません。`disnans messages` で確認してください",
+                    "send result unknown, not resent to avoid a double post; check with `disnans messages`",
                 )?;
                 if let Some(id) = client_id {
                     write!(f, " [client_id: {id}]")?;
@@ -129,15 +126,15 @@ impl std::fmt::Display for CliError {
                 reason,
                 http_status,
             } => {
-                write!(f, "監視を続けられません: {reason}")?;
+                write!(f, "cannot keep watching: {reason}")?;
                 if let Some(status) = http_status {
                     write!(f, " (HTTP {status})")?;
                 }
                 Ok(())
             }
-            Self::Interrupted => f.write_str("中断しました"),
-            Self::Json(e) => write!(f, "JSONを生成できませんでした: {e}"),
-            Self::Io(e) => write!(f, "出力できませんでした: {e}"),
+            Self::Interrupted => f.write_str("interrupted"),
+            Self::Json(e) => write!(f, "cannot write JSON: {e}"),
+            Self::Io(e) => write!(f, "cannot read or write: {e}"),
         }
     }
 }
@@ -254,7 +251,7 @@ async fn run(cli: Cli) -> Result<String, CliError> {
             let query = opts.query_text();
             if query.trim().chars().count() > args::SEARCH_QUERY_MAX {
                 return Err(CliError::Usage(format!(
-                    "検索語は {} 文字までです",
+                    "a search query is at most {} characters",
                     args::SEARCH_QUERY_MAX
                 )));
             }
@@ -270,7 +267,7 @@ async fn run(cli: Cli) -> Result<String, CliError> {
             if opts.json {
                 Ok(output::json_value(&found)?)
             } else if found.is_empty() {
-                Ok("一致するメッセージはありません".to_owned())
+                Ok("no matching messages".to_owned())
             } else {
                 let users = client.users().await?;
                 Ok(output::human_messages(&found, &users))
@@ -311,7 +308,7 @@ async fn run(cli: Cli) -> Result<String, CliError> {
         Command::Update(args) => update::run(args).await,
         // `watch`, `tui` and `dev` handle output and exit codes themselves (called from `main`).
         Command::Watch(_) | Command::Tui | Command::Dev(_) => {
-            Err(CliError::Usage("直接実行するコマンドです".into()))
+            Err(CliError::Usage("this command is run directly".into()))
         }
     }
 }
@@ -333,12 +330,12 @@ fn report(
 }
 
 fn report_error(e: CliError, stderr: &mut impl Write) -> u8 {
-    let _ = writeln!(stderr, "エラー: {}", output::escape_human(&e.to_string()));
+    let _ = writeln!(stderr, "error: {}", output::escape_human(&e.to_string()));
     let code = e.exit_code();
     if code == 3
         && let Some(state) = PINOHUB_STATE.get()
     {
-        let _ = writeln!(stderr, "エラー: {state}");
+        let _ = writeln!(stderr, "error: {state}");
     }
     code
 }
@@ -372,7 +369,7 @@ async fn main() -> ExitCode {
         Ok(cli) => cli,
         Err(error) if error.use_stderr() && is_dev_dom(&argv) => {
             // Clap normally prints the argument that failed to parse; it may contain a secret.
-            eprintln!("エラー: DOM の指定が不正です");
+            eprintln!("error: invalid DOM arguments");
             return ExitCode::from(2);
         }
         Err(error) => error.exit(),
@@ -458,7 +455,7 @@ mod tests {
         assert!(out.is_empty());
         assert_eq!(
             String::from_utf8(err).unwrap(),
-            "エラー: 接続先なし\\u{1B}[2J\n"
+            "error: 接続先なし\\u{1B}[2J\n"
         );
     }
 

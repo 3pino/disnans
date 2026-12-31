@@ -19,13 +19,13 @@ pub enum BodyError {
 impl std::fmt::Display for BodyError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Empty => f.write_str("本文が空です"),
-            Self::TooLong => write!(f, "本文は {MAX_BODY_CHARS} 文字までです"),
-            Self::InvalidUtf8 => f.write_str("標準入力が UTF-8 ではありません"),
-            Self::TerminalStdin => f.write_str(
-                "--stdin の入力がターミナルです。パイプかリダイレクトで本文を渡してください",
-            ),
-            Self::Io(e) => write!(f, "標準入力を読み込めませんでした: {e}"),
+            Self::Empty => f.write_str("the text is empty"),
+            Self::TooLong => write!(f, "the text is at most {MAX_BODY_CHARS} characters"),
+            Self::InvalidUtf8 => f.write_str("stdin is not UTF-8"),
+            Self::TerminalStdin => {
+                f.write_str("--stdin reads from a terminal; pipe or redirect the text")
+            }
+            Self::Io(e) => write!(f, "cannot read stdin: {e}"),
         }
     }
 }

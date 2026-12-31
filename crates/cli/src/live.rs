@@ -29,7 +29,7 @@ fn ack_timeout_from(value: Option<&str>) -> Result<Duration, CliError> {
     match value.parse::<u64>() {
         Ok(ms) if (1..=60_000).contains(&ms) => Ok(Duration::from_millis(ms)),
         _ => Err(CliError::Usage(format!(
-            "{ACK_TIMEOUT_ENV} は 1〜60000 の整数（ミリ秒）で指定してください"
+            "{ACK_TIMEOUT_ENV} must be an integer from 1 to 60000 (milliseconds)"
         ))),
     }
 }
@@ -64,10 +64,11 @@ pub async fn upload_attachments(
     let mut ids = Vec::new();
     for path in paths {
         let data = std::fs::read(path)
-            .map_err(|e| CliError::Usage(format!("{} を読み込めません: {e}", path.display())))?;
-        let name = path.file_name().and_then(|n| n.to_str()).ok_or_else(|| {
-            CliError::Usage(format!("{} にファイル名がありません", path.display()))
-        })?;
+            .map_err(|e| CliError::Usage(format!("cannot read {}: {e}", path.display())))?;
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| CliError::Usage(format!("{} has no file name", path.display())))?;
         let (_handle, abort) = disnans_client_core::UploadAbortHandle::new_pair();
         let value = client
             .upload_file(
@@ -83,7 +84,7 @@ pub async fn upload_attachments(
         let id = value
             .get("id")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| CliError::Usage("アップロードの応答に ID がありません".into()))?;
+            .ok_or_else(|| CliError::Usage("the upload answer has no id".into()))?;
         ids.push(id.to_owned());
     }
     Ok(ids)
@@ -128,7 +129,7 @@ pub async fn send(
         _ = &mut interrupt => {
             return Err(CliError::SendUnknown {
                 client_id: Some(client_id),
-                detail: "確認応答を待つ間に中断されました".into(),
+                detail: "interrupted while waiting for the confirmation".into(),
             });
         }
     };
@@ -153,7 +154,9 @@ pub async fn react(
     let outcome = tokio::select! {
         outcome = connection.react(&args.message_id, &args.emoji, add, ack_timeout) => outcome,
         _ = &mut interrupt => {
-            return Err(CliError::ReactUnknown("確認を待つ間に中断されました".into()));
+            return Err(CliError::ReactUnknown(
+                "interrupted while waiting for the confirmation".into(),
+            ));
         }
     };
     connection.close().await;
@@ -175,9 +178,9 @@ pub fn react_result(
                 }))?)
             } else {
                 Ok(format!(
-                    "{} を{}しました",
-                    output::escape_human(&args.emoji),
-                    if add { "追加" } else { "削除" }
+                    "{} {}",
+                    if add { "added" } else { "removed" },
+                    output::escape_human(&args.emoji)
                 ))
             }
         }
@@ -218,11 +221,11 @@ pub fn send_result(outcome: SendOutcome, json: bool) -> Result<String, CliError>
 
 pub(crate) fn unknown_reason(reason: &UnknownReason) -> String {
     match reason {
-        UnknownReason::Disconnected => "確認前に接続が切れました".into(),
-        UnknownReason::Timeout => "確認応答がタイムアウトしました".into(),
-        UnknownReason::WriteFailed => "送信データの書き込みに失敗しました".into(),
+        UnknownReason::Disconnected => "disconnected before the confirmation".into(),
+        UnknownReason::Timeout => "no confirmation in time".into(),
+        UnknownReason::WriteFailed => "could not write the data".into(),
         UnknownReason::ServerError { code, message } => {
-            format!("サーバーのエラー {code}: {message}")
+            format!("server error {code}: {message}")
         }
     }
 }
@@ -368,7 +371,7 @@ mod tests {
             .unwrap_err();
             assert_eq!(error.exit_code(), 4);
             let text = error.to_string();
-            assert!(text.contains("二重投稿を避けるため再送していません"));
+            assert!(text.contains("not resent"));
             assert!(text.contains("`disnans messages`"));
             assert!(text.contains("01CLIENT"));
         }

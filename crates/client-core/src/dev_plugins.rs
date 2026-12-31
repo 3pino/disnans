@@ -162,12 +162,12 @@ pub struct ManifestInfo {
 /// `manifest.json` の本文から id / version / name / type を取り出す。
 pub fn parse_manifest(text: &[u8]) -> Result<ManifestInfo, String> {
     let value: Value =
-        serde_json::from_slice(text).map_err(|e| format!("manifest.json を読み込めません: {e}"))?;
+        serde_json::from_slice(text).map_err(|e| format!("cannot read manifest.json: {e}"))?;
     let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
     let need = |key: &str| {
         text(key)
             .filter(|v| !v.is_empty())
-            .ok_or_else(|| format!("manifest.json に `{key}` がありません"))
+            .ok_or_else(|| format!("manifest.json has no `{key}`"))
     };
     Ok(ManifestInfo {
         id: need("id")?,
@@ -191,7 +191,7 @@ pub fn list(dir: &str) -> Result<Vec<DevEntry>, String> {
         .map(|stat| {
             let path = Path::new(dir).join(&stat.folder);
             let manifest = fs::read(path.join("manifest.json"))
-                .map_err(|e| format!("{}/manifest.json を読み込めません: {e}", stat.folder))
+                .map_err(|e| format!("cannot read {}/manifest.json: {e}", stat.folder))
                 .and_then(|bytes| parse_manifest(&bytes));
             DevEntry {
                 folder: stat.folder,
@@ -210,10 +210,10 @@ pub fn find_by_id(dir: &str, id: &str) -> Result<PathBuf, String> {
     match hits.as_slice() {
         [one] => Ok(Path::new(dir).join(&one.folder)),
         [] => Err(format!(
-            "開発用フォルダに id `{id}` のプラグインがありません（{dir}）"
+            "no plugin with id `{id}` in the dev folder ({dir})"
         )),
         many => Err(format!(
-            "id `{id}` が複数のフォルダにあります: {}",
+            "id `{id}` is in more than one folder: {}",
             many.iter()
                 .map(|e| e.folder.as_str())
                 .collect::<Vec<_>>()
@@ -256,7 +256,11 @@ mod tests {
             "dir-d",
             r#"{"id":"dice","version":"3","name":"D"}"#,
         );
-        assert!(find_by_id(dir, "dice").unwrap_err().contains("複数"));
+        assert!(
+            find_by_id(dir, "dice")
+                .unwrap_err()
+                .contains("more than one")
+        );
         let all = list(dir).unwrap();
         assert_eq!(all.len(), 4);
         assert!(all.iter().any(|e| e.manifest.is_err()));

@@ -260,9 +260,9 @@ pub fn shared_path(path: &str) -> Result<String, String> {
     for part in path.split('/') {
         match part {
             "" | "." => {}
-            ".." => return Err(format!("`..` は使用できません: {path}")),
+            ".." => return Err(format!("`..` cannot be used: {path}")),
             part if part.contains('\\') => {
-                return Err(format!("`\\` は使用できません（区切りは `/`）: {path}"));
+                return Err(format!("`\\` cannot be used (separate with `/`): {path}"));
             }
             part => parts.push(part),
         }

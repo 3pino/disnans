@@ -50,20 +50,19 @@ enum Method {
 /// 実行ファイルの場所と OS から、入れ方を決める。
 fn detect_method(exe: &Path, os: &str, arch: &str) -> Method {
     if arch != "x86_64" {
-        return Method::Manual(format!("{arch} 向けの配布物はありません"));
+        return Method::Manual(format!("there is no release for {arch}"));
     }
     let has = |name: &str| exe.components().any(|c| c.as_os_str() == name);
     if has("target") && (has("debug") || has("release")) {
-        return Method::Manual("ソースからのビルドです。git pull して再ビルドしてください".into());
+        return Method::Manual("built from source; git pull and rebuild".into());
     }
     match os {
         "windows" => Method::WindowsSetup,
         "linux" if exe.starts_with("/usr/bin") => Method::Deb,
         "linux" => Method::Manual(
-            "/usr/bin にインストールした .deb ではないため、自動更新できません（リリースページの .deb をインストールしてください）"
-                .into(),
+            "not the .deb in /usr/bin; install the .deb from the release page".into(),
         ),
-        other => Method::Manual(format!("{other} には対応していません")),
+        other => Method::Manual(format!("{other} is not supported")),
     }
 }
 
@@ -97,30 +96,30 @@ pub async fn run(args: UpdateArgs) -> Result<String, CliError> {
     let latest = fetch_latest(&client).await?;
     let newer = disnans_shared::version::is_newer(&latest.version, current).ok_or_else(|| {
         CliError::Usage(format!(
-            "バージョンを比較できません（最新: {}, 現在: {current}）",
+            "cannot compare versions (latest: {}, current: {current})",
             crate::output::escape_human(&latest.version)
         ))
     })?;
     if !newer {
-        return Ok(format!("最新です（{current}）"));
+        return Ok(format!("already the latest ({current})"));
     }
     let version = latest.version.trim_start_matches('v').to_owned();
-    let summary = format!("新しいバージョン {version} があります（現在 {current}）");
+    let summary = format!("version {version} is available (current {current})");
     if args.check {
-        return Ok(format!("{summary}\n`disnans update` で更新できます"));
+        return Ok(format!("{summary}\ninstall it with `disnans update`"));
     }
 
     let exe = std::env::current_exe().map_err(CliError::Io)?;
     let exe = exe.canonicalize().unwrap_or(exe);
     match detect_method(&exe, std::env::consts::OS, std::env::consts::ARCH) {
         Method::Manual(reason) => Ok(format!(
-            "{summary}\n自動更新できません: {reason}\nhttps://github.com/3pino/disnans/releases/latest"
+            "{summary}\ncannot update automatically: {reason}\nhttps://github.com/3pino/disnans/releases/latest"
         )),
         Method::Deb => {
             let url = deb_url(&version);
             let dir = work_dir()?;
             let path = dir.join(format!("disnans_{version}_amd64.deb"));
-            eprintln!("{summary}\nダウンロード中: {url}");
+            eprintln!("{summary}\ndownloading: {url}");
             let downloaded = download(&client, &url, &path).await;
             let result = match downloaded {
                 Ok(()) => install_deb(&path),
@@ -129,7 +128,7 @@ pub async fn run(args: UpdateArgs) -> Result<String, CliError> {
             let _ = std::fs::remove_file(&path);
             let _ = std::fs::remove_dir(&dir);
             result?;
-            Ok(format!("{version} に更新しました"))
+            Ok(format!("updated to {version}"))
         }
         Method::WindowsSetup => {
             let url = latest
@@ -137,14 +136,11 @@ pub async fn run(args: UpdateArgs) -> Result<String, CliError> {
                 .get("windows-x86_64")
                 .map(|p| p.url.as_str())
                 .filter(|u| trusted(u))
-                .ok_or_else(|| {
-                    CliError::Usage("latest.json に Windows 用のインストーラーがありません".into())
-                })?;
-            let name = file_name_of(url).ok_or_else(|| {
-                CliError::Usage("インストーラーのファイル名を決められません".into())
-            })?;
+                .ok_or_else(|| CliError::Usage("latest.json has no Windows installer".into()))?;
+            let name = file_name_of(url)
+                .ok_or_else(|| CliError::Usage("the installer has no file name".into()))?;
             let path = work_dir()?.join(name);
-            eprintln!("{summary}\nダウンロード中: {url}");
+            eprintln!("{summary}\ndownloading: {url}");
             download(&client, url, &path).await?;
             // インストーラーは自分で CLI を置き換えるので、起動したら待たずに終わる。
             Command::new(&path)
@@ -152,7 +148,7 @@ pub async fn run(args: UpdateArgs) -> Result<String, CliError> {
                 .spawn()
                 .map_err(CliError::Io)?;
             Ok(format!(
-                "インストーラーを起動しました（{version}）。完了後、新しいターミナルで `disnans --version` を確認してください"
+                "started the installer ({version}); when it finishes, run `disnans --version` in a new terminal"
             ))
         }
     }
@@ -169,7 +165,7 @@ async fn fetch_latest(client: &reqwest::Client) -> Result<Latest, CliError> {
         .map_err(ClientError::Request)?;
     let body = response.bytes().await.map_err(ClientError::Request)?;
     if body.len() > MAX_LATEST_JSON {
-        return Err(CliError::Usage("latest.json が大きすぎます".into()));
+        return Err(CliError::Usage("latest.json is too large".into()));
     }
     Ok(serde_json::from_slice(&body)?)
 }
@@ -189,14 +185,14 @@ async fn download(client: &reqwest::Client, url: &str, dest: &Path) -> Result<()
         .error_for_status()
         .map_err(ClientError::Request)?;
     if response.content_length().is_some_and(|n| n > MAX_DOWNLOAD) {
-        return Err(CliError::Usage("ダウンロードが大きすぎます".into()));
+        return Err(CliError::Usage("the download is too large".into()));
     }
     let mut file = std::fs::File::create(dest).map_err(CliError::Io)?;
     let mut total: u64 = 0;
     while let Some(chunk) = response.chunk().await.map_err(ClientError::Request)? {
         total += chunk.len() as u64;
         if total > MAX_DOWNLOAD {
-            return Err(CliError::Usage("ダウンロードが大きすぎます".into()));
+            return Err(CliError::Usage("the download is too large".into()));
         }
         file.write_all(&chunk).map_err(CliError::Io)?;
     }
@@ -227,7 +223,7 @@ fn install_deb(path: &Path) -> Result<(), CliError> {
         Ok(())
     } else {
         Err(CliError::Io(std::io::Error::other(format!(
-            "apt-get install が失敗しました（{status}）"
+            "apt-get install failed ({status})"
         ))))
     }
 }

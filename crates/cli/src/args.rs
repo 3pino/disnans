@@ -5,15 +5,15 @@ use disnans_client_core::dev_ipc::{
     MIN_EVAL_TIMEOUT_MS,
 };
 
-/// disnans のコマンドラインクライアント。
+/// Command line client of Disnans.
 #[derive(Debug, Parser)]
 #[command(name = "disnans", version, about, arg_required_else_help = true)]
 pub struct Cli {
-    /// 開発・検証用の接続先。既定は Pinohub のサーバー。
+    /// The server to use, for development. Pinohub's server when omitted.
     #[arg(long, global = true, value_name = "URL")]
     pub server: Option<String>,
 
-    /// DISNANS_DEV=1 のサーバーで使う開発用ユーザー（保存はしない）。
+    /// The user, on a development server with PINO_DEV=1 (not saved).
     #[arg(long, global = true, value_name = "LOGIN_NAME", value_parser = dev_user)]
     pub dev_user: Option<String>,
 
@@ -23,59 +23,59 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
-    /// 接続先の確認。
+    /// Check which server is used.
     Config {
         #[command(subcommand)]
         action: ConfigAction,
     },
-    /// 自分のアカウント情報を表示する。
+    /// Show your account.
     Me(JsonOption),
-    /// メインチャットの履歴を表示する（古い順）。
+    /// Show the history of the main chat (oldest first).
     Messages(MessagesArgs),
-    /// 本文を検索する（新しい順。空白で区切った語をすべて含むもの）。
+    /// Search messages (newest first; those with all the words).
     Search(SearchArgs),
-    /// メインチャットへ投稿する。自動再送はしない。
+    /// Post to the main chat. Never resends by itself.
     Send(SendArgs),
-    /// メッセージにリアクションを付ける。成否が不明でも自動再送しない。
+    /// Add a reaction to a message. Never resends by itself.
     React(ReactArgs),
-    /// 自分が付けたリアクションを外す。成否が不明でも自動再送しない。
+    /// Remove your reaction. Never resends by itself.
     Unreact(ReactArgs),
-    /// メインチャットの新着・編集・削除を1行ずつ表示し続ける。
+    /// Keep printing new, edited and deleted messages of the main chat.
     Watch(JsonOption),
-    /// メインチャットを読み書きするターミナル画面（TUI）を開く。
+    /// Open the terminal screen (TUI) of the main chat.
     Tui,
-    /// プラグイン・テーマを配布・一覧・削除する。
+    /// Publish, list and remove plugins and themes.
     #[command(subcommand)]
     Plugin(PluginAction),
-    /// 共有フォルダのファイルを一覧・取得・送信・削除・移動・コピーする。
+    /// Work with the files of the shared folder.
     #[command(subcommand)]
     Files(FilesAction),
-    /// 新しいバージョンを確認し、あれば更新する（GitHub Releases）。
+    /// Check for a new version and install it (GitHub Releases).
     Update(UpdateArgs),
-    /// 起動中のデスクトップ版 Disnans を操作する（開発者向け）。
+    /// Control a running desktop app (for developers).
     #[command(subcommand)]
     Dev(DevAction),
 }
 
 #[derive(Debug, Subcommand)]
 pub enum DevAction {
-    /// Disnans の画面を PNG で保存する。
+    /// Save the app's screen as a PNG.
     Screenshot(ScreenshotArgs),
-    /// モバイルの表示を切り替える。
+    /// Switch the mobile layout.
     Mobile(MobileArgs),
-    /// CSS セレクターに一致する要素を読む。
+    /// Get the elements which match a CSS selector.
     Dom(DomArgs),
-    /// JavaScript を実行する。
+    /// Run JavaScript.
     Eval(EvalArgs),
 }
 
 #[derive(Debug, Args)]
 pub struct ScreenshotArgs {
-    /// 保存先。省略時は disnans-日時.png。
+    /// Where to save. disnans-<date and time>.png when omitted.
     #[arg(value_name = "PATH")]
     pub path: Option<std::path::PathBuf>,
 
-    /// JSON で出力する。
+    /// Print JSON.
     #[arg(long)]
     pub json: bool,
 }
@@ -88,10 +88,10 @@ pub enum Switch {
 
 #[derive(Debug, Args)]
 pub struct MobileArgs {
-    /// 省略時は今の状態を表示。
+    /// Shown when omitted.
     pub action: Option<Switch>,
 
-    /// JSON で出力する。
+    /// Print JSON.
     #[arg(long)]
     pub json: bool,
 }
@@ -99,70 +99,70 @@ pub struct MobileArgs {
 #[derive(Debug, Args)]
 #[command(group = clap::ArgGroup::new("mode"))]
 pub struct DomArgs {
-    /// CSS セレクター。
+    /// CSS selector.
     #[arg(value_name = "SELECTOR", value_parser = non_empty)]
     pub selector: String,
 
-    /// 一致するすべての要素を読む。
+    /// Get every element which matches.
     #[arg(long)]
     pub all: bool,
 
-    /// テキスト。
+    /// The text.
     #[arg(long, group = "mode")]
     pub text: bool,
 
-    /// innerHTML。
+    /// The innerHTML.
     #[arg(long, group = "mode")]
     pub inner: bool,
 
-    /// 属性の値。
+    /// The value of an attribute.
     #[arg(long, group = "mode", value_name = "NAME", value_parser = non_empty, allow_hyphen_values = true)]
     pub attr: Option<String>,
 
-    /// 計算後の CSS の値。
+    /// The computed value of a CSS property.
     #[arg(long, group = "mode", value_name = "PROP", value_parser = non_empty, allow_hyphen_values = true)]
     pub css: Option<String>,
 
-    /// 一致する数。
+    /// How many elements match.
     #[arg(long, group = "mode", conflicts_with_all = ["all", "max_depth", "max_bytes", "limit"])]
     pub count: bool,
 
-    /// 子孫をたどる深さの上限（0〜128）。
+    /// How deep to go into descendants (0 to 128).
     #[arg(long, value_name = "N", value_parser = depth_arg, conflicts_with_all = ["text", "attr", "css"])]
     pub max_depth: Option<usize>,
 
-    /// 出力の上限バイト（1〜2097152、既定 131072）。
+    /// The most bytes to print (1 to 2097152, default 131072).
     #[arg(long, value_name = "N", value_parser = max_bytes_arg)]
     pub max_bytes: Option<usize>,
 
-    /// 要素数の上限（1〜200、既定 20）。
+    /// The most elements to get (1 to 200, default 20).
     #[arg(long, value_name = "N", value_parser = limit_arg)]
     pub limit: Option<usize>,
 
-    /// JSON で出力する。
+    /// Print JSON.
     #[arg(long)]
     pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct EvalArgs {
-    /// JavaScript。- は標準入力。
+    /// JavaScript. - reads the input.
     #[arg(value_name = "CODE", value_parser = non_empty, allow_hyphen_values = true)]
     pub code: String,
 
-    /// 待つ時間ミリ秒（100〜30000）。
+    /// How long to wait in milliseconds (100 to 30000).
     #[arg(long, value_name = "N", default_value_t = DEFAULT_EVAL_TIMEOUT_MS,
           value_parser = clap::value_parser!(u64).range(MIN_EVAL_TIMEOUT_MS..=MAX_EVAL_TIMEOUT_MS))]
     pub timeout_ms: u64,
 
-    /// JSON で出力する。
+    /// Print JSON.
     #[arg(long)]
     pub json: bool,
 }
 
 fn non_empty(value: &str) -> Result<String, String> {
     if value.trim().is_empty() {
-        Err("空です".to_owned())
+        Err("empty".to_owned())
     } else {
         Ok(value.to_owned())
     }
@@ -199,7 +199,7 @@ fn bounded(value: &str, min: usize, max: usize) -> Result<usize, String> {
         .parse()
         .ok()
         .filter(|n| (min..=max).contains(n))
-        .ok_or_else(|| format!("{min}〜{max} の整数ではありません"))
+        .ok_or_else(|| format!("not an integer from {min} to {max}"))
 }
 
 fn depth_arg(value: &str) -> Result<usize, String> {
@@ -216,52 +216,52 @@ fn limit_arg(value: &str) -> Result<usize, String> {
 
 #[derive(Debug, Subcommand)]
 pub enum FilesAction {
-    /// フォルダの中身（ファイルならその項目）を表示する。
+    /// List a folder, or show the entry of a file.
     Ls(FilesLsArgs),
-    /// ファイルを取得する（`-` なら標準出力）。
+    /// Get a file (`-` writes it to stdout).
     Get(FilesGetArgs),
-    /// ローカルのファイルを送る（既存は `--force` で上書き）。
+    /// Send a local file (`--force` overwrites).
     Put(FilesPutArgs),
-    /// 削除する（フォルダは `-r` が必要）。
+    /// Remove (a folder needs `-r`).
     Rm(FilesRmArgs),
-    /// 移動・名前の変更（TO は新しいパスそのもの）。
+    /// Move or rename (TO is the new path itself).
     Mv(FilesMoveArgs),
-    /// コピー（TO は新しいパスそのもの。添付からのコピーも可）。
+    /// Copy (TO is the new path itself; attachments can be copied too).
     Cp(FilesMoveArgs),
-    /// フォルダを作る（親は必要）。
+    /// Create a folder (its parent must exist).
     Mkdir(FilesMkdirArgs),
 }
 
 #[derive(Debug, Args)]
 pub struct FilesLsArgs {
-    /// 共有フォルダからの相対パス。省略すると直下。
+    /// Path in the shared folder. The top when omitted.
     pub path: Option<String>,
-    /// 結果を JSON で標準出力へ書く。
+    /// Print JSON.
     #[arg(long)]
     pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct FilesGetArgs {
-    /// 取得するファイルのパス。
+    /// Path of the file to get.
     pub path: String,
-    /// 保存先（省略するとカレントに同じ名前で。フォルダならその中に。`-` は標準出力）。
+    /// Where to save; a folder gets the file inside, `-` is stdout. The same name here when omitted.
     pub dest: Option<String>,
-    /// 既存のローカルファイルを上書きする。
+    /// Overwrite an existing local file.
     #[arg(long)]
     pub force: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct FilesPutArgs {
-    /// 送るローカルのファイル。
+    /// Local file to send.
     pub local: std::path::PathBuf,
-    /// 共有フォルダ内のパス（省略すると直下に同じ名前で。フォルダならその中に）。
+    /// Path in the shared folder; a folder gets the file inside. The same name at the top when omitted.
     pub path: Option<String>,
-    /// 既存のファイルを上書きする。
+    /// Overwrite an existing file.
     #[arg(long)]
     pub force: bool,
-    /// 結果を JSON で標準出力へ書く。
+    /// Print JSON.
     #[arg(long)]
     pub json: bool,
 }
@@ -269,10 +269,10 @@ pub struct FilesPutArgs {
 #[derive(Debug, Args)]
 pub struct FilesRmArgs {
     pub path: String,
-    /// フォルダを中身ごと消す。
+    /// Remove a folder with its contents.
     #[arg(short = 'r', long)]
     pub recursive: bool,
-    /// 結果を JSON で標準出力へ書く。
+    /// Print JSON.
     #[arg(long)]
     pub json: bool,
 }
@@ -281,10 +281,10 @@ pub struct FilesRmArgs {
 pub struct FilesMoveArgs {
     pub from: String,
     pub to: String,
-    /// 同名のファイルがあれば上書きする（フォルダへの上書きはサーバーが拒否）。
+    /// Overwrite a file of the same name (the server refuses to overwrite a folder).
     #[arg(long)]
     pub force: bool,
-    /// 結果を JSON で標準出力へ書く。
+    /// Print JSON.
     #[arg(long)]
     pub json: bool,
 }
@@ -292,100 +292,100 @@ pub struct FilesMoveArgs {
 #[derive(Debug, Args)]
 pub struct FilesMkdirArgs {
     pub path: String,
-    /// 結果を JSON で標準出力へ書く。
+    /// Print JSON.
     #[arg(long)]
     pub json: bool,
 }
 
 #[derive(Debug, Subcommand)]
 pub enum PluginAction {
-    /// ディレクトリのプラグインを配布（同じ id なら更新）する。
+    /// Publish the plugin of a directory (updates the same id).
     Publish(PluginPublishArgs),
-    /// 開発中（開発用フォルダ）と配布済みのプラグイン・テーマの一覧。
+    /// List plugins and themes, both in the dev folder and published.
     List(PluginListArgs),
-    /// プラグイン・テーマを削除する。
+    /// Remove a plugin or theme.
     Remove(PluginRemoveArgs),
-    /// 開発用フォルダ（GUI の設定と同じ、このデバイスの `pluginsDevDir`）を表示・設定する。
+    /// Show or set the dev folder (`pluginsDevDir` of this device, as in the GUI settings).
     Devdir(PluginDevdirArgs),
 }
 
 #[derive(Debug, Args)]
 pub struct PluginListArgs {
-    /// 結果を JSON で標準出力へ書く。
+    /// Print JSON.
     #[arg(long)]
     pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct PluginPublishArgs {
-    /// 配布するプラグインの id（開発用フォルダ内の manifest.json の id で探す）。
+    /// Id of the plugin, as in its manifest.json in the dev folder.
     #[arg(required_unless_present = "dir", conflicts_with = "dir")]
     pub id: Option<String>,
 
-    /// id の代わりに、manifest.json などがあるディレクトリを直接指定する。
+    /// The directory with manifest.json, instead of an id.
     #[arg(long, value_name = "PATH")]
     pub dir: Option<std::path::PathBuf>,
 
-    /// 自分だけのものとして配布する。
+    /// Publish for yourself only.
     #[arg(long, conflicts_with = "public")]
     pub private: bool,
 
-    /// みんなに配布する。`--private` も指定しなければ、既存の公開状態を保つ（新規は public）。
+    /// Publish for everyone. Without this or --private, the current visibility is kept (new: public).
     #[arg(long)]
     pub public: bool,
 
-    /// manifest の id / version を表示するだけで、配布しない。
+    /// Only show what would be published.
     #[arg(long)]
     pub dry_run: bool,
 
-    /// 結果を JSON で標準出力へ書く。
+    /// Print JSON.
     #[arg(long)]
     pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct PluginDevdirArgs {
-    /// 設定するフォルダ（絶対パスに直して保存する。存在しなければ終了 2）。省略すると今の値を表示する。
+    /// The folder to set (saved as an absolute path). The current one is shown when omitted.
     #[arg(value_name = "PATH", conflicts_with = "clear")]
     pub path: Option<std::path::PathBuf>,
 
-    /// 未設定に戻す。
+    /// Unset the folder.
     #[arg(long)]
     pub clear: bool,
 
-    /// 結果を JSON で標準出力へ書く。
+    /// Print JSON.
     #[arg(long)]
     pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct PluginRemoveArgs {
-    /// 削除するプラグイン・テーマの id。
+    /// Id of the plugin or theme to remove.
     pub id: String,
 
-    /// 結果を JSON で標準出力へ書く。
+    /// Print JSON.
     #[arg(long)]
     pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct UpdateArgs {
-    /// 確認だけして、インストールしない。
+    /// Only check, do not install.
     #[arg(long)]
     pub check: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct ReactArgs {
-    /// 対象のメッセージ ID。
+    /// Id of the message.
     #[arg(value_name = "MESSAGE_ID")]
     pub message_id: String,
 
-    /// 絵文字（例: 👍）。
+    /// Emoji (e.g. 👍).
     #[arg(value_name = "EMOJI", value_parser = emoji_arg)]
     pub emoji: String,
 
-    /// 結果を JSON で標準出力へ書く。
+    /// Print JSON.
     #[arg(long)]
     pub json: bool,
 }
@@ -393,14 +393,14 @@ pub struct ReactArgs {
 /// 空・制御文字・長すぎるものは接続前に断る（細かい判定はサーバーが行う）。
 fn emoji_arg(value: &str) -> Result<String, String> {
     if value.trim().is_empty() || value.len() > 64 || value.chars().any(char::is_control) {
-        return Err("絵文字は 64 バイト以内で、空や制御文字を含めないでください".into());
+        return Err("an emoji is 1 to 64 bytes, without control characters".into());
     }
     Ok(value.to_owned())
 }
 
 #[derive(Debug, Args)]
 pub struct SendArgs {
-    /// 投稿する本文。引数はプロセス一覧やシェル履歴に残るため、機密や長文・複数行は `--stdin` を使う。
+    /// The text to post. It stays in the process list and shell history: use --stdin for secrets or long text.
     #[arg(
         value_name = "TEXT",
         conflicts_with = "stdin",
@@ -408,70 +408,70 @@ pub struct SendArgs {
     )]
     pub text: Option<String>,
 
-    /// 添付するファイル（繰り返せる）。先にアップロードし、投稿に添付する（本文が空でもよい）。
+    /// A file to attach (repeatable). Uploaded first; the text may be empty.
     #[arg(long, value_name = "FILE")]
     pub attach: Vec<std::path::PathBuf>,
 
-    /// 標準入力を EOF まで読んで本文にする。
+    /// Read the text from stdin until its end.
     #[arg(long)]
     pub stdin: bool,
 
-    /// 通知を送らずに投稿する。
+    /// Post without notifying.
     #[arg(long)]
     pub silent: bool,
 
-    /// 返信先のメッセージ ID（メインチャットのメッセージ）。
+    /// Id of the message to reply to.
     #[arg(long, value_name = "MESSAGE_ID")]
     pub reply_to: Option<String>,
 
-    /// 確認済みの message_id と client_id を JSON で標準出力へ書く。
+    /// Print message_id and client_id as JSON.
     #[arg(long)]
     pub json: bool,
 }
 
 #[derive(Debug, Subcommand)]
 pub enum ConfigAction {
-    /// 使う接続先を表示する。
+    /// Show the server in use.
     Show(JsonOption),
 }
 
 #[derive(Debug, Args)]
 pub struct JsonOption {
-    /// 機械処理向けに JSON を1値だけ標準出力へ書く。
+    /// Print JSON.
     #[arg(long)]
     pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct MessagesArgs {
-    /// 読む件数（1〜200、既定50）。
+    /// How many to read (1 to 200).
     #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=200))]
     pub limit: u32,
 
-    /// 指定した ID より古いメッセージを読む。
+    /// Read the messages older than this id.
     #[arg(long, value_name = "MESSAGE_ID", value_parser = nonempty)]
     pub before: Option<String>,
 
-    /// 機械処理向けに Message の配列を JSON で書く。
+    /// Print JSON.
     #[arg(long)]
     pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct SearchArgs {
-    /// 探す語（空白で区切った語をすべて含むもの。大文字小文字は区別しない。200 文字まで）。
+    /// Words to find, all of them, ignoring case (up to 200 characters).
     #[arg(value_name = "QUERY", required = true, num_args = 1.., value_parser = nonempty_query)]
     pub query: Vec<String>,
 
-    /// 読む件数（1〜200、既定50）。
+    /// How many to read (1 to 200).
     #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=200))]
     pub limit: u32,
 
-    /// 指定した ID より古い結果を探す（前回の最後の ID を渡して続きを読む）。
+    /// Find older results: give the last id of the previous ones.
     #[arg(long, value_name = "MESSAGE_ID", value_parser = nonempty)]
     pub before: Option<String>,
 
-    /// 機械処理向けに Message の配列を JSON で書く。
+    /// Print JSON.
     #[arg(long)]
     pub json: bool,
 }
@@ -488,7 +488,7 @@ pub const SEARCH_QUERY_MAX: usize = 200;
 
 fn nonempty_query(value: &str) -> Result<String, String> {
     if value.trim().is_empty() {
-        Err("検索語は空にできません".to_owned())
+        Err("the search query is empty".to_owned())
     } else {
         Ok(value.to_owned())
     }
@@ -496,7 +496,7 @@ fn nonempty_query(value: &str) -> Result<String, String> {
 
 fn dev_user(value: &str) -> Result<String, String> {
     if value.trim().is_empty() || value.chars().any(char::is_control) {
-        Err("開発用ユーザーには空文字や制御文字を使用できません".to_owned())
+        Err("the dev user is empty or has control characters".to_owned())
     } else {
         Ok(value.to_owned())
     }
@@ -504,7 +504,7 @@ fn dev_user(value: &str) -> Result<String, String> {
 
 fn nonempty(value: &str) -> Result<String, String> {
     if value.trim().is_empty() {
-        Err("メッセージ ID は空にできません".to_owned())
+        Err("the message id is empty".to_owned())
     } else {
         Ok(value.to_owned())
     }

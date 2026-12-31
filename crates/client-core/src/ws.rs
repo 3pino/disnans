@@ -71,7 +71,7 @@ const COMMAND_QUEUE: usize = 64;
 /// Upper bound on a single frame write. A write that takes longer means the socket is stuck.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Why a connection was replaced after it left a send and then a ping unanswered
-const NO_ANSWER: &str = "応答がありません";
+const NO_ANSWER: &str = "no answer";
 const NOT_CONNECTED: &str = "未接続のため送信できませんでした";
 const DUPLICATE_ID: &str = "同じ client_id の送信が確認待ちのため送信しませんでした";
 const NO_DEDUP: &str = "サーバーが重複を判定しないため再送しませんでした";
@@ -125,12 +125,12 @@ pub enum WsError {
 impl fmt::Display for WsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidUrl(e) => write!(f, "サーバーURLが不正です: {e}"),
-            Self::Connect(e) => write!(f, "サーバーに接続できません: {e}"),
-            Self::Http { status } => write!(f, "WebSocket の接続が拒否されました（HTTP {status}）"),
-            Self::Timeout => write!(f, "接続または応答がタイムアウトしました"),
-            Self::Protocol(e) => write!(f, "WebSocket の応答が不正です: {e}"),
-            Self::InvalidDevUser => write!(f, "開発用ユーザーIDが不正です"),
+            Self::InvalidUrl(e) => write!(f, "invalid server URL: {e}"),
+            Self::Connect(e) => write!(f, "cannot connect to the server: {e}"),
+            Self::Http { status } => write!(f, "the server refused to connect (HTTP {status})"),
+            Self::Timeout => write!(f, "the connection timed out"),
+            Self::Protocol(e) => write!(f, "invalid answer from the server: {e}"),
+            Self::InvalidDevUser => write!(f, "invalid development user"),
         }
     }
 }
@@ -567,10 +567,10 @@ impl ChatConnection {
                     }
                     Err(err) => err.to_string(),
                 },
-                Some(Ok(WsMessage::Close(_))) => "サーバーが接続を閉じました".to_owned(),
+                Some(Ok(WsMessage::Close(_))) => "the server closed the connection".to_owned(),
                 Some(Ok(_)) => continue,
                 Some(Err(err)) => err.to_string(),
-                None => "接続が閉じられました".to_owned(),
+                None => "connection closed".to_owned(),
             };
             return Err(self.disconnected(reason));
         }
@@ -634,17 +634,13 @@ async fn wait_for_hello(
     loop {
         match socket.next().await {
             None => {
-                return Err(WsError::Protocol("hello の前に接続が閉じられました".into()));
+                return Err(WsError::Protocol("closed before hello".into()));
             }
             Some(Err(err)) => {
-                return Err(WsError::Protocol(format!(
-                    "hello の前に接続が失敗しました: {err}"
-                )));
+                return Err(WsError::Protocol(format!("failed before hello: {err}")));
             }
             Some(Ok(WsMessage::Close(_))) => {
-                return Err(WsError::Protocol(
-                    "hello の前にサーバーが接続を閉じました".into(),
-                ));
+                return Err(WsError::Protocol("the server closed before hello".into()));
             }
             Some(Ok(WsMessage::Text(text))) => {
                 if let Ok(ServerEvent::Hello { me, users }) =
@@ -655,9 +651,10 @@ async fn wait_for_hello(
                 }
             }
             Some(Ok(WsMessage::Ping(_))) => {
-                socket.flush().await.map_err(|err| {
-                    WsError::Protocol(format!("hello の前に接続が失敗しました: {err}"))
-                })?;
+                socket
+                    .flush()
+                    .await
+                    .map_err(|err| WsError::Protocol(format!("failed before hello: {err}")))?;
             }
             Some(Ok(_)) => {}
         }

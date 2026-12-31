@@ -294,7 +294,7 @@ async fn dev_talks_to_the_running_app_without_a_server() {
     let hidden = run_dev(client.path(), &["dev", "screenshot"], "").await;
     assert_eq!(hidden.status.code(), Some(1));
     assert!(hidden.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&hidden.stderr).contains("表示されていません"));
+    assert!(String::from_utf8_lossy(&hidden.stderr).contains("the window is hidden"));
     server.close().await;
 }
 
@@ -324,7 +324,7 @@ async fn dev_without_a_running_app_exits_3() {
     let output = run_dev(client.path(), &["dev", "mobile"], "").await;
     assert_eq!(output.status.code(), Some(3));
     assert!(output.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("起動していません"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Disnans is not running"));
 }
 
 #[test]
@@ -707,7 +707,7 @@ async fn search_returns_newest_first_with_paging_and_checks_the_query_before_con
     );
     let human = run(vec!["search", "zzzz"]).await;
     assert!(human.status.success());
-    assert!(String::from_utf8_lossy(&human.stdout).contains("一致するメッセージはありません"));
+    assert!(String::from_utf8_lossy(&human.stdout).contains("no matching messages"));
     // 空・長すぎは接続前に 2
     assert_eq!(run(vec!["search", " "]).await.status.code(), Some(2));
     let long = "a".repeat(201);
