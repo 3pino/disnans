@@ -3,13 +3,11 @@ import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
 import { DEFAULT_ENTER_KEYS, type EnterAction, type EnterCombo, type EnterKeyPrefs } from '../enterKeys';
 import type { HotkeyOverrides } from '../commands.svelte';
 import { setSlashAlias, type SlashAliases } from '../slashAlias';
-import { migrateComposerMenu, type ComposerMenuPrefs } from '../composerMenu';
+import { savedOrFirstComposerMenu, type ComposerMenuPrefs } from '../composerMenu';
 import { DEFAULT_CALL_SETTINGS, type CallSettingsData } from '../call/pure';
 import {
   CALL_USER_KEYS,
-  USER_KEYS,
   fillUserDefaults,
-  legacyUserValues,
   reportSettingsError,
   type PrefsResult,
   type Raw,
@@ -38,19 +36,18 @@ function loadCache(): { raw?: Raw; view?: Raw } {
   }
 }
 
-/** composerMenu を新しい版へ移す（移した値を返す。保存は呼び出し側）。他の項目はそのまま */
-function migrateRaw(v: Raw): { value: Raw; changed: boolean } {
-  const m = migrateComposerMenu(v.composerMenu);
-  return { value: { ...v, composerMenu: m.value }, changed: m.changed };
+/** raw with the first composerMenu when the user has none (saving it is up to the caller) */
+function withComposerMenu(v: Raw): { value: Raw; created: boolean } {
+  const menu = savedOrFirstComposerMenu(v.composerMenu);
+  return { value: { ...v, composerMenu: menu.value }, created: menu.created };
 }
 
-/** 起動直後の raw と view: キャッシュ → 以前のデバイスの値の順に、無いものは既定で埋める（正規化はしない） */
+/** 起動直後の raw と view: キャッシュに無いものは既定で埋める（正規化はしない） */
 function bootValues(): { raw: Raw; view: Raw } {
-  const legacy = legacyUserValues((key) => getItem(key));
   const cached = loadCache();
   return {
-    raw: migrateRaw({ ...legacy, ...(cached.raw ?? {}) }).value,
-    view: fillUserDefaults({ ...legacy, ...(cached.view ?? cached.raw ?? {}) }),
+    raw: withComposerMenu(cached.raw ?? {}).value,
+    view: fillUserDefaults(cached.view ?? cached.raw ?? {}),
   };
 }
 
@@ -129,10 +126,7 @@ export class Prefs {
     return () => this.listeners.delete(fn);
   }
 
-  /**
-   * サーバーから読み直す（ウィンドウに戻ったとき）。接続を始める前・保存の途中・最短 REFRESH_MIN_MS の間隔の内は何もしない。
-   * 以前の値の取り込みはしない（load の仕事）。
-   */
+  /** サーバーから読み直す（ウィンドウに戻ったとき）。接続を始める前・保存の途中・最短 REFRESH_MIN_MS の間隔の内は何もしない */
   async refresh(): Promise<void> {
     if (!this.started || this.saving !== 0 || !this.gate.allow()) return;
     try {
@@ -148,11 +142,6 @@ export class Prefs {
       const v = await api.prefs();
       if (this.saving !== 0) return;
       this.apply(v);
-      // サーバーに無い項目だけ、以前のデバイスの値を一度取り込む（既にある値は上書きしない）
-      const legacy = legacyUserValues((key) => getItem(key));
-      const missing: Raw = {};
-      for (const k of USER_KEYS) if (!(k in this.raw) && k in legacy) missing[k] = legacy[k];
-      if (Object.keys(missing).length > 0) void this.merge(missing);
     } catch (e) {
       console.warn('could not read the settings', errorForLog(e));
     }
@@ -161,11 +150,10 @@ export class Prefs {
   private apply(v: PrefsResult): void {
     if (!isObject(v.raw) || !isObject(v.view)) return;
     this.loaded = true;
-    const m = migrateRaw(v.raw);
+    const m = withComposerMenu(v.raw);
     // 足りない項目だけ既定で埋める（値の型は直さない。直すのは Rust の正規化）
     this.set(m.value, fillUserDefaults(v.view));
-    // 古い版の保存値を移したときは、サーバーにも書き直す（一度きり。移したあとの値は版の印を持つ）
-    if (m.changed && this.saving === 0) void this.merge({ composerMenu: m.value.composerMenu });
+    if (m.created && this.saving === 0) void this.merge({ composerMenu: m.value.composerMenu });
   }
 
   private set(raw: Raw, view: Raw): void {

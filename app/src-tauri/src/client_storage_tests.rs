@@ -126,11 +126,6 @@ fn bridge_commands_roundtrip_in_isolated_process() {
         "child ran no test or reported an unexpected count; stdout={stdout_text} stderr={stderr_text}"
     );
 
-    let expected_config = br#"{"schema_version":2,"server_url":"https://future"}"#;
-    assert_eq!(
-        fs::read(config.join("config.json")).unwrap(),
-        expected_config
-    );
     assert!(draft_json_files(&data).iter().any(|path| {
         fs::read(path).is_ok_and(|bytes| bytes == br#"{"schema_version":2,"body":"future"}"#)
     }));
@@ -154,32 +149,13 @@ fn isolated_bridge_child() {
     }
 
     tauri::async_runtime::block_on(async {
-        let config_path = PathBuf::from(
-            std::env::var_os("DISNANS_CLIENT_CONFIG_DIR").expect("isolated config path"),
-        )
-        .join("config.json");
         let data_dir =
             PathBuf::from(std::env::var_os("DISNANS_CLIENT_DATA_DIR").expect("isolated data path"));
         let core_draft_key = core_draft_key();
         let core_cleared_draft_key = core_cleared_draft_key();
 
-        // Reading absent config/draft and importing an absent legacy value are read-only with
-        // respect to value files: no config or draft record is created.
-        assert_eq!(
-            client_storage_read(server_key()).await.unwrap(),
-            StorageState::Missing
-        );
-        assert!(!config_path.exists());
-        assert_eq!(
-            client_storage_import(ImportArgs {
-                key: server_key(),
-                value: ImportValue::Missing,
-            })
-            .await
-            .unwrap(),
-            StorageState::Missing
-        );
-        assert!(!config_path.exists());
+        // Reading an absent draft and importing an absent legacy value are read-only with
+        // respect to value files: no draft record is created.
         assert_eq!(
             client_storage_read(draft_key()).await.unwrap(),
             StorageState::Missing
@@ -219,38 +195,6 @@ fn isolated_bridge_child() {
                 .load_draft_state(&core_cleared_draft_key)
                 .unwrap(),
             StoredValue::Cleared
-        );
-
-        // The server address is read only (it comes from pinohub): neither an import nor a write
-        // changes what an earlier version saved.
-        assert_eq!(
-            client_storage_import(ImportArgs {
-                key: server_key(),
-                value: ImportValue::Value(SERVER_URL.into()),
-            })
-            .await
-            .unwrap(),
-            StorageState::Missing
-        );
-        assert!(!config_path.exists());
-        fs::write(
-            &config_path,
-            format!(r#"{{"schema_version":1,"server_url":"{SERVER_URL}"}}"#),
-        )
-        .expect("what an earlier version saved");
-        for value in [serde_json::Value::Null, json!("https://other.example")] {
-            assert!(
-                client_storage_write(WriteArgs {
-                    key: server_key(),
-                    value,
-                })
-                .await
-                .is_err()
-            );
-        }
-        assert_eq!(
-            client_storage_read(server_key()).await.unwrap(),
-            StorageState::Value(SERVER_URL.into())
         );
 
         // Import a legacy draft, then verify the core store reads the same data.
@@ -317,7 +261,7 @@ fn isolated_bridge_child() {
         );
 
         // A damaged draft record and an unknown future schema must fail closed on reads, writes,
-        // and imports without replacing the bytes. Repeat for config, which also holds tombstones.
+        // and imports without replacing the bytes.
         let draft_path = draft_json_files(&data_dir)
             .into_iter()
             .find(|path| {
@@ -335,17 +279,6 @@ fn isolated_bridge_child() {
             ],
             draft_key(),
             "overwrite attempt",
-        )
-        .await;
-
-        verify_corrupt_and_future_are_preserved(
-            &config_path,
-            [
-                b"not json".as_slice(),
-                br#"{"schema_version":2,"server_url":"https://future"}"#,
-            ],
-            server_key(),
-            SERVER_URL,
         )
         .await;
     });
@@ -381,10 +314,6 @@ async fn verify_corrupt_and_future_are_preserved(
         );
         assert_eq!(fs::read(path).unwrap(), original);
     }
-}
-
-fn server_key() -> StorageKey {
-    serde_json::from_value(json!({ "kind": "server" })).unwrap()
 }
 
 fn draft_key() -> StorageKey {

@@ -38,7 +38,7 @@
 - 置き場所と通信: `lib/transport/shared.ts`（`/api/shared`・`/api/shared-trash`・`/api/shared-size`）、`lib/sharedPath.ts`（パスの URL・親・名前）、`lib/sharedUrls.ts`（項目の読む URL。プラグインの `files.url` も使う）
 - 本文のファイルリンク・添付の一覧の写し: `lib/stores/sharedIndex.svelte.ts`（`lib/stores/dirIndex.svelte.ts` の `DirIndex` を使う）。`files.changed`・再接続で読み直すとき、読めていた中身は読み終わるまで見せたままにする（捨てると、画像の埋め込みが縮んで一覧の位置がずれる）。接続先が変わったときのみ捨てる。本文の `[[名前]]`（`/` なし）は `attachments/名前` として引く（`linkPath`）
 - プラグインへの口: `lib/plugins/files.ts`（`this.files`）、`lib/plugins/sharedPicker.ts` と `components/SharedPicker.svelte`（ファイルの選択）、`lib/linkOpener.svelte.ts`（本文のリンクを開く口）、`lib/dropFiles.ts`（OS からのドロップ）、`lib/sharedDrag.ts`（ドラッグの印の値）
-- 移行: `lib/legacyExplorer.ts` は旧内蔵エクスプローラーの設定を読み替え、`lib/legacyNavIds.ts` は `app:open-files` を `plugin-nav:fixplor:files` に読み替える。`@3pino/explorer-kit` に依存するのは Fixplor 側。
+- 移行: `lib/legacyExplorer.ts` は旧内蔵エクスプローラーの表示をプラグインの `legacyData` に出し、`lib/legacyNavIds.ts` は `app:open-files` を `plugin-nav:fixplor:files` に読み替える。`@3pino/explorer-kit` に依存するのは Fixplor 側。
 
 ## 土台（@3pino/app-kit-web）と本体の画面の状態
 

@@ -104,12 +104,9 @@ pub struct Def {
 pub const ORIENTATION_OPTIONS: &[&str] = &["auto", "sensor", "media", "portrait"];
 pub const DEVICE_KIND_OPTIONS: &[&str] = &["smartphone", "tablet", "laptop", "monitor"];
 pub const THEME_OPTIONS: &[&str] = &["system", "light", "dark"];
-/// 通話に参加したときの状態: なし（既定）・ミュート（マイクを止める）・スピーカーミュート（相手の音も止める）。
-/// 古い真偽値の `joinMuted` は、`joinMode` が無いときだけ読み替える（`join_mode_from_legacy`）
+/// The state on joining a call: none (default), mic (the microphone is muted), speaker (the others are muted too)
 pub const JOIN_MODE_KEY: &str = "joinMode";
 pub const JOIN_MODE_OPTIONS: &[&str] = &["none", "mic", "speaker"];
-/// 古い真偽値の参加時のミュート（読み替えの元。残す。消さない）
-const JOIN_MUTED_LEGACY_KEY: &str = "joinMuted";
 /// Enter キーの動作（`enterKeys.ts` の ACTIONS）と組み合わせ
 const ENTER_ACTIONS: &[&str] = &["send", "newline", "none"];
 const ENTER_COMBOS: &[&str] = &["enter", "shift", "ctrl", "alt"];
@@ -650,21 +647,10 @@ pub fn normalize_user_prefs(raw: &Value) -> Value {
         _ => Map::new(),
     };
     for def in user_definitions() {
-        let value = match (def.key, raw.get(def.key)) {
-            // 古い版の保存（joinMuted の真偽値）から読み替える。joinMode が無い・null のときだけ（選び直したあとは、その値を使う）
-            (JOIN_MODE_KEY, None | Some(Value::Null)) => join_mode_from_legacy(raw),
-            _ => normalize_value(def, raw.get(def.key)),
-        };
+        let value = normalize_value(def, raw.get(def.key));
         out.insert(def.key.to_owned(), value);
     }
     Value::Object(out)
-}
-
-/// 古い `joinMuted`（真偽値）からの読み替え: true は「ミュート」、それ以外（false・無い・型が違う）は「なし」。
-/// 読むだけで、元の `joinMuted` は消さない（保存のオブジェクトに残す）
-pub fn join_mode_from_legacy(raw: &Value) -> Value {
-    let muted = raw.get(JOIN_MUTED_LEGACY_KEY) == Some(&Value::Bool(true));
-    Value::String(if muted { "mic" } else { "none" }.to_owned())
 }
 
 #[cfg(test)]
@@ -945,10 +931,6 @@ mod tests {
                 nullable: false,
             }
         );
-        assert!(
-            DEFINITIONS.iter().all(|x| x.key != "joinMuted"),
-            "joinMuted is replaced"
-        );
     }
 
     #[test]
@@ -960,54 +942,16 @@ mod tests {
     }
 
     #[test]
-    fn old_join_muted_true_reads_as_mic() {
-        let out = normalize_user_prefs(&json!({"joinMuted": true}));
-        assert_eq!(out["joinMode"], "mic");
-    }
-
-    #[test]
-    fn old_join_muted_false_or_absent_reads_as_none() {
+    fn a_missing_or_unknown_join_mode_is_none() {
         for raw in [
-            json!({"joinMuted": false}),
             json!({}),
-            json!({"joinMuted": "yes"}),
-            json!({"joinMuted": 1}),
-            json!({"joinMuted": null}),
-        ] {
-            let out = normalize_user_prefs(&raw);
-            assert_eq!(out["joinMode"], "none", "input {raw}");
-        }
-    }
-
-    #[test]
-    fn a_saved_join_mode_wins_over_the_old_boolean() {
-        let out = normalize_user_prefs(&json!({"joinMuted": true, "joinMode": "speaker"}));
-        assert_eq!(out["joinMode"], "speaker");
-        let out = normalize_user_prefs(&json!({"joinMuted": true, "joinMode": "none"}));
-        assert_eq!(
-            out["joinMode"], "none",
-            "choosing none after an old true stays none"
-        );
-    }
-
-    #[test]
-    fn unknown_join_mode_is_none_not_the_old_boolean() {
-        // 知らない値は安全な側（ミュートなし）。古い真偽値があっても、選ばれた値が優先されて既定に戻る
-        for raw in [
+            json!({"joinMode": null}),
             json!({"joinMode": "loud"}),
-            json!({"joinMode": true, "joinMuted": true}),
-            json!({"joinMode": 1, "joinMuted": true}),
+            json!({"joinMode": true}),
         ] {
             let out = normalize_user_prefs(&raw);
             assert_eq!(out["joinMode"], "none", "input {raw}");
         }
-    }
-
-    #[test]
-    fn migration_keeps_the_old_boolean_in_the_object() {
-        // 読み替えても消さない（保存の元のオブジェクトに残る）
-        let out = normalize_user_prefs(&json!({"joinMuted": true}));
-        assert_eq!(out["joinMuted"], true);
     }
 
     #[test]

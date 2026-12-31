@@ -61,7 +61,6 @@ pub fn window_state_path(identifier: &str) -> Option<std::path::PathBuf> {
     deny_unknown_fields
 )]
 pub enum StorageKey {
-    Server,
     Draft {
         server_url: String,
         user_id: String,
@@ -70,28 +69,23 @@ pub enum StorageKey {
 }
 
 impl StorageKey {
-    fn validate(self) -> Result<ValidatedKey, String> {
-        match self {
-            Self::Server => Ok(ValidatedKey::Server),
-            Self::Draft {
-                server_url,
-                user_id,
-                place,
-            } => {
-                let server = ServerUrl::parse(&server_url).map_err(|e| e.to_string())?;
-                validate_identifier(&user_id, "userId")?;
-                // place は "main" だけ（旧スレッドの下書きは読まない）
-                if place != "main" {
-                    return Err("place must be 'main'".into());
-                }
-                let place = DraftPlace::Main;
-                Ok(ValidatedKey::Draft(DraftKey {
-                    server,
-                    user_id,
-                    place,
-                }))
-            }
+    fn validate(self) -> Result<DraftKey, String> {
+        let Self::Draft {
+            server_url,
+            user_id,
+            place,
+        } = self;
+        let server = ServerUrl::parse(&server_url).map_err(|e| e.to_string())?;
+        validate_identifier(&user_id, "userId")?;
+        // Only "main" (drafts of the removed threads are not read)
+        if place != "main" {
+            return Err("place must be 'main'".into());
         }
+        Ok(DraftKey {
+            server,
+            user_id,
+            place: DraftPlace::Main,
+        })
     }
 }
 
@@ -103,11 +97,6 @@ fn validate_identifier(value: &str, field: &str) -> Result<(), String> {
             "{field} must be a non-empty identifier of at most 256 bytes"
         ))
     }
-}
-
-enum ValidatedKey {
-    Server,
-    Draft(DraftKey),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -193,7 +182,7 @@ pub async fn client_storage_read(key: StorageKey) -> Result<StorageState, String
     tauri::async_runtime::spawn_blocking(move || {
         let key = key.validate()?;
         let store = open_store().map_err(store_error)?;
-        read_state(&store, key)
+        read_state(&store, &key)
     })
     .await
     .map_err(|e| format!("storage task failed: {e}"))?
@@ -201,31 +190,21 @@ pub async fn client_storage_read(key: StorageKey) -> Result<StorageState, String
 
 /// Missing `value` is a no-op; null imports a tombstone; string imports only if no shared
 /// draft (including an existing tombstone) is present. Returns authoritative state.
-/// The server address is read only: it comes from pinohub, and what an earlier version saved
-/// is kept for going back to that version.
 #[tauri::command]
 pub async fn client_storage_import(args: ImportArgs) -> Result<StorageState, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let key = args.key.validate()?;
         let store = open_store().map_err(store_error)?;
-        match (key, args.value) {
-            (key, ImportValue::Missing) | (key @ ValidatedKey::Server, _) => {
-                read_state(&store, key)
-            }
-            (ValidatedKey::Draft(key), ImportValue::Value(value)) => {
-                store
-                    .import_draft_if_missing(&key, &value)
-                    .map_err(store_error)?;
-                read_state(&store, ValidatedKey::Draft(key))
-            }
-            (ValidatedKey::Draft(key), ImportValue::Cleared) => {
-                // Empty legacy draft content is a core-supported tombstone import.
-                store
-                    .import_draft_if_missing(&key, "")
-                    .map_err(store_error)?;
-                read_state(&store, ValidatedKey::Draft(key))
-            }
-        }
+        let value = match args.value {
+            ImportValue::Missing => return read_state(&store, &key),
+            ImportValue::Value(value) => value,
+            // Empty legacy draft content is a core-supported tombstone import.
+            ImportValue::Cleared => String::new(),
+        };
+        store
+            .import_draft_if_missing(&key, &value)
+            .map_err(store_error)?;
+        read_state(&store, &key)
     })
     .await
     .map_err(|e| format!("storage task failed: {e}"))?
@@ -236,36 +215,22 @@ pub async fn client_storage_write(args: WriteArgs) -> Result<StorageState, Strin
     tauri::async_runtime::spawn_blocking(move || {
         let key = args.key.validate()?;
         let store = open_store().map_err(store_error)?;
-        match (key, args.value) {
-            (ValidatedKey::Server, _) => Err("the server address is read only".into()),
-            (ValidatedKey::Draft(key), JsonValue::String(value)) => {
-                store.save_draft(&key, Some(&value)).map_err(store_error)?;
-                read_state(&store, ValidatedKey::Draft(key))
-            }
-            (ValidatedKey::Draft(key), JsonValue::Null) => {
-                store.save_draft(&key, None).map_err(store_error)?;
-                read_state(&store, ValidatedKey::Draft(key))
-            }
-            (_, _) => Err("value must be a string or null".into()),
-        }
+        let value = match args.value {
+            JsonValue::String(value) => Some(value),
+            JsonValue::Null => None,
+            _ => return Err("value must be a string or null".into()),
+        };
+        store
+            .save_draft(&key, value.as_deref())
+            .map_err(store_error)?;
+        read_state(&store, &key)
     })
     .await
     .map_err(|e| format!("storage task failed: {e}"))?
 }
 
-fn read_state(store: &LocalStore, key: ValidatedKey) -> Result<StorageState, String> {
-    let value = match key {
-        // settings.jsonc が壊れていても、前に読めた接続先を返す（下書きの引き継ぎに使う）
-        ValidatedKey::Server => store.server_setting().or_else(|error| match error {
-            StoreError::Settings { .. } => store
-                .last_known_server()
-                .map(StoredValue::Value)
-                .ok_or(error),
-            other => Err(other),
-        }),
-        ValidatedKey::Draft(key) => store.load_draft_state(&key),
-    }
-    .map_err(store_error)?;
+fn read_state(store: &LocalStore, key: &DraftKey) -> Result<StorageState, String> {
+    let value = store.load_draft_state(key).map_err(store_error)?;
     Ok(value.into())
 }
 
@@ -281,19 +246,16 @@ mod tests {
 
     #[test]
     fn key_dto_accepts_only_logical_known_keys() {
-        let server: StorageKey = serde_json::from_str(r#"{"kind":"server"}"#).unwrap();
-        assert!(matches!(server.validate(), Ok(ValidatedKey::Server)));
-
         let opaque: StorageKey = serde_json::from_str(
             r#"{"kind":"draft","serverUrl":"https://host/base","userId":"u1","place":"main"}"#,
         )
         .unwrap();
-        assert!(matches!(opaque.validate(), Ok(ValidatedKey::Draft(_))));
+        assert!(opaque.validate().is_ok());
         let ulid: StorageKey = serde_json::from_str(&format!(
             r#"{{"kind":"draft","serverUrl":"https://host/base","userId":"{ULID}","place":"main"}}"#
         ))
         .unwrap();
-        assert!(matches!(ulid.validate(), Ok(ValidatedKey::Draft(_))));
+        assert!(ulid.validate().is_ok());
         // 旧スレッドの下書き（thread:…）は受け付けない
         let thread: StorageKey = serde_json::from_str(
             r#"{"kind":"draft","serverUrl":"https://host/base","userId":"u1","place":"thread:m1"}"#,
@@ -342,32 +304,6 @@ mod tests {
     }
 
     #[test]
-    fn the_screen_keeps_the_last_server_while_settings_are_broken() {
-        let temp = tempfile::tempdir().unwrap();
-        let root = temp.path();
-        let store = LocalStore::open_in(
-            root.join("config"),
-            root.join("data"),
-            root.join("unified"),
-        )
-        .unwrap();
-        std::fs::write(
-            root.join("unified/settings.jsonc"),
-            r#"{"schemaVersion":1,"server_url":"http://host:1"}"#,
-        )
-        .unwrap();
-        // Read once, as it is while the file is sound
-        store.server_url().unwrap();
-        std::fs::write(root.join("unified/settings.jsonc"), "{").unwrap();
-
-        assert_eq!(
-            read_state(&store, ValidatedKey::Server).unwrap(),
-            StorageState::Value("http://host:1".into())
-        );
-        assert!(store.server_url().is_err(), "the CLI reports it");
-    }
-
-    #[test]
     fn state_wire_shape_matches_shared_storage_adapter() {
         assert_eq!(
             serde_json::to_value(StorageState::Missing).unwrap(),
@@ -385,16 +321,17 @@ mod tests {
 
     #[test]
     fn import_value_distinguishes_absent_from_explicit_clear() {
-        let missing: ImportArgs = serde_json::from_str(r#"{"key":{"kind":"server"}}"#).unwrap();
+        let args = |value: &str| {
+            let key = r#""key":{"kind":"draft","serverUrl":"https://host","userId":"u1","place":"main"}"#;
+            format!("{{{key}{value}}}")
+        };
+        let missing: ImportArgs = serde_json::from_str(&args("")).unwrap();
         assert!(matches!(missing.value, ImportValue::Missing));
-        let cleared: ImportArgs =
-            serde_json::from_str(r#"{"key":{"kind":"server"},"value":null}"#).unwrap();
+        let cleared: ImportArgs = serde_json::from_str(&args(r#","value":null"#)).unwrap();
         assert!(matches!(cleared.value, ImportValue::Cleared));
-        let value: ImportArgs =
-            serde_json::from_str(r#"{"key":{"kind":"server"},"value":"http://host"}"#).unwrap();
+        let value: ImportArgs = serde_json::from_str(&args(r#","value":"text""#)).unwrap();
         assert!(matches!(value.value, ImportValue::Value(_)));
-        let invalid = r#"{"key":{"kind":"server"},"value":false}"#;
-        assert!(serde_json::from_str::<ImportArgs>(invalid).is_err());
-        assert!(serde_json::from_str::<WriteArgs>(r#"{"key":{"kind":"server"}}"#).is_err());
+        assert!(serde_json::from_str::<ImportArgs>(&args(r#","value":false"#)).is_err());
+        assert!(serde_json::from_str::<WriteArgs>(&args("")).is_err());
     }
 }

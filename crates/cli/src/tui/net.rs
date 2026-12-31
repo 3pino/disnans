@@ -9,7 +9,7 @@ use crossterm::event::{self, KeyEventKind};
 use disnans_client_core::view::settings::Scope;
 use disnans_client_core::{
     ChatSession, ClientEvent, ConnectOptions, DraftKey, DraftPlace, LocalStore, MessagesQuery,
-    RestClient, SendOutcome, SendRequest, ServerUrl, StoreError, StoredValue, UnknownReason,
+    RestClient, SendOutcome, SendRequest, ServerUrl, UnknownReason,
     WatchItem, new_client_id,
 };
 use disnans_shared::ServerEvent;
@@ -263,7 +263,7 @@ fn open_draft(
         place: DraftPlace::Main,
     };
     match LocalStore::open_default() {
-        Ok(store) => match stored_draft(&store, &key) {
+        Ok(store) => match store.load_draft(&key) {
             Ok(body) => (Some(Arc::new(store)), key, body, None),
             // 壊れた下書きは入力と送信を妨げない。上書きもしない（保存は失敗として表示する）。
             Err(e) => (
@@ -275,32 +275,6 @@ fn open_draft(
         },
         Err(e) => (None, key, None, Some(format!("下書きを読み込めませんでした: {e}"))),
     }
-}
-
-/// 下書きは接続先ごとに保存する。以前の版が保存した接続先の分は、1 回だけ引き継ぐ。
-fn stored_draft(store: &LocalStore, key: &DraftKey) -> Result<Option<String>, StoreError> {
-    Ok(match store.load_draft_state(key)? {
-        StoredValue::Value(body) => Some(body),
-        StoredValue::Cleared => None,
-        StoredValue::Missing => carried_draft(store, key),
-    })
-}
-
-/// 以前の接続先の下書き。読めないときは、引き継がない。
-fn carried_draft(store: &LocalStore, key: &DraftKey) -> Option<String> {
-    let server = ServerUrl::parse(&store.server_url().ok()??).ok()?;
-    if server == key.server {
-        return None;
-    }
-    let old = DraftKey {
-        server,
-        ..key.clone()
-    };
-    let StoredValue::Value(body) = store.load_draft_state(&old).ok()? else {
-        return None;
-    };
-    store.import_draft_if_missing(key, &body).ok()?;
-    Some(body)
 }
 
 async fn save_draft(
@@ -699,37 +673,4 @@ async fn shutdown_signal() {
         return std::future::pending().await;
     };
     let _ = brk.recv().await;
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_draft_of_the_saved_address_is_carried_over_once() {
-        let temp = tempfile::tempdir().unwrap();
-        let store = LocalStore::open_at(temp.path()).unwrap();
-        let key = |server: &str| DraftKey {
-            server: ServerUrl::parse(server).unwrap(),
-            user_id: "u1".into(),
-            place: DraftPlace::Main,
-        };
-        // What an earlier version saved
-        std::fs::write(
-            temp.path().join("config/config.json"),
-            r#"{"schema_version":1,"server_url":"http://old:8100/disnans"}"#,
-        )
-        .unwrap();
-        let old = key("http://old:8100/disnans");
-        let new = key("http://new:8100/disnans");
-        store.save_draft(&old, Some("typed before")).unwrap();
-
-        assert_eq!(
-            stored_draft(&store, &new).unwrap().as_deref(),
-            Some("typed before")
-        );
-        // What was sent since stays sent
-        store.save_draft(&new, None).unwrap();
-        assert_eq!(stored_draft(&store, &new).unwrap(), None);
-    }
 }

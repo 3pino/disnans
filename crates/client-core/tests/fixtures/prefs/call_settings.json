@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "note": "通話の設定の読み方（機器・ユーザー共通の項目）。joinMode は選びの値（旧い真偽値の読み替えは settings.rs の join_mode_from_legacy と、TS の joinModeOf で確かめる）。expected は TS の parseCallSettings（削除前の旧実装）の出力を記録したもの。Rust の normalize_value が同じ値を返すことを tests/prefs_fixtures.rs で確かめる。",
+  "note": "通話の設定の読み方（機器・ユーザー共通の項目）。joinMode は選びの値。expected は TS の parseCallSettings（削除前の旧実装）の出力を記録したもの。Rust の normalize_value が同じ値を返すことを tests/prefs_fixtures.rs で確かめる。",
   "cases": [
     {
       "key": "joinMode",

@@ -42,22 +42,9 @@ export const LOCAL_KEYS: readonly LocalKey[] = [
   { key: 'disnans.plugin.', prefix: true, scope: 'local', owner: 'lib/plugins/runtime.ts', purpose: 'プラグインごとのデータ（disnans.plugin.<id>.data）', kind: 'plugin' },
 
   // ---- 以前の保存先（読むだけ。取り込みのあと、消さずに残す） ----
-  { key: 'disnans.server', scope: 'local', owner: '以前の版', purpose: '以前の版が保存したサーバーの URL（使わない。前の版に戻せるように残す）', kind: 'legacy-import' },
-  { key: 'disnans.theme', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前のテーマ', kind: 'legacy-import' },
-  { key: 'disnans.customTheme', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前の独自テーマ', kind: 'legacy-import' },
-  { key: 'disnans.navBarItems', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前のナビバーの項目', kind: 'legacy-import' },
-  { key: 'disnans.navBarLabels', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前のナビバーの表示', kind: 'legacy-import' },
-  { key: 'disnans.call.settings', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前の通話の設定', kind: 'legacy-import' },
-  { key: 'disnans.plugin.voice.data', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前の通話プラグインの保存先', kind: 'legacy-import' },
-  { key: 'disnans.plugin.screenshare.data', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前の画面共有プラグインの保存先', kind: 'legacy-import' },
-  { key: 'disnans.hideNavigationBar', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前のナビゲーションバーの表示', kind: 'legacy-import' },
-  { key: 'disnans.orientation', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前の画面の向き', kind: 'legacy-import' },
-  { key: 'disnans.deviceKind', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前のデバイスの種類', kind: 'legacy-import' },
-  { key: 'disnans.plugins.disabled', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前の無効なプラグイン', kind: 'legacy-import' },
-  { key: 'disnans.plugins.devDir', scope: 'local', owner: 'lib/settingsModel.ts（LEGACY）', purpose: '以前の開発用プラグインの場所', kind: 'legacy-import' },
-  { key: 'disnans.explorer.dirs', scope: 'local', owner: 'lib/explorerDirs.ts（LEGACY_EXPLORER_KEYS）', purpose: '以前のフォルダごとの表示（取り込みのあと残す）', kind: 'legacy-import' },
-  { key: 'disnans.explorer.view', scope: 'local', owner: 'lib/explorerDirs.ts（LEGACY_EXPLORER_KEYS）', purpose: '以前の表示方法（ルート）', kind: 'legacy-import' },
-  { key: 'disnans.explorer.sort', scope: 'local', owner: 'lib/explorerDirs.ts（LEGACY_EXPLORER_KEYS）', purpose: '以前の並び順（ルート）', kind: 'legacy-import' },
+  { key: 'disnans.explorer.dirs', scope: 'local', owner: 'lib/legacyExplorer.ts（LEGACY_EXPLORER_KEYS）', purpose: '以前のフォルダごとの表示（取り込みのあと残す）', kind: 'legacy-import' },
+  { key: 'disnans.explorer.view', scope: 'local', owner: 'lib/legacyExplorer.ts（LEGACY_EXPLORER_KEYS）', purpose: '以前の表示方法（ルート）', kind: 'legacy-import' },
+  { key: 'disnans.explorer.sort', scope: 'local', owner: 'lib/legacyExplorer.ts（LEGACY_EXPLORER_KEYS）', purpose: '以前の並び順（ルート）', kind: 'legacy-import' },
 ];
 
 /** キーに当たる登録（完全一致が先。無ければ、prefix で始まるもの）。登録が無ければ undefined（照合は @3pino/app-kit-web/core/localKeys） */

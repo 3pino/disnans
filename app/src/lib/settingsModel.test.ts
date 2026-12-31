@@ -1,93 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEVICE_DEFAULTS, LEGACY, fillDeviceDefaults, fillUserDefaults, joinModeOf, legacyDeviceValues, legacyScreenShare, legacyUserValues, prefsResultOf } from './settingsModel';
-
-/** 手元の localStorage の代わり */
-function store(entries: Record<string, string>) {
-  return (key: string) => (key in entries ? entries[key] : null);
-}
-
-describe('legacyUserValues（以前の localStorage からユーザーごとの値）', () => {
-  it('テーマ・選んだテーマ・ナビの項目と表示名を、型を直さずに読む（表示の正規化は Rust）', () => {
-    const v = legacyUserValues(
-      store({
-        [LEGACY.theme]: 'dark',
-        [LEGACY.customTheme]: 'midnight',
-        [LEGACY.navBarItems]: JSON.stringify(['app:open-settings', 'chat', 'settings']),
-        [LEGACY.navBarLabels]: JSON.stringify({ chat: 'ホーム', x: 3 }),
-      }),
-    );
-    expect(v.theme).toBe('dark');
-    expect(v.customTheme).toBe('midnight');
-    expect(v.navBarItems).toEqual(['app:open-settings', 'chat', 'settings']);
-    expect(v.navBarLabels).toEqual({ chat: 'ホーム', x: 3 });
-  });
-
-  it('何も無ければ空（既定はサーバーの側に任せる）', () => {
-    expect(legacyUserValues(store({}))).toEqual({});
-  });
-
-  it('知らないテーマもそのまま入れる（保存の応答のあと、表示は Rust が既定に直す）', () => {
-    expect(legacyUserValues(store({ [LEGACY.theme]: 'pink' }))).toEqual({ theme: 'pink' });
-  });
-
-  it('通話の値は、ユーザーごとのものだけ（型も範囲もそのまま。表示は Rust が直す）', () => {
-    const v = legacyUserValues(store({ [LEGACY.call]: JSON.stringify({ joinMuted: true, micVolume: 9, limitDb: -100, inputId: 'mic1', output: null }) }));
-    expect(v).toEqual({ joinMode: 'mic', micVolume: 9, limitDb: -100 });
-    expect(v).not.toHaveProperty('inputId');
-    expect(v).not.toHaveProperty('joinMuted');
-  });
-
-  it('旧い joinMuted（真偽値）は、参加の状態に読み替える（true → ミュート、false・無い → ミュートなし）', () => {
-    expect(legacyUserValues(store({ [LEGACY.call]: JSON.stringify({ joinMuted: true }) })).joinMode).toBe('mic');
-    expect(legacyUserValues(store({ [LEGACY.call]: JSON.stringify({ joinMuted: false }) })).joinMode).toBe('none');
-    expect(legacyUserValues(store({ [LEGACY.call]: JSON.stringify({ micVolume: 0.5 }) }))).not.toHaveProperty('joinMode');
-  });
-
-  it('新しい joinMode があれば、旧い joinMuted より優先する。知らない値は なし（安全な側）', () => {
-    const both = legacyUserValues(store({ [LEGACY.call]: JSON.stringify({ joinMode: 'speaker', joinMuted: true }) }));
-    expect(both.joinMode).toBe('speaker');
-    const unknown = legacyUserValues(store({ [LEGACY.call]: JSON.stringify({ joinMode: 'loud', joinMuted: true }) }));
-    expect(unknown.joinMode).toBe('none');
-  });
-
-  it('通話の旧い保存先（voice）は、新しいものが無いときだけ引き継ぐ', () => {
-    const old = store({ [LEGACY.callVoice]: JSON.stringify({ limiter: false }) });
-    expect(legacyUserValues(old)).toEqual({ limiter: false });
-    const both = store({ [LEGACY.call]: JSON.stringify({ limiter: true }), [LEGACY.callVoice]: JSON.stringify({ limiter: false }) });
-    expect(legacyUserValues(both)).toEqual({ limiter: true });
-  });
-});
-
-describe('legacyDeviceValues（以前の localStorage からデバイスごとの値）', () => {
-  it('ナビバーを隠す（"1" を真偽値に）・向き・デバイスの種類・プラグイン', () => {
-    const v = legacyDeviceValues(
-      store({
-        [LEGACY.hideNavigationBar]: '1',
-        [LEGACY.orientation]: 'media',
-        [LEGACY.deviceKind]: 'tablet',
-        [LEGACY.pluginsDisabled]: JSON.stringify(['dice', 3]),
-        [LEGACY.pluginsDevDir]: '  /home/me/plugins ',
-      }),
-    );
-    expect(v).toEqual({
-      hideNavigationBar: true,
-      orientation: 'media',
-      deviceKind: 'tablet',
-      pluginsDisabled: ['dice'],
-      pluginsDevDir: '/home/me/plugins',
-    });
-  });
-
-  it('"1" 以外は偽。値はそのまま入れる（表示は Rust が直す）', () => {
-    const v = legacyDeviceValues(store({ [LEGACY.hideNavigationBar]: '0', [LEGACY.deviceKind]: 'phone' }));
-    expect(v).toEqual({ hideNavigationBar: false, deviceKind: 'phone' });
-  });
-
-  it('通話の機器（入力・出力）はデバイスごと', () => {
-    const v = legacyDeviceValues(store({ [LEGACY.call]: JSON.stringify({ inputId: 'mic1', output: { id: 'o', kind: 'speaker', label: 'S' } }) }));
-    expect(v).toEqual({ inputId: 'mic1', output: { id: 'o', kind: 'speaker', label: 'S' } });
-  });
-});
+import { DEVICE_DEFAULTS, fillDeviceDefaults, fillUserDefaults, joinModeOf, prefsResultOf } from './settingsModel';
 
 describe('表示の補完（正規化は Rust。ここは足りない項目を既定で埋めるだけ）', () => {
   it('デバイスの補完は足りない項目だけ既定で埋め、値の型は直さない', () => {
@@ -208,56 +120,19 @@ describe('既定値は fixture（Rust の定義と同じ）と一致する', () 
   });
 });
 
-describe('legacyScreenShare（旧い画面共有プラグインの保存先からの移行の元）', () => {
-  const key = LEGACY.screenShare;
-
-  it('保存が無ければ null（未設定のまま）', () => {
-    expect(legacyScreenShare(store({}))).toBeNull();
-  });
-
-  it('オブジェクトでない・壊れた JSON は null', () => {
-    expect(legacyScreenShare(store({ [key]: 'null' }))).toBeNull();
-    expect(legacyScreenShare(store({ [key]: '[1]' }))).toBeNull();
-    expect(legacyScreenShare(store({ [key]: '{oops' }))).toBeNull();
-  });
-
-  it('そろった値はそのまま。旧い画質の名前（low/standard/high）は読み替える', () => {
-    expect(legacyScreenShare(store({ [key]: '{"fps":20,"quality":"p1080","color":"gray"}' }))).toEqual({ fps: 20, quality: 'p1080' });
-    expect(legacyScreenShare(store({ [key]: '{"fps":5,"quality":"low","color":"full"}' }))).toEqual({ fps: 5, quality: 'p480' });
-    expect(legacyScreenShare(store({ [key]: '{"quality":"standard"}' }))).toEqual({ fps: 5, quality: 'p720' });
-    expect(legacyScreenShare(store({ [key]: '{"quality":"high"}' }))).toEqual({ fps: 5, quality: 'p1080' });
-  });
-
-  it('外れた項目は既定（fps 5・p720・full）。fps の 5 と 20 以外は 5', () => {
-    expect(legacyScreenShare(store({ [key]: '{"fps":7,"quality":"x","color":"sepia"}' }))).toEqual({ fps: 5, quality: 'p720' });
-    expect(legacyScreenShare(store({ [key]: '{"fps":"20"}' }))).toEqual({ fps: 5, quality: 'p720' });
-  });
-});
-
-describe('joinMode（参加時の状態）の読み方（サーバーの保存・Rust の normalize_user_prefs と同じ）', () => {
-  it('サーバーの旧い joinMuted: true は mic、false・無いものは none', () => {
-    expect(joinModeOf({ joinMuted: true })).toBe('mic');
-    expect(joinModeOf({ joinMuted: false })).toBe('none');
-    expect(joinModeOf({})).toBe('none');
-    expect(joinModeOf({ joinMuted: 'yes' })).toBe('none');
-  });
-
-  it('joinMode が有効な値なら、それを使う（mic と speaker も、古い joinMuted より優先）', () => {
-    expect(joinModeOf({ joinMode: 'none', joinMuted: true })).toBe('none');
+describe('joinMode（参加時の状態）の読み方（Rust の normalize_user_prefs と同じ）', () => {
+  it('uses a known value; a missing, null or unknown one is none (the safe side)', () => {
     expect(joinModeOf({ joinMode: 'mic' })).toBe('mic');
-    expect(joinModeOf({ joinMode: 'speaker', joinMuted: false })).toBe('speaker');
+    expect(joinModeOf({ joinMode: 'speaker' })).toBe('speaker');
+    expect(joinModeOf({})).toBe('none');
+    expect(joinModeOf({ joinMode: null })).toBe('none');
+    expect(joinModeOf({ joinMode: 'loud' })).toBe('none');
+    expect(joinModeOf({ joinMode: true })).toBe('none');
   });
 
-  it('joinMode が null なら旧い値から読む。知らない値は none（安全な側）', () => {
-    expect(joinModeOf({ joinMode: null, joinMuted: true })).toBe('mic');
-    expect(joinModeOf({ joinMode: 'loud', joinMuted: true })).toBe('none');
-    expect(joinModeOf({ joinMode: true, joinMuted: true })).toBe('none');
-  });
-
-  it('ブラウザーの表示（Rust を通さない）でも、サーバーの旧い joinMuted から mic になる', () => {
-    const view = prefsResultOf({ joinMuted: true }).view;
-    expect(view.joinMode).toBe('mic');
+  it('the browser view (without Rust) reads it the same way', () => {
     expect(prefsResultOf({}).view.joinMode).toBe('none');
+    expect(prefsResultOf({ joinMode: 'loud' }).view.joinMode).toBe('none');
     expect(fillUserDefaults({ joinMode: 'speaker' }).joinMode).toBe('speaker');
   });
 });

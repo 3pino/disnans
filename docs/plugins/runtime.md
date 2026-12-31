@@ -239,7 +239,7 @@ await this.files.purge(trash[0].id);                                // 完全に
 - `session.onServerChange(cb)`（`disnans.session`）: 接続先のサーバーが変わったとき。サーバーの URL は見えません。旧サーバーのキャッシュを捨てるために使います。解除関数を返します
 - `disnans.app.platform`: このデバイスの環境（読み取りのみ）。`{ tauri: boolean, os: 'windows' | 'linux' | 'android' | …（分からなければ空）, linuxDesktop: boolean }`
 - `disnans.chat.registerLinkOpener((path, alias) => …)`: 本文のファイルリンクの「開く」を、プラグインに任せます。1 つのみ（後から登録したものが勝ちます）。登録が無ければ、本体の既定（保存・拡大表示）のままです。解除関数を返します。プラグインを外すときに `this.register` で登録すると自動で外れます
-- 古い保存先（`this.legacyData`）: 以前の内蔵のエクスプローラーの一覧の表示（`explorerDirs`）を、一度のみ引き継ぐための移行用の値です。プラグインが**最初に `saveData` するまで**入り、そのあとは `null` です。対象のプラグイン以外は常に `null` です
+- 古い保存先（`this.legacyData`）: 以前の内蔵のエクスプローラーがこのデバイスに保存した一覧の表示を、一度のみ引き継ぐための移行用の値です。プラグインが**最初に `saveData` するまで**入り、そのあとは `null` です。対象のプラグイン以外は常に `null` です
 
 ### API 20 の追加
 

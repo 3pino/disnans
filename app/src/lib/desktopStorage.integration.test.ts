@@ -87,7 +87,6 @@ describe('desktop shared storage integration', () => {
 
     const backupLocation = draftLocation(server, 'backup-user');
     const backup = createDesktopSharedStorage(failReads, memoryLegacy({
-      'disnans.server': server,
       'disnans.draft.backup-user.main': 'recoverable legacy draft',
     }));
     expect(await loadDraftAt(backupLocation, backup)).toBe('recoverable legacy draft');
@@ -95,7 +94,6 @@ describe('desktop shared storage integration', () => {
 
   it('prefers a desktop clear tombstone and retains legacy data after import or readback failures', async () => {
     const tombstoneLegacy = memoryLegacy({
-      'disnans.server': server,
       'disnans.draft.user-a.main': 'must not return',
     });
     const tombstoneCall = async <T>(command: string): Promise<T> => {
@@ -108,7 +106,6 @@ describe('desktop shared storage integration', () => {
 
     for (const failAt of ['import', 'readback'] as const) {
       const legacy = memoryLegacy({
-        'disnans.server': server,
         'disnans.draft.user-a.main': 'legacy stays',
       });
       let reads = 0;
@@ -153,7 +150,7 @@ describe('desktop shared storage integration', () => {
   });
 
   it('retains failed desktop draft saves in-session and blocks a reload flush', async () => {
-    const legacy = memoryLegacy({ 'disnans.server': 'https://legacy.example' });
+    const legacy = memoryLegacy();
     const shared = createDesktopSharedStorage(async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
       if (command === 'client_storage_write') throw new Error('IPC unavailable');
       return invokeMock(command, args) as Promise<T>;
@@ -206,16 +203,14 @@ describe('desktop shared storage integration', () => {
   it('Android: a legacy draft is imported into the Rust store once; later reads use Rust (step6 (3))', async () => {
     Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla Linux; Android 14' });
     Object.defineProperty(navigator, 'platform', { configurable: true, value: 'Linux armv8l' });
-    localStorage.setItem('disnans.server', server);
     localStorage.setItem('disnans.draft.user-a.main', 'from legacy');
     const files = installStorageInvoke();
     const { desktopStorage } = await freshDesktopModules();
     const shared = desktopStorage.getDesktopSharedStorage()!;
     expect(await shared.getDraft(server, 'user-a', 'main')).toBe('from legacy');
     expect(files.get(keyId({ kind: 'draft', serverUrl: server, userId: 'user-a', place: 'main' }))).toBe('from legacy');
-    // 取り込みを確かめたので、localStorage の下書きは消す（サーバーの値は消さない）
+    // 取り込みを確かめたので、localStorage の下書きは消す
     expect(localStorage.getItem('disnans.draft.user-a.main')).toBeNull();
-    expect(localStorage.getItem('disnans.server')).toBe(server);
 
     // 二回目以降は Rust の値が正（localStorage を変えても読まない）
     localStorage.setItem('disnans.draft.user-a.main', 'changed legacy');
@@ -226,7 +221,6 @@ describe('desktop shared storage integration', () => {
   it('Android: when the Rust store cannot be read, the legacy draft is kept and shown (not deleted)', async () => {
     Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla Linux; Android 14' });
     Object.defineProperty(navigator, 'platform', { configurable: true, value: 'Linux armv8l' });
-    localStorage.setItem('disnans.server', server);
     localStorage.setItem('disnans.draft.user-a.main', 'keep me');
     invokeMock.mockRejectedValue(new Error('storage unavailable'));
     const { desktopStorage } = await freshDesktopModules();

@@ -116,31 +116,16 @@ describe('createSharedStorage', () => {
     return { address: () => address, taken: () => void (address = null), use: (value: string) => void (address = value) };
   };
 
-  it.each([
-    ['the address used before', OLD_SERVER, {}, {}],
-    ['the address an earlier version saved in the shared file', null, { [JSON.stringify({ kind: 'server' })]: OLD_SERVER }, {}],
-    ['the address an earlier version saved in the WebView', null, {}, { 'disnans.server': OLD_SERVER }],
-  ])('carries the draft of %s over to the current address, once', async (_name, before, shared_, local) => {
+  it('carries the draft of the address used before over to the current address, once', async () => {
     const files = fileStore();
-    for (const [key, value] of Object.entries(shared_)) files.values.set(key, value as string);
     files.values.set(id(OLD_SERVER), 'typed before');
-    const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore(local), previousServer: usedBefore(before) });
+    const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore(), previousServer: usedBefore(OLD_SERVER) });
 
     expect(await shared.getDraft(SERVER, 'u1', 'main')).toBe('typed before');
     expect(files.values.get(id(SERVER))).toBe('typed before');
     expect(files.values.get(id(OLD_SERVER))).toBe('typed before');
     // A cleared draft of the current address stays cleared
     await shared.setDraft(SERVER, 'u1', 'main', null);
-    expect(await shared.getDraft(SERVER, 'u1', 'main')).toBeNull();
-  });
-
-  it('does not bring back an older draft that a later address has cleared', async () => {
-    const files = fileStore();
-    files.values.set(JSON.stringify({ kind: 'server' }), 'http://oldest.test');
-    files.values.set(id('http://oldest.test'), 'sent long ago');
-    files.values.set(id(OLD_SERVER), null);
-    const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore(), previousServer: usedBefore(OLD_SERVER) });
-
     expect(await shared.getDraft(SERVER, 'u1', 'main')).toBeNull();
   });
 
@@ -160,11 +145,11 @@ describe('createSharedStorage', () => {
     expect(await shared.getDraft(OLD_SERVER, 'u1', 'main')).toBe('typed on A again');
   });
 
-  it('keeps reading when an old address cannot be read', async () => {
+  it('keeps reading when the address used before cannot be read', async () => {
     const files = fileStore();
     const read = files.read.bind(files);
-    files.read = (key) => (key.kind === 'server' ? Promise.reject(new Error('broken settings')) : read(key));
-    const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore({ [OLD_DRAFT]: 'still here' }) });
+    files.read = (key) => (key.serverUrl === OLD_SERVER ? Promise.reject(new Error('broken settings')) : read(key));
+    const shared = createSharedStorage({ enabled: true, files, legacy: legacyStore({ [OLD_DRAFT]: 'still here' }), previousServer: usedBefore(OLD_SERVER) });
 
     expect(await shared.getDraft(SERVER, 'u1', 'main')).toBe('still here');
   });

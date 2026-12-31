@@ -44,7 +44,7 @@ function deps(over: Partial<DeviceDeps> & { api?: DeviceApi; local?: ReturnType<
   return { d, local };
 }
 
-describe('DeviceSettings（手元の値: キャッシュと取り込み。起動の前・オフラインでも値が出る）', () => {
+describe('DeviceSettings（手元の値: キャッシュ。起動の前・オフラインでも値が出る）', () => {
   it('操作時の振動は既定で有効。オフを保存すると、起動直後もオフのまま', () => {
     const local = memory();
     const s = new DeviceSettings(deps({ local }).d);
@@ -53,14 +53,6 @@ describe('DeviceSettings（手元の値: キャッシュと取り込み。起動
     expect(s.hapticsEnabled).toBe(false);
     expect(JSON.parse(local.m.get(DEVICE_CACHE_KEY) ?? '{}')).toMatchObject({ hapticsEnabled: false });
     expect(new DeviceSettings(deps({ local }).d).hapticsEnabled).toBe(false);
-  });
-
-  it('以前の localStorage の値を、キャッシュが無いときに一度取り込む', () => {
-    const local = memory({ 'disnans.hideNavigationBar': '1', 'disnans.deviceKind': 'tablet' });
-    const { d } = deps({ local });
-    const s = new DeviceSettings(d);
-    expect(s.hideNavigationBar).toBe(true);
-    expect(s.deviceKind).toBe('tablet');
   });
 
   it('値を変えるとキャッシュに残り、次の起動で読める', () => {
@@ -97,8 +89,8 @@ describe('DeviceSettings（Tauri: サーバーのデバイスの設定）', () =
     expect(s.ready).toBe(true);
   });
 
-  it('設定が無ければ（saved: false）、いまの値（以前の localStorage の値を含む）を一度送って作る', async () => {
-    const local = memory({ 'disnans.hideNavigationBar': '1' });
+  it('設定が無ければ（saved: false）、いまの値（キャッシュを含む）を一度送って作る', async () => {
+    const local = memory({ [DEVICE_CACHE_KEY]: JSON.stringify({ hideNavigationBar: true }) });
     const { api, peek } = fakeApi({ saved: false });
     const s = new DeviceSettings(deps({ api, local }).d);
     await s.start();

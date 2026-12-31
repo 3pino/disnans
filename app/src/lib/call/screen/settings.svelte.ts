@@ -2,24 +2,18 @@
  * 画面共有の設定（デバイスごと）の公開ストア。UI と通話の機能はここだけを読む（.value・.patch・.subscribe）。
  *
  * - 保存先: デバイスの設定 `screenShare`（Rust が正規化する。null は未設定）。
- * - 未設定のあいだは、古い画面共有プラグインの保存先（localStorage）の値を読む（起動直後・サーバー未着でも効く）。
- * - 移行: サーバーの値を読めたあと、保存先が未設定で古い値があれば、一度だけ保存先へ書く。古い値は消さない。
- * - 既定（未設定かつ古い値なし）は 5 fps・720p。自動では画面を取らない（設定を変えるだけ）。
+ * - 既定（未設定）は 5 fps・720p。自動では画面を取らない（設定を変えるだけ）。
  * - 以前の版が保存した色数（color）は読まない。
  */
 import type { ScreenSettingsPort, ScreenSettingsValue } from './types';
-import { legacyScreenShare } from '../../settingsModel';
 import { DeviceSettings, deviceSettings } from '../../stores/deviceSettings.svelte';
-import { getItem } from '@3pino/app-kit-web/core/storage';
 
 export const SCREEN_SETTINGS_DEFAULT: Readonly<ScreenSettingsValue> = Object.freeze({ fps: 5, quality: 'p720' });
 
 /** 保存先の口（デバイスの設定、またはテスト用の簡単な実装） */
 export type ScreenShareSource = {
-  /** 保存された値。null は未設定（まだ選ばれていない・移行前） */
+  /** 保存された値。null は未設定（まだ選ばれていない） */
   readonly stored: ScreenSettingsValue | null;
-  /** サーバーの値を読み終えたか（読めていない間は移行しない） */
-  readonly synced: boolean;
   write(value: ScreenSettingsValue): void;
   subscribe(fn: () => void): () => void;
 };
@@ -32,36 +26,20 @@ function screenValue(v: unknown): ScreenSettingsValue | null {
 }
 
 export class ScreenShareSettings implements ScreenSettingsPort {
-  private readonly legacyValue: ScreenSettingsValue | null;
+  constructor(private readonly src: ScreenShareSource) {}
 
-  /** legacy: 古い画面共有プラグインの値（無ければ null）。作るときに一度だけ読む */
-  constructor(
-    private readonly src: ScreenShareSource,
-    legacy: ScreenSettingsValue | null,
-  ) {
-    this.legacyValue = legacy;
-    src.subscribe(() => this.migrate());
-    this.migrate();
-  }
-
-  /** 今の値（保存 → 古い値 → 既定の順）。読むだけで、画面も権限も触らない */
+  /** 今の値（保存、無ければ既定）。読むだけで、画面も権限も触らない */
   get value(): ScreenSettingsValue {
-    return this.src.stored ?? this.legacyValue ?? SCREEN_SETTINGS_DEFAULT;
+    return this.src.stored ?? SCREEN_SETTINGS_DEFAULT;
   }
 
-  /** 一部だけ変える。今の値（古い値を含む）に足して保存する */
+  /** 一部だけ変える。今の値に足して保存する */
   patch(patch: Partial<ScreenSettingsValue>): void {
     this.src.write({ ...this.value, ...patch });
   }
 
   subscribe(fn: () => void): () => void {
     return this.src.subscribe(fn);
-  }
-
-  /** サーバーの値を読めたあと、保存先が未設定で古い値があるときだけ、一度書く（既存の保存先の値は上書きしない） */
-  private migrate(): void {
-    if (!this.src.synced || this.src.stored !== null || this.legacyValue === null) return;
-    this.src.write(this.legacyValue);
   }
 }
 
@@ -71,18 +49,14 @@ export function screenShareSourceOf(ds: DeviceSettings): ScreenShareSource {
     get stored() {
       return screenValue(ds.raw.screenShare);
     },
-    get synced() {
-      return ds.synced;
-    },
     write: (value) => ds.set('screenShare', value),
     subscribe: (fn) => ds.subscribe(fn),
   };
 }
 
-/** テスト用の保存先（書いた値を覚える。synced は外から変える） */
-export function simpleSettingsSource(init: { stored?: ScreenSettingsValue | null; synced?: boolean } = {}) {
+/** A source for tests (remembers the written values) */
+export function simpleSettingsSource(init: { stored?: ScreenSettingsValue | null } = {}) {
   let stored: ScreenSettingsValue | null = init.stored ?? null;
-  let synced = init.synced ?? false;
   const listeners = new Set<() => void>();
   const writes: ScreenSettingsValue[] = [];
   const notify = () => {
@@ -91,9 +65,6 @@ export function simpleSettingsSource(init: { stored?: ScreenSettingsValue | null
   return {
     get stored() {
       return stored;
-    },
-    get synced() {
-      return synced;
     },
     writes,
     write(value: ScreenSettingsValue) {
@@ -107,12 +78,8 @@ export function simpleSettingsSource(init: { stored?: ScreenSettingsValue | null
         listeners.delete(fn);
       };
     },
-    setSynced(v: boolean) {
-      synced = v;
-      notify();
-    },
-  } satisfies ScreenShareSource & { writes: ScreenSettingsValue[]; setSynced(v: boolean): void };
+  } satisfies ScreenShareSource & { writes: ScreenSettingsValue[] };
 }
 
-/** アプリの画面共有の設定（デバイスの設定 + 古い値の移行） */
-export const screenShareSettings = new ScreenShareSettings(screenShareSourceOf(deviceSettings), legacyScreenShare(getItem));
+/** アプリの画面共有の設定（デバイスの設定） */
+export const screenShareSettings = new ScreenShareSettings(screenShareSourceOf(deviceSettings));
