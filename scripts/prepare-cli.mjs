@@ -66,6 +66,21 @@ export function builtCliName(triple) {
 }
 
 /**
+ * CLI をビルドする cargo の引数。
+ *
+ * Windows（MSVC）の CLI には C ランタイムを静的に組み込み、Visual C++ ランタイムの無い Windows でも動くようにする。
+ * CLI のビルドにのみ渡す（`.cargo/config.toml` に書くと、app/src-tauri の本体のビルドにも効く）。
+ * 環境変数 RUSTFLAGS があるとこの指定は無視されるので、release.yml が import の表を確認する。
+ */
+export function cargoArgs(triple) {
+  const args = ['build', '--release', '-p', 'disnans-cli', '--target', triple];
+  if (triple.endsWith('-windows-msvc')) {
+    args.push('--config', `target.${triple}.rustflags=["-Ctarget-feature=+crt-static"]`);
+  }
+  return args;
+}
+
+/**
  * 配置の計画（副作用なし）。テストでは fs / 子プロセスを差し替えずに使える。
  * 戻り値: { mode, triple, dest, cargo?, source? }
  */
@@ -80,7 +95,7 @@ export function plan({ stub, target, host, cargoTargetDir, appBinaries = APP_BIN
     mode: 'real',
     triple,
     dest,
-    cargo: ['build', '--release', '-p', 'disnans-cli', '--target', triple],
+    cargo: cargoArgs(triple),
     source: join(targetDir, triple, 'release', builtCliName(triple)),
   };
 }

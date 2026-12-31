@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   builtCliName,
+  cargoArgs,
   hostTripleFrom,
   isWindowsTriple,
   parseArgs,
@@ -82,9 +83,19 @@ test('plan: a real build uses the release CLI for the chosen triple and copies i
     repoRoot: '/repo',
   });
   assert.equal(p.mode, 'real');
-  assert.deepEqual(p.cargo, ['build', '--release', '-p', 'disnans-cli', '--target', 'x86_64-pc-windows-msvc']);
+  assert.deepEqual(p.cargo, cargoArgs('x86_64-pc-windows-msvc'));
   assert.equal(p.source, '/t/x86_64-pc-windows-msvc/release/disnans.exe');
   assert.equal(p.dest, '/app/binaries/disnans-x86_64-pc-windows-msvc.exe');
+});
+
+test('only the Windows MSVC CLI links the C runtime statically', () => {
+  assert.deepEqual(cargoArgs('x86_64-pc-windows-msvc'), [
+    'build', '--release', '-p', 'disnans-cli', '--target', 'x86_64-pc-windows-msvc',
+    '--config', 'target.x86_64-pc-windows-msvc.rustflags=["-Ctarget-feature=+crt-static"]',
+  ]);
+  for (const triple of ['x86_64-unknown-linux-gnu', 'x86_64-pc-windows-gnu']) {
+    assert.deepEqual(cargoArgs(triple), ['build', '--release', '-p', 'disnans-cli', '--target', triple]);
+  }
 });
 
 test('plan: the stub mode never runs cargo', () => {
