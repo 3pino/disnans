@@ -369,7 +369,7 @@ async fn main() -> ExitCode {
         Ok(cli) => cli,
         Err(error) if error.use_stderr() && is_dev_dom(&argv) => {
             // Clap normally prints the argument that failed to parse; it may contain a secret.
-            eprintln!("error: invalid dom arguments");
+            eprintln!("error: invalid DOM arguments");
             return ExitCode::from(2);
         }
         Err(error) => error.exit(),
