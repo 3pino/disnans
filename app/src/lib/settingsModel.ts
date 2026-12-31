@@ -6,15 +6,12 @@
  * - ローカル（このデバイスだけ）: 接続先・開発用ユーザー・更新の確認・開発用のフラグ・下書き（ここには入れない）
  *
  * このファイルは純粋な部品だけ（読み書きは stores/prefs・stores/deviceSettings）。
- * 以前の localStorage の値は、サーバーに無いときだけ一度取り込む（legacy*Values）。
  */
 
 import { DEFAULT_NAV_ITEMS } from './navBar';
 import { DEFAULT_CALL_SETTINGS, JOIN_MODES, type JoinMode } from './call/pure';
 import { DEFAULT_ENTER_KEYS } from './enterKeys';
 import { DEFAULT_COMPOSER_MENU } from './composerMenu';
-import type { ScreenSettingsValue } from './call/screen/types';
-import { legacyExplorerDirs } from './legacyExplorer';
 
 export type Raw = Record<string, unknown>;
 
@@ -33,16 +30,12 @@ export const USER_KEYS = ['theme', 'customTheme', 'navBarItems', 'navBarLabels',
 /** 通話の設定のうち、ユーザー共通のもの */
 export const CALL_USER_KEYS = ['joinMode', 'micVolume', 'outVolume', 'limiter', 'limitDb'] as const;
 
-/**
- * 参加したときの状態（joinMode）。Rust の normalize_user_prefs（join_mode_from_legacy）と同じ読み方。
- * joinMode が無い・null のときは、古い真偽値 joinMuted から読み替える（true → mic、それ以外 → none）。
- * joinMode が知らない値なら none（安全な側）。元のオブジェクトの joinMuted は消さない。
- */
+/** The state on joining a call. A missing or unknown value is `none`, the safe side (as Rust's normalize_user_prefs reads it) */
 export function joinModeOf(raw: Raw): JoinMode {
   const v = raw.joinMode;
-  if (v === undefined || v === null) return raw.joinMuted === true ? 'mic' : 'none';
   return (JOIN_MODES as readonly unknown[]).includes(v) ? (v as JoinMode) : 'none';
 }
+
 /** 通話の設定のうち、デバイスごとのもの */
 export const CALL_DEVICE_KEYS = ['inputId', 'output'] as const;
 
@@ -72,7 +65,6 @@ export function userDefaults(): Raw {
 
 /** 表示の値の補完（足りない項目だけ既定で埋める。値の型は直さない。直すのは Rust の正規化） */
 export function fillUserDefaults(raw: Raw): Raw {
-  // joinMode は古い joinMuted からの読み替えを含めて決める（既定の none で埋めない）
   return { ...userDefaults(), ...raw, joinMode: joinModeOf(raw) };
 }
 
@@ -98,105 +90,8 @@ export const DEVICE_DEFAULTS: Readonly<Raw> = Object.freeze({
   explorerDirs: {},
 });
 
-/** 以前の localStorage の保存先（読むだけ）。値は文字列（JSON のものは JSON 文字列） */
-export const LEGACY = {
-  theme: 'disnans.theme',
-  customTheme: 'disnans.customTheme',
-  navBarItems: 'disnans.navBarItems',
-  navBarLabels: 'disnans.navBarLabels',
-  call: 'disnans.call.settings',
-  callVoice: 'disnans.plugin.voice.data',
-  /** 画面共有の古いプラグインの保存先（JSON）。移行のあと、消さずに残す */
-  screenShare: 'disnans.plugin.screenshare.data',
-  hideNavigationBar: 'disnans.hideNavigationBar',
-  orientation: 'disnans.orientation',
-  deviceKind: 'disnans.deviceKind',
-  pluginsDisabled: 'disnans.plugins.disabled',
-  pluginsDevDir: 'disnans.plugins.devDir',
-} as const;
-
-export type LegacyRead = (key: string) => string | null;
-
-/** 保存された JSON を読む。読めなければ undefined（無いのと同じ扱い） */
-function readJson(read: LegacyRead, key: string): unknown {
-  const raw = read(key);
-  if (raw === null) return undefined;
-  try {
-    return JSON.parse(raw) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
 function isObject(v: unknown): v is Raw {
   return !!v && typeof v === 'object' && !Array.isArray(v);
-}
-
-/** 通話の古い保存先（新しいものが無ければ引き継ぐ）の中身。オブジェクトでなければ null */
-function legacyCall(read: LegacyRead): Raw | null {
-  const v = read(LEGACY.call) !== null ? readJson(read, LEGACY.call) : readJson(read, LEGACY.callVoice);
-  return isObject(v) ? v : null;
-}
-
-/**
- * 以前の localStorage から、ユーザー共通の値を読む（あったものだけ。無いものは含めない）。
- * 値は型を見ずにそのまま入れる。保存のあとの表示は Rust が正規化する（段 E。TS では直さない）
- */
-export function legacyUserValues(read: LegacyRead): Raw {
-  const out: Raw = {};
-  const theme = read(LEGACY.theme);
-  if (theme !== null) out.theme = theme;
-  const custom = read(LEGACY.customTheme);
-  if (custom !== null && custom !== '') out.customTheme = custom;
-  const items = readJson(read, LEGACY.navBarItems);
-  if (Array.isArray(items)) out.navBarItems = items;
-  const labels = readJson(read, LEGACY.navBarLabels);
-  if (isObject(labels)) out.navBarLabels = labels;
-  const call = legacyCall(read);
-  if (call) {
-    for (const k of CALL_USER_KEYS) if (k !== 'joinMode' && k in call) out[k] = call[k];
-    if ('joinMode' in call || 'joinMuted' in call) out.joinMode = joinModeOf(call);
-  }
-  return out;
-}
-
-/** 以前の localStorage から、デバイスごとの値を読む（あったものだけ） */
-export function legacyDeviceValues(read: LegacyRead): Raw {
-  const out: Raw = {};
-  const hide = read(LEGACY.hideNavigationBar);
-  if (hide !== null) out.hideNavigationBar = hide === '1';
-  const orientation = read(LEGACY.orientation);
-  if (orientation !== null) out.orientation = orientation;
-  const kind = read(LEGACY.deviceKind);
-  if (kind !== null) out.deviceKind = kind;
-  const disabled = readJson(read, LEGACY.pluginsDisabled);
-  if (Array.isArray(disabled)) out.pluginsDisabled = disabled.filter((x): x is string => typeof x === 'string');
-  const dir = read(LEGACY.pluginsDevDir);
-  if (dir !== null && dir.trim() !== '') out.pluginsDevDir = dir.trim();
-  // フォルダごとの表示（古い保存。取り込みは、サーバーに値が無いときだけ deviceSettings が行う）
-  const explorer = legacyExplorerDirs(read);
-  if (explorer !== null) out.explorerDirs = explorer;
-  const call = legacyCall(read);
-  if (call) {
-    for (const k of CALL_DEVICE_KEYS) if (k in call) out[k] = call[k];
-  }
-  return out;
-}
-
-/** 画面共有の古い画質の名前（読み替え） */
-const LEGACY_SCREEN_QUALITY: Readonly<Record<string, string>> = { low: 'p480', standard: 'p720', high: 'p1080' };
-
-/**
- * 古い画面共有プラグインの保存先から、設定の値を作る（移行の元。無い・オブジェクトでなければ null）。
- * 古い版の parseSettings と同じ読み方（fps は 5・20、画質の古い名前は読み替え、外れた項目は既定）。
- */
-export function legacyScreenShare(read: LegacyRead): ScreenSettingsValue | null {
-  const v = readJson(read, LEGACY.screenShare);
-  if (!isObject(v)) return null;
-  const fps = v.fps === 20 ? 20 : 5;
-  const q = typeof v.quality === 'string' && Object.hasOwn(LEGACY_SCREEN_QUALITY, v.quality) ? LEGACY_SCREEN_QUALITY[v.quality] : v.quality;
-  const quality = q === 'p480' || q === 'p720' || q === 'p1080' ? q : 'p720';
-  return { fps, quality };
 }
 
 /** デバイスの設定の表示の補完（足りない項目だけ既定で埋める。型は直さない。直すのは Rust の正規化） */

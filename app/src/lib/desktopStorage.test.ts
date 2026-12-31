@@ -38,8 +38,6 @@ describe('desktop storage IPC adapter', () => {
     expect(await storage.getDraft('https://chat.example', 'u1', 'main')).toBe('old');
     const key = { kind: 'draft', serverUrl: 'https://chat.example', userId: 'u1', place: 'main' };
     expect(calls.find((c) => c.command === 'client_storage_import')?.args).toEqual({ args: { key, value: 'old' } });
-    // The server address is read only
-    expect(calls.filter((c) => JSON.stringify(c.args).includes('"server"')).map((c) => c.command)).toEqual(['client_storage_read']);
   });
 
   it('preserves missing, string value, and explicit tombstone response states', async () => {

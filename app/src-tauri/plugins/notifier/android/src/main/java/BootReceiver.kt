@@ -19,6 +19,5 @@ class BootReceiver : BroadcastReceiver() {
     NativeCallPrefs(context).clearWanted()
     DiagLog.init(context)
     DiagLog.i("[notify] $cause")
-    if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) NotifyShow.removeOldService(context)
   }
 }

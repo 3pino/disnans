@@ -15,32 +15,17 @@ import androidx.core.app.NotificationCompat
 internal object NotifyShow {
   private const val CHANNEL_MESSAGES = "messages"
 
-  /** 以前の版の、通知用の常駐サービスのチャンネルと、「アプリを開いてください」の通知の ID */
-  private const val OLD_CHANNEL_CONNECTION = "connection"
-  private const val OLD_ASK_OPEN_ID = 3
-
   /** 通知を開いたときにアプリへ渡す値 */
   const val EXTRA_OPEN = "dev.disnans.notifier.OPEN"
 
   fun createChannels(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val nm = context.getSystemService(NotificationManager::class.java)
-    // 消すと、Android の通知の設定からも項目が無くなる
-    runCatching { nm.deleteNotificationChannel(OLD_CHANNEL_CONNECTION) }
     nm.createNotificationChannel(
       NotificationChannel(CHANNEL_MESSAGES, "メッセージ", NotificationManager.IMPORTANCE_HIGH).apply {
         description = "メンションやスレッドへの返信"
       }
     )
-  }
-
-  /**
-   * 以前の版の常駐サービスが残した通知を消す。更新の直後に呼ぶ（その時点では、同じ ID の通話の通知は無い）。
-   * 常駐の通知は、更新でサービスと一緒に消えている。
-   */
-  fun removeOldService(context: Context) {
-    createChannels(context)
-    context.getSystemService(NotificationManager::class.java).cancel(OLD_ASK_OPEN_ID)
   }
 
   /** 通知を押したときの、アプリを開く Intent */

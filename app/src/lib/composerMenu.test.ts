@@ -7,10 +7,10 @@ import {
   composerMenuRemovable,
   composerMenuAvailable,
   composerMenuItems,
-  migrateComposerMenu,
   normalizeComposerMenu,
   removeComposerMenuEntry,
   reorderComposerMenuEntry,
+  savedOrFirstComposerMenu,
   setComposerMenuHidden,
   type ComposerMenuEntry,
   type ComposerMenuPrefs,
@@ -146,98 +146,25 @@ describe('コマンドを「＋」メニューに追加する（再発防止）'
   });
 });
 
-describe('migrateComposerMenu（通話に参加 → 通話に参加する）', () => {
-  it('版のない保存値（既定で「通話に参加」が出ていた）には、ファイルの直後に通話に参加するを入れ、版の印を付ける', () => {
-    const r = migrateComposerMenu(undefined);
-    expect(r.changed).toBe(true);
+describe('savedOrFirstComposerMenu', () => {
+  it('gives a user without a saved menu the file item and the two commands, with the version mark', () => {
+    const r = savedOrFirstComposerMenu(undefined);
+    expect(r.created).toBe(true);
     expect(r.value).toEqual({ order: ['builtin:file', CALL_JOIN_COMMAND_ID, TAKE_PHOTO_COMMAND_ID], hidden: [], v: 3 });
   });
 
-  it('並び順に「通話に参加」があれば、その位置に置き換える（ほかの並びは変えない）', () => {
-    const r = migrateComposerMenu({ order: ['action:plugin:dice:roll', 'action:app:call-join', 'builtin:file'], hidden: ['action:plugin:poll:new'] });
-    expect(r.value).toEqual({ order: ['action:plugin:dice:roll', CALL_JOIN_COMMAND_ID, 'builtin:file', TAKE_PHOTO_COMMAND_ID], hidden: ['action:plugin:poll:new'], v: 3 });
-    expect(r.changed).toBe(true);
+  it('keeps a saved menu as it is, unknown entries included', () => {
+    const v = { order: ['builtin:file'], hidden: [], v: 3, other: 'x' };
+    expect(savedOrFirstComposerMenu(v)).toEqual({ value: v, created: false });
   });
 
-  it('隠していた「通話に参加」は入れない（印は消す）', () => {
-    const r = migrateComposerMenu({ order: ['builtin:file'], hidden: ['action:app:call-join', 'builtin:camera', 'action:plugin:dice:roll'] });
-    expect(r.value).toEqual({ order: ['builtin:file'], hidden: ['action:plugin:dice:roll'], v: 3 });
-  });
-
-  it('並び順が空で、隠していなければ、ファイルの直後に入る', () => {
-    expect(migrateComposerMenu({ order: [], hidden: ['builtin:camera'] }).value.order).toEqual(['builtin:file', CALL_JOIN_COMMAND_ID]);
-  });
-
-  it('並び順にファイルがなければ先頭に入る', () => {
-    expect(migrateComposerMenu({ order: ['action:plugin:dice:roll'], hidden: ['builtin:camera'] }).value.order).toEqual([CALL_JOIN_COMMAND_ID, 'action:plugin:dice:roll']);
-  });
-
-  it('コマンドがすでに並び順にあれば、二重に入れない', () => {
-    expect(migrateComposerMenu({ order: ['builtin:file', CALL_JOIN_COMMAND_ID, 'action:app:call-join'], hidden: ['builtin:camera'] }).value.order).toEqual(['builtin:file', CALL_JOIN_COMMAND_ID]);
-  });
-
-  it('版の印があれば何もしない（二度目以降は保存し直さない）', () => {
-    const v = { order: ['builtin:file'], hidden: [], v: 3 };
-    expect(migrateComposerMenu(v)).toEqual({ value: v, changed: false });
-  });
-
-  it('知らない項目は残す', () => {
-    const r = migrateComposerMenu({ order: [], hidden: [], other: 'x' });
-    expect(r.value).toMatchObject({ other: 'x', v: 3 });
-  });
-
-  it('移行のあと、「＋」メニューに通話に参加するが出る（旧い項目は登録されないので出ない）', () => {
-    const { value } = migrateComposerMenu(undefined);
+  it('shows the call command in the first menu', () => {
+    const { value } = savedOrFirstComposerMenu(undefined);
     const available = [
       { id: 'builtin:file', kind: 'builtin' as const, label: 'ファイル' },
-      { id: 'cmd:app:call-join', kind: 'command' as const, label: '通話に参加する' },
+      { id: CALL_JOIN_COMMAND_ID, kind: 'command' as const, label: '通話に参加する' },
     ];
-    expect(ids(composerMenuItems(available, normalizeComposerMenu(value)))).toEqual(['builtin:file', 'cmd:app:call-join']);
-  });
-
-  it('アプリの「＋」の操作には、通話に参加は登録されていない（composerMenuAvailable に出ない）', () => {
-    expect(composerMenuAvailable(() => {}).map((x) => x.id)).not.toContain('action:app:call-join');
-  });
-});
-
-describe('migrateComposerMenu（本体の写真を撮る → 写真を撮るコマンド）', () => {
-  it('版 2 で本体の「写真を撮る」を出していた（並び順にない）なら、並び順の後ろにコマンドを入れる', () => {
-    const r = migrateComposerMenu({ order: ['builtin:file', CALL_JOIN_COMMAND_ID], hidden: [], v: 2 });
-    expect(r).toEqual({ value: { order: ['builtin:file', CALL_JOIN_COMMAND_ID, TAKE_PHOTO_COMMAND_ID], hidden: [], v: 3 }, changed: true });
-  });
-
-  it('並び順に本体の「写真を撮る」があれば、その位置に置き換える', () => {
-    const r = migrateComposerMenu({ order: ['builtin:camera', 'builtin:file', 'action:plugin:dice:roll'], hidden: [], v: 2 });
-    expect(r.value.order).toEqual([TAKE_PHOTO_COMMAND_ID, 'builtin:file', 'action:plugin:dice:roll']);
-  });
-
-  it('並び順に「ファイルを添付」がなければ、その後ろに入れる（見えていた並びのまま）', () => {
-    const r = migrateComposerMenu({ order: ['action:plugin:dice:roll'], hidden: [], v: 2 });
-    expect(r.value.order).toEqual(['action:plugin:dice:roll', 'builtin:file', TAKE_PHOTO_COMMAND_ID]);
-  });
-
-  it('隠していたなら入れない（印は消す）', () => {
-    const r = migrateComposerMenu({ order: ['builtin:file', 'builtin:camera'], hidden: ['builtin:camera'], v: 2 });
-    expect(r.value).toEqual({ order: ['builtin:file'], hidden: [], v: 3 });
-  });
-
-  it('コマンドをもう足していたら、二重に入れない', () => {
-    const r = migrateComposerMenu({ order: ['builtin:file', TAKE_PHOTO_COMMAND_ID], hidden: [], v: 2 });
-    expect(r.value.order).toEqual(['builtin:file', TAKE_PHOTO_COMMAND_ID]);
-  });
-
-  it('本体を出していたら、既にあるコマンドの非表示も解除する', () => {
-    const r = migrateComposerMenu({
-      order: ['builtin:file', 'builtin:camera', TAKE_PHOTO_COMMAND_ID],
-      hidden: [TAKE_PHOTO_COMMAND_ID],
-      v: 2,
-    });
-    expect(r.value.order).toEqual(['builtin:file', TAKE_PHOTO_COMMAND_ID]);
-    expect(r.value.hidden).toEqual([]);
-  });
-
-  it('「＋」メニューに本体の「写真を撮る」は出ない', () => {
-    expect(composerMenuAvailable(() => {}).map((x) => x.id)).not.toContain('builtin:camera');
+    expect(ids(composerMenuItems(available, normalizeComposerMenu(value)))).toEqual(['builtin:file', CALL_JOIN_COMMAND_ID]);
   });
 });
 

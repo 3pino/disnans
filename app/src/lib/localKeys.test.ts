@@ -38,7 +38,7 @@ describe('本体が使う disnans.* のキーは、すべて登録してある',
   });
 
   it('既知のキーは、期待の種類で当たる（取り込みは legacy-import、プラグインは plugin）', () => {
-    expect(registeredKey('disnans.plugin.voice.data')?.kind).toBe('legacy-import');
+    expect(registeredKey('disnans.explorer.dirs')?.kind).toBe('legacy-import');
     expect(registeredKey('disnans.plugin.abc.data')?.kind).toBe('plugin');
     expect(registeredKey('disnans.keepWebViewResumed')).toBeUndefined();
     expect(registeredKey('disnans.nope')).toBeUndefined();

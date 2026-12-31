@@ -1,6 +1,6 @@
-// 【移行・削除してよい】以前の内蔵のエクスプローラーの保存（localStorage の古い表示・並び順）を、一度だけ読み替える。
-// 使う先は2つ: (1) デバイスの設定 explorerDirs の取り込み（lib/settingsModel.ts）、(2) 「ファイル」のプラグインへの取り込み（legacyData。lib/plugins/host.svelte.ts）。
-// 内蔵の画面は API 20 で外した。次の版で古い利用者がいないと判断したら、このファイルと上の2か所の呼び出しを消す。
+// The saved views of the earlier built-in explorer (localStorage), for the Fixplor plugin: it reads them as `legacyData`
+// (lib/plugins/host.svelte.ts) until it first saves its own. A device where the views were never changed still shows
+// them from here, so removing this resets those views.
 // 中身は、以前の共有の部品（@3pino/explorer-kit の dirs）と同じ仕様（値の形・上限・読み方）。
 
 export type ViewMode = 'details' | 'grid';

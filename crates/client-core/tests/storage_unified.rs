@@ -666,7 +666,6 @@ fn broken_settings_are_not_overwritten() {
         fs::read_to_string(env.unified("settings.jsonc")).unwrap(),
         broken
     );
-    assert_eq!(store.last_known_server().as_deref(), Some(SERVER));
     assert_eq!(
         env.old().server_url().unwrap().as_deref(),
         Some("http://other:1")

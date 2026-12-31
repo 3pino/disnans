@@ -3,10 +3,7 @@ import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
 import { AppError } from './errors';
 
 /** Core file key: implementations must encode IDs safely rather than use them as raw paths. */
-export type SharedKey =
-  /** The server address an earlier version saved. Read only: the address now comes from Pinohub */
-  | { kind: 'server' }
-  | { kind: 'draft'; serverUrl: string; userId: string; place: string };
+export type SharedKey = { kind: 'draft'; serverUrl: string; userId: string; place: string };
 
 /** undefined means absent; null is an explicit clear (tombstone). */
 export type SharedValue = string | null | undefined;
@@ -55,9 +52,6 @@ export type SharedStorage = {
   setDraft(serverUrl: string, userId: string, place: string, value: string | null): Promise<SaveResult>;
 };
 
-type DraftKey = Extract<SharedKey, { kind: 'draft' }>;
-
-const SERVER_LEGACY_KEY = 'disnans.server';
 const DRAFT_PREFIX = 'disnans.draft.';
 
 const localStoragePort: LegacyStoragePort = {
@@ -85,7 +79,7 @@ function draftLegacyKey(userId: string, place: string): string {
   return `${DRAFT_PREFIX}${userId}.${place}`;
 }
 
-function keyId(key: DraftKey): string {
+function keyId(key: SharedKey): string {
   return JSON.stringify([key.serverUrl, key.userId, key.place]);
 }
 
@@ -97,7 +91,7 @@ export function createSharedStorage(options: SharedStorageOptions): SharedStorag
   const legacy = options.legacy ?? localStoragePort;
   const queues = new Map<string, Promise<void>>();
 
-  function serial<T>(key: DraftKey, work: () => Promise<T>): Promise<T> {
+  function serial<T>(key: SharedKey, work: () => Promise<T>): Promise<T> {
     const id = keyId(key);
     const previous = queues.get(id) ?? Promise.resolve();
     const result = previous.catch(() => undefined).then(work);
@@ -109,7 +103,7 @@ export function createSharedStorage(options: SharedStorageOptions): SharedStorag
     return result;
   }
 
-  function legacyValue(key: DraftKey): string | null {
+  function legacyValue(key: SharedKey): string | null {
     try {
       return legacy.get(draftLegacyKey(key.userId, key.place));
     } catch {
@@ -117,7 +111,7 @@ export function createSharedStorage(options: SharedStorageOptions): SharedStorag
     }
   }
 
-  function clearLegacy(key: DraftKey): void {
+  function clearLegacy(key: SharedKey): void {
     try {
       legacy.set(draftLegacyKey(key.userId, key.place), null);
     } catch {
@@ -130,7 +124,7 @@ export function createSharedStorage(options: SharedStorageOptions): SharedStorag
    * address used just before is the newest one: it replaces the one here, a clear included. An older record here (of
    * a time this address was used before) may hold a draft that has since been sent.
    */
-  async function followMove(key: DraftKey): Promise<void> {
+  async function followMove(key: SharedKey): Promise<void> {
     const before = options.previousServer?.address();
     if (!before) return;
     const serverUrl = canonicalServer(before);
@@ -145,39 +139,11 @@ export function createSharedStorage(options: SharedStorageOptions): SharedStorag
     }
   }
 
-  /**
-   * The draft of an address typed into an earlier version is copied to the current address, once: the current one
-   * then has a record of its own.
-   */
-  async function carriedOver(key: DraftKey): Promise<SharedValue> {
-    const addresses = [
-      () => options.files.read({ kind: 'server' }),
-      async () => legacy.get(SERVER_LEGACY_KEY),
-    ];
-    for (const address of addresses) {
-      let old: SharedValue;
-      try {
-        const value = await address();
-        const serverUrl = value ? canonicalServer(value) : '';
-        if (!serverUrl || serverUrl === key.serverUrl) continue;
-        old = await options.files.read({ ...key, serverUrl });
-      } catch {
-        // An address that cannot be read or used carries nothing over
-        continue;
-      }
-      // The newest record decides, a clear included: an older draft that was since sent must not come back
-      if (old !== undefined) return options.files.importIfMissing(key, old);
-    }
-    return undefined;
-  }
-
-  async function readSharedWithStatus(key: DraftKey): Promise<SharedReadResult> {
+  async function readSharedWithStatus(key: SharedKey): Promise<SharedReadResult> {
     try {
       await followMove(key);
       const current = await options.files.read(key);
       if (current !== undefined) return { value: current, status: 'shared' };
-      const carried = await carriedOver(key);
-      if (carried !== undefined) return { value: carried, status: 'shared' };
 
       const oldValue = legacyValue(key);
       const imported = await options.files.importIfMissing(key, oldValue ?? undefined);
@@ -197,7 +163,7 @@ export function createSharedStorage(options: SharedStorageOptions): SharedStorag
     }
   }
 
-  async function writeShared(key: DraftKey, value: string | null): Promise<SaveResult> {
+  async function writeShared(key: SharedKey, value: string | null): Promise<SaveResult> {
     if (!options.enabled) {
       legacy.set(draftLegacyKey(key.userId, key.place), value);
       return { status: 'legacy-fallback' };
@@ -219,7 +185,7 @@ export function createSharedStorage(options: SharedStorageOptions): SharedStorag
     return { status: 'shared' };
   }
 
-  const draft = (serverUrl: string, userId: string, place: string): DraftKey => (
+  const draft = (serverUrl: string, userId: string, place: string): SharedKey => (
     { kind: 'draft', serverUrl: canonicalServer(serverUrl), userId, place }
   );
 

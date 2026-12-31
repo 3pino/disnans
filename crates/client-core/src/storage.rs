@@ -305,12 +305,6 @@ impl LocalStore {
         })
     }
 
-    /// The server URL the two folders last agreed on. For a GUI that has to keep running while
-    /// `settings.jsonc` is broken.
-    pub fn last_known_server(&self) -> Option<String> {
-        self.unified.as_ref().and_then(Unified::last_known_server)
-    }
-
     /// Load a draft while preserving the distinction between no record and an explicit clear.
     pub fn load_draft_state(&self, key: &DraftKey) -> Result<StoredValue<String>, StoreError> {
         if let Some(unified) = &self.unified {

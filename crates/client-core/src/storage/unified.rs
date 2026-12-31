@@ -390,10 +390,6 @@ impl Unified {
         Ok(value)
     }
 
-    pub(super) fn last_known_server(&self) -> Option<String> {
-        self.read_state().server.and_then(|r| r.value)
-    }
-
     /// One that cannot be read is started over: it only remembers what was agreed.
     fn read_state(&self) -> State {
         fs::read(self.app.state_json())

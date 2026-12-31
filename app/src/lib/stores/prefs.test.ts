@@ -12,7 +12,7 @@ const { DEFAULT_NAV_ITEMS } = await import('../navBar');
 /** Rust を通さない結果（raw はそのまま、view は既定で埋めたもの）。表示の値は Rust の正規化が決める */
 const { prefsResultOf: res } = await import('../settingsModel');
 
-/** 版の印のある「＋」メニュー（移行の保存を起こさないため） */
+/** A saved composer menu, so that the first one is not saved */
 const BASE = { composerMenu: { v: 3, order: [], hidden: [] } };
 
 const LOAD = (p: InstanceType<typeof Prefs>) => (p as unknown as { load(): Promise<void> }).load();
@@ -78,47 +78,18 @@ describe('Prefs（ユーザーごとの設定）', () => {
     warn.mockRestore();
   });
 
-  it('サーバーに無い項目だけ、以前のデバイスの値を一度取り込む（ある値は上書きしない）', async () => {
-    localStorage.setItem('disnans.theme', 'dark');
-    localStorage.setItem('disnans.navBarItems', JSON.stringify(['chat', 'settings', 'app:open-settings']));
-    apiMock.prefs.mockResolvedValue(res({ ...BASE, theme: 'light' }));
+  it('saves the first composer menu for a user who has none, and leaves a saved one alone', async () => {
+    apiMock.prefs.mockResolvedValue(res({ theme: 'light' }));
     const p = new Prefs();
     await LOAD(p);
-    await vi.waitFor(() => expect(apiMock.setPrefs).toHaveBeenCalled());
-    const saved = apiMock.setPrefs.mock.calls.at(-1)![0] as Record<string, unknown>;
-    expect(saved.theme).toBe('light');
-    expect(saved.navBarItems).toEqual(expect.arrayContaining(['chat', 'settings', 'app:open-settings']));
-    expect(p.theme).toBe('light');
-  });
+    await vi.waitFor(() => expect(apiMock.setPrefs).toHaveBeenCalledTimes(1));
+    const saved = apiMock.setPrefs.mock.calls[0][0] as Record<string, unknown>;
+    expect(saved).toMatchObject({ theme: 'light', composerMenu: { order: ['builtin:file', 'cmd:app:call-join', 'cmd:app:take-photo'], hidden: [], v: 3 } });
 
-  it('サーバーに値があれば、以前のデバイスの値は使わない（保存もしない）', async () => {
-    localStorage.setItem('disnans.theme', 'dark');
-    apiMock.prefs.mockResolvedValue(res({ ...BASE, theme: 'light', joinMode: 'speaker' }));
-    const p = new Prefs();
-    await LOAD(p);
-    expect(p.theme).toBe('light');
-    expect(apiMock.setPrefs).not.toHaveBeenCalled();
-  });
-
-  it('通話のユーザーごとの値を、以前の保存先から取り込む', async () => {
-    localStorage.setItem('disnans.call.settings', JSON.stringify({ joinMuted: true, micVolume: 0.5, inputId: 'mic1' }));
+    apiMock.setPrefs.mockClear();
     apiMock.prefs.mockResolvedValue(res({ ...BASE }));
-    const p = new Prefs();
-    await LOAD(p);
-    await vi.waitFor(() => expect(apiMock.setPrefs).toHaveBeenCalled());
-    const saved = apiMock.setPrefs.mock.calls.at(-1)![0] as Record<string, unknown>;
-    // 旧い joinMuted: true は、参加の状態 mic に取り込む（消さない）
-    expect(saved).toMatchObject({ joinMode: 'mic', micVolume: 0.5 });
-    // 機器の項目はユーザーごとには入れない
-    expect(saved).not.toHaveProperty('inputId');
-    expect(p.callUser.joinMode).toBe('mic');
-  });
-
-  it('サーバーに旧い joinMuted: true だけがあるとき、表示は mic（ブラウザーでも Rust でも同じ）', async () => {
-    apiMock.prefs.mockResolvedValue(res({ ...BASE, joinMuted: true }));
-    const p = new Prefs();
-    await LOAD(p);
-    expect(p.callUser.joinMode).toBe('mic');
+    await LOAD(new Prefs());
+    expect(apiMock.setPrefs).not.toHaveBeenCalled();
   });
 
   it('表示は view の値（Rust が正規化したもの）をそのまま読む。足りない項目は既定で埋まる', async () => {

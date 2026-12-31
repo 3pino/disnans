@@ -40,11 +40,6 @@ test('通知用の常駐サービスは宣言も開始もしない', () => {
   assert.doesNotMatch(read('android/src/main/java/BootReceiver.kt'), /startForegroundService|startService|Service\.start/);
 });
 
-test('更新の直後に、以前の常駐サービスの通知チャンネルを消す', () => {
-  assert.match(read('android/src/main/java/BootReceiver.kt'), /ACTION_MY_PACKAGE_REPLACED\)\s*NotifyShow\.removeOldService\(context\)/);
-  assert.match(read('android/src/main/java/NotifyShow.kt'), /deleteNotificationChannel\(OLD_CHANNEL_CONNECTION\)/);
-});
-
 test('通知の開く先は thread_id を運ばない（スレッドは廃止）', () => {
   const dirPath = join(dir, 'android', 'src', 'main', 'java');
   for (const f of ['NotifyShow.kt', 'NotifierNotify.kt', 'NotifierPlugin.kt']) {
