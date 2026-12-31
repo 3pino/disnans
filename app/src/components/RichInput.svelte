@@ -484,8 +484,18 @@
     border-radius: 3px;
     padding: 0 0.15em;
   }
+  /* 埋め込みの印（Lucide の paperclip）。疑似要素なので、本文のコピー・選択・カーソルには入らない。
+     箱は絵と同じ大きさにする（WebKitGTK は、mask より大きいインラインの箱の残りを塗りつぶす） */
   .message-input-rich-host :global(.composer-file-embed)::before {
-    content: '📎 ';
+    content: '';
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    margin-right: var(--space-2);
+    vertical-align: -0.125em;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551'/%3E%3C/svg%3E")
+      center / contain no-repeat;
   }
   .message-input-rich-host :global(.composer-link) {
     color: var(--accent);

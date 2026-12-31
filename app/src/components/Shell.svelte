@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Hand from '@lucide/svelte/icons/hand';
   import ChatView from './ChatView.svelte';
   import PluginPanel from './PluginPanel.svelte';
   import TimelinePanel from './TimelinePanel.svelte';
@@ -106,7 +107,7 @@
 
 {#snippet mainEmpty()}
   <div class="shell-welcome">
-    <p class="shell-welcome-title">ようこそ 👋</p>
+    <p class="shell-welcome-title">ようこそ <Hand size={20} /></p>
     <p class="muted shell-welcome-text">メッセージはありません</p>
   </div>
 {/snippet}
@@ -228,6 +229,9 @@
   .shell-welcome-title {
     font-size: var(--fs-xl);
     font-weight: var(--fw-bold);
+  }
+  .shell-welcome-title :global(svg) {
+    vertical-align: -0.125em;
   }
 
   /* モバイル */
