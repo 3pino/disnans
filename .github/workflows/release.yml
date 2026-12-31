@@ -60,6 +60,8 @@ jobs:
           linux-packages: libunwind-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
           tauri-signing-private-key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           tauri-signing-private-key-password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # タグの無い実行では、配布物を artifact に残す（公開せずに、試験用の仮想マシンで確認できる）
+          upload-artifact: true
       # 公開（publish）の前に、同梱した CLI を確かめる。失敗すると desktop が失敗し、公開に進まない。
       - name: "Linux: .deb に CLI（/usr/bin/disnans）が入っているか確かめる"
         if: runner.os == 'Linux'
@@ -85,6 +87,21 @@ jobs:
           "$CLI" --version
           "$CLI" --help > /dev/null
           echo "CLI を確認しました（$SIZE バイト）"
+      # Visual C++ ランタイムの無い Windows でも動くように、CLI は C ランタイムを静的に組み込む（scripts/prepare-cli.mjs）。
+      # runner にはランタイムがあるので、起動ではなく import の表で確認する
+      - name: "Windows: CLI が C ランタイムの DLL を読み込まないことを確認する"
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -products * -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          $cli = 'app/src-tauri/binaries/disnans-x86_64-pc-windows-msvc.exe'
+          $dlls = @(& $dumpbin /nologo /dependents $cli | ForEach-Object { $_.Trim() } | Where-Object { $_ -like '*.dll' })
+          if ($LASTEXITCODE -ne 0 -or $dlls.Count -eq 0) { throw "import の表を読めません: $cli" }
+          $dlls
+          $crt = @($dlls -match '^(vcruntime|msvcp|msvcr|ucrtbase|api-ms-win-crt-)')
+          if ($crt.Count -gt 0) { throw "CLI が C ランタイムの DLL を読み込みます: $($crt -join ', ')" }
       - name: "Windows: NSIS で CLI の PATH を確かめる（入れる → PATH → 外す → 元に戻る。長い PATH でも同じ）"
         if: runner.os == 'Windows'
         shell: pwsh
