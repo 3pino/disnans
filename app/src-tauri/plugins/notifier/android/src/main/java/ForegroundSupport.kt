@@ -31,7 +31,7 @@ internal object ForegroundSupport {
     if (t == null) service.startForeground(id, n) else service.startForeground(id, n, t)
   }
 
-  /** チャンネルを作る（API 26 未満は何もしない）。同じ id で作り直すと内容は更新される */
+  /** Creates a channel; creating one with the same id again updates it. */
   fun createChannel(
     context: Context,
     id: String,
@@ -39,7 +39,6 @@ internal object ForegroundSupport {
     importance: Int,
     configure: NotificationChannel.() -> Unit,
   ) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     context.getSystemService(NotificationManager::class.java)
       .createNotificationChannel(NotificationChannel(id, name, importance).apply(configure))
   }

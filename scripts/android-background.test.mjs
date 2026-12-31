@@ -24,7 +24,6 @@ test('画面共有の WebView 維持は旧通話サービスに依存せず、�
   assert.match(pause, /webView\?\.onResume\(\)/);
   assert.match(pause, /webView\?\.resumeTimers\(\)/);
   assert.doesNotMatch(pause, /(?:Native)?CallService\.running/);
-  assert.match(pause, /SDK_INT\s*>=\s*Build\.VERSION_CODES\.O/);
   assert.match(pause, /setRendererPriorityPolicy\(WebView\.RENDERER_PRIORITY_IMPORTANT,\s*false\)/);
 });
 

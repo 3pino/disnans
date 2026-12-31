@@ -15,7 +15,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 import android.media.projection.MediaProjectionManager
-import android.os.Build
 import android.util.Rational
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
@@ -155,10 +154,8 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     resumed = false
     notePreviewVisible()
     if (!RelayPolicy.keepWebViewActive(inPip, CaptureService.running, relay != null)) return
-    // 送信のレンダラーを、表示されていなくても下げない（API 26 以上）
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      webView?.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
-    }
+    // Keep the sending renderer's priority while it is not shown
+    webView?.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
     webView?.onResume()
     webView?.resumeTimers()
   }
@@ -463,8 +460,8 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   /**
    * disnans 自身の画面（Activity のウィンドウ）を 1 枚だけ撮って JPEG の base64 で返す。
    * MediaProjection は使わないので、許可のダイアログも通知欄の常駐も出ない（他のアプリの画面は撮れない）。
-   * Android 8 以降は PixelCopy（WebView のハードウェア描画も写る）。PixelCopy が失敗した・真っ黒（空）だったとき、
-   * Android 8 未満は View を Canvas に描く（ハードウェア描画の部分は写らないことがある）。
+   * PixelCopy（WebView のハードウェア描画も写る）。PixelCopy が失敗した・真っ黒（空）だったときは View を Canvas に描く
+   * （ハードウェア描画の部分は写らないことがある）。
    * 失敗の理由は文言に入れて reject する（JS 側はそのまま利用者に見せる）。応答は必ず 1 回だけ返す
    */
   @Command
@@ -511,21 +508,16 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
           finish(null, "アプリの画面の大きさが 0 です（まだ表示されていません）")
           return@post
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-          pixelCopy(window, w, h) { bmp, error ->
-            if (bmp != null) {
-              finish(bmp, null)
-            } else {
-              // PixelCopy が使えなかったときは View を描いてみる（UI スレッドで）
-              main.post {
-                val (drawn, drawError) = drawView(decor, w, h)
-                finish(drawn, if (drawn == null) "$error。代わりの方法も失敗: $drawError" else null)
-              }
+        pixelCopy(window, w, h) { bmp, error ->
+          if (bmp != null) {
+            finish(bmp, null)
+          } else {
+            // When PixelCopy did not work, draw the View instead (on the UI thread)
+            main.post {
+              val (drawn, drawError) = drawView(decor, w, h)
+              finish(drawn, if (drawn == null) "$error。代わりの方法も失敗: $drawError" else null)
             }
           }
-        } else {
-          val (drawn, drawError) = drawView(decor, w, h)
-          finish(drawn, drawError)
         }
       } catch (t: Throwable) {
         finish(null, describeThrowable(t))
@@ -533,8 +525,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  /** PixelCopy でウィンドウを撮る（Android 8 以降、UI スレッドで呼ぶ）。結果は別のスレッドで cb に渡る */
-  @androidx.annotation.RequiresApi(Build.VERSION_CODES.O)
+  /** Captures the window with PixelCopy (call on the UI thread). The result reaches cb on another thread. */
   private fun pixelCopy(window: android.view.Window, w: Int, h: Int, cb: (Bitmap?, String?) -> Unit) {
     val bmp = try {
       Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -648,14 +639,12 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
 
   // ---- ピクチャーインピクチャー ----
 
-  /** Activity を小窓にする。入れなければ entered=false（Android 8 未満、デバイスが非対応、ユーザーが禁止しているなど） */
+  /** Puts the Activity into picture-in-picture; entered=false when it cannot (the device lacks it, the user forbade it). */
   @Command
   fun enterPip(invoke: Invoke) {
     val args = invoke.parseArgs(EnterPipArgs::class.java)
     val ret = JSObject()
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-      !activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
-    ) {
+    if (!activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
       ret.put("entered", false)
       invoke.resolve(ret)
       return
