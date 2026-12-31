@@ -1,4 +1,4 @@
-//! `disnans plugin publish / list / remove`。プラグイン・テーマの配布を、非対話で行う。
+//! `disnans plugin publish / list / remove`。プラグインの配布を、非対話で行う。テーマは配布しない（全アプリ共通の CSS ファイル）。
 
 use std::path::Path;
 
@@ -12,14 +12,8 @@ use crate::args::{
 };
 use crate::{CliError, output};
 
-/// 配布できるファイル名（サーバーと同じ。ここに無いものは送らない）。
-const FILES: [&str; 5] = [
-    "manifest.json",
-    "main.js",
-    "styles.css",
-    "theme.css",
-    "icon.svg",
-];
+/// 配布できるファイル名（ここに無いものは送らない）。
+const FILES: [&str; 4] = ["manifest.json", "main.js", "styles.css", "icon.svg"];
 /// サーバーの合計上限。超えるものは送る前に断る。
 const MAX_TOTAL: usize = disnans_shared::limits::MAX_PLUGIN_PACKAGE_BYTES;
 
@@ -68,17 +62,11 @@ fn collect(
             data.len()
         )));
     }
-    let has = |name: &str| files.iter().any(|(n, _)| n == name);
-    let required = if local.kind == "theme" {
-        "theme.css"
-    } else {
-        "main.js"
-    };
-    if !has(required) {
-        return Err(usage(format!(
-            "{} がありません（type: {}）",
-            required, local.kind
-        )));
+    if local.kind == "theme" {
+        return Err(usage("テーマは配布できません"));
+    }
+    if !files.iter().any(|(n, _)| n == "main.js") {
+        return Err(usage("main.js がありません"));
     }
     Ok((data, files, local))
 }
@@ -390,7 +378,7 @@ mod tests {
     }
 
     #[test]
-    fn themes_need_theme_css_and_bad_manifests_are_usage_errors() {
+    fn themes_are_not_published_and_bad_manifests_are_usage_errors() {
         let dir = tempfile::tempdir().unwrap();
         write(
             dir.path(),
@@ -398,9 +386,8 @@ mod tests {
             r#"{"id":"dark","version":"1","name":"Dark","type":"theme"}"#,
         );
         write(dir.path(), "main.js", "1");
-        assert!(collect(dir.path()).is_err());
         write(dir.path(), "theme.css", "a{}");
-        assert!(collect(dir.path()).is_ok());
+        assert!(matches!(collect(dir.path()), Err(CliError::Usage(_))));
         assert!(read_manifest(b"{").is_err());
         assert!(read_manifest(br#"{"id":"a"}"#).is_err());
     }

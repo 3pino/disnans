@@ -1,4 +1,4 @@
-// 全アプリ共通のテーマ（PC。works の docs/themes.md）。Android は、サーバーに配布したテーマ（plugins/themes.svelte.ts）のまま。
+// 全アプリ共通のテーマ（works の docs/themes.md）。Android は Pinohub から受け取る。
 
 import { ThemeStore } from '@3pino/app-kit-web/theme';
 import { isDesktopWindowsOrLinuxTauri } from './platform';
@@ -11,22 +11,19 @@ import { errorForLog } from './logSafe';
 
 export const sharedTheme = new ThemeStore('disnans');
 
-export function usesSharedTheme(): boolean {
-  return isDesktopWindowsOrLinuxTauri();
-}
-
 /** この起動で取り込んだか */
 let takenOver = false;
 
 /**
  * サーバーに置いていたテーマ（自分が配布したものと、使用中のもの）をファイルにする。使用中のテーマは Disnans のテーマになる。
  * 使用中のテーマが開発用フォルダにあれば、そちらを取り込む（以前も、そちらを適用していた）。
- * 一度取り込んだものは、プラグインが飛ばす（削除や選択の変更が、戻らないように）。サーバーの値は変えない
+ * 一度取り込んだものは、プラグインが飛ばす（削除や選択の変更が、戻らないように）。サーバーの値は変えない。
+ * ファイルを書ける PC のみ（Android には、そのファイルが Pinohub Sync で届く）
  */
 export async function takeOverThemes(server: readonly PluginInfo[], dev: readonly DevPlugin[], devReady: boolean): Promise<void> {
   const me = client.me?.id;
   // 使用中のテーマはサーバーの設定を、開発用のものはフォルダを読んでから分かる
-  if (takenOver || !devReady || !me || !prefs.fromServer) return;
+  if (!isDesktopWindowsOrLinuxTauri() || takenOver || !devReady || !me || !prefs.fromServer) return;
   const selected = prefs.customTheme;
   const inFolder = dev.find((d) => d.kind === 'theme' && d.manifest?.id === selected);
   const local =

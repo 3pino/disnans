@@ -98,7 +98,7 @@ export class Prefs {
   readonly composerMenu = $derived(this.view.composerMenu as ComposerMenuPrefs);
   /** テーマ（system・light・dark）。起動直後はデバイスのキャッシュの値 */
   readonly theme = $derived(this.view.theme as ThemeChoice);
-  /** 選んだプラグインのテーマの ID（なければ null） */
+  /** 前の版で選んだ、サーバーのテーマの ID（なければ null）。取り込みに使う */
   readonly customTheme = $derived(this.view.customTheme as string | null);
   /** ナビゲーションバーの項目の並び（出さないものも含む） */
   readonly navBarItems = $derived(this.view.navBarItems as string[]);
@@ -239,11 +239,6 @@ export class Prefs {
 
   setTheme(theme: ThemeChoice): void {
     void this.update('theme', theme);
-  }
-
-  /** 選んだプラグインのテーマ（null で「テーマなし」） */
-  setCustomTheme(id: string | null): void {
-    void this.update('customTheme', id);
   }
 
   setNavBarItems(items: string[]): void {

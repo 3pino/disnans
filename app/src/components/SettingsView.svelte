@@ -20,10 +20,9 @@
   import UpdateSettings from '@3pino/app-kit-web/updater/UpdateSettings.svelte';
   import StatusLine from '@3pino/ui-kit-web/StatusLine.svelte';
   import PluginSettings from './PluginSettings.svelte';
-  import ThemeSettings from './ThemeSettings.svelte';
   import ThemePage from '@3pino/app-kit-web/theme/ThemePage.svelte';
   import ThemeRow from '@3pino/app-kit-web/theme/ThemeRow.svelte';
-  import { sharedTheme, usesSharedTheme } from '../lib/sharedTheme';
+  import { sharedTheme } from '../lib/sharedTheme';
   import HotkeySettings from './HotkeySettings.svelte';
   import NavBarSettings from './NavBarSettings.svelte';
   import ComposerMenuSettings from './ComposerMenuSettings.svelte';
@@ -243,11 +242,7 @@
       <DeviceKindSettings />
     </div>
   {:else if item.id === 'customThemes'}
-    {#if usesSharedTheme()}
-      <ThemeRow theme={sharedTheme} onclick={() => ui.openSettingsSub('theme')} />
-    {:else}
-      <ThemeSettings />
-    {/if}
+    <ThemeRow theme={sharedTheme} onclick={() => ui.openSettingsSub('theme')} />
   {:else if item.id === 'notifications'}
     {#if notifications.backend === 'android'}
       <SettingChecks

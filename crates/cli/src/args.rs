@@ -299,7 +299,7 @@ pub struct FilesMkdirArgs {
 
 #[derive(Debug, Subcommand)]
 pub enum PluginAction {
-    /// ディレクトリのプラグイン・テーマを配布（同じ id なら更新）する。
+    /// ディレクトリのプラグインを配布（同じ id なら更新）する。
     Publish(PluginPublishArgs),
     /// 開発中（開発用フォルダ）と配布済みのプラグイン・テーマの一覧。
     List(PluginListArgs),
