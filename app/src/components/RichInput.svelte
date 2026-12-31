@@ -429,12 +429,12 @@
     padding: var(--space-2) var(--space-4);
     background: var(--surface-2, var(--surface));
     border-radius: var(--radius-sm, 4px);
-    font-family: var(--font-mono, monospace);
+    font-family: var(--mono);
     font-size: 0.92em;
     white-space: pre-wrap;
   }
   .message-input-rich-host :global(.message-input-rich code) {
-    font-family: var(--font-mono, monospace);
+    font-family: var(--mono);
     font-size: 0.92em;
     padding: 0 0.2em;
     background: var(--surface-2, var(--surface));
@@ -462,7 +462,7 @@
     color: inherit;
   }
   .message-input-rich-host :global(.md-code) {
-    font-family: var(--font-mono, monospace);
+    font-family: var(--mono);
     font-size: 0.92em;
     background: var(--surface-2, var(--surface));
     border-radius: 3px;
