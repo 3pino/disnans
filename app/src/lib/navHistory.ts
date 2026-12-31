@@ -18,8 +18,8 @@ export function isFullPanel(p: Panel): boolean {
   return p?.kind === 'plugin' && p.full === true;
 }
 
-/** 設定の中のサブページ（一覧の代わりに出す）。入力欄のキー・ホットキー・ナビゲーションバー・＋メニュー・通話 */
-export type SettingsSubpage = 'enterKeys' | 'hotkeys' | 'navBar' | 'composerMenu' | 'call' | 'devices' | 'diag';
+/** 設定の中のサブページ（一覧の代わりに出す）。入力欄のキー・ホットキー・ナビゲーションバー・＋メニュー・通話・テーマ */
+export type SettingsSubpage = 'enterKeys' | 'hotkeys' | 'navBar' | 'composerMenu' | 'call' | 'devices' | 'diag' | 'theme';
 
 /** ナビゲーションバーのタブ（チャット・設定・通話） */
 export type NavTab = 'chat' | 'settings' | 'call';

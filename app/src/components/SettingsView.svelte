@@ -21,7 +21,8 @@
   import StatusLine from '@3pino/ui-kit-web/StatusLine.svelte';
   import PluginSettings from './PluginSettings.svelte';
   import ThemeSettings from './ThemeSettings.svelte';
-  import SharedThemeSettings from '@3pino/app-kit-web/theme/ThemeSettings.svelte';
+  import ThemePage from '@3pino/app-kit-web/theme/ThemePage.svelte';
+  import ThemeRow from '@3pino/app-kit-web/theme/ThemeRow.svelte';
   import { sharedTheme, usesSharedTheme } from '../lib/sharedTheme';
   import HotkeySettings from './HotkeySettings.svelte';
   import NavBarSettings from './NavBarSettings.svelte';
@@ -243,7 +244,7 @@
     </div>
   {:else if item.id === 'customThemes'}
     {#if usesSharedTheme()}
-      <SharedThemeSettings theme={sharedTheme} />
+      <ThemeRow theme={sharedTheme} onclick={() => ui.openSettingsSub('theme')} />
     {:else}
       <ThemeSettings />
     {/if}
@@ -296,6 +297,8 @@
     <div id="settings-sub-page" class="settings-sub-page" data-sub={ui.settingsSub}>
       {#if ui.settingsSub === 'diag'}
         <DiagnosticsPage context={diagContext} notify={(text, kind, action) => ui.toast(text, kind, action)} />
+      {:else if ui.settingsSub === 'theme'}
+        <ThemePage theme={sharedTheme} onback={() => ui.closeSettingsSub()} />
       {:else}
         <PanelBar class="settings-blank-bar" />
         <div class="scroll settings-sub-page-body">
