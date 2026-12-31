@@ -1,6 +1,6 @@
 # プラグインの作り方
 
-最終更新: v0.2.96
+最終更新: v0.2.107
 
 Disnans のプラグインは、 JavaScript で書かれます。
 このガイドは、実例の **ダイス**（[`examples/dice/`](../../examples/dice/)）を題材に説明します。
@@ -11,7 +11,7 @@ Disnans のプラグインは、 JavaScript で書かれます。
 | `/dice 2d6` でサイコロを用意する（補完に候補が出る）。Ctrl+Shift+D・コマンドパレットからも | `addCommand`（`icon`・`hotkey`・`slash`・`args`・`suggestArgs`） |
 | コマンドパレットの「20面のサイコロを用意する」 | `addCommand`（ホットキーもスラッシュコマンドもないもの） |
 | 「＋」メニューの「サイコロ（2d6）」 | `addComposerAction`（Lucide のアイコン `dices`） |
-| 立方体のサイコロのアイコン | `icon.svg`（プラグインのアイコン）、`addIcon`（`dice-cube`）、manifest の `icon`（予備） |
+| サイコロのアイコン | manifest の `icon` と、コマンド・パネルなどの `icon`（Lucide の `dice-5`） |
 | パネルの画面（「結果」「使い方」のタブ） | `registerView` / `openView`、`View.title` / `View.icon`、`panel.setTitle` / `setIcon`、`ui.navbar` / `ui.button` / `ui.icon` / `ui.divider` |
 | 振ると全員の画面に結果が出て、カードが書き換わる | `sessions.create`、`session.update`（楽観ロックと `VersionConflictError` のやり直し）、`session.onChange` |
 | 振っている間、見ている人の画面でもサイコロが揺れる | `session.emit` / `session.on`、`registerInterval`（演出のタイマー）、`registerDomEvent`（裏に回ったら演出をやめる） |
@@ -62,7 +62,7 @@ PC 版（Windows / Linux）の **設定 → プラグイン → 開発用フォ�
     └── main.js
 ```
 
-ダイスを試すなら、`examples/dice/`（`manifest.json`・`main.js`・`styles.css`・`icon.svg`）をそのまま開発用フォルダにコピーしてもかまいません。
+ダイスを試すなら、`examples/dice/`（`manifest.json`・`main.js`・`styles.css`）をそのまま開発用フォルダにコピーしてもかまいません。
 
 ### 3. manifest.json と main.js を書く
 

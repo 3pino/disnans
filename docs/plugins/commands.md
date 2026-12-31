@@ -1,6 +1,6 @@
 # コマンド・＋メニュー・メッセージの操作
 
-最終更新: v0.2.96
+最終更新: v0.2.107
 
 この文書はプラグインの作り方（[README.md](README.md)）の一部です。
 
@@ -16,7 +16,7 @@
 this.addCommand({
   id: 'roll',                    // プラグインの中で一意。利用者のホットキーの設定は `dice:roll` で保存される
   name: 'サイコロを用意する',      // パレット・設定の一覧に出る名前
-  icon: 'dice-cube',             // アイコン（addIcon で登録したもの。省略するとプラグインのアイコン）
+  icon: 'dice-5',                // アイコンの名前（省略するとプラグインのアイコン）
   hotkey: 'Mod+Shift+D',         // 既定のホットキー。Mod は Ctrl
   slash: 'dice',                 // `/dice`。英小文字・数字・ハイフン。省略するとスラッシュコマンドにしない
   description: 'サイコロを振る',   // 補完に出る説明（省略すると name）
@@ -69,13 +69,8 @@ this.addComposerAction({
 ```
 
 `icon` は**アイコンの名前**です（Lucide の名前・`disnans-logo`・`addIcon` で登録した名前）。
-独自の SVG を使うときは、先に `this.addIcon('dice-cube', '<path .../>')` で登録してから名前で指定します（→ [ui.md](ui.md#アイコン)）。
-ダイスは `onload` の最初に、立方体のサイコロを `dice-cube` として登録し、`/dice` のコマンド・パネルの上部・タブ・カードで使っています。
-
-```js
-// <svg> の中身のみを渡すと、既定は fill="none" stroke="currentColor" stroke-width="2"（Lucide と同じ）
-this.addIcon('dice-cube', '<path d="M12 2 21 7v10l-9 5-9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/>…');
-```
+独自の SVG を使うときは、先に `this.addIcon('dice-cup', '<path .../>')` で登録してから名前で指定します（→ [ui.md](ui.md#アイコン)）。
+ダイスは Lucide の `dice-5` を、`/dice` のコマンド・パネルの上部・タブ・カードで使っています。
 
 ### メッセージの操作とタイムライン（v9）
 

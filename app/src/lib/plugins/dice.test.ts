@@ -180,7 +180,7 @@ describe('examples/dice', () => {
     await start(env);
     const { r, slash } = env;
     expect(slash.get('dice')?.suggestArgs?.('2')).toEqual([{ value: '2d6', description: 'サイコロ2個' }]);
-    expect(slash.get('dice')?.icon).toBe('dice-cube');
+    expect(slash.get('dice')?.icon).toBe('dice-5');
     expect(r.defaultViewType()).toBe('dice');
 
     // 読めない引数はトースト
@@ -194,7 +194,7 @@ describe('examples/dice', () => {
     const el = document.createElement('div');
     const headers: ViewHeader[] = [];
     const handle = await r.mountView('dice', 's1', el, (h) => headers.push(h));
-    expect(headers.at(-1)).toEqual({ title: 'ダイス（2d6）', icon: 'dice-cube' });
+    expect(headers.at(-1)).toEqual({ title: 'ダイス（2d6）', icon: 'dice-5' });
     expect(el.querySelectorAll('.dice-face-pending')).toHaveLength(2);
     expect(el.querySelector('.nav-bar')).not.toBeNull();
     const button = el.querySelector<HTMLButtonElement>('button.btn.primary')!;
@@ -244,7 +244,7 @@ describe('examples/dice', () => {
     expect(roll.name).toBe('サイコロを用意する');
     expect(roll.defaultHotkey).toBe('Mod+Shift+D');
     expect(roll.slash).toBe('dice');
-    expect(roll.icon).toBe('dice-cube');
+    expect(roll.icon).toBe('dice-5');
     expect(roll.source).toBe('ダイス');
     // ホットキー・パレットからは引数なし → 設定の既定のサイコロ。開いているスレッドに用意する
     await roll.run({ args: '', via: 'hotkey' });
