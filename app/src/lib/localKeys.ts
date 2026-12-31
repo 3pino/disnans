@@ -20,8 +20,6 @@ export const LOCAL_KEYS: readonly LocalKey[] = [
   { key: 'disnans.previousServer', scope: 'local', owner: 'lib/stores/pinohubServer.svelte.ts', purpose: '1 つ前のサーバーの URL（下書きの引き継ぎに使う）', kind: 'state' },
   { key: 'disnans.devUser', scope: 'session', owner: 'lib/config.ts', purpose: '開発用のユーザー（DEV のみ。タブごと）', kind: 'state' },
   { key: 'disnans.forceMobile', scope: 'session', owner: 'lib/stores/ui.svelte.ts', purpose: 'モバイルの表示の強制（disnans dev mobile on）', kind: 'state' },
-  { key: 'disnans.updateCheckedAt', scope: 'local', owner: 'App.svelte（土台の startUpdateWatch）', purpose: '最後に更新を確認した時刻', kind: 'state' },
-  { key: 'disnans.updateNotifiedVersion', scope: 'local', owner: 'App.svelte（土台の startUpdateWatch）', purpose: '更新を通知した版', kind: 'state' },
   { key: 'disnans.draft.', prefix: true, scope: 'local', owner: 'lib/drafts.ts・lib/sharedStorage.ts', purpose: '打ちかけの文章（下書き）', kind: 'state' },
   { key: 'disnans.cameraFacing', scope: 'local', owner: 'lib/call/screen/store.svelte.ts', purpose: '最後に使ったカメラの向き（user・environment。無ければ外カメラ）', kind: 'state' },
   { key: 'disnans.recentImages.asked', scope: 'local', owner: 'lib/recentImagesNative.ts', purpose: '写真の許可を一度尋ねたか', kind: 'flag' },
