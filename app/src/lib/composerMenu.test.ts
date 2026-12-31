@@ -5,7 +5,6 @@ import {
   TAKE_PHOTO_COMMAND_ID,
   addComposerMenuCommand,
   composerMenuRemovable,
-  composerMenuAvailable,
   composerMenuItems,
   normalizeComposerMenu,
   removeComposerMenuEntry,
