@@ -112,10 +112,12 @@
     };
   });
 
-  // 画面の枠の起動（app-kit-web の startAppShell）: 見えている高さへの追従と拡大の禁止、WebView の右クリックのメニューを出さない、
-  // アップデートの確認、外部リンクは既定のブラウザ、Ctrl+Shift+I で開発者ツール（デスクトップのみ）、PC の Alt+← で戻る、
-  // 戻る操作（Android の戻るボタン）で遷移の履歴を1つずつ戻る（画像の全画面 → プラグインの層 → 来た画面。lib/navHistory.ts）。
-  // チャットのトップで何も開いていなければ、履歴が尽きてアプリが裏に回る。履歴に沿うのはモバイルの表示か Android のときだけ
+  // Starts the frame of the screen (app-kit-web's startAppShell): follows the visible height and forbids zoom, no
+  // context menu of the WebView, external links in the default browser, developer tools on Ctrl+Shift+I (desktop
+  // only), back on Alt+Left (PC), and back (Android's button) steps through the navigation history one at a time
+  // (a full-screen image, a plugin's layer, the screen before; lib/navHistory.ts). With nothing open on top of the
+  // chat, the history runs out and the app goes to the background. History is followed only on the mobile layout
+  // or on Android.
   startAppShell({
     nav: { depth: () => ui.backDepth(), back: () => ui.back() },
     backLayer: (close) => ui.addPluginBack(close),
@@ -124,19 +126,6 @@
     isMobile: () => ui.isMobile,
     backKey: 'always',
     devtoolsF12: false,
-    update: {
-      updater,
-      keyPrefix: 'disnans',
-      notify: (version) =>
-        ui.toast(`新しいバージョン v${version} があります`, 'info', {
-          label: '設定を開く',
-          run: () => {
-            ui.openSettings();
-            // To the アプリについて section of the settings (scrolls after the render)
-            setTimeout(() => document.querySelector('.settings-app')?.scrollIntoView({ block: 'start' }), 0);
-          },
-        }),
-    },
   });
 
   // ファイルをどこに落としても、WebView がファイルへ移動しない（受け取りは ChatView が行う）
