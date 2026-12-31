@@ -41,7 +41,7 @@ android {
         // 自宅サーバーには Tailscale 経由の http:// で接続する（通信路は WireGuard で暗号化される）
         manifestPlaceholders["usesCleartextTraffic"] = "true"
         applicationId = "dev.disnans.app"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")

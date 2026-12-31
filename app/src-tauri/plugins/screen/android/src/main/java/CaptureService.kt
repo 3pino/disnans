@@ -560,7 +560,6 @@ class CaptureService : Service() {
   }
 
   private fun createChannel() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     getSystemService(NotificationManager::class.java).createNotificationChannel(
       NotificationChannel(CHANNEL, "画面共有", NotificationManager.IMPORTANCE_LOW).apply {
         description = "画面を共有している間、表示する"

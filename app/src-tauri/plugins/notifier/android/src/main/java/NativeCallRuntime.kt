@@ -251,7 +251,6 @@ class NativeCallRuntime(
   }
 
   private val core = NativeCallCore(peerFactory, store.read().generation)
-  // withInitial は API 26 以降。minSdk 24 でも同じ再入ガードを使う。
   private val inControl = object : ThreadLocal<Boolean>() {
     override fun initialValue(): Boolean = false
   }

@@ -1,6 +1,5 @@
 package dev.disnans.notifier
 
-import android.os.Build
 import android.webkit.WebView
 import app.tauri.plugin.Invoke
 
@@ -40,12 +39,11 @@ internal class NotifierDisplay(private val bridge: NotifierBridge) {
   }
 
   /**
-   * レンダラー（WebView の描画・JS のプロセス）の優先度を、表示されていなくても下げないようにする。
-   * 既定では裏に回った WebView の優先度が下がり、JS が止められやすい。Android 8 未満には無い設定。
+   * Keeps the priority of the renderer (the process which draws the WebView and runs JS) while it is not shown. By
+   * default a WebView in the background gets a lower one, and its JS is easily stopped.
    */
   private fun raiseRendererPriority() {
     val view: WebView = bridge.webView ?: return
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     activity.runOnUiThread {
       view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
       DiagLog.i("[call] レンダラーの優先度を下げないようにしました")
