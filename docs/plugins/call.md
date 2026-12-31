@@ -4,7 +4,7 @@
 
 この文書はプラグインの作り方（[README.md](README.md)）の一部です。型の契約は [`index.d.ts`](../../packages/plugin-sdk/index.d.ts) にあります。
 
-**通話・画面共有・カメラ共有はアプリ本体の標準機能です。** プラグインの導入や有効化は不要です。所有関係・設定移行は [標準の画面共有](../../development/design/call-screen.md) を参照してください。旧 `screenshare` プラグインは本体が読み込みません。
+**通話・画面共有・カメラ共有はアプリ本体の標準機能です。** プラグインの導入や有効化は不要です。所有関係は [標準の画面共有](../../development/design/call-screen.md) を参照してください。
 
 以下の API は、通話に別の操作やデータのやり取りを追加するためのものです。本体の標準機能はこれらのプラグイン API を経由しません。
 
@@ -42,4 +42,4 @@ Android の全画面は `await disnans.ui.setImmersive(true)`、戻すときは 
 
 ## 画面のキャプチャの削除（v17）
 
-v17 で `disnans.screenCapture`（画像取得・静止画・`callRelay`）と `disnans.pip` を削除しました。画面共有は本体の標準機能で、プラグインから画面を取得・中継する API はありません。デスクトップの小窓には `<video>` の `requestPictureInPicture()` を使えます。旧 `screenshare` プラグインは本体が読み込みません。
+v17 で `disnans.screenCapture`（画像取得・静止画・`callRelay`）と `disnans.pip` を削除しました。画面共有は本体の標準機能で、プラグインから画面を取得・中継する API はありません。デスクトップの小窓には `<video>` の `requestPictureInPicture()` を使えます。

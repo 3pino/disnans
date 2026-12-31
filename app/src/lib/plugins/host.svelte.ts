@@ -1,5 +1,4 @@
 import { api } from '../api';
-import { isRetiredPlugin } from './retired';
 import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
 import { deviceSettings } from '../stores/deviceSettings.svelte';
 import { prefs } from '../stores/prefs.svelte';
@@ -545,13 +544,13 @@ export class PluginHost {
       e.manifest = coreManifest(id);
     }
     for (const p of this.server) {
-      if (p.type !== 'plugin' || isRetiredPlugin(p.id) || isCorePlugin(p.id)) continue;
+      if (p.type !== 'plugin' || isCorePlugin(p.id)) continue;
       const e = get(p.id);
       e.server = p;
       e.manifest = manifestOf(p);
     }
     for (const d of this.dev) {
-      if (d.kind !== 'plugin' || (d.manifest && (isRetiredPlugin(d.manifest.id) || isCorePlugin(d.manifest.id)))) continue;
+      if (d.kind !== 'plugin' || (d.manifest && isCorePlugin(d.manifest.id))) continue;
       const e = get(d.manifest?.id ?? d.folder);
       e.dev = d;
       if (d.manifest) e.manifest = d.manifest;
@@ -591,11 +590,11 @@ export class PluginHost {
   private syncIcons(): void {
     const want = new Map<string, { key: string; get: () => Promise<string> }>();
     for (const p of this.server) {
-      if (p.has_icon && !isRetiredPlugin(p.id)) want.set(p.id, { key: `server:${p.hash}`, get: () => api.pluginFile(p.id, 'icon.svg', p.hash) });
+      if (p.has_icon) want.set(p.id, { key: `server:${p.hash}`, get: () => api.pluginFile(p.id, 'icon.svg', p.hash) });
     }
     for (const d of this.dev) {
       const id = d.manifest?.id;
-      if (!id || isRetiredPlugin(id)) continue;
+      if (!id) continue;
       const svg = d.icon;
       if (svg === null) want.delete(id);
       else want.set(id, { key: `dev:${d.folder}:${d.stamp}`, get: async () => svg });
@@ -632,8 +631,6 @@ export class PluginHost {
   }
 
   setEnabled(id: string, on: boolean): void {
-    // 古いプラグインは、オンにもできない（本体の機能は、このプラグインの設定に関係なく使える）
-    if (isRetiredPlugin(id)) return;
     // コアは、利用者の設定では切り替えない（一覧にも切り替えは出さない）
     if (isCorePlugin(id)) return;
     const disabled = on ? this.disabled.filter((x) => x !== id) : [...new Set([...this.disabled, id])];
@@ -672,7 +669,7 @@ export class PluginHost {
       });
     }
     for (const p of this.server) {
-      if (p.type !== 'plugin' || this.disabled.includes(p.id) || isRetiredPlugin(p.id) || isCorePlugin(p.id)) continue;
+      if (p.type !== 'plugin' || this.disabled.includes(p.id) || isCorePlugin(p.id)) continue;
       out.set(p.id, {
         sig: `server:${p.hash}`,
         manifest: manifestOf(p),
@@ -687,7 +684,7 @@ export class PluginHost {
     // 同じ ID なら開発中のものを優先する
     for (const d of this.dev) {
       const m = d.manifest;
-      if (!m || d.kind !== 'plugin' || d.error || d.main === null || this.disabled.includes(m.id) || isRetiredPlugin(m.id) || isCorePlugin(m.id)) continue;
+      if (!m || d.kind !== 'plugin' || d.error || d.main === null || this.disabled.includes(m.id) || isCorePlugin(m.id)) continue;
       const main = d.main;
       out.set(m.id, { sig: `dev:${d.folder}:${d.stamp}`, manifest: m, load: async () => ({ main, styles: d.styles, permissions: m.permissions ?? [] }) });
     }
@@ -750,15 +747,13 @@ export class PluginHost {
     let mod: { default?: unknown };
     try {
       files = await w.load();
-      // 古いプラグインは、読み終えても（取得のあとでも）script を作らない・実行しない
-      if (isRetiredPlugin(id)) return;
       mod = await importModule(id, files.main);
     } catch (e) {
       this.fail(id, w.sig, 'main.js を読み込めません', e);
       return;
     }
-    // 待っている間に別の読み込みが済んでいたら、そちらを使う。古いプラグインになっていたら、登録しない
-    if (this.loaded.has(id) || isRetiredPlugin(id)) return;
+    // Another load may have finished while waiting; use that one
+    if (this.loaded.has(id)) return;
 
     let style: HTMLStyleElement | null = null;
     if (files.styles) {
