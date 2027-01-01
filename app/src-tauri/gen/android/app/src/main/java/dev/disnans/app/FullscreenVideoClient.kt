@@ -19,13 +19,18 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import dev.disnans.notifier.NotifierFileChooser
 
 /**
  * 動画の全画面。wry の WebChromeClient は、全画面の要求をすぐに終えるので、この包みで受ける。
- * ほかの呼び出し（ダイアログ・権限・ファイルの選択など）は、wry のものにそのまま渡す。
+ * ファイルの選択は [files] が扱う。ほかの呼び出し（ダイアログ・権限など）は、wry のものにそのまま渡す。
  * wry が WebChromeClient で上書きするものを増やしたら、ここにも足す。
  */
-class FullscreenVideoClient(private val activity: ComponentActivity, private val wry: WebChromeClient) : WebChromeClient() {
+class FullscreenVideoClient(
+  private val activity: ComponentActivity,
+  private val wry: WebChromeClient,
+  private val files: NotifierFileChooser,
+) : WebChromeClient() {
   private var fullscreen: View? = null
   private var fullscreenDone: CustomViewCallback? = null
   private var back: OnBackPressedCallback? = null
@@ -87,7 +92,7 @@ class FullscreenVideoClient(private val activity: ComponentActivity, private val
     wry.onGeolocationPermissionsShowPrompt(origin, callback)
 
   override fun onShowFileChooser(webView: WebView, filePathCallback: ValueCallback<Array<Uri?>?>, fileChooserParams: FileChooserParams): Boolean =
-    wry.onShowFileChooser(webView, filePathCallback, fileChooserParams)
+    files.show(filePathCallback, fileChooserParams) || wry.onShowFileChooser(webView, filePathCallback, fileChooserParams)
 
   override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = wry.onConsoleMessage(consoleMessage)
 

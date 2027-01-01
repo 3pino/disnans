@@ -42,10 +42,12 @@ internal class FileChooserSession<P : Any>(restored: Asked? = null) {
     asked = null
     page = null
     val delivery = when {
-      callback == null -> ChooserDelivery.LOST
       !ok -> ChooserDelivery.CANCELLED
       files == 0 -> ChooserDelivery.EMPTY
-      else -> ChooserDelivery.PAGE
+      callback != null -> ChooserDelivery.PAGE
+      // 1 件のみの選択はアバターの画像のように添付ではないので、入力欄には入れない
+      what.photoPath != null || what.multiple -> ChooserDelivery.COMPOSER
+      else -> ChooserDelivery.LOST
     }
     return Answer(delivery, what, callback)
   }

@@ -31,6 +31,8 @@ val versions = Properties().apply { file("../../gradle-versions.properties").inp
 
 dependencies {
     implementation("androidx.core:core-ktx:${versions.getProperty("androidx.core")}")
+    // The file chooser registers its result with the activity
+    implementation("androidx.activity:activity:${versions.getProperty("androidx.activity")}")
     implementation("com.fasterxml.jackson.core:jackson-databind:${versions.getProperty("jackson")}")
     // WebSocket クライアント（Android の標準ライブラリにはない）
     implementation("com.squareup.okhttp3:okhttp:${versions.getProperty("okhttp")}")
