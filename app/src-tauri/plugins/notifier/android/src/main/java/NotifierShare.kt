@@ -85,17 +85,21 @@ internal class NotifierShare(private val bridge: NotifierBridge) {
 
   /** 起動時（コールドスタート）に共有されていた分と、ページが無いときに撮った写真・選んだファイルを受け取る */
   fun take(invoke: Invoke) {
-    composerFiles.take { chosen ->
-      val arr = JSArray()
-      synchronized(shareLock) {
-        for (item in pendingShares) arr.put(item)
-        pendingShares.clear()
-      }
-      for (item in chosen) arr.put(item)
-      val ret = JSObject()
-      ret.put("shares", arr)
-      invoke.resolve(ret)
-    }
+    composerFiles.take(
+      first = { chosen ->
+        val arr = JSArray()
+        synchronized(shareLock) {
+          for (item in pendingShares) arr.put(item)
+          pendingShares.clear()
+        }
+        for (item in chosen) arr.put(item)
+        val ret = JSObject()
+        ret.put("shares", arr)
+        invoke.resolve(ret)
+      },
+      // ページは取りに来る前に share のリスナーを登録している
+      later = { chosen -> chosen.forEach(::enqueue) },
+    )
   }
 
   fun shutdown() {

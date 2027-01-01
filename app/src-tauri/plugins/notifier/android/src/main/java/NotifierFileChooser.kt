@@ -2,6 +2,7 @@ package dev.disnans.notifier
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -41,6 +42,8 @@ class NotifierFileChooser(private val activity: ComponentActivity) {
 
   init {
     DiagLog.init(activity)
+    // 新しいアクティビティのページは、まだ取りに来ていない。Tauri がプラグインを作り直さなくてもわかるように、ここで伝える
+    composerFiles.pageGone()
     val saved = activity.savedStateRegistry.consumeRestoredStateForKey(CHOOSER_KEY)
     val restored = saved?.takeIf { it.containsKey(MULTIPLE) }?.let { Asked(it.getString(PHOTO), it.getBoolean(MULTIPLE)) }
     if (restored != null) DiagLog.i(DiagLog.numbered("[attach] recreated while a chooser was open"))
@@ -95,8 +98,21 @@ class NotifierFileChooser(private val activity: ComponentActivity) {
       photo.createNewFile()
       chooser.launch(Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uriOf(photo)))
       DiagLog.i(DiagLog.numbered("[attach] camera opened"))
+    } catch (e: ActivityNotFoundException) {
+      DiagLog.w("[attach] no camera app", e)
+      openImagePicker()
     } catch (e: Exception) {
       DiagLog.w("[attach] camera not opened", e)
+      giveUp("カメラを起動できませんでした")
+    }
+  }
+
+  /** 撮影できるアプリの無いデバイスでは、画像を選べるようにする */
+  private fun openImagePicker() {
+    try {
+      chooser.launch(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"))
+    } catch (e: ActivityNotFoundException) {
+      DiagLog.w("[attach] file picker not opened", e)
       giveUp("カメラを起動できませんでした")
     }
   }
@@ -132,7 +148,7 @@ class NotifierFileChooser(private val activity: ComponentActivity) {
   }
 
   private fun onResult(code: Int, data: Intent?) {
-    val asked = session.asked ?: return
+    val asked = session.asked ?: return DiagLog.w("[attach] a result arrived with nothing asked, code=$code")
     val ok = code == Activity.RESULT_OK
     val photo = asked.photoPath?.let(::File)
     val bytes = photo?.length() ?: 0L
