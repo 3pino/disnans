@@ -7,7 +7,7 @@ import { installDiagCapture } from '@3pino/app-kit-web/diag';
 import { setItem } from '@3pino/app-kit-web/core/storage';
 import { devLog, devLogUncaught, exposeDevLogs, pluginOf } from './devLog';
 import { errorForLog, errorKind, fromPlugin, numbered, PLUGIN_URL } from './logSafe';
-import { userAgentForLog } from './platform';
+import { isDesktopWindowsOrLinuxTauri, userAgentForLog } from './platform';
 
 /** Lines that earlier versions kept here: they can hold message text, so they never reach a report */
 const OLD_LINES_KEY = 'disnans.diagLog';
@@ -73,9 +73,9 @@ export function installDiag(): void {
   }
 
   window.addEventListener('error', (e) => {
-    // `disnans dev eval` parses its code as an expression first (dev_eval.rs), and WebKit reports a
-    // failure of that as an error of the page
-    if (e.error instanceof SyntaxError && NO_FILE.test(e.filename)) return;
+    // `disnans dev eval` (desktops only) parses its code as an expression first (dev_eval.rs), and
+    // WebKit reports a failure of that as an error of the page
+    if (e.error instanceof SyntaxError && NO_FILE.test(e.filename) && isDesktopWindowsOrLinuxTauri()) return;
     const plugin = PLUGIN_URL.test(e.filename) || fromPlugin(e.error);
     devLogUncaught(e.error ?? e.message, e.filename);
     // e.message repeats a thrown string, so only the error object is described
