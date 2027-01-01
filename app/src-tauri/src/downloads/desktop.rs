@@ -14,7 +14,6 @@ pub(super) async fn save(
     Ok((Saved::Path(path), saved_name))
 }
 
-/// フォルダへ保存する（同じ名前は番号を付ける）。途中で失敗したら、書きかけのファイルは消す
 #[cfg(not(target_os = "android"))]
 pub(super) async fn save_into_dir(
     dir: &Path,

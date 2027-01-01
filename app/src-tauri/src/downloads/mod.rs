@@ -5,8 +5,6 @@
 //!   保存先は、取得が終わるまで予約しておき、途中で失敗したら消す（中途半端なファイルを残さない）。
 //! - Android: いったんキャッシュの一時ファイルへ書き、Kotlin（media-store プラグイン）が MediaStore の Downloads へ移す。
 //! - 「開く」は、この実行で保存したものだけ（ハンドルで引く）。任意のパスは開かない。
-//!
-//! 純粋な部分（パスの検査・ファイル名・型・番号付け）はテストする。保存先の実際の動作は OS で確認する。
 
 use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
@@ -19,22 +17,16 @@ use disnans_client_core::{ReadFailure, RestClient, ServerUrl, SharedDownload};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State, Wry};
 
-/// 保存できる大きさの上限（バイト）。これを超えるものは、取得を始める前か、途中で止める
 pub const MAX_DOWNLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
-/// Upper bound for Android cross-app drag cache files (kept lower than full downloads).
 #[cfg(target_os = "android")]
 pub const MAX_DRAG_BYTES: u64 = 100 * 1024 * 1024;
 /// Upper bound on drag cache file name length in UTF-8 bytes (Android filesystem limit).
 #[cfg(any(target_os = "android", test))]
 const MAX_NAME_BYTES: usize = 255;
-/// 同じ名前を何番まで試すか（超えたら保存しない）
 const MAX_NAME_TRIES: u32 = 1000;
 /// 「開く」のために覚えておく、この実行で保存したものの数
 const MAX_REMEMBERED: usize = 64;
-/// ファイル名の長さの上限（文字数）
 const MAX_NAME_CHARS: usize = 200;
-
-// ---- 純粋な部分 ----
 
 /// 取得してよい API のパスか（`/api/files/...` と `/api/shared/...` だけ。クエリ・区切りの `\`・`..` は使わない）
 pub fn is_download_path(path: &str) -> bool {
@@ -79,7 +71,7 @@ fn is_reserved_windows_name(stem: &str) -> bool {
             && stem.as_bytes()[3] != b'0')
 }
 
-/// 長すぎる名前を、拡張子を残して切る（拡張子が長すぎるときは、拡張子も切る）
+/// 拡張子が長すぎるときは、拡張子も切る
 fn truncate_keeping_extension(name: &str, max: usize) -> String {
     if name.chars().count() <= max {
         return name.to_owned();
@@ -95,7 +87,7 @@ fn truncate_keeping_extension(name: &str, max: usize) -> String {
     out
 }
 
-/// 拡張子（最後の `.` から後ろ。先頭の `.` だけのもの＝隠しファイルには拡張子が無い）
+/// 先頭の `.` だけの名前（隠しファイル）には拡張子が無い
 fn split_extension(name: &str) -> (&str, &str) {
     match name.rfind('.') {
         Some(i) if i > 0 => (&name[..i], &name[i..]),
@@ -112,7 +104,6 @@ pub fn candidate_name(name: &str, n: u32) -> String {
     format!("{stem} ({n}){ext}")
 }
 
-/// ファイル名からの型（MIME）。分からないものは application/octet-stream
 #[cfg(any(target_os = "android", test))]
 pub fn mime_for(name: &str) -> &'static str {
     let (_, ext) = split_extension(name);
@@ -140,7 +131,7 @@ fn fail(code: &str, message: &str) -> ReadFailure {
     }
 }
 
-/// 書き込みの失敗を、固定の code と短い日本語にする（パスや OS の文言は出さない）
+/// パスや OS の文言は出さない
 fn io_failure(err: &std::io::Error) -> ReadFailure {
     if err.kind() == ErrorKind::PermissionDenied {
         fail("permission", "保存先に書き込めませんでした")
@@ -151,9 +142,6 @@ fn io_failure(err: &std::io::Error) -> ReadFailure {
     }
 }
 
-// ---- 保存 ----
-
-/// 同じ名前が無いことを確認して、新しいファイルとして作る（作るのと予約は同時。上書きはしない）
 fn reserve(dir: &Path, name: &str) -> Result<(PathBuf, File), ReadFailure> {
     for n in 1..=MAX_NAME_TRIES {
         let path = dir.join(candidate_name(name, n));
@@ -173,7 +161,6 @@ pub fn should_reuse_drag_cache(path: &str) -> bool {
     path.starts_with("/api/files/")
 }
 
-/// Truncate a sanitized file name to at most `max_bytes` UTF-8 bytes while preserving extension.
 #[cfg(any(target_os = "android", test))]
 pub fn truncate_utf8_bytes_keeping_ext(name: &str, max_bytes: usize) -> String {
     if name.len() <= max_bytes {
@@ -202,7 +189,6 @@ pub fn truncate_utf8_bytes_keeping_ext(name: &str, max_bytes: usize) -> String {
     }
 }
 
-/// 本文を断片ごとに書く。上限を超えたら止める
 async fn stream_to(download: &mut SharedDownload, file: &mut File) -> Result<(), ReadFailure> {
     stream_to_bounded(download, file, MAX_DOWNLOAD_BYTES, "大きすぎるため保存しません").await
 }
@@ -243,7 +229,7 @@ async fn stream_to_bounded_cancellable(
     file.flush().map_err(|err| io_failure(&err))
 }
 
-/// 保存したもの。デスクトップはパス、Android は MediaStore の uri（開くときに型も要る）
+/// Android は開くときに型も要る
 #[cfg(not(target_os = "android"))]
 enum Saved {
     Path(PathBuf),
@@ -301,7 +287,6 @@ fn client(server: &str, dev_user: Option<&str>) -> Result<RestClient, ReadFailur
     RestClient::new(url, dev_user).map_err(ReadFailure::from)
 }
 
-/// ファイルを取得して保存する。成功したら、「開く」のためのハンドルと保存した名前を返す
 #[tauri::command]
 pub async fn api_download(
     app: AppHandle<Wry>,
@@ -413,7 +398,6 @@ impl DragCancelRegistry {
     }
 }
 
-/// Cancel an in-flight Android drag preparation download by its `cancelId`.
 #[cfg(target_os = "android")]
 #[tauri::command]
 pub fn api_cancel_drag(cancels: State<'_, DragCancelRegistry>, cancel_id: String) -> bool {
@@ -421,7 +405,6 @@ pub fn api_cancel_drag(cancels: State<'_, DragCancelRegistry>, cancel_id: String
 }
 
 /// Download a server file into `app_cache_dir/dnd-out/` for Android cross-app drag-and-drop.
-/// Reuses cache only for immutable `/api/files/` items; always refreshes `/api/shared/`.
 #[cfg(target_os = "android")]
 #[tauri::command]
 pub async fn api_prepare_drag(
@@ -494,7 +477,6 @@ pub async fn api_prepare_drag(
     })
 }
 
-/// 保存したものを開く。ハンドルが無ければ（この実行で保存したものでなければ）開かない
 #[tauri::command]
 pub async fn api_download_open(
     app: AppHandle<Wry>,
@@ -517,7 +499,6 @@ pub async fn api_download_open(
     open_saved(&app, target).await
 }
 
-/// 開く先（型つき）。デスクトップはパス、Android は uri と型
 enum OpenTarget {
     #[cfg(not(target_os = "android"))]
     Path(PathBuf),

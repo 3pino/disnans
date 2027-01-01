@@ -30,8 +30,6 @@ use super::{
     SendResult, UnknownDto, take_slot,
 };
 
-// ----- 送信先 ---------------------------------------------------------------------------------
-
 /// 項目を溜めるだけの送信先。`accept` を false にすると拒否する（Channel が閉じた状態の再現）。
 #[derive(Clone)]
 struct Collect {
@@ -71,12 +69,8 @@ impl ItemSink for Collect {
     }
 }
 
-// ----- fake サーバー --------------------------------------------------------------------------
-
-/// サーバーがクライアントの `message.send` に返す動作。
 enum Step {
     Event(ServerEvent),
-    /// 接続を閉じる（クライアントから見ると切断）。
     Close,
     /// 次の動作まで待つ（音声の流れを模す）。
     Wait(Duration),
@@ -97,7 +91,6 @@ struct Log {
     ended: usize,
 }
 
-/// 127.0.0.1:0 で待ち受ける fake サーバー。Drop で待ち受けを止める（接続は閉じる）。
 struct Fake {
     url: String,
     log: Arc<StdMutex<Log>>,
@@ -204,7 +197,6 @@ fn json(event: &ServerEvent) -> WsMessage {
     WsMessage::Text(serde_json::to_string(event).unwrap().into())
 }
 
-/// 送られた `message.send` を確認する（自分の client_id で確定する）。
 fn ack(value: &Value) -> Step {
     Step::Event(ServerEvent::MessageCreated {
         client_id: value["client_id"].as_str().map(str::to_owned),
@@ -310,8 +302,6 @@ fn echo_everything() -> Reply {
     Arc::new(|_: usize, value: &Value| vec![ack(value)])
 }
 
-// ----- テストの補助 ---------------------------------------------------------------------------
-
 fn wait_until(what: &str, mut cond: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !cond() {
@@ -331,7 +321,6 @@ fn draft(client_id: &str, body: &str) -> MessageDraft {
     }
 }
 
-/// 使われていないポートの URL（接続は拒否される）。
 fn closed_port_url() -> String {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
@@ -392,8 +381,6 @@ fn failed_http_status(items: &[ChatItem]) -> Option<Option<u16>> {
         _ => None,
     })
 }
-
-// ----- テスト ---------------------------------------------------------------------------------
 
 #[test]
 fn connected_comes_first_and_the_own_send_is_confirmed_and_echoed() {
@@ -503,7 +490,6 @@ fn an_error_that_does_not_prove_refusal_is_unknown_and_not_resent() {
         }
         other => panic!("expected unknown, got {other:?}"),
     }
-    // 同じ接続で続けて送れる。前の送信は再送されていない
     assert!(matches!(
         send(&hub, draft("c-next", "ok")),
         SendResult::Confirmed { .. }
@@ -515,7 +501,6 @@ fn an_error_that_does_not_prove_refusal_is_unknown_and_not_resent() {
 
 #[test]
 fn disconnect_before_the_ack_is_unknown_and_the_send_is_never_resent() {
-    // 1 本目の接続だけ、送信を受けたところで閉じる。2 本目以降は普通に応答する
     let reply: Reply = Arc::new(|index: usize, value: &Value| {
         if index == 0 {
             vec![Step::Close]
@@ -540,7 +525,6 @@ fn disconnect_before_the_ack_is_unknown_and_the_send_is_never_resent() {
         other => panic!("expected unknown, got {other:?}"),
     }
 
-    // 再接続（generation 2）を待つ。その後も client_id "c-lost" は一度も送られない
     wait_until("reconnected", || connected_generation(&sink.items(), 2));
     assert!(has_gap(&sink.items()), "a disconnect is reported as a gap");
     assert_eq!(
@@ -549,7 +533,6 @@ fn disconnect_before_the_ack_is_unknown_and_the_send_is_never_resent() {
         "the unknown send was not resent"
     );
 
-    // 再接続後の送信は新しく通る
     assert!(matches!(
         send(&hub, draft("c-after", "ok")),
         SendResult::Confirmed { .. }
@@ -629,7 +612,6 @@ fn failed_starts_leave_no_session_and_the_hub_can_start_again() {
         SendResult::NotSent { .. }
     ));
 
-    // 失敗の後でも同じ hub で始め直せる
     let sink = Collect::new();
     start(&hub, &fake.url, Some("alice"), sink.clone()).unwrap();
     wait_until("connected", || sink.len() >= 1);
@@ -643,7 +625,6 @@ fn failed_starts_leave_no_session_and_the_hub_can_start_again() {
 
 #[test]
 fn after_a_terminal_failure_the_hub_can_start_again() {
-    // 接続が切れたあと、再接続が 401 で拒否されると Failed で終わる。その後は同じ hub で始め直せる
     let reply: Reply = Arc::new(|_: usize, value: &Value| {
         if value["body"] == "drop" {
             vec![Step::Close]
@@ -758,7 +739,6 @@ fn a_sink_that_refuses_items_ends_the_session() {
     start(&hub, &fake.url, Some("alice"), sink.clone()).unwrap();
     wait_until("connected", || sink.len() >= 1);
 
-    // 送信先が閉じた（Channel が破棄された）後に項目が来ると、pump は止まる
     sink.accept.store(false, Ordering::SeqCst);
     let _ = send(&hub, draft("c-trigger", "x"));
     wait_until("pump ended", || sink.held_by_pump() == 0);
@@ -807,8 +787,6 @@ fn unknown_reasons_serialize_with_their_kind() {
     let v = serde_json::to_value(UnknownDto::Timeout).unwrap();
     assert_eq!(v["kind"], "timeout");
 }
-
-// ----- 停止・終了（接続の準備中を含む） -----------------------------------------------------
 
 /// TCP は受け付けるが WebSocket の応答を返さない相手。接続の準備が終わらない状態を作る。
 fn silent_server() -> (std::net::TcpListener, String) {
@@ -916,8 +894,6 @@ fn shutdown_now_closes_a_live_session_and_refuses_later_starts() {
     );
 }
 
-// ----- chat_emit（契約 §8.6） ------------------------------------------------------------------
-
 fn emit(hub: &ChatHub, event: Value) -> Result<(), super::ChatCommandError> {
     let event = serde_json::from_value(event).expect("test event must be a valid ClientEvent");
     async_runtime::block_on(hub.emit(event))
@@ -949,7 +925,6 @@ fn each_chat_event_is_written_as_its_wire_json_in_order() {
     }
     wait_until("five frames", || fake.frames().len() == events.len());
     assert_eq!(fake.frames(), events);
-    // 送るのは書込だけ。message.send としては扱われない
     assert!(fake.sends().is_empty());
 
     async_runtime::block_on(hub.stop());
@@ -993,12 +968,10 @@ fn other_kinds_and_malformed_events_are_refused_and_not_written() {
     start(&hub, &fake.url, Some("alice"), sink.clone()).unwrap();
     wait_until("connected", || sink.len() >= 1);
 
-    // ping は core が扱う（送らない）。call.emit の上限超えも書かない（下のテスト）
     assert_eq!(
         emit_error_code(&hub, serde_json::json!({"type": "ping"})),
         "invalid_request"
     );
-    // 形が違う（必須の ID が無い・種類が無い）
     assert_eq!(
         emit_error_code(
             &hub,
@@ -1010,7 +983,7 @@ fn other_kinds_and_malformed_events_are_refused_and_not_written() {
         emit_error_code(&hub, serde_json::json!({"message_id": "m1"})),
         "invalid_request"
     );
-    // 書込まれたものは 1 つも無い
+    // 次の書込が最初に届くことで、それまで何も書いていないことを確認する
     emit(
         &hub,
         serde_json::json!({"type": "message.delete", "message_id": "m9"}),
@@ -1258,7 +1231,6 @@ fn emit_later(hub: &Arc<ChatHub>, event: Value) -> JoinHandle<Result<(), super::
     async_runtime::spawn(async move { hub.emit_json(event).await })
 }
 
-/// A large video frame is many `call.emit` at once: none may be refused
 #[test]
 fn every_chunk_of_a_large_video_frame_sent_at_once_is_written() {
     let fake = Fake::start(echo_everything());
@@ -1313,7 +1285,7 @@ fn audio_is_written_while_screen_chunks_wait_their_turn() {
     }
     wait_until("the chunks", || fake.frames().len() == 4);
 
-    // Beyond the cap (not reachable by screen sharing) they are refused, audio is not
+    // Screen sharing does not reach the cap, so the count is set directly
     hub.events_in_flight
         .store(MAX_CALL_EVENTS_IN_FLIGHT, Ordering::SeqCst);
     assert_eq!(
@@ -1335,17 +1307,15 @@ fn audio_over_the_in_flight_cap_is_busy_and_not_written_but_control_is_not_cappe
     start(&hub, &fake.url, Some("alice"), sink.clone()).unwrap();
     wait_until("connected", || sink.len() >= 1);
 
-    // 書込み待ちが上限に達している状況（書込みが止まったと同じ）を作る
+    // 書込み待ちが上限に達している状況（書込みが止まったのと同じ）を作る
     hub.audio_in_flight
         .store(MAX_AUDIO_IN_FLIGHT, Ordering::SeqCst);
     let audio = serde_json::json!({"type": "call.emit", "name": "audio", "payload": {"seq": 1, "pcm": "AAAA"}});
     assert_eq!(emit_error_code(&hub, audio), "busy");
-    // 制御（leave）は枠に関係なく書く
     emit(&hub, serde_json::json!({"type": "call.leave"})).unwrap();
     wait_until("the leave", || fake.frames().len() == 1);
     assert_eq!(fake.frames()[0], serde_json::json!({"type": "call.leave"}));
 
-    // 枠が空けば音声は書ける
     hub.audio_in_flight.store(0, Ordering::SeqCst);
     emit(&hub, serde_json::json!({"type": "call.emit", "name": "audio", "payload": {"seq": 2, "pcm": "AAAA"}})).unwrap();
     wait_until("the audio", || fake.frames().len() == 2);

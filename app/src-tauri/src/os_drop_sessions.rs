@@ -1,7 +1,7 @@
 //! ドロップの覚え書き（std のみ。Tauri に依存しない）。上限つき。
 //!
 //! 覚えたばかりのドロップは「未取得（unclaimed）」。JS が列挙か読取を始めると「取得済み（claimed）」になり、
-//! 解放（`remove`）されるまで消えない。上限に達したときは、未取得のものだけを古い順に 1 つ外す。
+//! 解放（`remove`）されるまで消えない。読まれないドロップは解放されないので、上限に達したときは、未取得のものだけを古い順に 1 つ外す。
 //! 未取得のものも無く、全部が取得済みなら `Full`（新しい分は拒む。既存のものは置き換えない）。
 //! 時間では消さない（大きなファイルの読取の途中で権限が消えないように）。
 
@@ -28,7 +28,6 @@ impl<T: Clone> Sessions<T> {
         }
     }
 
-    /// 覚える（未取得として）。上限なら、未取得の最も古い（ID の小さい）ものを 1 つ外す。取得済みしか無ければ Full
     pub fn insert(&mut self, id: u64, value: T) -> Result<(), Full> {
         if self.map.len() >= self.max {
             let victim = self
@@ -54,19 +53,17 @@ impl<T: Clone> Sessions<T> {
         Ok(())
     }
 
-    /// 取得する（列挙・読取の最初に呼ぶ）。以後は解放まで消えない。値を返す（無ければ None）
+    /// 以後は解放まで消えない
     pub fn claim(&mut self, id: u64) -> Option<T> {
         let slot = self.map.get_mut(&id)?;
         slot.claimed = true;
         Some(slot.value.clone())
     }
 
-    /// 解放（無い ID でも何もしない。二度でも害は無い）
     pub fn remove(&mut self, id: u64) {
         self.map.remove(&id);
     }
 
-    /// 試験用（本体は件数を見ない）
     #[cfg(test)]
     pub fn len(&self) -> usize {
         self.map.len()
@@ -106,21 +103,18 @@ mod tests {
 
     #[test]
     fn repeated_unclaimed_drops_never_fill_the_table() {
-        // チャットのドロップは取得されない（旧経路）。何度続けても上限で詰まらない
         let mut s = Sessions::new(4);
         for id in 1..=200 {
             s.insert(id, "chat").unwrap();
             assert!(s.len() <= 4);
         }
         assert_eq!(s.len(), 4);
-        // 残っているのは新しい方（古い未取得から譲った）
         assert_eq!(s.claim(197), Some("chat"));
         assert_eq!(s.claim(196), None);
     }
 
     #[test]
     fn a_claimed_session_survives_any_number_of_unclaimed_drops() {
-        // 取得済みは時間では消えない（時間の仕組みを持たない）。取得の後に何度ドロップしても残る
         let mut s = Sessions::new(4);
         s.insert(1, "explorer").unwrap();
         s.claim(1);
@@ -139,7 +133,6 @@ mod tests {
         s.insert(3, "c").unwrap();
         s.claim(1);
         s.insert(4, "d").unwrap();
-        // 1 は取得済みなので残る。未取得の 2 が譲る
         assert_eq!(s.claim(1), Some("a"));
         assert_eq!(s.claim(2), None);
         assert_eq!(s.claim(3), Some("c"));

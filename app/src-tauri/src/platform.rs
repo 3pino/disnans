@@ -1,18 +1,13 @@
-//! デバイスの事実（OS の種類など）と、そのデバイスでの方針（capabilities）を WebView に渡す（ステップ7）。
+//! デバイスの事実（OS の種類など）と、そのデバイスでの方針（capabilities）を WebView に渡す。
 //!
-//! 値は `window.__APP_PLATFORM__` に、ページの読込より前に同期で入る。入れる仕組み（`js_init_script`）は tauri-kit の `with_platform`。
-//! TS の `capabilities()`（app/src/lib/platform.ts）がこれを読む。判定は cfg! で決まり、UA 文字列は使わない。
-//! 値が無い・壊れている項目は TS が従来どおり推測する（UA 側。安全側）。
-//!
-//! 方針（capabilities）の表は disnans-client-core（`platform.rs`）が 1 か所で持つ（ステップ8・V1）。
-//! ここは、Tauri のデバイスの事実（cfg）を集めて渡すだけ。
+//! 値は `window.__APP_PLATFORM__` に、ページの読込より前に同期で入る。判定は cfg! で決まり、UA 文字列は使わない。
+//! 方針の表は disnans-client-core（`platform.rs`）が持つ。ここは cfg を集めて渡すだけ。
 
 use disnans_client_core::{host_os, PlatformInfo, Surface};
 
 /// WebView のグローバルの名前（app/src/lib/platformGlobal.ts と同じ）
 pub const GLOBAL_NAME: &str = "__APP_PLATFORM__";
 
-/// 今のビルドのデバイスの事実と方針（Tauri の環境）
 pub fn info() -> PlatformInfo {
     disnans_client_core::info_for(
         Surface::Tauri,
@@ -46,7 +41,6 @@ mod tests {
         assert_eq!(i.surface, Surface::Tauri);
     }
 
-    /// この OS のビルドでは、実際の判定が core の表と一致する（CI の windows・linux・android で走る）
     #[test]
     fn this_build_reports_the_matching_row() {
         let i = info();

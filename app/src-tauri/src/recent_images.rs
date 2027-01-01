@@ -1,8 +1,7 @@
-//! デスクトップの「最近の画像」（添付パネル）: ピクチャのフォルダの新しい画像の一覧と、サムネイル。
+//! デスクトップの「最近の画像」: ピクチャのフォルダの新しい画像の一覧と、サムネイル。
 //!
 //! 一覧はピクチャのフォルダの直下と、その直下のサブフォルダ（1 段）から拾い、更新の新しい順に並べる。
-//! 本体は一覧の `id`（絶対パス）を既存のパス経路で読む（このモジュールは本体を返さない）。
-//! Android の同名の機能は notifier プラグイン（写真アプリの MediaStore）。
+//! 画像の本体は返さない（一覧の `id` は絶対パス）。
 
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -14,7 +13,6 @@ use serde::Serialize;
 
 /// サムネイルの長辺（px）
 const THUMB_EDGE: u32 = 256;
-/// 一覧の件数の上限（既定 20）
 const MAX_LIMIT: usize = 60;
 const DEFAULT_LIMIT: usize = 20;
 /// 対象の拡張子（小文字）。縮小できない形式（`THUMBLESS`）は一覧に残し、サムネイルを null で返す（GUI が WebView で描く）
@@ -27,7 +25,6 @@ const THUMBLESS: &[&str] = &["avif", "svg", "heic", "heif", "jxl"];
 
 #[derive(Serialize)]
 pub struct RecentImage {
-    /// 絶対パス（本体はこのパスを既存の経路で読む）
     id: String,
     name: String,
     mime: String,
@@ -46,7 +43,6 @@ pub struct RecentImages {
     images: Vec<RecentImage>,
 }
 
-/// 新しい画像の一覧（ピクチャのフォルダ）。`limit` は 1〜60（既定 20）
 #[tauri::command]
 pub async fn recent_images(limit: Option<usize>) -> Result<RecentImages, String> {
     let limit = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
@@ -82,12 +78,10 @@ fn list(limit: usize) -> RecentImages {
     }
 }
 
-/// ピクチャのフォルダ。無ければ ~/Pictures
 fn picture_dir() -> Option<PathBuf> {
     dirs::picture_dir().or_else(|| dirs::home_dir().map(|home| home.join("Pictures")))
 }
 
-/// フォルダの直下の画像（拡張子で選ぶ）と、その更新の時刻（ms）を集める。読めないものは飛ばす
 fn scan(dir: &Path, out: &mut Vec<(PathBuf, i64)>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -123,7 +117,7 @@ fn is_image(path: &Path) -> bool {
     extension(path).is_some_and(|e| EXTENSIONS.contains(&e.as_str()))
 }
 
-/// 以前からの対応（この一覧だけの形式）。共有の表にあるものは、そちらと同じ値
+/// 共有の表（`disnans_shared::mime`）に無い画像の形式
 fn local_image_mime(ext: &str) -> Option<&'static str> {
     Some(match ext {
         "apng" => "image/apng",
@@ -143,18 +137,16 @@ fn local_image_mime(ext: &str) -> Option<&'static str> {
 
 fn mime_of(path: &Path) -> &'static str {
     let ext = extension(path).unwrap_or_default();
-    // 画像の一覧なので、画像の型だけを付ける（共有の表の文書の型は使わない。以前と同じ）
+    // 画像の一覧なので、共有の表の画像以外の型は使わない
     local_image_mime(&ext)
         .or_else(|| disnans_shared::mime::for_extension(&ext).filter(|m| m.starts_with("image/")))
         .unwrap_or("application/octet-stream")
 }
 
-/// 縮小できない形式か（拡張子で判断する）
 fn thumbless(path: &Path) -> bool {
     extension(path).is_some_and(|e| THUMBLESS.contains(&e.as_str()))
 }
 
-/// 1 枚の説明。縮小できないものは寸法とサムネイルを None にして、一覧には残す
 fn describe(path: &Path, modified: i64) -> RecentImage {
     let decoded = if thumbless(path) {
         None

@@ -1,6 +1,5 @@
 //! Whether the main window can be seen: shown (not in the tray) and not minimized. The page cannot always know it by
 //! itself: WebView2 keeps `document.visibilityState` at "visible" when the window is hidden or minimized.
-//! Screen and camera sharing use it (app/src/lib/windowShown.ts).
 //! A Wayland compositor does not tell an app that its window is minimized, so there it stays "shown".
 
 use std::sync::atomic::{AtomicBool, Ordering};

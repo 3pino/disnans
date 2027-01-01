@@ -144,7 +144,6 @@ fn a_failed_status_saves_nothing() {
 
 #[test]
 fn a_cut_off_body_leaves_no_partial_file() {
-    // 10 バイト宣言して 3 バイトで切る
     let server = serve_once("200 OK", b"abc", 10);
     let dir = tempfile::tempdir().unwrap();
     let client = RestClient::new(ServerUrl::parse(&server).unwrap(), None).unwrap();

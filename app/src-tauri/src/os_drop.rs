@@ -3,9 +3,6 @@
 //! 流れ: Linux の Tauri のドロップ（ネイティブ）で届いたパスを、ここで「ドロップ（session）」として覚える（`WindowEvent::DragDrop`）。
 //! JS へは根の名前・ID・位置（物理ピクセル）を、ドロップしたウィンドウだけへ `os-drop` で送る。パスは JS に出さない。
 //! JS が読むのは、覚えた根の中のファイルだけ（任意のパスは受けない）。
-//! ドロップは同時に最大 `MAX_SESSIONS` まで覚える。覚えたばかりは「未取得」。列挙か読取を始めると「取得済み」になり、
-//! `os_drop_release(id)` で外されるまで消えない。上限のときは、未取得のものだけを古い順に譲る（チャットのドロップは取得されないので、ここで譲られる）。
-//! 取得済みしか無ければ新しいドロップは明示のエラーで拒む（既存のものは置き換えない）。時間では消さない。
 //! 列挙と読取は非同期のコマンドで、ブロッキングの作業へ逃がす（メインを止めない）。
 
 use std::path::PathBuf;
@@ -20,7 +17,6 @@ use crate::os_drop_walk::{self, ReadError, Root, WalkError};
 
 /// ドロップを通知するイベント（JS の listen と合わせる）
 pub const DROP_EVENT: &str = "os-drop";
-/// 同時に覚えるドロップの数の上限（未取得から譲る。全部が取得済みなら新しいドロップは拒む）
 pub const MAX_SESSIONS: usize = 4;
 
 pub struct OsDropState {
@@ -43,7 +39,6 @@ pub struct RootInfo {
     dir: bool,
 }
 
-/// ドロップの位置（物理ピクセル。JS で CSS ピクセルへ変える）
 #[derive(Serialize, Clone, Copy)]
 pub struct PhysicalPoint {
     pub x: f64,
@@ -96,7 +91,6 @@ fn register(
     Ok((id, info, skipped))
 }
 
-/// 覚えたものを外す（通知できなかったとき）
 fn release(state: &OsDropState, id: u64) {
     state
         .sessions
@@ -105,9 +99,7 @@ fn release(state: &OsDropState, id: u64) {
         .remove(id);
 }
 
-/// ドロップを覚えて、そのウィンドウへ通知する（ウィンドウのイベントから呼ぶ）。
-/// 根の確認、記憶、通知は、ブロッキングの作業で行う（GUI のスレッドを塞がない）。
-/// 通知できなかった（ウィンドウが無くなった等）ときは、覚えたものを外す。
+/// GUI のスレッドを塞がないよう、根の確認・記憶・通知はブロッキングの作業で行う。
 pub fn record(window: &tauri::Window, paths: &[PathBuf], position: Option<PhysicalPoint>) {
     let window = window.clone();
     let paths = paths.to_vec();
@@ -137,7 +129,6 @@ pub fn record(window: &tauri::Window, paths: &[PathBuf], position: Option<Physic
                 },
             ),
         };
-        // このウィンドウだけへ送る（他のウィンドウへは出さない）
         let sent = window.emit_to(
             EventTarget::webview_window(window.label()),
             DROP_EVENT,
@@ -178,7 +169,6 @@ fn read_message(e: ReadError) -> String {
     }
 }
 
-/// ドロップされた根の中身（フォルダの中まで。シンボリックリンクは外す）
 #[tauri::command]
 pub async fn os_drop_list(app: tauri::AppHandle, id: u64) -> Result<ListingOut, String> {
     let roots = roots_of(&app, id)?;
@@ -200,7 +190,7 @@ pub async fn os_drop_list(app: tauri::AppHandle, id: u64) -> Result<ListingOut, 
     })
 }
 
-/// ドロップされた根の中のファイルを 1 つ読む（バイナリのまま返す）。rel は根の名前から始まるパス
+/// `rel` は根の名前から始まるパス
 #[tauri::command]
 pub async fn os_drop_read(
     app: tauri::AppHandle,
@@ -215,7 +205,7 @@ pub async fn os_drop_read(
     Ok(tauri::ipc::Response::new(bytes))
 }
 
-/// ドロップの終わり（送り終えた・やめた）。覚えた根を外す。二度目や存在しない ID は何もしない
+/// 二度目や存在しない ID は何もしない
 #[tauri::command]
 pub fn os_drop_release(app: tauri::AppHandle, id: u64) -> Result<(), String> {
     let state = app.state::<OsDropState>();

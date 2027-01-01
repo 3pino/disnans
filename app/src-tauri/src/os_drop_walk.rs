@@ -12,15 +12,13 @@ use std::path::{Component, Path, PathBuf};
 
 /// 列挙する項目の上限（読んだ項目の数。フォルダの中身を全部集める前に止める）。
 pub const MAX_ENTRIES: usize = 50_000;
-/// フォルダの深さの上限。
 pub const MAX_DEPTH: usize = 32;
-/// 1 回のドロップで受ける根の数の上限（列挙の上限より小さいこと。下で確認する）。
 pub const MAX_ROOTS: usize = 512;
 const _: () = assert!(MAX_ROOTS <= MAX_ENTRIES);
 /// 1 つのファイルを読む上限（バイト）。超えるものは読まない（メモリに全部載せないため）。
 pub const MAX_READ_BYTES: u64 = 512 * 1024 * 1024;
 
-/// ドロップされた根。`name` は表示と送信先に使う名前（同名は「 (2)」などで区別する）。
+/// `name` は根ごとに異なる（同名は「 (2)」などで区別する）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Root {
     pub name: String,
@@ -107,7 +105,7 @@ fn raw_name(p: &Path) -> String {
 }
 
 /// ドロップされたパスを根にする。見られないもの・シンボリックリンク・通常でないものは skipped に入れる。
-/// 同名は「 (2)」「 (3)」…で区別する（送信先の名前がぶつからないように）。
+/// rel の先頭の名前で根を引くので、同名は「 (2)」「 (3)」…で区別する。
 pub fn prepare_roots(paths: &[PathBuf]) -> Result<(Vec<Root>, Vec<String>), WalkError> {
     if paths.len() > MAX_ROOTS {
         return Err(WalkError::TooManyRoots);
@@ -184,12 +182,11 @@ fn verify_root(root: &Root) -> Result<(), WalkError> {
     Ok(())
 }
 
-/// 根の中の全項目を列挙する（上限つき）。各フォルダの中は名前順。
+/// 各フォルダの中は名前順
 pub fn list(roots: &[Root]) -> Result<Listing, WalkError> {
     list_with_limits(roots, MAX_ENTRIES, MAX_DEPTH)
 }
 
-/// 列挙の途中の状態。上限は「読んだ項目の数」で数える（集める前に止める）。
 struct Walk {
     out: Listing,
     visited: usize,
@@ -260,7 +257,6 @@ fn walk_dir(
     if depth > w.max_depth {
         return Err(WalkError::TooDeep);
     }
-    // このフォルダが今も根の中の普通のフォルダか（列挙の直前に確認する）
     let meta = fs::symlink_metadata(dir).map_err(|_| WalkError::Changed)?;
     if meta.file_type().is_symlink() || !meta.is_dir() {
         return Err(WalkError::Changed);
@@ -404,13 +400,11 @@ fn open_confined(_path: &Path, _root: &Root) -> Result<fs::File, ReadError> {
     ))
 }
 
-/// 根の中のファイルを読む（上限 MAX_READ_BYTES）。
 pub fn read_file(roots: &[Root], rel: &str) -> Result<Vec<u8>, ReadError> {
     read_file_limited(roots, rel, MAX_READ_BYTES)
 }
 
-/// 根の中のファイルを読む（上限 limit バイト）。開いたハンドルで確認し、同じハンドルを上限つきで読む
-/// （読んでいる間に大きくなったファイルを無制限に読まない）。
+/// 開いたハンドルで確認し、同じハンドルを上限つきで読む（読んでいる間に大きくなったファイルを無制限に読まない）。
 pub fn read_file_limited(roots: &[Root], rel: &str, limit: u64) -> Result<Vec<u8>, ReadError> {
     let path = resolve(roots, rel)?;
     let root = root_for(roots, rel)?;
@@ -433,7 +427,6 @@ pub fn read_file_limited(roots: &[Root], rel: &str, limit: u64) -> Result<Vec<u8
 mod tests {
     use super::*;
 
-    /// 試験用の一時フォルダ（テストごとに別の名前。終わったら消す）
     struct Scratch(PathBuf);
 
     impl Scratch {

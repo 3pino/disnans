@@ -16,21 +16,17 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-# tray-icon: システムトレイ（デスクトップ。Android では使わない）、image-png: トレイのアイコンに既定のウィンドウアイコンを使う
+# image-png: トレイのアイコンに既定のウィンドウアイコンを使う
 # devtools: 配布版でも Ctrl+Shift+I で開発者ツールを開けるようにする
 tauri = { version = "2", features = ["devtools", "tray-icon", "image-png"] }
-# 共通の定型（単一インスタンス・更新の登録・デバイスの事実・開発者ツール）。https://github.com/3pino/tauri-kit
 tauri-kit = { git = "https://github.com/3pino/tauri-kit", tag = "v0.25.3" }
 tauri-plugin-opener = "2"
-# The shared diagnostic log: commands of the screen, log files and upload
 tauri-plugin-diag = { git = "https://github.com/3pino/tauri-kit", tag = "v0.25.3" }
 # The server's address as pinohub knows it (where diagnostic reports go), and on Android the messages pinohub hands over
 tauri-plugin-pinohub = { git = "https://github.com/3pino/tauri-kit", tag = "v0.25.3" }
-# Saves and restores the app across an update (the app's update button, and pinohub asks it too)
 tauri-plugin-update-restart = { git = "https://github.com/3pino/tauri-kit", tag = "v0.25.3" }
 # The theme shared by the apps (works' docs/themes.md)
 tauri-plugin-theme = { git = "https://github.com/3pino/tauri-kit", tag = "v0.25.3" }
-# 共有の上限の値（crates/shared/src/limits.rs）
 disnans-shared = { path = "../../crates/shared" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -58,7 +54,6 @@ tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 # Linux: クリップボードの画像を読む（WebView の paste で画像が取れないとき）
 tauri-plugin-clipboard-manager = "2"
-# The developer CLI (dev_cli.rs and friends) and screen sharing
 tokio = { version = "1", features = ["sync", "time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -83,7 +78,7 @@ jpeg-encoder = "0.6"
 tokio-util = "0.7"
 futures-util = "0.3"
 
-# 画面の静止画（screen_snapshot）: GDI で主モニターを撮る（tauri が使うものと同じ版。新しいクレートは増えない）
+# tauri が使うものと同じ版（新しいクレートは増えない）
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_Com", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 # The developer CLI: script execution and screenshots of the WebView (the version tauri uses)
@@ -92,11 +87,10 @@ webview2-com = "0.39"
 tauri-winrt-notification = "0.8"
 
 [target.'cfg(target_os = "android")'.dependencies]
-# REST（読取・書込み・アップロード）とチャット（ws）の Rust 経路（段4）
+# REST（読取・書込み・アップロード）とチャット（ws）の Rust 経路
 disnans-client-core = { path = "../../crates/client-core" }
 # APK の更新（共通。取ってよい場所は tauri.conf.json の plugins.apk-updater.repo）
 tauri-plugin-apk-updater = { git = "https://github.com/3pino/tauri-kit", tag = "v0.25.3" }
-# 操作の合図の振動（共通。設定・サイレント・集中モードで止める）
 tauri-plugin-haptics = { git = "https://github.com/3pino/tauri-kit", tag = "v0.25.3" }
 # Android の設定（通知の許可・電池の最適化）の確認と、Shizuku を通した「直す」
 tauri-plugin-shizuku = { git = "https://github.com/3pino/tauri-kit", tag = "v0.25.3" }

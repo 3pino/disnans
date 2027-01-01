@@ -2,34 +2,25 @@
 //! Linux のネイティブ画面共有（xdg-desktop-portal の ScreenCast ＋ PipeWire ＋ GStreamer）。WebKitGTK の映像描画には頼らない。
 //!
 //! 流れ:
-//! 1. `linux_screen_start`（共有ボタンを押した利用者の操作でだけ呼ぶ）: portal が画面・ウィンドウの選択ダイアログを出す。
+//! 1. `linux_screen_start`（利用者の操作でだけ呼ぶ）: portal が画面・ウィンドウの選択ダイアログを出す。
 //!    利用者が選んだ画面（PipeWire のノード）だけを使う。選ばれなければ主モニターなどに置き換えず、エラーにする。
 //! 2. GStreamer: pipewiresrc → videoconvert → appsink（RGBx）。間引きは appsink のコールバックで行う。
 //!    videorate の次のフレーム待ちを避け、静止した画面の最初の 1 枚もすぐ取り込む。
 //! 3. 専用スレッドで、fps の上限・変化の検出（diffThreshold）・縮小（maxEdge）を行い、JPEG（base64）にして
 //!    `linux-screen-frame`（{ data, mime, width, height }）を送る。変わらなくても keepaliveMs ごとに直前の 1 枚を送り直す。
-//!    paused の間は、映像を覚えるだけで画像にしない（見ている人も自分のプレビューも無いとき）。再開すると、いまの画面をすぐ送る。
+//!    paused の間は、映像を覚えるだけで画像にしない。再開すると、いまの画面をすぐ送る。
 //!    videoCodec を指定すると、VP9 / VP8 にした 1 枚を `linux-screen-video`（{ data, key, codec, matrix, width, height }）でも送る
 //!    （screen_video.rs）。images が false なら JPEG は作らない。符号化できなければ `linux-screen-video-failed` を 1 回送る。
 //! 4. 終わり（stop・portal の切断・映像の終了・エラー）は `linux-screen-end`（{ reason }）で通知する。
 //!    reason: "stopped" / "replaced"（開始し直した）/ "portal-closed" / "source-ended" / "error"（message 付き）
 //!
 //! 失敗は `{ code, message }` で返す。code:
-//! - "cancelled": 利用者がダイアログを閉じた、または開始の途中で stop された（JS では AbortError として扱う）
+//! - "cancelled": 利用者がダイアログを閉じた、または開始の途中で stop された
 //! - "unavailable": portal・PipeWire・GStreamer の要素が無い
 //! - "invalid": オプションが不正（未対応の形式・コーデック）
 //! - "not_running": 共有していないのに linux_screen_update を呼んだ
 //! - "failed": その他
 //!
-//! 統合（lib.rs・JS は別作業）:
-//! - lib.rs: `#[cfg(target_os = "linux")] mod linux_capture;`、`.manage(linux_capture::LinuxScreenState::default())`、
-//!   `generate_handler!` に `linux_capture::linux_screen_start` / `linux_screen_stop` / `linux_screen_update`（Linux のみ）
-//! - JS: `invoke("linux_screen_start", { options })`（options は省略可）、`invoke("linux_screen_update", { options })`、`invoke("linux_screen_stop")`。
-//!   `listen("linux-screen-frame", ...)` / `listen("linux-screen-video", ...)` / `listen("linux-screen-video-failed", ...)` / `listen("linux-screen-end", ...)`
-//! - options（省いたものは既定）: maxEdge 160〜3840（1280）、scale 0.1〜1（1）、fps 1〜30（5）、quality 0.1〜1（0.6）、format "jpeg" のみ、
-//!   diffThreshold 0〜255（1.5）、keepaliveMs 500〜60000（5000）、paused（false）、videoCodec "vp9" | "vp8" | "none"（none）、
-//!   bitrate 100000〜20000000（1500000）、images（true）、hold（false。送る側が詰まっている間は符号化しない）、keyframe（true はキーフレームの要求）。
-//!   範囲外は端に寄せる
 //! - 実行時に必要なパッケージ: gstreamer1.0-pipewire、gstreamer1.0-plugins-base、gstreamer1.0-plugins-good（動画）、xdg-desktop-portal（＋デスクトップに合うバックエンド）
 //! - 停止・置き換え・アプリの終了では、パイプラインを Null にしてから portal のセッションを閉じる。fd は共有の終わりまで保持する。
 
@@ -55,7 +46,6 @@ use serde::{Deserialize, Serialize};
 use tauri::{Emitter, State, WebviewWindow};
 use tokio_util::sync::CancellationToken;
 
-// VP9 / VP8 encoding (screen_video.rs)
 #[path = "screen_video.rs"]
 mod screen_video;
 
@@ -66,7 +56,6 @@ const EVENT_VIDEO: &str = "linux-screen-video";
 const EVENT_VIDEO_FAILED: &str = "linux-screen-video-failed";
 const EVENT_END: &str = "linux-screen-end";
 
-/// 範囲（clamp）と既定値
 const MAX_EDGE_RANGE: (f64, f64) = (160.0, 3840.0);
 const FPS_RANGE: (f64, f64) = (1.0, 30.0);
 const QUALITY_RANGE: (f64, f64) = (0.1, 1.0);
@@ -84,10 +73,7 @@ const THUMB_H: usize = 36;
 const PEAK_DIFF: u32 = 24;
 /// 停止の確認に使う待ち時間の単位
 const POLL_MS: u64 = 200;
-/// portal のセッションを閉じる待ち時間の上限
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(3);
-
-// ---- 設定 ----
 
 /// The video to send besides images
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,7 +83,6 @@ pub struct VideoParams {
     bitrate: u32,
 }
 
-/// 受け手が決める設定。開始時と linux_screen_update で変えられる
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Settings {
     pub max_edge: u32,
@@ -106,11 +91,10 @@ pub struct Settings {
     pub quality: f64,
     pub diff_threshold: f64,
     pub keepalive_ms: u64,
-    /// 画像にしない（見ている人も自分のプレビューも無い）
+    /// 画像にしない
     pub paused: bool,
     /// Video to send (None: images only)
     pub video: Option<VideoParams>,
-    /// Make JPEG images (to send them, or for the own preview)
     pub images: bool,
     /// The sender cannot take more video now: skip encoding
     pub hold: bool,
@@ -136,7 +120,7 @@ impl Default for Settings {
     }
 }
 
-/// JS から来るオプション。省いたものは既定（または今の設定）のまま
+/// 省いたものは既定（共有中は今の設定）のまま
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScreenOptions {
@@ -199,15 +183,12 @@ impl ScreenOptions {
     }
 }
 
-/// 値があれば範囲に収め、なければ既定の値（これも範囲に収める）
 fn clamp_opt(v: Option<f64>, fallback: f64, (lo, hi): (f64, f64)) -> f64 {
     match v {
         Some(x) if x.is_finite() => x.clamp(lo, hi),
         _ => fallback.clamp(lo, hi),
     }
 }
-
-// ---- 画像の計算（純粋な関数。テストする） ----
 
 /// 長辺が max_edge 以下になる大きさ（縦横比は保つ。拡大はしない）
 pub fn fit_size(w: u32, h: u32, max_edge: u32) -> (u32, u32) {
@@ -261,8 +242,6 @@ pub fn downscale_rgb(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> 
     out
 }
 
-/// 前回送った縮小画像と比べて変わったか。全体の（チャンネルの）平均の差が threshold を超えたとき、
-/// または 1 画素の RGB の平均の差が PEAK_DIFF を超えたときに「変わった」
 pub fn changed(prev: &[u8], cur: &[u8], threshold: f64) -> bool {
     if prev.len() != cur.len() || cur.is_empty() {
         return true;
@@ -282,7 +261,6 @@ pub fn changed(prev: &[u8], cur: &[u8], threshold: f64) -> bool {
     mean > threshold || peak > PEAK_DIFF
 }
 
-/// JPEG の品質（0.1〜1.0 を 1〜100 に）
 pub fn jpeg_quality(q: f64) -> u8 {
     (q * 100.0).round().clamp(1.0, 100.0) as u8
 }
@@ -300,7 +278,7 @@ pub fn take_slot(next: &mut Option<Instant>, now: Instant, interval: Duration) -
     true
 }
 
-/// 1 枚の JPEG 化（pixels は RGB）
+/// `pixels` は RGB
 fn encode_jpeg(pixels: &[u8], w: u32, h: u32, quality: u8) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     jpeg_encoder::Encoder::new(&mut out, quality)
@@ -309,7 +287,6 @@ fn encode_jpeg(pixels: &[u8], w: u32, h: u32, quality: u8) -> Result<Vec<u8>, St
     Ok(out)
 }
 
-/// 送るべき 1 枚（変わっていれば作る）
 pub struct Encoded {
     pub width: u32,
     pub height: u32,
@@ -344,12 +321,11 @@ pub fn prepare_frame(
     }))
 }
 
-/// The long edge of what is sent
 fn long_edge(s: &Settings) -> u32 {
     (f64::from(s.max_edge) * s.scale).round().max(160.0) as u32
 }
 
-/// The size of the video. Both sides are even (4:2:0)
+/// Both sides are even (4:2:0)
 pub fn video_size(sw: u32, sh: u32, s: &Settings) -> (u32, u32) {
     let (w, h) = fit_size(sw, sh, long_edge(s));
     ((w & !1).max(2), (h & !1).max(2))
@@ -358,11 +334,9 @@ pub fn video_size(sw: u32, sh: u32, s: &Settings) -> (u32, u32) {
 /// Every new size is a key frame: a window being resized gives at most one a second
 const RESIZE_INTERVAL: Duration = Duration::from_secs(1);
 
-/// Encoding state of the video being sent
 #[derive(Default)]
 struct VideoState {
     encoder: Option<Encoder>,
-    /// When the encoder was last made
     built_at: Option<Instant>,
     /// A new size is waiting for `RESIZE_INTERVAL`
     resizing: bool,
@@ -401,7 +375,7 @@ impl VideoState {
     }
 
     /// Encodes the latest picture if it is needed: it changed, a key frame was asked for, the settings
-    /// changed, or it still needs sharpening. Returns the packet with its width and height
+    /// changed, or it still needs sharpening
     fn encode(
         &mut self,
         raw: &RawFrame,
@@ -499,9 +473,6 @@ impl VideoState {
     }
 }
 
-// ---- エラー ----
-
-/// 失敗の理由（JS へは { code, message } で届く）
 #[derive(Debug, Clone, Serialize)]
 pub struct CaptureError {
     pub code: &'static str,
@@ -532,7 +503,6 @@ impl CaptureError {
     }
 }
 
-/// portal（ashpd）の失敗を、利用者が分かる code に直す
 fn portal_error(e: ashpd::Error) -> CaptureError {
     match e {
         ashpd::Error::Response(ResponseError::Cancelled)
@@ -546,9 +516,6 @@ fn portal_error(e: ashpd::Error) -> CaptureError {
     }
 }
 
-// ---- 状態 ----
-
-/// 共有の状態（lib.rs で `.manage` する）。Drop で共有を止める（アプリの終了）
 #[derive(Default)]
 pub struct LinuxScreenState {
     shared: Arc<Shared>,
@@ -561,11 +528,9 @@ struct Shared {
 
 #[derive(Default)]
 struct Inner {
-    /// 開始の番号（新しい開始ごとに増える）
     next_id: u64,
     /// 開始の途中（portal のダイアログなど）。新しい開始・stop・終了で取り消す
     pending: Option<(u64, CancellationToken)>,
-    /// 共有中
     active: Option<Active>,
 }
 
@@ -580,7 +545,6 @@ struct Active {
     fd: OwnedFd,
     pipeline: gst::Pipeline,
     settings: Arc<Mutex<Settings>>,
-    /// 付随するスレッド・タスクに停止を指示する
     stop: Arc<AtomicBool>,
 }
 
@@ -638,7 +602,6 @@ async fn close_session(session: &Session<Screencast>) {
     let _ = tokio::time::timeout(CLOSE_TIMEOUT, session.close()).await;
 }
 
-/// 開始の途中で失敗したときの後始末（開始の番号を外し、portal のセッションを閉じる）
 async fn abort_start(
     shared: &Shared,
     id: u64,
@@ -693,9 +656,6 @@ struct VideoFailedPayload {
     message: String,
 }
 
-// ---- portal での選択 ----
-
-/// portal で選ばれた画面（PipeWire のノード）と、その fd
 struct Negotiated {
     session: Session<Screencast>,
     node: u32,
@@ -764,8 +724,6 @@ async fn negotiate(token: &CancellationToken) -> Result<Negotiated, CaptureError
     }
 }
 
-// ---- GStreamer ----
-
 /// 行の詰め物を除き、詰めた RGBx にする。壊れたサイズ・極端に大きい入力は拒否する
 fn pack_rgbx(src: &[u8], w: usize, h: usize, stride: usize) -> Option<Vec<u8>> {
     let row = w.checked_mul(4)?;
@@ -784,14 +742,12 @@ fn pack_rgbx(src: &[u8], w: usize, h: usize, stride: usize) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// appsink から映像のスレッドへ渡す 1 枚（RGBx）
 struct RawFrame {
     width: usize,
     height: usize,
     data: Vec<u8>,
 }
 
-/// pipewiresrc → videoconvert → appsink を組んで再生を始める。
 /// `fd` は呼び出し側（Active）が持つ fd。pipewiresrc は内部で複製して使うので、閉じるのは呼び出し側
 fn build_pipeline(
     fd: RawFd,
@@ -819,7 +775,6 @@ fn build_pipeline(
     let convert = gst::ElementFactory::make("videoconvert")
         .build()
         .map_err(|e| fail("videoconvert を作成できません", &e))?;
-    // VideoFrame で実際の stride を読む（PipeWire / DMA-BUF の行の詰め物も扱う）
     let sink = gst_app::AppSink::builder()
         .caps(
             &gst::Caps::builder("video/x-raw")
@@ -848,6 +803,7 @@ fn build_pipeline(
                 };
                 let info =
                     gst_video::VideoInfo::from_caps(caps).map_err(|_| gst::FlowError::Error)?;
+                // VideoFrame で実際の stride を読む（PipeWire / DMA-BUF の行の詰め物も扱う）
                 let video = gst_video::VideoFrameRef::from_buffer_ref_readable(buffer, &info)
                     .map_err(|_| gst::FlowError::Error)?;
                 let w = video.width() as usize;
@@ -947,9 +903,6 @@ fn emit_active<T: Serialize + Clone>(
     true
 }
 
-// ---- 付随するスレッド・タスク ----
-
-/// GStreamer のバスを見て、映像の終わりとエラーを通知する
 fn run_bus(shared: Arc<Shared>, id: u64, pipeline: gst::Pipeline, stop: Arc<AtomicBool>) {
     let Some(bus) = pipeline.bus() else {
         finish(&shared, id, "error", Some("バスがありません".into()));
@@ -1007,8 +960,6 @@ fn spawn_closed_watch(
     });
 }
 
-/// 受け取った映像を、fps・変化・縮小・JPEG にして送る。変わらないときは keepaliveMs ごとに直前の 1 枚を送り直す。
-/// videoCodec があれば、動画にしたものも送る。paused の間は最後の映像を覚えるだけで、画像にも送り直しもしない
 fn run_worker(
     window: WebviewWindow,
     rx: Receiver<RawFrame>,
@@ -1118,7 +1069,7 @@ fn run_worker(
                 emit_active(&shared, id, &window, EVENT_VIDEO, &payload)
             }
             Ok(None) => true,
-            // The sender goes back to images. The capture itself goes on
+            // Only the video is given up: the capture itself goes on
             Err(message) => {
                 let payload = VideoFailedPayload {
                     capture_id,
@@ -1133,9 +1084,6 @@ fn run_worker(
     }
 }
 
-// ---- 開始・停止 ----
-
-/// 共有を始める（利用者が共有を押したときだけ呼ぶ）
 async fn start_capture(
     window: WebviewWindow,
     shared: Arc<Shared>,
@@ -1265,7 +1213,6 @@ async fn start_capture(
     Ok(())
 }
 
-/// 共有を止める（共有していなければ何もしない）。開始の途中なら、その開始を cancelled にする
 async fn stop_capture(shared: &Shared) {
     let (pending, active) = {
         let mut inner = lock(shared);
@@ -1279,9 +1226,7 @@ async fn stop_capture(shared: &Shared) {
     }
 }
 
-// ---- コマンド ----
-
-/// 画面の共有を始める。portal が画面の選択ダイアログを出す（この呼び出しが利用者の操作から来たときだけ使う）。
+/// portal が画面の選択ダイアログを出す（この呼び出しが利用者の操作から来たときだけ使う）。
 /// 既に共有中なら、画面は選び直さずに設定だけ更新する。
 #[tauri::command]
 pub async fn linux_screen_start(
@@ -1292,14 +1237,14 @@ pub async fn linux_screen_start(
     start_capture(window, state.shared.clone(), options.unwrap_or_default()).await
 }
 
-/// 画面の共有を止める（共有していなくても、エラーにはしない）
+/// 共有していなくてもエラーにはしない。開始の途中なら、その開始を cancelled にする
 #[tauri::command]
 pub async fn linux_screen_stop(state: State<'_, LinuxScreenState>) -> Result<(), CaptureError> {
     stop_capture(&state.shared).await;
     Ok(())
 }
 
-/// 共有中の設定（maxEdge・fps・quality・diffThreshold・keepaliveMs・動画の指定など）を変える。次のフレームから効く
+/// 次のフレームから効く
 #[tauri::command]
 pub fn linux_screen_update(
     state: State<'_, LinuxScreenState>,
@@ -1316,7 +1261,6 @@ pub fn linux_screen_update(
 }
 
 impl LinuxScreenState {
-    /// 共有を止める（同期）。開始の途中なら取り消す。アプリの終了で呼ぶ（Drop からも呼ばれる）。
     /// portal のセッションを閉じるのは背景で（終了が先に来ても、portal は接続が切れたときに片付ける）
     pub fn shutdown(&self) {
         let (pending, active) = {
