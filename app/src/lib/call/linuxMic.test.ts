@@ -3,12 +3,31 @@ import { LinuxMic, REFRESH_MS } from './linuxMic';
 import { MicLag, crossfade } from './micLag';
 
 // The AudioContext of a way stands for the way itself: the test pushes the chunks of each one by hand
-const captures = vi.hoisted(() => [] as { ctx: FakeContext; push: (c: Float32Array, at: number) => void; stopped: boolean }[]);
-vi.mock('./capture', () => ({
-  startCapture: (ctx: FakeContext, _src: unknown, push: (c: Float32Array, at: number) => void) => {
-    const c = { ctx, push, stopped: false };
-    captures.push(c);
-    return { stop: () => void (c.stopped = true) };
+const captures = vi.hoisted(() => [] as { push: (c: Float32Array) => void; lose: () => void; stopped: boolean }[]);
+vi.mock('./micTap', () => ({
+  MicTap: class {
+    stopped = false;
+    private chunks: Float32Array[] = [];
+    private lost = false;
+    constructor(_ctx: unknown, _src: unknown, private readonly onClock: () => void) {
+      captures.push(this);
+    }
+    push(c: Float32Array) {
+      this.chunks.push(c);
+      this.onClock();
+    }
+    lose() {
+      this.lost = true;
+    }
+    read() {
+      const r = { chunks: this.chunks, lost: this.lost };
+      this.chunks = [];
+      this.lost = false;
+      return r;
+    }
+    stop() {
+      this.stopped = true;
+    }
   },
 }));
 
@@ -73,8 +92,8 @@ function setup() {
   const play = (n: number, behind: number, amp: (chunk: number) => number) => {
     for (let i = 0; i < n; i++, pos++) {
       const [used, next] = captures.filter((c) => !c.stopped);
-      next?.push(sound(pos * CHUNK, amp(pos)), 0);
-      if (pos >= behind) used.push(sound((pos - behind) * CHUNK, amp(pos - behind)), 0);
+      next?.push(sound(pos * CHUNK, amp(pos)));
+      if (pos >= behind) used.push(sound((pos - behind) * CHUNK, amp(pos - behind)));
     }
   };
   return { source, contexts, out, h, mic, play, at: () => pos };
@@ -190,10 +209,21 @@ describe('LinuxMic', () => {
     mic.startCapture();
     const [used, next] = captures;
     for (let i = 0; i < 50; i++) {
-      used.push(sound(i * CHUNK, QUIET), 0);
-      next.push(sound(i * CHUNK, QUIET), 0);
+      used.push(sound(i * CHUNK, QUIET));
+      next.push(sound(i * CHUNK, QUIET));
     }
     expect(contexts.map((c) => c.closed)).toEqual([false, true]);
+  });
+
+  it.each([0, 1])('gives up the comparison when way %i lost some of the sound, as the positions are not known then', (i) => {
+    const { mic, play, contexts, out } = setup();
+    mic.startCapture();
+    play(50, 40, () => VOICE);
+    captures[i].lose();
+    const before = out.length;
+    play(1, 40, () => VOICE);
+    expect(contexts.map((c) => c.closed)).toEqual([false, true]);
+    expect(out).toHaveLength(before + 1);
   });
 
   it('opens one way at a time, and none while muted or after the device is gone', () => {

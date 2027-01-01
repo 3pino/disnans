@@ -1,6 +1,6 @@
 import { errorForLog } from '../logSafe';
-import { startCapture, type Capture } from './capture';
 import { MicLag, crossfade } from './micLag';
+import { MicTap } from './micTap';
 import { RELAY_FRAME, RELAY_RATE, RELAY_SILENCE, SPEAK_THRESHOLD } from './pure';
 
 // WebKitGTK passes a microphone to WebAudio through a queue without a limit (GstAdapter in
@@ -43,7 +43,7 @@ class Way implements MicWay {
   readonly gain: GainNode;
   readonly analyser: AnalyserNode;
   private readonly track: MediaStreamTrack;
-  private capture: Capture | null = null;
+  private tap: MicTap | null = null;
 
   constructor(source: MediaStreamTrack, h: LinuxMicHost, enabled: boolean) {
     this.track = source.clone();
@@ -72,13 +72,17 @@ class Way implements MicWay {
     this.track.enabled = on;
   }
 
-  start(onChunk: (chunk: Float32Array, at: number) => void): void {
-    this.capture ??= startCapture(this.ctx, this.gain, onChunk);
+  start(onClock: () => void): void {
+    this.tap ??= new MicTap(this.ctx, this.gain, onClock);
+  }
+
+  read(): { chunks: Float32Array[]; lost: boolean } {
+    return this.tap?.read() ?? { chunks: [], lost: false };
   }
 
   close(): void {
     try {
-      this.capture?.stop();
+      this.tap?.stop();
     } catch {
       // Already disconnected
     }
@@ -117,13 +121,27 @@ export class LinuxMic {
   }
 
   private listen(way: Way): void {
-    way.start((chunk, at) => {
-      if (way === this.used) this.onUsed(chunk, at);
-      else if (way === this.next?.way) {
-        this.next.lag.pushFresh(chunk);
-        this.next.last = chunk;
-      }
+    way.start(() => {
+      if (way === this.used) this.onClock();
     });
+  }
+
+  private onClock(): void {
+    const way = this.used;
+    // Both are read at the same moment, as the time between two reads would look like a delay
+    const fresh = this.next?.way.read();
+    const { chunks, lost } = way.read();
+    // The positions in the two ways can no longer be told from how much came
+    if (lost || fresh?.lost) this.drop();
+    for (const chunk of fresh?.chunks ?? []) {
+      this.next?.lag.pushFresh(chunk);
+      if (this.next) this.next.last = chunk;
+    }
+    for (const chunk of chunks) {
+      // The rest of it comes before what the new way has already given
+      if (way !== this.used || this.stopped) return;
+      this.onUsed(chunk, way.ctx.currentTime);
+    }
   }
 
   private onUsed(chunk: Float32Array, at: number): void {

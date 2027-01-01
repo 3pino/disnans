@@ -13,6 +13,18 @@ vi.mock('./capture', () => ({
     return { stop: () => void (c.stopped = true) };
   },
 }));
+vi.mock('./micTap', () => ({
+  MicTap: class {
+    private chunks: Float32Array[] = [];
+    private readonly c;
+    constructor(ctx: unknown, _src: unknown, onClock: () => void) {
+      this.c = { ctx, stopped: false, push: (c: Float32Array) => (this.chunks.push(c), onClock()) };
+      captures.push(this.c);
+    }
+    read = () => ({ chunks: this.chunks.splice(0), lost: false });
+    stop = () => void (this.c.stopped = true);
+  },
+}));
 
 let contexts: FakeContext[];
 let tracks: FakeTrack[];
