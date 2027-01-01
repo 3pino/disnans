@@ -217,6 +217,10 @@ class NotifierPlugin(private var activity: Activity) : Plugin(activity) {
   companion object {
     private var instance: NotifierPlugin? = null
 
+    /** Returns whether the intent an activity was created with is new. MainActivity calls this before [load] */
+    fun isNewLaunch(intent: Intent, restored: Boolean): Boolean =
+      !restored && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+
     /** MainActivity calls this for each WebView it gets. Does nothing before [load] */
     fun attach(activity: Activity, webView: WebView, newIntent: Boolean) {
       instance?.reopen(activity, webView, newIntent)

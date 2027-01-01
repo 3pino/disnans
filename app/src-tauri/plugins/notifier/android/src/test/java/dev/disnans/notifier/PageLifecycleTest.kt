@@ -28,6 +28,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyBoolean
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
@@ -124,6 +126,29 @@ class PageLifecycleTest {
     verify(next, never()).intent
   }
 
+  @Test fun theShareOfARestoredActivityIsNotTakenAgain() {
+    val intent = textShare("taken before")
+    assertFalse(NotifierPlugin.isNewLaunch(intent, restored = true))
+    // What load does with the intent of the activity
+    plugin.onNewIntent(intent)
+    assertFalse(takeShared("taken before", tries = 10))
+  }
+
+  @Test fun theShareOfAnActivityOpenedFromTheRecentAppsIsNotTakenAgain() {
+    val intent = textShare("taken before")
+    `when`(intent.flags).thenReturn(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+    assertFalse(NotifierPlugin.isNewLaunch(intent, restored = false))
+    plugin.onNewIntent(intent)
+    assertFalse(takeShared("taken before", tries = 10))
+  }
+
+  @Test fun theShareWhichOpensAnActivityIsTaken() {
+    val intent = textShare("opens the app")
+    assertTrue(NotifierPlugin.isNewLaunch(intent, restored = false))
+    plugin.onNewIntent(intent)
+    assertTrue(takeShared("opens the app"))
+  }
+
   private fun activity(): Activity {
     val activity = mock(Activity::class.java)
     doAnswer { (it.arguments[0] as Runnable).run() }.`when`(activity).runOnUiThread(any())
@@ -143,12 +168,16 @@ class PageLifecycleTest {
     val intent = mock(Intent::class.java)
     `when`(intent.action).thenReturn(Intent.ACTION_SEND)
     `when`(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)).thenReturn(text)
+    // The plugin marks the intent whose share it took
+    val marks = HashSet<String>()
+    doAnswer { marks.add(it.arguments[0] as String); intent }.`when`(intent).putExtra(anyString(), anyBoolean())
+    `when`(intent.getBooleanExtra(anyString(), anyBoolean())).thenAnswer { it.arguments[0] in marks }
     return intent
   }
 
   /** The page takes what is kept for it. The copy runs on another thread, so it asks again for a while */
-  private fun takeShared(text: String): Boolean {
-    repeat(100) {
+  private fun takeShared(text: String, tries: Int = 100): Boolean {
+    repeat(tries) {
       val answer = LinkedBlockingQueue<String>()
       plugin.takeShared(invoke { answer.add(it) })
       if (text in answer.poll(5, TimeUnit.SECONDS)!!) return true
