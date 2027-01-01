@@ -21,7 +21,7 @@ import androidx.core.content.ContextCompat
  * 通知は ID 3（CallService の ID 2 とは別）。ボタンの意図には、通話の ID を入れる（古い通知は効かない）。
  *
  * - 開始（ACTION_START）: ユーザーの開始、または実行の中心が求めたときだけ。前景にして、結果を報告する。
- * - 再起動（intent が null）: 保存された wanted を見て、実行の中心が決める。再開しないなら NOT_STICKY で止まる。
+ * - 再起動（intent が null、または onTaskRemoved）: 保存された wanted を見て、実行の中心が決める。再開しないなら止まる。
  * - 通知のボタン: 実行の中心が、今の通話か保存された通話かを確認してから効かせる。音声は始めない。
  * - 壊されたとき: 自分の番号（run）の通話だけを止める（新しい通話は止めない）。
  * CPU の保持（部分的な wake lock）は時間を区切って取り、切れる前に取り直す（通話の期限ではない）。
@@ -221,6 +221,17 @@ class NativeCallService : Service() {
       }
       else -> quit(startId)
     }
+  }
+
+  /**
+   * 最近使ったアプリの一覧から消すと、プロセスが終わる。この呼び出しを処理する前に終わると、作り直されたサービスには
+   * null の意図の代わりに、この呼び出しがもう一度届くので、ここでも再開する。
+   */
+  override fun onTaskRemoved(rootIntent: Intent?) {
+    // 前景の通知があるプロセスは、通話を動かしている
+    if (liveNotification != null) return
+    val app = applicationContext
+    worker.execute { NativeCallHost.adoptFromRestart(app) }
   }
 
   /**
