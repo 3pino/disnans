@@ -37,7 +37,6 @@
 
 - ファイルの `SharedEntry` には `version` が付く（ゴミ箱の直下の項目には無い）。中身が上書きされると変わる値で、中の形は決めない
 - ファイルの URL の `?v=` が今の `version` なら `Cache-Control: private, max-age=31536000, immutable`、それ以外と `v` が無いときは `private, no-cache`（`?thumb=1` のサムネイルと `/api/files/{id}` も同じ）
-- 添付でないファイルは、`?v=<modified>-<size>` も版として扱う。添付の `modified` は投稿の時刻で、上書きで変わらないので扱わない
 
 ### フォルダのコピー・移動
 

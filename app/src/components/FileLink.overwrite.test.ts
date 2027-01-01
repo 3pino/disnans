@@ -41,4 +41,17 @@ describe('開いたままの画面の、上書きされた添付', () => {
     sharedIndex.invalidate('attachments/p.webp');
     await vi.waitFor(() => expect(shown()).toBe(fileUrl('F1', 'v2')));
   });
+
+  it('読めなかった画像も、上書きされたら、また読む', async () => {
+    instance = mount(Markdown, { target: target!, props: { body: '', markdown: tree } });
+    flushSync();
+    await vi.waitFor(() => expect(shown()).toBe(fileUrl('F1', 'v1')));
+    target!.querySelector('img')!.dispatchEvent(new Event('error'));
+    flushSync();
+    expect(target!.querySelector('.file-link-missing')).not.toBeNull();
+    version = 'v2';
+    sharedIndex.invalidate('attachments/p.webp');
+    await vi.waitFor(() => expect(shown()).toBe(fileUrl('F1', 'v2')));
+    expect(target!.querySelector('.file-link-missing')).toBeNull();
+  });
 });
