@@ -1,6 +1,7 @@
 /** The WebView side of `disnans dev` (src-tauri/src/dev_cli.rs). */
 import { captureDom, type DomQuery } from './devDom';
 import { isDesktopWindowsOrLinuxTauri } from './platform';
+import { runSlashCommand } from './slashCommands.svelte';
 import { ui } from './stores/ui.svelte';
 
 export const DEV_CLI_DOM_EVENT = 'dev-cli:dom-request';
@@ -14,6 +15,9 @@ type MobileQuery = { action: 'status' | 'on' | 'off' };
 /** Answers requests until the returned function is called. */
 export async function startDevCliBridge(): Promise<() => void> {
   if (!isDesktopWindowsOrLinuxTauri()) return () => {};
+  // `disnans dev eval` runs a command of a plugin with it, as typed in the composer (`disnans plugin guide`)
+  (window as unknown as { __DISNANS_DEV_RUN__?: (name: string, args?: string) => Promise<void> }).__DISNANS_DEV_RUN__ =
+    (name, args = '') => runSlashCommand(name, args);
   const { listen } = await import('@tauri-apps/api/event');
   const { invoke } = await import('@tauri-apps/api/core');
   const answer = <T>(event: string, run: (query: T) => unknown) =>

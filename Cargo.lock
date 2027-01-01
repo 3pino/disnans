@@ -707,12 +707,12 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
 name = "disnans-cli"
-version = "0.2.108"
+version = "0.2.110-beta.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -738,7 +738,7 @@ dependencies = [
 
 [[package]]
 name = "disnans-client-core"
-version = "0.2.108"
+version = "0.2.110-beta.1"
 dependencies = [
  "app-paths",
  "disnans-shared",
@@ -760,8 +760,8 @@ dependencies = [
 
 [[package]]
 name = "disnans-server"
-version = "0.3.23"
-source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.23#baaf57b11956e0231fcc9d4808cba759a70001ab"
+version = "0.3.24"
+source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.24#97a5ae84be5958ad3c6b0c0fa2e02772a9d4cf85"
 dependencies = [
  "axum",
  "bytes",
@@ -2814,8 +2814,8 @@ dependencies = [
 
 [[package]]
 name = "server-kit"
-version = "0.3.23"
-source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.23#baaf57b11956e0231fcc9d4808cba759a70001ab"
+version = "0.3.24"
+source = "git+https://github.com/3pino/pino-works-server?tag=v0.3.24#97a5ae84be5958ad3c6b0c0fa2e02772a9d4cf85"
 dependencies = [
  "axum",
  "http-body-util",
