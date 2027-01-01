@@ -1,4 +1,4 @@
-// ステップ7・P4: デバイスの判定（UA・platform の文字列・Tauri の内部・Rust の注入値）を読んでよいのは platform.ts だけ。
+// デバイスの判定（UA・platform の文字列・Tauri の内部・Rust の注入値）を読んでよいのは platform.ts だけ。
 // 他の場所で直接読むと、Rust の値を優先する仕組みをすり抜けるので、ここで止める。
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -29,7 +29,6 @@ function sourceFiles(dir: string): string[] {
   return out;
 }
 
-/** 禁止する読み方。見つかったら、その場所（ファイルと行）を返す */
 const FORBIDDEN: Array<{ label: string; pattern: RegExp }> = [
   { label: 'navigator.userAgent / navigator.platform', pattern: /navigator\s*\.\s*(userAgent|platform)\b/ },
   { label: 'Tauri の内部オブジェクト', pattern: /__TAURI_INTERNALS__/ },

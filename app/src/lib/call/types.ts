@@ -9,7 +9,7 @@ import type { ScreenShareDeps } from './screen/types';
 // 通話の公開の型（画面・プラグイン・各エンジンが共有する）。実装は store.svelte.ts（状態機械）と、
 // 音声とシグナリングを持つエンジン（webEngine.ts / nativeEngine.ts）。
 
-/** 本体から借りる機能（テストで差し替える） */
+/** 本体から借りる機能 */
 export type CallDeps = {
   send(ev: ClientEvent): void;
   meId(): string;
@@ -18,30 +18,28 @@ export type CallDeps = {
   confirm(opts: { title: string; body?: string; okLabel: string; danger?: boolean }): Promise<boolean>;
   /** 画面を切っても動き続けるための常駐（Android） */
   hold(opts: Disnans.BackgroundOptions): Promise<Disnans.BackgroundHandle>;
-  /** 常駐の前景サービスを始められなかったとき（後から）呼ばれる。戻り値の関数で外す（任意） */
+  /** 常駐の前景サービスを始められなかったとき、後から呼ばれる。戻り値の関数で外す */
   onServiceFailed?(cb: () => void): () => void;
   audio: Disnans.Audio;
   settings: CallSettings;
-  /** このデバイスの種類（smartphone / tablet / laptop / monitor） */
+  /** smartphone / tablet / laptop / monitor */
   deviceKind(): string;
-  /** 通話の設定画面を開く */
   openSettings(): void;
-  /** 参加を断る状態なら、理由を通知して true（サーバーに接続できない） */
+  /** 参加を断る状態なら、理由を通知して true */
   refuseJoin?(): boolean;
   now(): number;
-  /** WebSocket でまだ送り出せていないバイト数（無ければ 0 とみなす） */
+  /** WebSocket でまだ送り出せていないバイト数。無ければ 0 とみなす */
   buffered?(): number;
-  /** Android のネイティブ所有の通話の橋。あれば、参加・操作・音はすべてネイティブが行う（無ければ従来どおり WebView） */
+  /** Android のネイティブ所有の通話の橋。あれば、参加・操作・音はすべてネイティブが行う（無ければ WebView） */
   native?: NativeCallPort;
   /** ネイティブへ渡す接続先（参加のたびに読む） */
   serverUrl?(): string;
   /** ネイティブへ渡す開発用ユーザー（本番は null） */
   devUser?(): string | null;
-  /** 本体の画面共有。音声だけの試験では省略できる。取得は明示操作まで始めない。 */
+  /** 省くと画面共有なし。取得は明示操作まで始めない */
   screen?: Omit<ScreenShareDeps, 'call'>;
 };
 
-/** 画面・プラグインに見せる参加者1人分 */
 export type CallParticipant = {
   peer: string;
   userId: string;
@@ -55,14 +53,12 @@ export type CallParticipant = {
   device: string | null;
 };
 
-/** 参加者から届いた、プラグインのデータ（call.emit） */
+/** call.emit で届いた、プラグインのデータ */
 export type CallDataEvent = { peer: string; userId: string; payload: unknown };
 
-/** 通話のバーに足すボタン */
 export type BarButtonDef = { icon: IconRef; label: string; onClick: () => void; active?: boolean; disabled?: boolean; location?: 'both' | 'view' };
 export type BarButton = BarButtonDef & { id: number };
 
-/** 通話の画面（CallView）に、プラグインが足す領域 */
 export type CallPanelDef = { label: string; order?: number };
 export type CallPanelEntry = { id: number; label: string; order: number; el: HTMLElement; visible: boolean };
 export type PanelState = { mounted: boolean; listeners: Set<(mounted: boolean) => void> };
@@ -71,10 +67,7 @@ export type PanelState = { mounted: boolean; listeners: Set<(mounted: boolean) =
 export type PeerView = { speaking: boolean; localMuted: boolean };
 
 
-/**
- * エンジンが読み書きする、通話の状態のインターフェース（実体は CallStore）。
- * 状態の持ち主は CallStore。エンジンは「音声とシグナリング」だけを持ち、状態の変更はここへ書く。
- */
+/** 状態の持ち主は CallStore。エンジンは音声とシグナリングだけを持ち、状態の変更はここへ書く */
 export interface CallHost {
   readonly deps: CallDeps;
   members: CallMember[];
@@ -90,22 +83,18 @@ export interface CallHost {
   peerView: Record<string, PeerView>;
   selfSpeaking: boolean;
   outputs: Disnans.AudioOutput[];
-  /** 出力先を切り替えているあいだ true（選択欄を disabled にする） */
   switchingOutput: boolean;
-  /** 自分以外の参加者 */
   readonly others: CallMember[];
   readonly settings: CallSettings['value'];
   readonly participants: CallParticipant[];
-  /** 出力先の一覧・選択 */
   readonly outputControl: { refresh(): Promise<void>; restore(): Promise<void> };
   /** 表示・通知・画面共有・変更の購読者へ、状態の変化を伝える */
   refresh(): void;
   /** 一覧に載る前に積んだ emit を、順に送る／捨てる */
   flushEmits(): void;
   dropEmits(): void;
-  /** 参加者のデータ（プラグインの emit）を、画面共有と購読者へ配る */
+  /** プラグインの emit を、画面共有と購読者へ配る */
   dispatch(name: string, event: CallDataEvent): void;
-  /** 画面共有を止める */
   stopScreen(): void;
 }
 
@@ -115,7 +104,6 @@ export interface CallHost {
  * - NativeCallEngine: Android のネイティブが参加・音・再接続を持ち、ここは状態を写すだけ
  */
 export interface CallEngine {
-  /** ネイティブが通話を所有する */
   readonly nativeOwned: boolean;
   join(): Promise<void>;
   /** A promise when leaving takes a while (the native call): it settles once the call is stopped */
@@ -126,13 +114,12 @@ export interface CallEngine {
   kick(peer: string): void;
   /** 一覧に載ったあとの、プラグインの emit */
   emit(name: string, payload: unknown): void;
-  /** WebSocket でまだ送り出せていないバイト数 */
   readonly bufferedAmount: number;
   onServerEvent(ev: ServerEvent): void;
   onLink(up: boolean): void;
-  /** 起動のとき 1 回。ネイティブの通話を採用する（Web では何もしない） */
+  /** Web では何もしない */
   adopt(): Promise<void>;
-  /** 接続先が変わった（ネイティブだけ意味がある） */
+  /** ネイティブだけ意味がある */
   onServerChanged(): void;
   applyMicVolume(): void;
   applyOutVolume(): void;
@@ -144,7 +131,6 @@ export interface CallEngine {
   syncView(): void;
   /** 通知の差し替え（Web の常駐のみ） */
   updateNotification(): void;
-  /** プラグインのコールバックの例外を記録する */
   reportCallbackError(e: unknown): void;
   /** 状態機械が壊れるときの片付け */
   dispose?(): void;

@@ -8,8 +8,7 @@
   import MenuItem from '@3pino/ui-kit-web/MenuItem.svelte';
   import type { PluginVisibility } from '../lib/protocol/PluginVisibility';
 
-  // [配布] ボタン。押すと「みんなに配布」「自分だけに配布」を選ぶメニューを出す（プラグイン・テーマの設定で使う）。
-  // onunpublish を渡すと（配布済みのときだけ渡す）、メニューに「配布しない」を足す
+  // onunpublish を渡すと、メニューに「配布しない」を足す
   let {
     disabled = false,
     label = '配布',
@@ -21,7 +20,7 @@
     label?: string;
     class?: string;
     onpublish: (visibility: PluginVisibility) => void;
-    /** 配布を取り消す（サーバーから外す）。確認は呼ぶ側で出す */
+    /** 確認を出さずに呼ぶ */
     onunpublish?: () => void;
   } = $props();
 

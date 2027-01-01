@@ -1,6 +1,3 @@
-/**
- * 送る間隔・画質の調整・送信の重さ（純粋な関数）。
- */
 import { SERVER_BUDGET_KBPS, type QualityPreset } from './constants';
 export { SERVER_BUDGET_KBPS, QUALITY_PRESETS, type QualityPreset } from './constants';
 /** フレームを送る間隔の上限（ミリ秒）。重いフレームが続いても、これより遅くはしない */
@@ -26,7 +23,6 @@ export function frameWeight(bytes: number, chunks: number): number {
   return chunks + bytes / 1024;
 }
 
-/** 次のフレームまでの間隔（ミリ秒）。fps の上限と、予算に収まる間隔のうち長いほう */
 export function nextInterval(o: { fps: number; weight: number; budgetKBps: number }): number {
   const byFps = 1000 / Math.max(o.fps, 0.1);
   const byBudget = (o.weight / Math.max(o.budgetKBps, 1)) * 1000;

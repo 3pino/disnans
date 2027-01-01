@@ -78,13 +78,11 @@ describe('androidDnd', () => {
     const v3 = { path: '/cache/dnd-out/s/a.docx', name: 'a.docx', mime: 'application/octet-stream' };
 
     const url = 'http://server.test/api/shared/docs/a.docx';
-    // Initial fetch finishes -> usable once without re-downloading on immediate retry.
     mocks.invoke.mockResolvedValueOnce(v1);
     expect(await prepareAndroidDrag(url, 'a.docx')).toEqual({ ok: true, file: v1 });
     expect(await prepareAndroidDrag(url, 'a.docx')).toEqual({ ok: true, file: v1 });
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
 
-    // After the one-time reuse is consumed, the next prepare re-fetches.
     mocks.invoke.mockResolvedValueOnce(v2);
     expect(await prepareAndroidDrag(url, 'a.docx')).toEqual({ ok: true, file: v2 });
     expect(mocks.invoke).toHaveBeenCalledTimes(2);
@@ -313,7 +311,7 @@ describe('androidDnd', () => {
     expect(skipped).toEqual({ ok: true });
     expect(mocks.invoke).not.toHaveBeenCalled();
 
-    // M5: Fixplor plugin drags (dragId present) allow >100 MiB items so in-app moves still work.
+    // Drags with a dragId allow >100 MiB items so in-app moves still work.
     // Chat attachments (no dragId) still reject >100 MiB before starting the drag.
     const chatTooLarge = await startAndroidDeferredDrag(
       [{ url: 'http://server.test/api/files/01HUGE', name: 'huge.bin', mime: null, size: MAX_ANDROID_DRAG_BYTES + 1 }],
@@ -366,7 +364,7 @@ describe('androidDnd', () => {
     expect(onDownloadEnd).toHaveBeenCalledTimes(1);
     expect(onDownloadError).not.toHaveBeenCalled();
 
-    // N1: ok: false clears the prepared entry and reports error.
+    // provide_dnd_file answering ok: false (evicted copy or dead token) clears the cache and reports an error.
     expect(readyAndroidDrag('http://server.test/api/files/01PDF')).not.toBeNull();
     mocks.invoke
       .mockResolvedValueOnce({ path: '/cache/dnd-out/k/a.pdf', name: 'a.pdf', mime: 'application/pdf' })
@@ -375,14 +373,13 @@ describe('androidDnd', () => {
     await vi.waitFor(() => expect(onDownloadError).toHaveBeenCalledTimes(1));
     expect(readyAndroidDrag('http://server.test/api/files/01PDF')).toBeNull();
 
-    // N1/N3: dnd_open_cancel triggers api_cancel_drag and dismisses progress.
+    // dnd_open_cancel triggers api_cancel_drag and dismisses progress.
     mocks.invoke.mockImplementation((cmd) => (cmd === 'api_prepare_drag' ? new Promise(() => {}) : Promise.resolve(true)));
     emitOpen({ token: 'tok-timeout', key: startArgs.items[0].key });
     await vi.waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith('api_prepare_drag', expect.objectContaining({ args: expect.objectContaining({ cancelId: 'dc-3' }) })));
     emitCancel({ token: 'tok-timeout', reason: 'timeout' });
     await vi.waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith('api_cancel_drag', { cancelId: 'dc-3' }));
     expect(onDownloadEnd).toHaveBeenCalledTimes(3);
-    // Pre-check prevents showing a drag card for oversized or unsupported items.
     expect(canStartAndroidDeferredDrag('http://server.test/api/files/01OK', 100, false)).toBe(true);
     expect(canStartAndroidDeferredDrag('http://server.test/api/files/01HUGE', MAX_ANDROID_DRAG_BYTES + 1, false)).toBe(false);
     expect(canStartAndroidDeferredDrag('http://server.test/api/shared/01HUGE', MAX_ANDROID_DRAG_BYTES + 1, true)).toBe(true);
@@ -458,7 +455,6 @@ describe('androidDnd', () => {
 
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(10_000);
     try {
-      // First shared open fetches v1.
       freshInvoke
         .mockResolvedValueOnce({ path: '/cache/dnd-out/s/live-v1.txt', name: 'live.txt', mime: 'text/plain' })
         .mockResolvedValueOnce({ ok: true });

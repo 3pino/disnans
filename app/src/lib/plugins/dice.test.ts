@@ -219,7 +219,6 @@ describe('examples/dice', () => {
     expect(el.querySelector('.dice-help')).not.toBeNull();
     expect(el.textContent).toContain('Ctrl+Shift+D');
 
-    // カードの見た目
     const cardEl = document.createElement('div');
     expect(r.renderCard(cardEl, { sessionId: 's1', ...env.state.server!.card })).toBe(true);
     expect(cardEl.querySelector('.dice-card-title')?.textContent).toBe('ダイス');
@@ -280,7 +279,6 @@ describe('examples/dice', () => {
     await env.slash.get('dice')!.run({ args: '' });
     expect((env.state.server!.state as DiceState).spec).toBe('1d20');
 
-    // トグル
     const toggles = el.querySelectorAll<HTMLButtonElement>('.toggle');
     toggles[0].click(); // 振る前に確認する
     toggles[1].click(); // 出目の演出

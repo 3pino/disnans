@@ -9,9 +9,7 @@
   import { ui } from '../lib/stores/ui.svelte';
   import { timelinePanels } from '../lib/stores/timelinePanel.svelte';
 
-  // メッセージの集合を、本体のメッセージ表示（MessageItem）のまま出すパネル（枠は返信のツリーと同じ）。
-  // 返信のツリーと、プラグインの openTimeline が使う。深さ（depth）があれば、その分だけ字下げして線で結ぶ
-  // id: timelinePanels のパネル（プラグインの openTimeline）。tree: 返信のツリー（中身はその場で作る）
+  // id: timelinePanels のパネル。tree: 返信のツリー（中身はその場で作る）
   let { id, tree }: { id?: number; tree?: { messageId: string } } = $props();
 
   const spec = $derived(id !== undefined ? timelinePanels.get(id) : tree ? timelinePanels.replyTreeSpec(tree.messageId) : undefined);
@@ -19,10 +17,8 @@
 
   /** 字下げする深さの上限（これより深いものは同じ位置に並べる。狭い画面で本文が潰れないように） */
   const MAX_INDENT = 6;
-  /** 1段ぶんの字下げ（px） */
   const INDENT_PX = 14;
 
-  // パネルが外れたら（閉じた・別のパネルに替わった）後片付けする
   onMount(() => {
     const mine = id;
     return () => {
@@ -92,7 +88,6 @@
     min-height: 0;
     padding: var(--space-4) 0;
   }
-  /* 返信は、親の下に線でつなぐ */
   .timeline-panel-row-nested {
     border-left: 2px solid var(--border);
   }

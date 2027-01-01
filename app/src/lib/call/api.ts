@@ -1,6 +1,6 @@
 import type { CallStore } from './store.svelte';
 
-// プラグイン向けの通話 API（disnans.call。API v8、addPanel と bufferedAmount は v10）。型は packages/plugin-sdk/index.d.ts の Disnans.Call
+// プラグイン向けの通話 API（disnans.call）。型は packages/plugin-sdk/index.d.ts の Disnans.Call
 
 type ToUser = (id: string) => Disnans.User;
 

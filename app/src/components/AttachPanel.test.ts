@@ -4,7 +4,6 @@ import { flushSync, mount, unmount } from 'svelte';
 import AttachPanel from './AttachPanel.svelte';
 import { setRecentImageSource, type RecentImageSource } from '../lib/recentImages';
 
-// 添付パネルの一覧: 読めなかったときは「空」とは別の文言を出し、再試行で読み直す
 const clip = vi.hoisted(() => ({ read: vi.fn(async (): Promise<File | null> => null) }));
 vi.mock('../lib/clipboardImage', () => ({ readClipboardImage: () => clip.read() }));
 
@@ -43,7 +42,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-/** 描画を閉じる（同じテストの中でもう一度開くとき） */
+/** 同じテストの中でもう一度開くときに使う */
 async function closeNow(): Promise<void> {
   if (instance) await unmount(instance);
   target?.remove();
@@ -172,7 +171,6 @@ describe('添付パネルの最近の画像', () => {
   });
 });
 
-// Esc でパネルを閉じる（入力欄にフォーカスがあっても効く。上に開いているものが先）
 describe('Esc でパネルを閉じる', () => {
   async function renderWith(onclose: () => void): Promise<HTMLElement> {
     target = document.createElement('div');

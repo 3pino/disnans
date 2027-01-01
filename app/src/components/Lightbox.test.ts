@@ -5,7 +5,6 @@ import Lightbox from './Lightbox.svelte';
 import { ui } from '../lib/stores/ui.svelte';
 import type { LightboxItem } from '@3pino/viewer-kit-web/viewers/types';
 
-// 拡大表示: ←→ キー・横スワイプ（1 本指・等倍のとき。指に合わせて隣が出てくる）・端では動かさない・拡大中はパン優先・タップで閉じる
 const ITEMS: LightboxItem[] = ['a', 'b', 'c'].map((n) => ({ src: `${n}.png`, alt: `${n}.png`, downloadUrl: `${n}.png` }));
 
 let instance: ReturnType<typeof mount> | undefined;
@@ -50,7 +49,7 @@ function key(k: string, el: EventTarget = window): KeyboardEvent {
 }
 
 type Pt = { id?: number; x: number; y: number };
-/** タッチの事件（jsdom には Touch が無いので、touches・changedTouches を足す） */
+/** タッチイベント（jsdom には Touch が無いので、touches・changedTouches を足す） */
 function touchEv(type: string, touches: Pt[], changed: Pt[]): Event {
   const ev = new Event(type, { bubbles: true, cancelable: true });
   const t = (p: Pt) => ({ identifier: p.id ?? 1, clientX: p.x, clientY: p.y });
@@ -87,7 +86,7 @@ describe('拡大表示の前後（←→キー・ボタン）', () => {
     expect(shown()).toBe('c.png');
     key('ArrowRight');
     settle();
-    expect(shown()).toBe('c.png'); // 最後
+    expect(shown()).toBe('c.png');
     key('ArrowLeft');
     settle();
     key('ArrowLeft');
@@ -95,7 +94,7 @@ describe('拡大表示の前後（←→キー・ボタン）', () => {
     expect(shown()).toBe('a.png');
     key('ArrowLeft');
     settle();
-    expect(shown()).toBe('a.png'); // 最初
+    expect(shown()).toBe('a.png');
   });
 
   it('入力欄にフォーカスがあっても、拡大表示が優先する（入力欄は受け取らない）', () => {

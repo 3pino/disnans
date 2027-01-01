@@ -12,7 +12,6 @@ vi.mock('./codec', () => ({
 import { ScreenSender, EVENT_FRAME } from './sender';
 import { encodeFrame } from './codec';
 
-// ---- 偽の DOM（document・video・canvas）----
 type FakeCanvas = { width: number; height: number; getContext(): { drawImage(): void; getImageData(): { data: Uint8ClampedArray } } };
 let pixel = 100; // 縮小画像の全画素の値（変えると「変わった」になる）
 let blank = false;
@@ -57,7 +56,6 @@ let lastVideo: ReturnType<typeof fakeVideo> | null = null;
   body: { append: (el: unknown) => bodyChildren.push(el) },
 };
 
-// ---- 偽の通話・設定・時計 ----
 function fakeCall(over: Partial<ScreenCallPort> & { others?: boolean } = {}) {
   const emitted: { name: string; payload: unknown }[] = [];
   const call = {
@@ -213,7 +211,7 @@ describe('web の取り込み', () => {
         (call as { bufferedAmount: number }).bufferedAmount += 60 * 1024;
       }),
     } as unknown as ScreenCallPort & { bufferedAmount: number };
-    // 1 枚が 12 片になる大きさ（、40K 文字のかけら。上限を超えたら残りを捨てる）
+    // 1 枚が 12 片になる大きさ（40K 文字のかけら）。上限を超えたら残りを捨てる
     encodedChars = 12 * 40 * 1024;
     const s = makeSender(call);
     s.startWeb(fakeStream() as unknown as MediaStream);

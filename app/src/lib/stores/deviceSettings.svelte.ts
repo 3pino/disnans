@@ -8,25 +8,23 @@ import { createRefreshGate } from '@3pino/app-kit-web/core/refreshGate';
 import { commandErrorForLog, errorForLog } from '../logSafe';
 import { isConnectionFailure } from '../connection';
 
-/** デバイスごとの設定の起動時キャッシュ（サーバーの値を受けるたびに書き直す。起動直後に使える） */
+/** 起動直後に使うキャッシュ（サーバーの値を受けるたびに書き直す） */
 export const DEVICE_CACHE_KEY = 'disnans.devicePrefs';
 export type DeviceDeps = {
-  /** デバイスの API（Tauri のデバイス。Windows・Linux・Android） */
   api: DeviceApi;
   get: (key: string) => string | null;
   set: (key: string, value: string | null) => void;
-  /** 時刻（ミリ秒）。再読み込みの間引きに使う。省くと Date.now */
+  /** 時刻（ミリ秒）。省くと Date.now */
   now?: () => number;
 };
 
 /**
  * デバイスごとの設定（`/api/me/devices/{id}/prefs`）。このデバイスの ID で読み書きする。
- * 起動時にデバイスを登録し、設定を読む。
- * 他のデバイスの変更はイベントで届かないので、起動時と設定画面を開いたとき（refresh）に読み直す。
+ * 他のデバイスの変更はイベントで届かないので、refresh で読み直す。
  * 書き込みは順番に送り、キャッシュ（localStorage）にも残す。
  */
 export class DeviceSettings {
-  /** 表示と保存に使う設定（Rust が正規化したもの。キャッシュ → サーバーの順に置き換わる。書き込みは全体を送り、Rust が正規化する） */
+  /** キャッシュ → サーバーの順に置き換わる。書き込みは全体を送り、Rust が正規化する */
   raw = $state.raw<Raw>({ ...DEVICE_DEFAULTS });
   /** 起動時の読み込みが済んだか（失敗しても true。手元の値で動く） */
   ready = $state(false);
@@ -58,8 +56,6 @@ export class DeviceSettings {
     this.raw = fillDeviceDefaults(cached !== null && typeof cached === 'object' ? (cached as Raw) : {});
   }
 
-  // ---- 値（リアクティブ） ----
-
   get inputId(): string {
     return typeof this.raw.inputId === 'string' ? this.raw.inputId : '';
   }
@@ -87,22 +83,16 @@ export class DeviceSettings {
     return typeof this.raw.pluginsDevDir === 'string' ? this.raw.pluginsDevDir : null;
   }
 
-  /** 値が変わったとき（読み込み・変更のあと）に呼ぶ関数を登録する。返り値で外す */
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   }
 
-  // ---- 変更 ----
-
-  /** 1項目を変えて保存する（キャッシュにはすぐ残す。サーバーへは順番に送る） */
   set(key: string, value: unknown): void {
     // サーバーと合わせる前の変更は、送らずに覚える（既定の全体を送って、サーバーの値を消さないため）
     if (!this.synced) this.unsent.add(key);
     this.commit({ ...this.raw, [key]: value });
   }
-
-  // ---- 読み込み ----
 
   /** 接続の状態を受け取る（1 回）。つながっていない間の失敗は表示せず、つながったら読み直す。返り値で解除 */
   follow(link: { up: () => boolean; subscribe: (fn: (up: boolean) => void) => () => void }): () => void {
@@ -112,7 +102,7 @@ export class DeviceSettings {
     });
   }
 
-  /** 起動のあとに1回呼ぶ。デバイスを登録し、設定を読む（無ければ、いまの値を送って作る） */
+  /** デバイスの設定が無ければ、いまの値を送って作る */
   async start(): Promise<void> {
     if (this.started) return;
     this.started = true;
@@ -149,7 +139,7 @@ export class DeviceSettings {
   }
 
   /**
-   * サーバーから読み直す（設定画面を開いたとき、ウィンドウに戻ったとき）。
+   * サーバーから読み直す。
    * 書き込みの途中は読まない。最短 REFRESH_MIN_MS の間隔（それより頻繁な呼び出しは何もしない）。
    * quiet なら、失敗を利用者に表示せず記録のみにする（オフラインで戻ったときの連続の通知を避ける）。
    */
@@ -169,8 +159,6 @@ export class DeviceSettings {
       else this.loadFailed(e);
     }
   }
-
-  // ---- 内部 ----
 
   private apply(prefs: unknown): void {
     this.raw = fillDeviceDefaults(prefs as Raw);

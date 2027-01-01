@@ -41,7 +41,7 @@ function isBridgeError(e: unknown): e is ApiBridgeError {
 }
 
 /**
- * チャットの Tauri 実装（契約 §8.3）。
+ * チャットの Tauri 実装。
  * `send` は reject しない（上の sendRejection で結果にする）。
  */
 export function createTauriChatTransport(

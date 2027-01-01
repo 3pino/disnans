@@ -265,7 +265,6 @@ describe('MessageItem Android long-press immediate drag card', () => {
 
       // When native start fails while finger is STILL down, toast IS shown.
       mocks.startAndroidDeferredDrag.mockResolvedValueOnce({ ok: false, error: 'boom' });
-      // Close action sheet first
       (document.querySelector('[role="dialog"]') as HTMLElement | null)?.remove();
       att.dispatchEvent(touchEv('touchstart', [{ x: 100, y: 120, id: 2 }]));
       await Promise.resolve();

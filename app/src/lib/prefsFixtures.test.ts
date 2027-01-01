@@ -1,5 +1,5 @@
-// 既定値が fixture（crates/client-core/tests/fixtures/prefs/defaults.json）と同じかを確かめる（V5）。
-// 読み方（正規化）の fixture（user_prefs.json）は Rust の tests/prefs_fixtures.rs だけが読む。GUI は Rust の正規化を表示に使うため（段 C）。
+// 既定値が fixture（crates/client-core/tests/fixtures/prefs/defaults.json）と同じかを確認する。
+// 読み方（正規化）の fixture（user_prefs.json）は Rust の tests/prefs_fixtures.rs だけが読む。GUI は Rust の正規化を表示に使うため。
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';

@@ -27,10 +27,9 @@ export type Block =
   | { type: 'quote'; children: Block[] }
   | { type: 'list'; ordered: boolean; start: number; items: ListItem[] };
 
-/** `<@id>` をメンションとして読む（プレーンの木だけで使う。名前の差し込みは描画側） */
+/** `<@id>` をメンションとして読む（プレーンの木だけで使う） */
 const MENTION_RE = /<@([A-Za-z0-9_-]{1,64})>/g;
 
-/** 1 行をプレーンの部品にする。`<@id>` だけはメンションにする（送信中の本文の表示用） */
 function plainLine(line: string): Inline[] {
   const out: Inline[] = [];
   let last = 0;
@@ -61,7 +60,6 @@ export function treeOf(body: string, markdown?: unknown): Block[] {
   return Array.isArray(markdown) ? (markdown as Block[]) : plainTree(body);
 }
 
-/** メッセージの本文の木（`markdown` があれば使う） */
 export function treeOfMessage(message: { body: string; markdown?: unknown }): Block[] {
   return treeOf(message.body, message.markdown);
 }
@@ -71,7 +69,6 @@ export function setTree(message: object, tree: Block[] | undefined): void {
   (message as { markdown?: Block[] }).markdown = tree;
 }
 
-/** 通知などのプレーンテキスト用: メンションを @名前 に置き換える */
 export function mentionsToText(body: string, nameOf: (id: string) => string): string {
   return body.replace(MENTION_RE, (_, id: string) => '@' + nameOf(id));
 }
@@ -83,7 +80,7 @@ function inlineMentions(nodes: Inline[], out: string[]): void {
   }
 }
 
-/** 木に含まれるメンションの ID（出現順） */
+/** 出現順 */
 export function mentionIds(blocks: Block[]): string[] {
   const out: string[] = [];
   const walk = (list: Block[]) => {

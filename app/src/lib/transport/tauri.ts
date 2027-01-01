@@ -9,7 +9,6 @@ export const tauriInvoke: Invoke = async <T>(command: string, args?: Record<stri
   return invoke<T>(command, args as InvokeArgs | undefined, options as TauriInvokeOptions | undefined);
 };
 
-/** Tauri コマンドの reject 値を、従来の HttpError と同じ形にする */
 export function toBridgeError(e: unknown): HttpError {
   if (e && typeof e === 'object') {
     const b = e as Partial<ApiBridgeError>;
@@ -20,7 +19,6 @@ export function toBridgeError(e: unknown): HttpError {
   return new HttpError(0, 'bridge_error', typeof e === 'string' ? e : 'ネットワークエラー');
 }
 
-/** 読取 REST の Tauri 実装（ステップ4 段1）。コマンドは .pi/step4-ipc-contract.md §3 のとおり */
 export function createTauriReadApi(invoke: Invoke, ctx: BridgeContext): ReadApi {
   const call = async <T>(command: string, extra: Record<string, unknown> = {}): Promise<T> => {
     try {

@@ -1,4 +1,4 @@
-// コアプラグインの版上げ（bump-core-plugins.mjs）の試験。ネットワークは使わない（仮の API と仮の配布）
+// ネットワークは使わない（仮の API と仮の配布）
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bumpAll, cmpVer, splitTag } from './bump-core-plugins.mjs';

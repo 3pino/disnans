@@ -1,14 +1,13 @@
 import { moveItem } from './sortable';
 import { NAV_ITEMS } from './uiTree.generated';
 
-// ナビゲーションバーに出すコマンドの並び（デバイスごと。lib/stores/navBar.svelte.ts に保存する）
+// ナビゲーションバーに出すコマンドの並び（デバイスごと）
 // 項目は本体・プラグインのコマンドの ID（app:open-chat など）。登録されていないもの（外したプラグインなど）は出さないが、並びには残す
 
 export const NAV_CHAT_ID = 'app:open-chat';
 export const NAV_SETTINGS_ID = 'app:open-settings';
-/** 通話の画面。既定の並びには入れない（利用者が追加する）。コマンドとして登録される（lib/call/commands.ts） */
+/** 既定の並びには入れない */
 export const NAV_CALL_ID = 'app:call-open';
-/** 検索（コマンドとして登録される。既定の表示名は Search） */
 export const NAV_SEARCH_ID = 'app:search';
 /**
  * ナビバーで選んでいる項目。
@@ -31,7 +30,6 @@ export const NAV_REMOVED_IDS: readonly string[] = ['app:open-threads'];
 /** 外せない項目。チャットと設定は、設定画面に戻れるように必ず出す */
 export const NAV_REQUIRED_IDS: readonly string[] = [NAV_CHAT_ID, NAV_SETTINGS_ID];
 
-/** 既定の並び */
 export const DEFAULT_NAV_ITEMS: readonly string[] = [NAV_CHAT_ID, NAV_SETTINGS_ID];
 
 /** 出す項目を、並びの順に返す。本体の2つは常に出し、他は登録されている（available に入っている）ものだけ */
@@ -39,24 +37,21 @@ export function visibleNavItems(list: readonly string[], available: ReadonlySet<
   return list.filter((id) => !NAV_REMOVED_IDS.includes(id) && (available.has(id) || NAV_BUILTIN_IDS.includes(id)));
 }
 
-/** 項目を末尾に足す。もう入っていれば変えない */
 export function addNavItem(list: readonly string[], id: string): string[] {
   return list.includes(id) ? [...list] : [...list, id];
 }
 
-/** 削除モードの × で外せるか（必須の項目は外せない。removeNavItem と同じ条件） */
 export function navItemRemovable(id: string): boolean {
   return !NAV_REQUIRED_IDS.includes(id);
 }
 
-/** 項目を外す。必須の項目は外せない（変えない） */
 export function removeNavItem(list: readonly string[], id: string): string[] {
   if (NAV_REQUIRED_IDS.includes(id)) return [...list];
   return list.filter((x) => x !== id);
 }
 
 /**
- * 項目を、表示の並び（available にあるものの並び）の toIndex 番目に動かす（並べ替えのリストで使う）。
+ * 項目を、表示の並び（available にあるものの並び）の toIndex 番目に動かす。
  * 登録されていない項目は位置を変えずに残す
  */
 export function reorderNavItem(list: readonly string[], available: ReadonlySet<string>, id: string, toIndex: number): string[] {

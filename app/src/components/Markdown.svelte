@@ -13,7 +13,7 @@
   const blocks = $derived(treeOf(body, markdown));
   const inlineSuffix = $derived(blocks.at(-1)?.type === 'paragraph');
 
-  // 画像と動画の埋め込み（一覧でそうと分かったもの）だけ、続くものを横一列にする。カードなどは今までどおり。
+  // 画像と動画の埋め込み（一覧でそうと分かったもの）だけ、続くものを横一列にする。
   // 判断は FileLink と同じ（fileLinkView）。削除の印はこの判断に関わらないので渡さない
   const NO_DELETED: ReadonlySet<string> = new Set();
   function isMediaEmbed(n: Inline): boolean {
@@ -114,7 +114,6 @@
   .markdown-body .embed-row > :global(*) {
     flex: none;
   }
-  /* 横一列の画像と動画は高さをそろえる（テーマの変数 --chat-image-row-height。上限は --chat-image-max-height）。幅は元の比のまま */
   .markdown-body .embed-row :global(.file-link-embed-image) {
     max-width: none;
   }

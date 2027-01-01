@@ -1,7 +1,4 @@
-/**
- * 画面共有の UI が使う形（エンジンの公開 API の部分集合）。UI の部品はこの形だけに依存し、
- * テストでは同じ形の偽物を渡す。エンジン（store.svelte.ts）の実物もこの形を満たす。
- */
+/** 画面共有の UI の部品は、この形だけに依存する（テストでは偽物を渡す） */
 import type { ScreenFrame, ScreenSettingsPort, ScreenSharer, ScreenSource } from './types';
 
 /** 映像を表示している場所 1 つ分 */

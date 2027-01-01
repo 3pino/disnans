@@ -9,7 +9,6 @@
   import { formatHotkey } from '../lib/plugins/hotkey';
   import { prefs } from '../lib/stores/prefs.svelte';
 
-  // コマンドパレット（デスクトップ）。打った文字でコマンドを絞り込み、上下で選んで Enter で実行する
   let { onclose }: { onclose: () => void } = $props();
 
   let query = $state('');
@@ -18,7 +17,6 @@
 
   const items = $derived(filterCommands(commandList(), query));
 
-  // 絞り込みを変えたら先頭を選ぶ
   $effect(() => {
     void query;
     index = 0;
@@ -85,7 +83,7 @@
   .command-palette-results {
     max-height: min(360px, 55dvh);
   }
-  /* 見た目は .suggest-list（@3pino/design-system の components.css）。モーダルの中なので枠と影は付けない */
+  /* モーダルの中なので枠と影は付けない */
   .command-palette-results > :global(.command-palette-list) {
     padding: 0;
     border: none;

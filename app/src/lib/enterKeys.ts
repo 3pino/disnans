@@ -1,14 +1,10 @@
-/** 入力欄で Enter を押したときの動作 */
 export type EnterAction = 'send' | 'newline' | 'none';
 
-/** 設定できる Enter の組み合わせ */
 export type EnterCombo = 'enter' | 'shift' | 'ctrl' | 'alt';
 
 export type EnterKeyPrefs = Record<EnterCombo, EnterAction>;
 
 export const ENTER_COMBOS: EnterCombo[] = ['enter', 'shift', 'ctrl', 'alt'];
-/** 既定: Enter・Shift+Enter は改行、Ctrl+Enter・Alt+Enter は送信 */
-/** 既定（これまでの動作に合わせる: Shift+Enter だけ改行） */
 export const DEFAULT_ENTER_KEYS: Readonly<EnterKeyPrefs> = Object.freeze({
   enter: 'newline',
   shift: 'newline',
@@ -16,7 +12,6 @@ export const DEFAULT_ENTER_KEYS: Readonly<EnterKeyPrefs> = Object.freeze({
   alt: 'send',
 });
 
-/** 表示用の名前（"Ctrl+Enter"） */
 export function enterComboLabel(combo: EnterCombo): string {
   switch (combo) {
     case 'enter':
@@ -43,7 +38,6 @@ export function insertsNewlineByDefault(combo: EnterCombo): boolean {
   return combo === 'enter' || combo === 'shift';
 }
 
-/** 送信に使う組み合わせ（表示用。なければ空） */
 export function sendCombos(prefs: EnterKeyPrefs): EnterCombo[] {
   return ENTER_COMBOS.filter((c) => prefs[c] === 'send');
 }

@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 自分の映像の全画面（このデバイスの画面・カメラ）。カメラの切り替えは、ここ（全画面）の操作に置く
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount, type Component } from 'svelte';
 import ScreenShareViewer from './ScreenShareViewer.svelte';

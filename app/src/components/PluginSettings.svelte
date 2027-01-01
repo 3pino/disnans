@@ -17,10 +17,7 @@
   import { hasPluginUpdate, pluginUpdateText } from '../lib/plugins/update';
   import { ui } from '../lib/stores/ui.svelte';
 
-  // 設定の「プラグイン」セクション: 配布済み・開発中の一覧、開発用フォルダ（PC 版）
   // テーマは「外観」（全アプリ共通のファイルで、開発用フォルダは使わない）。
-  // 一覧の各行の右側は「アップデート（あるときだけ）・有効/無効・設定（歯車）」。歯車から開く、プラグインごとの画面（PluginSettingsPage）に、設定タブと「配布と削除」を置く
-
   const entries = $derived(pluginHost.entries);
   const devSupported = devFolderSupported();
 
@@ -39,7 +36,6 @@
 
   // svelte-ignore state_referenced_locally
   let devDir = $state(pluginHost.devDir);
-  /** 配布の最中か（行の操作の名前） */
   let busy = $state<string | null>(null);
   /** 設定画面を開いたときの、一覧のスクロール位置と歯車のボタン（戻ったときに元へ戻す） */
   let returnTo: { scroller: Element | null; top: number; button: HTMLElement } | null = null;
@@ -52,7 +48,6 @@
     return err instanceof Error ? err.message : String(err);
   }
 
-  /** 行の右のアップデートボタン。配布の最中は他の操作を止める */
   async function doUpdate(e: PluginEntry) {
     busy = e.id;
     try {
@@ -69,7 +64,6 @@
     ui.openPluginSettings(e.id);
   }
 
-  // 設定画面から一覧に戻ったら、スクロール位置と歯車のボタンへのフォーカスを戻す
   $effect(() => {
     if (ui.pluginSettings !== null || !returnTo) return;
     const r = returnTo;
@@ -85,7 +79,6 @@
     pluginHost.setDevDir(devDir);
   }
 
-  /** フォルダを選ぶダイアログ（PC 版）。選んだらそのまま設定する */
   async function browseDevDir() {
     try {
       const { open } = await import('@tauri-apps/plugin-dialog');
@@ -240,7 +233,6 @@
     -webkit-user-select: text;
     user-select: text;
   }
-  /* トグルと、その右の歯車（設定画面を開く） */
   .plugin-settings-controls {
     display: flex;
     align-items: center;

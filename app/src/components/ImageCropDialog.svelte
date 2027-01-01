@@ -16,7 +16,7 @@
     type ImageInfo,
   } from '../lib/imageCrop';
 
-  // 画像を切り抜く範囲を選ぶダイアログ。決定すると閉じる（切り抜きは送信するときに行う）
+  // 切り抜く範囲を選ぶだけで、画像は変えない
   let {
     file,
     info,
@@ -120,7 +120,6 @@
 </Modal>
 
 <style>
-  /* 上の見出しと下のボタンから少し離す */
   .image-crop-area {
     margin: var(--space-5) 0;
     display: flex;

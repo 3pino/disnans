@@ -4,8 +4,6 @@
   import { copyText } from '@3pino/app-kit-web/core/clipboard';
   import { ui } from '../lib/stores/ui.svelte';
 
-  // 本文のコードブロック。右上にコピーのボタンを出す
-  // （マウスでは重ねたときだけ。タッチ操作のデバイスではいつも薄く出す）
   let { text, lang }: { text: string; lang: string } = $props();
 
   let copied = $state(false);
@@ -62,7 +60,6 @@
   .code-block-copy:hover {
     color: var(--text);
   }
-  /* マウスでは、コードブロックに重ねたときやキーボードで選んだときだけ出す */
   .code-block:hover .code-block-copy,
   .code-block-copy:focus-visible {
     opacity: 1;

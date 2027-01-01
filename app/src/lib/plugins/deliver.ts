@@ -2,13 +2,11 @@ import { pluginHost, type PluginEntry } from './host.svelte';
 import { visibilityLabel } from './update';
 import { ui } from '../stores/ui.svelte';
 
-// プラグインのアップデートの配信（設定の一覧・プラグインの設定画面の両方から使う）
-
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** 開発中のものの中身のハッシュを、プラグインの ID ごとに計算する（計算できなければ null） */
+/** 計算できないものは null */
 export function localHashes(entries: PluginEntry[]): Promise<Record<string, string | null>> {
   return Promise.all(entries.map(async (e) => [e.id, e.dev ? await pluginHost.devHash(e.dev) : null] as const)).then(
     Object.fromEntries,

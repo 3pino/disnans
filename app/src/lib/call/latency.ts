@@ -2,7 +2,6 @@
 
 /** Rust 経路で、まだ返事の来ていない音声（call.emit）の上限。これを超えたら新しいほうを捨てる（遅れて届くより捨てる） */
 export const AUDIO_MAX_IN_FLIGHT = 8;
-/** 集計を Console に出す間隔 */
 export const LATENCY_REPORT_MS = 5000;
 
 type Acc = { n: number; sum: number; max: number };
@@ -13,7 +12,6 @@ export class LatencyStats {
   private gauges = new Map<string, number>();
   private since = 0;
 
-  /** 集計を始める（参加したとき） */
   reset(now: number): void {
     this.acc.clear();
     this.counts.clear();
@@ -21,7 +19,7 @@ export class LatencyStats {
     this.since = now;
   }
 
-  /** ms の値を足す（平均と最大を出す） */
+  /** 平均と最大を出す */
   add(name: string, ms: number): void {
     const a = this.acc.get(name) ?? { n: 0, sum: 0, max: 0 };
     a.n += 1;
@@ -34,12 +32,11 @@ export class LatencyStats {
     this.counts.set(name, (this.counts.get(name) ?? 0) + n);
   }
 
-  /** 最大値だけ覚える（同時に送っている数など） */
+  /** 最大値だけ覚える */
   gauge(name: string, v: number): void {
     if (v > (this.gauges.get(name) ?? 0)) this.gauges.set(name, v);
   }
 
-  /** 送れなかった理由（code）ごとに数える */
   fail(code: string): void {
     this.count(`fail:${code}`);
   }

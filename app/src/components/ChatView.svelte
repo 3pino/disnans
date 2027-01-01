@@ -99,7 +99,6 @@
         nativeOver = false;
         if (inside && ev.paths.length) void addDroppedPaths(ev.paths);
       } else {
-        // enter / over
         nativeOver = inside;
       }
     }).then((u) => {
@@ -137,7 +136,7 @@
   });
 
   /**
-   * 点がこのチャットの一番手前にあるか。矩形だけでは、前に出ているエクスプローラーや画面の下にあるチャットも当たるため、
+   * 点がこのチャットの一番手前にあるか。矩形だけでは、前に出ているものや画面の下にあるチャットも当たるため、
    * 点の位置で一番手前の要素がこのチャットの中にあるかも確認する（前に出ているものへ落としたら、チャットへ添付しない）
    */
   function overChat(p: { x: number; y: number }, el: HTMLElement): boolean {
@@ -152,7 +151,7 @@
     for (const f of failed) ui.toast(`読み込めませんでした: ${f}`, 'error');
   }
 
-  /** Files が含まれ、かつエクスプローラーの内部 DnD でない（内部 DnD は Files 型を持たないが念のため） */
+  /** Files が含まれ、かつ共有フォルダの内部 DnD でない（内部 DnD は Files 型を持たないが念のため） */
   function hasFiles(e: DragEvent) {
     const types = [...(e.dataTransfer?.types ?? [])];
     return types.includes('Files') && !types.includes(SHARED_DRAG_TYPE);
@@ -185,7 +184,7 @@
     dragDepth = 0;
     nativeOver = false;
     if (hasExternalText(e)) {
-      // R3: RichInput (ProseMirror) handles drops and calls preventDefault() without stopping propagation.
+      // RichInput (ProseMirror) handles drops and calls preventDefault() without stopping propagation.
       if (e.defaultPrevented) return;
       e.preventDefault();
       const text = e.dataTransfer?.getData('text/plain') ?? '';
@@ -200,11 +199,10 @@
     if (files.length) composer?.addFiles(files);
   }}
 >
-  <!-- 検索中は、メインのタイムラインを検索に当たったメッセージだけに絞り込む（入力欄は Composer が検索モードになる） -->
   {#if ui.searchOpen}
     <SearchResults />
   {:else if !client.ready && outage.stage !== null}
-    <!-- 開いたときに接続できない: 会話の位置に、原因・経路・操作 -->
+    <!-- 開いたときに接続できない -->
     <div class="chat-view-state"><ServerState /></div>
   {:else}
     <MessageList {timeline} {header} {empty} {active} />
@@ -234,7 +232,6 @@
     display: flex;
     flex-direction: column;
   }
-  /* ドラッグ中の受け入れ先。チャット領域の真ん中に、半透明の幕と大きめのアイコン・文字を出す */
   .chat-view-drop-overlay {
     position: absolute;
     inset: 8px;

@@ -1,4 +1,3 @@
-// 以前の内蔵のエクスプローラーの保存の読み替え（legacyExplorer）のテスト。上限・並び・旧い保存の読み替え。
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_DIR_VIEW, EXPLORER_DIRS_MAX, EXPLORER_DIRS_MAX_BYTES, legacyExplorerDirs, parseDirViewMap, type DirView, type DirViewMap } from './legacyExplorer';
 

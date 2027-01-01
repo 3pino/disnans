@@ -20,7 +20,6 @@ export function draftToBody(draft: string, map: Map<string, string>): string {
   return draft.replace(re, (_, name: string) => `<@${map.get(name)}>`);
 }
 
-/** キャレットの直前にある `@query` を探す */
 export function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
   return tokenBefore(text, caret, '@', '[^\\s@<>]');
 }

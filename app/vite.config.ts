@@ -15,7 +15,7 @@ export default defineConfig({
     watch: { ignored: ['**/src-tauri/**'] },
   },
   envPrefix: ['VITE_', 'TAURI_ENV_'],
-  // 共有の部品（エクスプローラー・UI 部品）は TypeScript と Svelte のソースのまま配られる。開発サーバーの依存の事前バンドル（JS だけを想定）には載せず、アプリのソースと同じ変換に通す
+  // 共有のパッケージ（@3pino/*-web）は TypeScript と Svelte のソースのまま配られる。開発サーバーの依存の事前バンドル（JS だけを想定）には載せず、アプリのソースと同じ変換に通す
   // highlight.js は viewer-kit-web（上で除外）の中から読まれ、中の import は探されないので、ここで名指す（無いと開発サーバーでは色が付かない）
   optimizeDeps: {
     exclude: ['@3pino/ui-kit-web', '@3pino/app-kit-web', '@3pino/viewer-kit-web'],

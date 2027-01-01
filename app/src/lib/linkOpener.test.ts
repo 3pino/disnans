@@ -1,4 +1,3 @@
-// 本文のファイルリンクの「開く」の口: 1 つだけ。後から登録したものが勝ち、外すのは自分のものだけ
 import { describe, expect, it, vi } from 'vitest';
 import { linkOpener, setLinkOpener } from './linkOpener.svelte';
 

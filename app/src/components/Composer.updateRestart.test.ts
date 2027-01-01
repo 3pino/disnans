@@ -38,7 +38,6 @@ beforeEach(() => {
   localStorage.clear();
   vi.mocked(uploadFile).mockReset();
   vi.mocked(fileStash.put).mockClear();
-  // An upload that does not finish
   vi.mocked(uploadFile).mockReturnValue({ promise: new Promise(() => {}), abort: vi.fn() });
   client.me = { id: 'u1', login_name: 'me', display_name: 'me', avatar_url: null, created_at: 0 };
   target = document.createElement('div');
@@ -94,7 +93,6 @@ describe('the composer across an update', () => {
     render();
     await vi.waitFor(() => expect(uploadFile).toHaveBeenCalledOnce());
     await expect(composerHandoff.source!.save()).rejects.toThrow('not put aside');
-    // The screen says why the update does not go on
     expect(ui.toasts.map((t) => [t.text, t.kind])).toContainEqual(['添付できていないファイルがあるため更新できません', 'error']);
   }, 10_000);
 

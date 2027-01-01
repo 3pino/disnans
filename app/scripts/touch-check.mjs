@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 実物の画面で、共有フォルダの「≡」メニューと項目の「…」メニューが、タッチで押せるかを確かめる（batch11）。
+// 実物の画面で、共有フォルダの「≡」メニューと項目の「…」メニューが、タッチで押せるかを確認する。
 // vitest の外で動く（Chromium が要る）。使い方:
 //   1) 別のターミナルで `npm run dev`（例: http://127.0.0.1:5173。vite の開発サーバーだけでよい）
 //   2) CHROME_BIN=<chromium か headless_shell のパス> DISNANS_URL=http://127.0.0.1:5173 node scripts/touch-check.mjs
@@ -42,7 +42,6 @@ const changed = (...paths) => changedPaths.push(...paths);
 let trashSeq = 0;
 /** 26 文字の ULID 風の ID（先頭は 0〜7。連番で一意） */
 const ulid = () => `01J${String(++trashSeq).padStart(23, '0')}`;
-/** 仮想の .trash/ を使うか（実在の .trash があるときの無効化を確かめるときだけ false） */
 let virtualTrash = true;
 const trashAlias = (t) => `.trash/${t.id}--${t.original_path.split('/').pop()}`;
 const trashView = (t) => { const { items, ...v } = t; return { ...v, trash_path: trashAlias(t) }; };
@@ -582,7 +581,6 @@ expect('ルートに「.trash」の行が見える', await evalJs(`window.__tc.n
 }
 // （Alt+← は Android では使わない（戻るボタン）。デスクトップの検査で確かめる）
 await selectBtns();
-// 選択を空きスペースで解除する（件数に戻り、操作は押せない）
 // 空きスペース: 一覧の項目の外（一覧の下の余白。項目が余白まで届かないときは、本文の下端）
 const emptySpot = await evalJs(`(()=>{const b=document.querySelector('.file-explorer-body'); const list=document.querySelector('.file-explorer-list'); const r=b.getBoundingClientRect(); const lr=list.getBoundingClientRect(); const y=Math.min(r.bottom-8, lr.bottom+ (r.bottom-lr.bottom)/2); const x=r.x+r.width/2; const hit=document.elementFromPoint(x,y); return {x, y, onEmpty: !hit?.closest('.file-explorer-item, .file-explorer-bar, .file-explorer-crumbs, .file-explorer-menu')}})()`);
 if (!emptySpot.onEmpty) console.log('（注意: 空きスペースの位置が項目の上）');

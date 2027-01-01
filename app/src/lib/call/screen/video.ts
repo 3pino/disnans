@@ -97,7 +97,6 @@ export class VideoOrder {
   #gapSince: number | null = null;
   #tail: { q: number; since: number } | null = null;
   #lostKeys = 0;
-  /** A key frame is needed before anything can be decoded */
   needKey = true;
 
   /** The number of the newest frame given out (-1 when none) */
@@ -221,7 +220,6 @@ export class VideoOrder {
     return next;
   }
 
-  /** Drops an incomplete frame */
   #discard(f: number): void {
     if (this.#partials.get(f)?.key) this.#lostKeys++;
     this.#partials.delete(f);

@@ -59,7 +59,7 @@ export class ScreenReceiver {
     this.env = video.env === undefined ? webDecodeEnv() : video.env;
   }
 
-  /** The codecs this device can decode (found by the probe) */
+  /** The codecs this device can decode */
   setSupported(codecs: readonly VideoCodec[]): void {
     this.supported = this.env ? [...codecs] : [];
   }
@@ -79,7 +79,6 @@ export class ScreenReceiver {
     }
   }
 
-  /** Checks the waits of the video decoders (called every second) */
   tick(): void {
     for (const stream of this.streams.values()) if (this.watching) stream.tick();
   }

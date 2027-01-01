@@ -21,7 +21,7 @@ describe('表示の補完（正規化は Rust。ここは足りない項目を�
   });
 });
 
-// ---- 既定値が Rust の定義（tests/fixtures/prefs/defaults.json）と同じか ----
+// 既定値が Rust の定義（tests/fixtures/prefs/defaults.json）と同じか。
 // 既定値の固定は fixture が正（Rust の defaults_match_the_fixture も同じファイルを読む）。
 // TS の既定（ここの DEVICE_DEFAULTS・各モジュールの DEFAULT_*）が、その値と一致することを確かめる。
 // 区分（ユーザー共通・デバイスごと・ローカル）は fixture に無いので、下の表で TS 側の区分と合わせる。

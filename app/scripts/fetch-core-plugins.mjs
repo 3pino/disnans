@@ -100,7 +100,6 @@ export async function fetchCorePlugins(opts) {
     // キャッシュがそろって一致していれば、取りに行かない
     const cacheOk = FILE_NAMES.every((n) => existsSync(join(cached, n)) && sha256(readFileSync(join(cached, n))) === e.files[n]);
     if (localDirs[id] !== undefined) {
-      // 開発用の上書き（確かめない・キャッシュに書かない）
       for (const n of FILE_NAMES) bytes[n] = readFileSync(join(localDirs[id], n));
       log(`!! ${id}: 開発用の上書きを使う（${localDirs[id]}）。lock の sha256 と manifest は確かめていません`);
     } else if (cacheOk) {

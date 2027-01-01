@@ -1,4 +1,3 @@
-// チャットのタイムラインの画像と動画の一覧（Lightbox の前後）。読み込み済みのメッセージだけを対象にする。開くたびでなく、移動のたびに今の一覧を取る
 import { client } from './stores/client.svelte';
 import { sharedIndex } from './stores/sharedIndex.svelte';
 import { deletedAttachmentNames, fileLinkView } from './fileLink';

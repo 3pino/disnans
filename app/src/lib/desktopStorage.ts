@@ -2,7 +2,7 @@ import { AppError } from './errors';
 import { capabilities, supportsDesktopStoragePlatform } from './platform';
 import { previousServer } from './stores/pinohubServer.svelte';
 
-// 判定の本体は platform.ts（Rust の値を優先し、無ければ UA）。ここからも従来どおり読めるように再エクスポートする
+// 判定の本体は platform.ts（Rust の値を優先し、無ければ UA）
 export { supportsDesktopStoragePlatform };
 import { createSharedStorage, type LegacyStoragePort, type SharedFilePort, type SharedKey, type SharedStorage, type SharedValue } from './sharedStorage';
 
@@ -14,7 +14,6 @@ const invokeTauri: Invoke = async <T>(command: string, args?: Record<string, unk
   return invoke<T>(command, args);
 };
 
-/** Shared-file storage is enabled only for Windows/Linux desktop builds (platform.ts). */
 export function isDesktopStorageSupported(): boolean {
   return capabilities().sharedStorage;
 }

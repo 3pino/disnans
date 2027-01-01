@@ -14,7 +14,7 @@ export function normalizeServerUrl(input: string): string {
   return s.replace(/\/+$/, '');
 }
 
-/** Canonical form for the Windows/Linux shared-file namespace; browser legacy behavior stays above. */
+/** Canonical form of a server URL, for namespaces and comparisons; throws on anything but plain http/https. */
 export function canonicalServerUrl(input: string): string {
   const unfolded = input.normalize('NFKC').trim();
   const explicitScheme = unfolded.split('://', 2);
@@ -41,13 +41,12 @@ export function getServerUrl(): string {
 
 const serverChangeListeners = new Set<() => void>();
 
-/** 接続先のサーバーが変わったとき（旧サーバーの手元のキャッシュを捨てるため）に呼ばれる。解除関数を返す */
 export function onServerChange(fn: () => void): () => void {
   serverChangeListeners.add(fn);
   return () => serverChangeListeners.delete(fn);
 }
 
-/** 使う URL を差し替える（保存はしない。Pinohub から受け取った値は stores/pinohubServer が入れる） */
+/** 保存はしない */
 export function applyServerUrl(url: string | null): void {
   const before = serverUrl;
   serverUrl = '';
@@ -104,15 +103,12 @@ export function avatarSrc(url: string): string {
   return url.startsWith('/') ? withDevQuery(apiUrl(url)) : url;
 }
 
-/** 自分で設定したアバターか（Tailscale のプロフィール画像ではない） */
 export function isCustomAvatar(url: string | null | undefined): boolean {
   return !!url && url.startsWith('/api/avatars/');
 }
 
 // 添付も共有フォルダのファイルも、同じ ID・パスのまま中身が上書きされる。`v`（中身の大きさなど）を URL に入れると、表示中の画像も
 // 読み直され、以前のサーバーが「1 年間使い続けてよい」と返した応答も使われない（ので、`v` の無い URL は作らない）
-
-/** 共有フォルダのファイルの URL（<a> や <img> で使う。`/api/shared/<パス>`。dev_user は付く） */
 export function sharedFileUrl(path: string, entry: { size: number; modified: number }): string {
   return withDevQuery(apiUrl(`${sharedPath(path)}?v=${entry.modified}-${entry.size}`));
 }

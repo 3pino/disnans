@@ -5,7 +5,7 @@ import { SHARED_DRAG_TYPE } from '../lib/sharedDrag';
 import ChatView from './ChatView.svelte';
 
 // Linux のネイティブのドロップ（パス）を、チャットの中で一番手前にあるものへ落としたときだけ添付する。
-// 矩形だけでは、前に出ているエクスプローラーや画面の下のチャットも当たるため、点の一番手前の要素で決める。
+// 矩形だけでは、前に出ているものや画面の下のチャットも当たるため、点の一番手前の要素で決める。
 type DropEvent = { type: 'enter' | 'over' | 'drop' | 'leave'; paths: string[]; position: { x: number; y: number } | null };
 
 const h = vi.hoisted(() => ({
@@ -60,7 +60,7 @@ afterEach(async () => {
 });
 
 const chat = (): HTMLElement => target!.querySelector<HTMLElement>('.chat-view')!;
-/** チャットの外にある、前に出ているエクスプローラー（の代わり） */
+/** チャットの外にある、前に出ている要素の代わり */
 function frontExplorer(): HTMLElement {
   const el = document.createElement('div');
   el.className = 'file-explorer-test';

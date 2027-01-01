@@ -54,22 +54,17 @@
   }: {
     message: Message | PendingMessage;
     grouped?: boolean;
-    /** このメッセージへの返信が一覧にあるか（一覧の中でまとめて判定して渡す） */
+    /** このメッセージへの返信が一覧にあるか */
     replied?: boolean;
   } = $props();
 
-  /** アイコンの大きさ（px） */
   const AVATAR_LIST_PX = 28;
 
-  /** 表示の仕方（一覧のみ。吹き出しは撤去） */
   const pending = $derived('client_id' in message ? (message as PendingMessage) : null);
-  /** 投稿者の表示（ボットなら名前とプラグインのアイコン） */
   const author = $derived(authorOf(message, client.users));
   const mentionsMe = $derived(!!client.me && mentionIds(treeOfMessage(message)).includes(client.me.id));
   const editing = $derived(ui.editing === message.id && !pending && !message.card);
-  /** 返信できるか（同じ場所のメッセージに返信する） */
   const canReply = $derived(!pending);
-  /** 左へのスワイプで返信できるか（メニューの「返信」と同じ） */
   const canSwipe = $derived(canReply && !editing);
 
   // メッセージの操作（長押しのメニュー・ホバーのツールバー）。本体の項目もプラグインの項目も、同じ登録簿から並べる
@@ -81,9 +76,7 @@
   const repliedShown = $derived(replied && !pending);
   const repliedInline = $derived(repliedShown && !message.card && message.body.length > 0);
 
-  /** 一覧のとき、名前と時刻（ヘッダー）を出しているか。アイコンを押すと出し入れする（既定は隠す）。画面全体で1つだけ（ui.headerMessage） */
   const headerShown = $derived(ui.headerMessage === message.id);
-  /** アイコンで名前と時刻を出し入れできるか（一覧のグループ先頭の発言だけ） */
   const headerToggle = $derived(!grouped);
 
   let picker = $state<DOMRect | null>(null);
@@ -294,7 +287,7 @@
     });
   }
 
-  // ---- スワイプ（左へ動かして返信）。指の追跡は非リアクティブに持ち、描画に要る値だけ state にする ----
+  // 左へスワイプして返信する。指の追跡は非リアクティブに持ち、描画に要る値だけ state にする
   let swipeFrom: { x: number; y: number } | null = null;
   let swipeAxisNow: SwipeAxis | null = null;
   /** 指を置いたのが、横スクロールする画像の行の上なら、その行 */
@@ -308,7 +301,6 @@
   const armed = $derived(swipeTriggered(dragDx));
 
   function toggleHeader() {
-    // 出していたものを消して、このメッセージのヘッダーだけを出す（同じものなら消す）
     ui.headerMessage = headerShown ? null : message.id;
   }
 
@@ -318,7 +310,6 @@
     toggleHeader();
   }
 
-  /** このメッセージへの返信を始める（入力欄の上に返信先を出す） */
   function startReply() {
     if (canReply) reply.set(message as Message);
   }
@@ -340,7 +331,7 @@
     ui.editing = null;
   }
 
-  /** 項目を実行する。例外は握りつぶさずトーストで表示する */
+  /** 例外は握りつぶさずトーストで表示する */
   async function runAction(a: { label: string; run: (anchor: DOMRect, openPicker: (anchor: DOMRect) => void) => void | Promise<void> }, anchor: DOMRect) {
     try {
       await a.run(anchor, (r) => (picker = r));
@@ -349,7 +340,6 @@
     }
   }
 
-  /** このメッセージを起点にした返信のツリーを、パネルに開く */
   function openReplyTree() {
     timelinePanels.openReplyTree(message);
   }
@@ -387,7 +377,6 @@
       pressTimer = null;
       pressFired = true;
       vibrate(10);
-      // On Android draggable attachments, start the OS drag card immediately on long-press.
       if (dragCandidate) {
         const picked = dragCandidate;
         dragCandidate = null;
@@ -527,7 +516,7 @@
     resetSwipe();
   }
 
-  // D3: Svelte binds ontouchmove as passive, so register non-passive touchmove to block scroll during drag.
+  // Svelte binds ontouchmove as passive, so register non-passive touchmove to block scroll during drag.
   $effect(() => {
     const el = rowEl;
     if (!el) return;
@@ -589,14 +578,12 @@
   <span class="message-edited" title={message.edited_at ? formatFull(message.edited_at) : undefined}>（編集済み）</span>
 {/snippet}
 
-<!-- 返信を受けたメッセージの目印。押すと、そのメッセージを起点にした返信のツリーを開く -->
 {#snippet repliedButton()}
   <button type="button" class="message-replied" aria-label="返信のツリーを開く" title="返信のツリーを開く" onclick={openReplyTree}
     ><MessagesSquare size={13} /></button
   >
 {/snippet}
 
-<!-- 本文の末尾に添えるもの（編集済み・返信あり）。本文の最後の行の右に続けて出る -->
 {#snippet bodySuffix()}
   {#if message.edited_at}{@render edited()}{/if}
   {#if repliedInline}{@render repliedButton()}{/if}
@@ -625,7 +612,7 @@
     if (ui.isMobile && !pending) {
       e.preventDefault();
       if (chatDragActive) return;
-      // L5: WebView contextmenu (~400ms) can beat our 450ms timer; start drag card immediately instead of opening sheet.
+      // WebView contextmenu (~400ms) can beat our 450ms timer; start drag card immediately instead of opening sheet.
       if (dragCandidate) {
         cancelPress();
         pressFired = true;
@@ -639,7 +626,7 @@
     }
   }}
 >
-  <!-- 一覧の先頭の発言のアイコンは、押すと名前と時刻を出し入れする（長押しとスワイプは上のタッチ処理で扱う） -->
+  <!-- 長押しとスワイプは上のタッチ処理で扱う -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       class="message-gutter"
@@ -652,7 +639,6 @@
       onkeydown={headerToggle ? onGutterKeydown : undefined}
     >
       {#if grouped}
-        <!-- 一覧の続きの発言は、ホバーしたときだけ左に時刻を出す -->
         {@render timeTag('message-hover-time', formatTime(message.created_at))}
       {:else}
         <AuthorAvatar {author} user={client.user(message.author_id)} id={message.author_id} size={AVATAR_LIST_PX} />
@@ -669,7 +655,7 @@
     {/if}
 
     <div class="message-line">
-      <!-- 本文と、その下の付属物（リアクション・カードなど）。スワイプではまとめて動く -->
+      <!-- 本文と付属物（リアクション・カードなど）は、スワイプでまとめて動く -->
       <div class="message-stack" style:transform="translateX({swipeX}px)">
         {#if editing}
           <div class="message-editor">
@@ -701,7 +687,6 @@
             <ReplyQuote {message} />
           {/if}
           {#if message.card}
-            <!-- プラグインのセッションのカード -->
             <MessageCard card={message.card} />
           {:else if message.body}
             <div class="message-text selectable">
@@ -746,7 +731,6 @@
       </div>
 
       {#if repliedShown && !repliedInline}
-        <!-- 本文がないメッセージ（カード・添付だけ）は、本文の横には置けないので横に単独で出す -->
         <span class="message-replied-alone">{@render repliedButton()}</span>
       {/if}
 
@@ -754,7 +738,6 @@
   </div>
 
   {#if canSwipe && !pending}
-    <!-- スワイプで返信するときに、左の端に出る返信アイコン -->
     <span class="message-swipe-hint" aria-hidden="true" style:opacity={swipeProgress(dragDx)}><Reply size={16} /></span>
   {/if}
 
@@ -852,7 +835,6 @@
     align-items: flex-start;
     padding-top: 0;
   }
-  /* 一覧の先頭の発言のアイコンは、押して名前と時刻を出し入れできる */
   .message-gutter-toggle {
     cursor: pointer;
     border-radius: 50%;
@@ -885,7 +867,6 @@
   .message-item:hover .message-hover-time {
     visibility: visible;
   }
-  /* 一覧: 名前と時刻を上に並べる（Slack 風）。続きの発言は名前を省く */
   .message-header {
     display: flex;
     align-items: baseline;
@@ -902,7 +883,6 @@
     -webkit-user-select: none;
     user-select: none;
   }
-  /* 返信を受けたメッセージの目印（押すと返信のツリー）。本文の末尾に続けて出す */
   .message-replied {
     display: inline-grid;
     place-items: center;
@@ -924,7 +904,6 @@
     color: var(--text);
     background: var(--surface-2);
   }
-  /* 本文がないメッセージの返信の目印は右下 */
   .message-replied-alone {
     flex: none;
     display: flex;
@@ -932,7 +911,7 @@
     align-self: auto;
     width: 100%;
   }
-  /* ボットの発言の印。目立たせず、灰色の小さな札にする */
+  /* ボットの印は目立たせない */
   .message-bot-badge {
     display: inline-block;
     margin-left: var(--space-3);

@@ -17,29 +17,27 @@ import {
   type KeyEventLike,
 } from '@3pino/app-kit-web/core/hotkeys';
 
-/** このアプリのホットキーの設定 */
 export const HOTKEY_OPTIONS: HotkeyOptions = { meta: 'separate', ctrl: 'Mod', letters: 'key-then-code', plus: 'Plus' };
 
 /** 記録しないキーの名前（修飾キーと、変換・デッドキーなど文字にならないもの。小文字で比べる） */
 const NOT_RECORDED = new Set(['control', 'shift', 'alt', 'meta', 'os', 'altgraph', 'capslock', 'fn', 'fnlock', 'hyper', 'super', 'dead', 'process', 'unidentified']);
 
-/** 押したキーを、保存・照合の文字にする（修飾キーだけ・変換中・記録しないキーは null） */
+/** 修飾キーだけ・変換中・記録しないキーは null */
 export function hotkeyFromEvent(e: KeyEventLike): string | null {
   if (NOT_RECORDED.has(e.key.toLowerCase())) return null;
   return kitFromEvent(e, HOTKEY_OPTIONS);
 }
 
-/** マウスの戻る・進む（Mouse4・Mouse5）。このアプリは記録しない（設定の画面で mouse: false） */
+/** マウスの戻る・進む（Mouse4・Mouse5）。このアプリは記録しない */
 export function hotkeyFromMouseEvent(e: Parameters<typeof kitFromMouse>[0]): string | null {
   return kitFromMouse(e, HOTKEY_OPTIONS);
 }
 
-/** 書かれたホットキーを読める形にそろえたもの（比べる・重なりを見るのに使う）。読めなければ null */
+/** 比べるための形にそろえる。読めなければ null */
 export function hotkeyId(text: string): string | null {
   return normalizeHotkey(text, HOTKEY_OPTIONS);
 }
 
-/** 読めるホットキーか（プラグインの manifest の検査に使う） */
 export function readableHotkey(text: string): boolean {
   return hotkeyId(text) !== null;
 }
@@ -49,7 +47,6 @@ export function formatHotkey(text: string): string {
   return kitFormat(hotkeyId(text) ?? text);
 }
 
-/** イベントが、いずれかのホットキーに当たるか */
 export function matchesHotkeyEvent(e: KeyEventLike, keys: readonly string[]): boolean {
   return matchesHotkey(e, keys, HOTKEY_OPTIONS);
 }

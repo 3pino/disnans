@@ -11,14 +11,11 @@ export type DevPluginFiles = {
   manifest: string | null;
   main: string | null;
   styles: string | null;
-  /** theme.css（テーマのとき） */
   theme: string | null;
-  /** icon.svg（任意） */
   icon: string | null;
   stamp: string;
 };
 
-/** 開発用フォルダを使えるか（Tauri のデスクトップ版だけ） */
 export function devFolderSupported(): boolean {
   return capabilities().devFolder;
 }

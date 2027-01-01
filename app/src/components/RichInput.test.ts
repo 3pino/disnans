@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// The rich input, used through the same functions as the plain input (Composer and the message editor call them)
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import RichInput from './RichInput.svelte';

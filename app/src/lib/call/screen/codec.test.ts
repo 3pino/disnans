@@ -13,8 +13,6 @@ import {
   type EncodeContext,
 } from './codec';
 
-// ---- 形式の見分け・縮小（純粋） ----
-
 describe('sniffImageMime', () => {
   it('JPEG・PNG・WebP を、先頭の base64 から見分ける。それ以外は null', () => {
     expect(sniffImageMime('/9j/4AAQ')).toBe('image/jpeg');
@@ -63,8 +61,6 @@ describe('定数（凍っている・旧い版と同じ値）', () => {
     expect(FPS_OPTIONS).toEqual([5, 20]);
   });
 });
-
-// ---- encodeFrame（偽の canvas で） ----
 
 /** 偽の canvas。toDataURL は形式ごとの「画像」を返す（先頭の署名と長さを決められる） */
 function fakeCanvas(opts: { images: Record<string, string>; ctxNull?: boolean }) {

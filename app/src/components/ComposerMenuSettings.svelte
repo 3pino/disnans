@@ -19,17 +19,11 @@
   } from '../lib/composerMenu';
   import { prefs } from '../lib/stores/prefs.svelte';
 
-  // 設定の「＋メニュー」: 入力欄の「＋」を押したときに出す項目を、並べ替え・表示の切り替え・コマンドの追加で決める。
-  // 並べ替え・削除は共通の SortableList（行をドラッグ。長押しで編集モード。行にフォーカスして上下キーで動かし、Delete で編集モード）。
   // 保存はサーバー（prefs）で、同じユーザーのデバイスで共有する。削除したプラグインの項目は、出ないだけで設定には残る
-  // 行の構造と下の操作の並びは、ナビゲーションバーの設定（NavBarSettings）と同じ。行の操作は「＋メニューに出す」の切り替え
 
   let pickerOpen = $state(false);
-  /** 本体・プラグインの操作・コマンド（設定では「出す・出さないにかかわらず全部見せる」） */
   const available = $derived(composerMenuAvailable(() => {}));
-  /** 並べている項目（出さないものも含む）。表示の順 */
   const items = $derived(composerMenuItems(available, prefs.composerMenu, { includeHidden: true }));
-  /** まだ並べていないコマンド */
   const addable = $derived(available.filter((a) => a.kind === 'command' && !items.some((x) => x.entry.id === a.id)));
 
   function reorder(id: string, toIndex: number) {
@@ -49,7 +43,7 @@
     prefs.setComposerMenu(addComposerMenuCommand(prefs.composerMenu, available, id));
   }
 
-  /** 並びと表示を既定に戻す（コマンドは外れ、本体の項目が既定の順で出る） */
+  /** 追加したコマンドは外れる */
   function resetMenu() {
     prefs.setComposerMenu({ order: [], hidden: [] });
   }

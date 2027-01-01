@@ -2,8 +2,7 @@
 //   1. 本体の独自のアイコン（disnans-logo。線画は ui-kit-web の brandIcons から読む）
 //   2. プラグインが登録したもの（addIcon、プラグインの icon.svg は plugin:<id>）
 //   3. Lucide
-// ここは、これまでの取り込み先を変えないための再エクスポート元で、本体の独自のアイコンを定義する。
-// disnans-logo を使う部品（AppIcon・NavBar）は、このモジュールを取り込んで、定義されてから描くようにする
+// disnans-logo を使う側は、このモジュールから取り込む（定義より前に描かないように）。
 import { BRAND_ICONS } from '@3pino/ui-kit-web/brandIcons';
 import { defineBuiltinIcon } from '@3pino/ui-kit-web/icons';
 

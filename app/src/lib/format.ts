@@ -1,6 +1,4 @@
 // 時刻・大きさ・名前の書き方。
-// 時刻と大きさ（formatTime・formatFull・formatStamp・formatSize）は、もとは共有の部品（@3pino/explorer-kit）から取っていた。
-// 内蔵のエクスプローラーを外したあとは、このデバイスの中で持つ（同じ書き方）。
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
 const pad = (n: number): string => String(n).padStart(2, '0');

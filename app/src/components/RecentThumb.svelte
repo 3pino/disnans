@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { RecentImage } from '../lib/recentImages';
 
-  // 最近の画像の 1 枚の中身。サムネイルがあればそれを、無ければ原本から blob URL を作って描く。
   // 描けない（WebView が対応しない形式など）ときは、名前だけの枠にする
   let { image }: { image: RecentImage } = $props();
 

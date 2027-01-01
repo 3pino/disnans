@@ -25,19 +25,18 @@ import type { StashedFile } from './updateRestart/handoff.svelte';
 import type { FileStash } from './updateRestart/stash';
 import { waitUntil } from './updateRestart/wait';
 
-/** 添付の 1 つ */
 export type StagedItem = {
   key: number;
   file: File;
   /** Names what is uploaded across tries, so that the server stores it once (a new crop is a new upload) */
   uploadId: string;
   preview: string | null;
-  /** 寸法など（画像のときだけ。読めなければ null） */
+  /** 画像のときだけ。読めなければ null */
   info: ImageInfo | null;
   /** 送る前に切り抜く範囲（null は全体） */
   crop: CropRect | null;
   status: 'uploading' | 'ready' | 'failed';
-  /** アップロードの進み（0〜1） */
+  /** 0〜1 */
   progress: number;
   /** できた添付（ready のとき） */
   attachment: Attachment | null;
@@ -53,11 +52,10 @@ export type UploadHandle = { promise: Promise<Attachment>; abort: () => void };
 export type AttachDeps = {
   /** 送る前の加工（切り抜き）。crop が null なら元のまま */
   prepare: (file: File, crop: CropRect | null) => Promise<File>;
-  /** アップロード（進みと中止つき） */
   upload: (file: File, onProgress: (ratio: number) => void, uploadId: string) => UploadHandle;
   /** The server stores an upload once however often it arrives: one whose answer was lost can be sent again */
   repeatable?: () => boolean;
-  /** 投稿前の添付を取り消す（DELETE）。失敗は黙って進める（呼ぶ側で記録する） */
+  /** 投稿前の添付を取り消す（DELETE）。結果は待たないので、失敗は実装側で受けて記録する */
   discard: (att: Attachment) => Promise<void>;
   /** 自分が上げた投稿前の添付の印（本文の表示に使う）。on が false で外す */
   mark: (att: Attachment, on: boolean) => void;
@@ -65,9 +63,7 @@ export type AttachDeps = {
   insert: (embed: string) => boolean;
   /** 本文の中の埋め込みを置き換える。見つからなければ false */
   replace: (from: string, to: string) => boolean;
-  /** 本文の中の埋め込みを外す */
   unembed: (embed: string) => void;
-  /** 画像の寸法（読めなければ null） */
   readInfo: (file: File) => Promise<ImageInfo | null>;
   /** 一覧用の見本（画像のみ）。破棄は revoke */
   preview: (file: File) => string | null;
@@ -113,7 +109,7 @@ export class ComposerAttachments {
     return this.items.find((x) => x.key === key);
   }
 
-  /** 添付に加える。すぐアップロードする。`copies` are where files restored after an update are written already */
+  /** `copies` are where files restored after an update are written already */
   add(files: File[], copies: readonly string[] = []): void {
     for (const [index, file] of files.entries()) {
       // 名前が使えないものは上げずに、理由を出す（サーバーも同じ規則で断る）
@@ -147,7 +143,6 @@ export class ComposerAttachments {
     }
   }
 
-  /** 失敗したものを、もう一度上げる */
   retry(key: number): void {
     if (this.find(key)?.status !== 'failed') return;
     this.settleWait(key);
@@ -252,7 +247,6 @@ export class ComposerAttachments {
 
   /**
    * 本文を空にした（送らずに消した: 下書きの破棄）。本文に無い添付は、待たずに消す。
-   * 送信・画面を閉じるときも、同じく本文に無いものを消す
    */
   dropUnsent(body: string): void {
     this.body = body;
@@ -287,12 +281,10 @@ export class ComposerAttachments {
     for (const s of [...this.items]) {
       if (s.status !== 'ready' || !s.embed) continue;
       if (body.includes(s.embed)) {
-        // 送られた（投稿されたので消さない）: 一覧から外すだけ
         this.clearOrphan(s.key);
         if (s.preview) this.deps.revoke(s.preview);
         this.items = this.items.filter((x) => x.key !== s.key);
       } else {
-        // 本文から消されていた（送らない）: 待たずに消す
         this.purge(s);
       }
     }

@@ -25,7 +25,6 @@ describe('添付パネルを開くと、本文の入力欄はフォーカスを�
     instance = mount(Composer, { target, props: { placeholder: '' } });
     flushSync();
     await tick();
-    // 書式をそのまま表示する入力欄（既定）
     const editor = target.querySelector<HTMLElement>('.message-input-rich');
     expect(editor).not.toBeNull();
     editor!.focus();

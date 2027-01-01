@@ -6,7 +6,7 @@
   import { avatarSrc } from '../lib/config';
   import { pluginHost } from '../lib/plugins/host.svelte';
 
-  // 投稿者のアイコン。人は Avatar（画像かイニシャル）。ボットは、プラグインのアイコンを丸く描く
+  // ボットはプラグインのアイコン
   // （プラグインのアイコンのファイルは認証付きで取るので、画像の URL ではなく登録済みのアイコンを使う）
   let { author, user, id, size = 36 }: { author: AuthorView; user?: User; id: string; size?: number } = $props();
   const iconName = $derived(author.botPlugin ? pluginHost.pluginIcon(author.botPlugin) : null);

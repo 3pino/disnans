@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 本文の動画の添付: サムネイルの枠（VideoCard）かリンクを押すと拡大表示で再生する。前後はチャットの画像と動画
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import type { SharedEntry } from '../lib/protocol/SharedEntry';

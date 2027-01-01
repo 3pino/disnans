@@ -106,7 +106,7 @@ try {
       cases++;
     }
   }
-  // Android のタップ: 実際の解像度で、映像の上と外を判定する（拡大を際だけにしない）
+  // Android のタップ: スマホの画面の大きさにして、映像の上と外を判定する
   await S('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await S('Emulation.setSafeAreaInsetsOverride', { insets: { top: 44, left: 0, right: 0, bottom: 34 } });
   await S('Emulation.setTouchEmulationEnabled', { enabled: true });

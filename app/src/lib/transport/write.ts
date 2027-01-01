@@ -17,11 +17,11 @@ import { encodeBody, type BodyMode } from './body';
 import type { PrefsResult } from '../settingsModel';
 
 /**
- * 書込 REST の経路（契約 .pi/step4-ipc-contract.md §9）。`api` の書込メソッドと同じ引数・戻り値。
+ * 書込 REST の経路。`api` の書込メソッドと同じ引数・戻り値。
  *
  * 原則（二重送信防止）:
  * - 自動リトライはしない。失敗は呼び出し元へ返す。
- * - 非冪等の書込（NON_IDEMPOTENT に挙げたもの）は、status の無い失敗（接続前・送信後の区別なし）を
+ * - 非冪等の書込（NON_IDEMPOTENT に挙げたもの）は、status が無く送信前と分からない失敗を
  *   結果不明（UNKNOWN_OUTCOME）として返す。成功にも未送信にもしない。
  */
 export interface WriteApi {
@@ -44,10 +44,9 @@ export interface WriteApi {
 /** 非冪等の書込で、結果が分からない失敗の code（表示文は errors.ts） */
 export const UNKNOWN_OUTCOME = 'unknown_outcome';
 
-/** 非冪等の書込（同じ要求を二度送ると二度効く）。status の無い失敗は UNKNOWN_OUTCOME になる */
+/** 同じ要求を二度送ると二度効くもの */
 export const NON_IDEMPOTENT = new Set(['sampleNotification', 'publishPlugin', 'pluginPostMessage', 'pluginNotify', 'createSession']);
 
-/** raw body の付随情報（契約 §9.3）: ヘッダー x-disnans-args = encodeURIComponent(JSON.stringify(args)) */
 export function argsHeader(args: Record<string, unknown>): Record<string, string> {
   return { 'x-disnans-args': encodeURIComponent(JSON.stringify(args)) };
 }
@@ -55,7 +54,6 @@ export function argsHeader(args: Record<string, unknown>): Record<string, string
 /** 送信前に止まったことが分かる失敗（非冪等でも結果不明ではない） */
 const PRE_SEND_CODES = new Set(['network', 'timeout', 'invalid_request']);
 
-/** 書込の reject を HttpError にする。非冪等で status が無く、送信前と分からないものは結果不明 */
 export function writeError(e: unknown, nonIdempotent: boolean): HttpError {
   const err = toBridgeError(e);
   if (nonIdempotent && err.status === 0 && !PRE_SEND_CODES.has(err.code)) {
@@ -64,7 +62,6 @@ export function writeError(e: unknown, nonIdempotent: boolean): HttpError {
   return err;
 }
 
-/** 書込 REST の Tauri 実装。コマンド名は契約 §9.2（添付・アバター・公開は §9.3 の raw body） */
 export function createTauriWriteApi(invoke: Invoke, ctx: BridgeContext, bodyMode: BodyMode = 'raw'): WriteApi {
   const call = async <T>(command: string, extra: Record<string, unknown>, nonIdempotent: boolean): Promise<T> => {
     try {
@@ -73,7 +70,6 @@ export function createTauriWriteApi(invoke: Invoke, ctx: BridgeContext, bodyMode
       throw writeError(e, nonIdempotent);
     }
   };
-  // raw body（§9.3）: バイト列は raw body、メタは x-disnans-args ヘッダー
   const raw = async <T>(command: string, body: Uint8Array, extra: Record<string, unknown>, nonIdempotent: boolean): Promise<T> => {
     try {
       return await invoke<T>(command, encodeBody(body, bodyMode), { headers: argsHeader({ server: ctx.server(), devUser: ctx.devUser, ...extra }) });

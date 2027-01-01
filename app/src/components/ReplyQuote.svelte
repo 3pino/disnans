@@ -8,8 +8,6 @@
   import { mentionsToText } from '../lib/markdown';
   import { attachmentsToText } from '../lib/fileLink';
 
-  // 返信のメッセージの本文の上に出す、返信先の小さな引用。押すと元のメッセージまでスクロールする。
-  // 返信先が削除されていれば、押せない「削除されたメッセージ」にする
   let { message }: { message: Pick<Message, 'reply_to' | 'reply_preview'> } = $props();
 
   const preview = $derived(message.reply_preview);
@@ -27,7 +25,7 @@
 {#if preview && author}
   <button type="button" class="reply-quote" title="元のメッセージへ移動" onclick={open}>
     <CornerUpLeft size={12} class="reply-quote-mark" />
-    <!-- 返信先の名前は出さず、アイコンと本文の冒頭だけを出す -->
+    <!-- 返信先の名前は出さない -->
     <AuthorAvatar {author} user={client.user(preview.author_id)} id={preview.author_id} size={16} />
     <span class="reply-quote-text">{text}</span>
   </button>

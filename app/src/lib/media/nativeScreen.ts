@@ -5,16 +5,15 @@ import type { ScreenCapturePort, ScreenPipPort, ScreenRelay, ScreenSnapshot } fr
 import type { VideoCodec, VideoMatrix } from '../call/screen/video';
 
 /**
- * ネイティブの画面取得への橋渡し。通話の標準の画面共有（call/screen）と設定のプレビューだけが使う。プラグインへは公開しない。
+ * ネイティブの画面取得への橋渡し。プラグインへは公開しない。
  * - Android: MediaProjection で画面を撮り、縮小した JPEG / WebP を JS に渡す。
  * - Linux: portal / PipeWire → GStreamer で、選んだ画面を取得する。WebKitGTK の映像の描画には頼らない
  * - pip: Activity のピクチャーインピクチャー
  * 画面の取得は、ユーザーの許可のダイアログ（システム）と、通知欄の常駐（フォアグラウンドサービス）を伴う。
- * - snapshot: ダイアログなしの静止画 1 枚。デスクトップ（Windows / Linux）でも使える。
- *   デスクトップは本体の `screen_snapshot` コマンド（src-tauri/src/snapshot.rs）、Android は screen プラグインの `snapshot`（PixelCopy）
+ * - snapshot: デスクトップは本体の `screen_snapshot` コマンド（src-tauri/src/snapshot.rs）、Android は screen プラグインの `snapshot`（PixelCopy）
  */
 
-// Android の Tauri（MediaProjection・PiP）。方針（capabilities.nativeScreen）から決める
+// MediaProjection と PiP が使えるのは Android の Tauri だけ
 const native = (): boolean => capabilities().nativeScreen === 'android';
 
 async function invokeScreen<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -49,8 +48,6 @@ function listen<T>(event: string, cb: (payload: T) => void): () => void {
   };
 }
 
-// ---- 画面のキャプチャ ----
-
 /**
  * ネイティブのプラグインのエラー（`{ message, code }` のオブジェクトで届く）を Error にする。
  * ユーザーが許可のダイアログで断った（code が `cancelled`）ときは name を `AbortError` にする
@@ -66,7 +63,6 @@ export function toCaptureError(e: unknown): Error {
 
 type CaptureFramePayload = { data: string; mime: string; width: number; height: number; captureId?: number };
 type CaptureEndPayload = { reason?: string; message?: string; captureId?: number };
-/** linux-screen-video */
 type CaptureVideoPayload = { data: string; key: boolean; codec: VideoCodec; matrix?: VideoMatrix; captureId?: number };
 type CallRelay = ScreenRelay;
 
@@ -78,8 +74,6 @@ let captureSeq = Date.now();
 let captureBackend: 'android' | 'linux' | null = null;
 type Retirement = { owner: object; backend: 'android' | 'linux'; seq: number; pending: Promise<void> | null };
 let retirement: Retirement | null = null;
-
-// ---- 通話へのネイティブ送信。フロントエンドと Android のネイティブは同じ APK に入るので、Android なら使える ----
 
 /** 名前・状態の規則（本体へ渡す前に、JS で確認する）。外れるものは invalid_argument */
 const RELAY_RESERVED_NAMES = new Set(['audio']);
@@ -106,7 +100,6 @@ function relayState(v: unknown): Record<string, string | number | boolean> {
   return out;
 }
 
-/** callRelay を確認して、本体に渡す形にそろえる（名前が 3 つとも違うこと） */
 export function validateCallRelay(r: unknown): CallRelay {
   if (typeof r !== 'object' || r === null || Array.isArray(r)) throw new MediaError('invalid_argument', 'callRelay はオブジェクトにしてください');
   const o = r as Record<string, unknown>;
@@ -157,7 +150,7 @@ function capturePort(): ScreenCapturePort {
   get supported() {
     return capabilities().nativeScreen !== null;
   },
-  /** 通話へのネイティブ送信が使える。Android（この版の本体）だけ true。Linux・ブラウザでは false */
+  /** フロントエンドと Android のネイティブは同じ APK に入るので、版の確認はしない */
   get supportsCallRelay() {
     return native();
   },
@@ -276,14 +269,11 @@ function cleanup(): void {
   captureOff = [];
 }
 
-// ---- 静止画 ----
-
-/** プレビューなどに使う静止画の JPEG の品質 */
 const SNAPSHOT_QUALITY = 0.85;
 
 /**
  * デスクトップの `screen_snapshot` が返すバイナリ（先頭 12 バイトのヘッダー＋RGBA）を読む。
- * Rust 側に画像のエンコーダを入れないよう、JPEG への符号化は canvas で行う（snapshotDesktop）
+ * Rust 側に画像のエンコーダを入れないよう、JPEG への符号化は canvas で行う
  */
 export function decodeSnapshotBytes(buf: ArrayBuffer): { width: number; height: number; source: 'screen' | 'app'; rgba: Uint8ClampedArray } {
   if (buf.byteLength < 12) throw new MediaError('failed', '画面の画像が壊れています');
@@ -357,8 +347,6 @@ async function snapshotAndroid(): Promise<ScreenSnapshot> {
 async function snapshot(): Promise<ScreenSnapshot> {
   return isAndroid() ? snapshotAndroid() : snapshotDesktop();
 }
-
-// ---- ピクチャーインピクチャー ----
 
 let pipActive = false;
 const pipCallbacks = new Set<(active: boolean) => void>();

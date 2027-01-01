@@ -21,7 +21,6 @@ export type NavItemCommandHandle = { setBadge(n: number | string | null): void; 
  */
 const viewCommands = new SvelteMap<string, string>();
 
-/** その view を開くコマンド（navItem で view を渡して登録したもの）の ID。なければ null */
 export function viewCommandOf(view: string): string | null {
   return viewCommands.get(view) ?? null;
 }

@@ -8,7 +8,6 @@ export class CallOutputs {
 
   constructor(private readonly h: CallHost) {}
 
-  /** 選べる出力先を取り直す。変わっていたら画面を更新する */
   async refresh(): Promise<void> {
     if (this.busy) return;
     this.busy = true;
@@ -22,7 +21,7 @@ export class CallOutputs {
     }
   }
 
-  /** 参加したとき、前に選んだ出力先に戻す（なければ本体の既定: イヤホンがあればそれ、なければスピーカー） */
+  /** 前に選んだ出力先に戻す。無ければ本体の既定（イヤホンがあればそれ、なければスピーカー） */
   async restore(): Promise<void> {
     await this.refresh();
     const want = pickOutput(this.h.outputs, this.h.settings.output);
@@ -51,7 +50,6 @@ export class CallOutputs {
     }
   }
 
-  /** 次の出力先へ（コマンド用） */
   async cycle(): Promise<void> {
     if (this.h.switchingOutput) return;
     if (!this.h.joined) {

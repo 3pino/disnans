@@ -1,6 +1,3 @@
-/**
- * 画面が変わったかの判定（純粋な関数）。
- */
 import { KEEPALIVE_FRAME_MS } from './pacing';
 
 /** 縮小画像の 1 色あたりの差の平均がこれ以下なら「変わっていない」（0〜255） */
@@ -38,12 +35,10 @@ export function isBlankFrame(data: ArrayLike<number>): boolean {
   return true;
 }
 
-/** 前に送った画面から変わったか */
 export function isChanged(diff: number, peak = 0): boolean {
   return diff > DIFF_THRESHOLD || peak > PEAK_THRESHOLD;
 }
 
-/** フレームを送るか（変わったとき・強制・送ってから十分たったとき） */
 export function shouldSend(o: { diff: number; peak?: number; sinceSentMs: number; force: boolean; keepaliveMs?: number }): boolean {
   return o.force || isChanged(o.diff, o.peak) || o.sinceSentMs >= (o.keepaliveMs ?? KEEPALIVE_FRAME_MS);
 }

@@ -103,7 +103,7 @@ try{
  assert(Math.abs(small.w-40)<1&&Math.abs(small.h-20)<1,'small image is upscaled');
  assert(Math.abs(unknown.w-unknown.h)<1&&unknown.h<=210.1,'unknown image is not a bounded square');
  assert(rowA&&rowB&&Math.abs(rowA.h-rowB.h)<0.5&&rowA.h<=200.1,'multi-image row height not shared');
- // 本文の画像の埋め込み: 続く画像は 1 つの横一列（高さはテーマの行の高さ、列は段落の幅に収まり、はみ出しは列の中で横に動く）。文字・カードをはさむと横一列にならない。1 枚は今までどおり
+ // 本文の画像の埋め込み: 続く画像は 1 つの横一列（高さはテーマの行の高さ、列は段落の幅に収まり、はみ出しは列の中で横に動く）。文字・カードをはさむと横一列にならない。1 枚は列にしない
  await evaluate(`window.renderFixture('embedRow',false)`);
  for(let i=0;i<60&&!(await evaluate(`[...document.querySelectorAll('.file-link-embed-image-img')].every(i=>i.complete&&i.naturalWidth>0)`));i++)await new Promise(r=>setTimeout(r,50));
  const embedGeo=`(()=>{const rows=[...document.querySelectorAll('.embed-row')];const r=rows[0];if(!r)return{rows:0};const cs=getComputedStyle(r);const items=[...r.children].map(e=>e.getBoundingClientRect());const p=r.parentElement.getBoundingClientRect(),rb=r.getBoundingClientRect();return{rows:rows.length,count:items.length,tops:items.map(b=>b.top),itemH:items.map(b=>b.height),imgH:[...r.querySelectorAll('img')].map(i=>i.getBoundingClientRect().height),rowH:rb.height,clientH:r.clientHeight,rowW:rb.width,pW:p.width,clientW:r.clientWidth,scrollW:r.scrollWidth,ox:cs.overflowX,oy:cs.overflowY,ob:cs.overscrollBehaviorX,ta:cs.touchAction,pageW:document.documentElement.scrollWidth,vw:innerWidth};})()`;
@@ -127,7 +127,7 @@ try{
  await evaluate(`document.documentElement.style.setProperty('--chat-image-row-height','120px')`);
  assert(Math.abs((await evaluate(`[...document.querySelectorAll('.embed-row img')].map(i=>i.getBoundingClientRect().height)`))[0]-120)<1,'theme variable --chat-image-row-height ignored in a row');
  await evaluate(`document.documentElement.style.removeProperty('--chat-image-row-height')`);
- // 通話画面: 映像が無いときは今までどおり。あるときは下半分に正方形で横に並べ、自分の今のデバイス > 自分の別のデバイス > ほかの人
+ // 通話画面: 映像が無いときは列を出さない。あるときは下半分に正方形で横に並べ、自分の今のデバイス > 自分の別のデバイス > ほかの人
  await evaluate('window.renderFixture("call","none")');
  assert.equal(await evaluate(`document.querySelectorAll('.call-view-streams').length`),0,'streams area must not exist without shares');
  assert.equal(await evaluate(`document.querySelectorAll('.call-name').length`),3);
@@ -151,7 +151,7 @@ try{
  await evaluate(`(()=>{const e=document.querySelector('.call-streams-strip');e.scrollLeft=200;})()`);assert((await evaluate(`document.querySelector('.call-streams-strip').scrollLeft`))>100,'strip must be scrollable');
  await evaluate(`document.querySelector('.screen-stage[data-peer="o3"]').click()`);
  assert.equal(await evaluate('window.__opened'),'o3','tapping a stage opens that stream full screen');
- // 設定の押せる行: タッチのデバイス（hover: none）では、押したあと :hover が残っても明るい色にしない。マウス（hover: hover）では従来どおり色をつける
+ // 設定の押せる行: タッチのデバイス（hover: none）では、押したあと :hover が残っても明るい色にしない。マウス（hover: hover）では色をつける
  await evaluate('window.renderFixture("settings")');
  await S('DOM.enable');await S('CSS.enable');
  const doc=await S('DOM.getDocument',{depth:-1});

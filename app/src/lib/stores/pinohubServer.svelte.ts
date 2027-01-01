@@ -12,7 +12,6 @@ const PREVIOUS_KEY = 'disnans.previousServer';
 /** Pinohub の最初の返事を待つ時間。過ぎたら、前回のアドレスで始める */
 export const FIRST_ANSWER_MS = 2000;
 
-/** Pinohub が持つサーバーのアドレスから、Disnans の API のアドレスを作る */
 export function disnansAddress(server: string): string {
   const url = `${server.replace(/\/+$/, '')}/disnans`;
   try {
@@ -52,7 +51,7 @@ export class PinohubConnection {
   private watch: PinohubWatch | null = null;
   private handlers: PinohubHandlers | null = null;
 
-  /** 起動時に 1 回呼ぶ。返り値で購読をやめる。Tauri の外では何も受け取らない */
+  /** Tauri の外では何も受け取らない */
   start(handlers: PinohubHandlers, watch: typeof watchPinohubServer = watchPinohubServer): () => void {
     this.handlers = handlers;
     const timer = setTimeout(() => this.useLast(), FIRST_ANSWER_MS);
@@ -64,7 +63,6 @@ export class PinohubConnection {
     };
   }
 
-  /** いま読み直す（自分の接続が切れたとき） */
   refresh(): void {
     void this.watch?.refresh();
   }

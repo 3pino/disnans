@@ -1,4 +1,4 @@
-// ステップ7（方針の移行）: capabilities() のテスト（Tauri だけ。ブラウザー版は持たない）。
+// capabilities() のテスト。
 // 1. Rust の表（platform.rs の capabilities_for）と、TS の推測（Rust の値が無いとき）が同じ結果になる。
 // 2. Rust の値があれば、それが使われる（項目ごと。形が違う項目だけ推測に戻る）。
 // 3. その値が、経路（select・boot）と通知・更新・画面共有などの判断を実際に変える。

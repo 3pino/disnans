@@ -24,7 +24,7 @@ function isObject(v: unknown): v is Raw {
   return !!v && typeof v === 'object' && !Array.isArray(v);
 }
 
-/** キャッシュ。版が古いものは、元のオブジェクトだけ（raw と同じ）だった */
+/** 古い版のキャッシュは、raw のオブジェクトだけ（view なし） */
 function loadCache(): { raw?: Raw; view?: Raw } {
   try {
     const v = JSON.parse(getItem(CACHE_KEY) ?? '{}') as unknown;
@@ -53,7 +53,6 @@ function bootValues(): { raw: Raw; view: Raw } {
 
 const BOOT = bootValues();
 
-/** 通話のユーザー共通の項目だけを取り出す（既定の通話の設定に重ねる） */
 function callUserOf(view: Raw): CallSettingsData {
   const out: Raw = { ...DEFAULT_CALL_SETTINGS };
   for (const k of CALL_USER_KEYS) if (k in view) out[k] = view[k];
@@ -91,11 +90,9 @@ export class Prefs {
   readonly richComposer = $derived(this.view.richComposer !== false);
   /** 入力欄に書式ボタンを出す（Android） */
   readonly formatButtons = $derived(this.view.formatButtons !== false);
-  /** 入力欄の「＋」メニューの並び順と出す項目 */
   readonly composerMenu = $derived(this.view.composerMenu as ComposerMenuPrefs);
-  /** テーマ（system・light・dark）。起動直後はデバイスのキャッシュの値 */
   readonly theme = $derived(this.view.theme as ThemeChoice);
-  /** 前の版で選んだ、サーバーのテーマの ID（なければ null）。取り込みに使う */
+  /** 前の版で選んだサーバーのテーマの ID（取り込みに使う） */
   readonly customTheme = $derived(this.view.customTheme as string | null);
   /** ナビゲーションバーの項目の並び（出さないものも含む） */
   readonly navBarItems = $derived(this.view.navBarItems as string[]);
@@ -109,7 +106,7 @@ export class Prefs {
     return this.loaded;
   }
 
-  /** 接続を始めたあとに1回呼ぶ。hello のたびにサーバーから読み直し、他のデバイスでの変更を受け取る */
+  /** hello のたびにサーバーから読み直し、他のデバイスでの変更を受け取る */
   start(): void {
     if (this.started) return;
     this.started = true;
@@ -120,13 +117,12 @@ export class Prefs {
     if (client.ready) void this.load();
   }
 
-  /** 値が変わったとき（読み込み・変更のあと）に呼ぶ関数を登録する。返り値で外す */
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   }
 
-  /** サーバーから読み直す（ウィンドウに戻ったとき）。接続を始める前・保存の途中・最短 REFRESH_MIN_MS の間隔の内は何もしない */
+  /** サーバーから読み直す。接続を始める前・保存の途中・最短 REFRESH_MIN_MS の間隔の内は何もしない */
   async refresh(): Promise<void> {
     if (!this.started || this.saving !== 0 || !this.gate.allow()) return;
     try {
@@ -173,7 +169,6 @@ export class Prefs {
     }
   }
 
-  /** 項目をまとめて変えて保存する（まず手元の raw と view に反映し、サーバーの返事に合わせる） */
   private async merge(patch: Raw): Promise<void> {
     const next = { ...this.raw, ...patch };
     this.set(next, { ...this.view, ...patch });
@@ -189,7 +184,6 @@ export class Prefs {
     }
   }
 
-  /** 1項目を変えて保存する */
   private update(key: string, value: unknown): Promise<void> {
     return this.merge({ [key]: value });
   }
@@ -237,7 +231,6 @@ export class Prefs {
     void this.update('navBarLabels', labels);
   }
 
-  /** 通話のユーザー共通の設定のうち、渡したものだけ変える */
   setCallUser(patch: Partial<CallSettingsData>): void {
     const next: Raw = {};
     for (const k of CALL_USER_KEYS) if (k in patch) next[k] = patch[k];

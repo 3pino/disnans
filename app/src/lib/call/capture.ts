@@ -1,13 +1,11 @@
-// リレー用に、マイクの音を取り出す（AudioWorklet が使えなければ ScriptProcessor）。ブラウザの API に依存するので純粋ではない
+// マイクの音を取り出す（AudioWorklet が使えなければ ScriptProcessor）
 
 import { AppError } from '../errors';
 import { errorForLog } from '../logSafe';
 
 export type Capture = { stop(): void };
 
-/**
- * src の音を、AudioContext の周波数のまま onChunk に渡し続ける。stop() で止める
- */
+/** src の音を、AudioContext の周波数のまま onChunk に渡し続ける */
 export function startCapture(ctx: AudioContext, src: AudioNode, onChunk: (chunk: Float32Array, at: number) => void): Capture {
   let stopped = false;
   const handle: Capture = {

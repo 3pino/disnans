@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 設定の「ナビゲーションバー」の追加の一覧には、プラグインの navItem（コマンド）も出る（自動では並びに入らない。利用者が選んで追加する）
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
 

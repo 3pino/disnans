@@ -9,7 +9,6 @@
   import type { ViewHandle, ViewHeader } from '../lib/plugins/runtime';
   import { errorForLog } from '../lib/logSafe';
 
-  // プラグインの view を出すパネル（枠は返信のツリーと同じ）。view は containerEl に自分で描く。
   // 上部の題名・アイコンは view が決める（View.title / View.icon、setTitle / setIcon）。省くとプラグイン名・プラグインのアイコン、空文字列なら出さない
   // bare: 題名・戻る・閉じるの行を出さない（view が上端の行を自分で持つ画面。上端の安全域も view 側が取る）
   let { plugin, view, sessionId, bare = false }: { plugin: string; view: string; sessionId: string | null; bare?: boolean } = $props();
@@ -70,7 +69,6 @@
   {#if !bare}
   <header class="plugin-panel-header">
     {#if ui.isMobile}
-      <!-- モバイルは戻るボタンと題名 -->
       <IconButton class="plugin-panel-back" label="戻る" onclick={() => ui.back()}><ArrowLeft size={20} /></IconButton>
       <div class="plugin-panel-title">{#if title}<span class="plugin-panel-title-text">{title}</span>{/if}</div>
     {:else}

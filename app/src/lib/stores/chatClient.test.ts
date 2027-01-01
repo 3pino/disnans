@@ -611,7 +611,7 @@ describe('chat over Rust: start and reconnect', () => {
   });
 });
 
-// S3（方針）: 切断中の plugin.emit・session.emit は、キューに入れず失敗にして toast。自動では再送しない（JS Socket の queue は Rust 経路にない）
+// 切断中の plugin.emit・session.emit は、キューに入れず失敗にして toast。自動では再送しない
 describe('chat over Rust: plugin and session emits while disconnected (S3)', () => {
   it('plugin.emit with not_connected shows a toast, is not queued, and is not sent again after reconnect', async () => {
     chat.emitError = { code: 'not_connected', message: 'x' };

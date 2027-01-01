@@ -1,16 +1,11 @@
-/**
- * 画面共有の分割フレーム（JS の送信側・受信側で共通）。
- * Android のネイティブ送信（8 KiB）とは別の大きさを、呼び出し側が chunkChars で渡す。
- */
+// 画面共有の分割フレーム。受けるときは、かけらの大きさを決めつけない（Android のネイティブ送信は 8 KiB）
 export const CHUNK_CHARS = 40 * 1024;
 /** 1 フレームの分割数の上限（受け取る側の検査）。40 KB × 64 = 2.5 MB */
 export const MAX_CHUNKS = 64;
-/** 1 かけらの payload の上限（文字数）。検査で使う */
 const MAX_PAYLOAD_CHARS = 64 * 1024;
 
 export type FrameChunk = { f: number; i: number; n: number; d: string };
 
-/** フレームを、payload に入る大きさに分ける */
 export function splitFrame(frameId: number, b64: string, chunkChars: number = CHUNK_CHARS): FrameChunk[] {
   const n = Math.max(1, Math.ceil(b64.length / chunkChars));
   const out: FrameChunk[] = [];
@@ -18,7 +13,7 @@ export function splitFrame(frameId: number, b64: string, chunkChars: number = CH
   return out;
 }
 
-/** 届いた payload が分割フレームの形か調べる（外から来る値なので疑って読む） */
+/** 外から来る値なので、疑って読む */
 export function parseChunk(p: unknown): FrameChunk | null {
   if (typeof p !== 'object' || p === null) return null;
   const { f, i, n, d } = p as Record<string, unknown>;
@@ -42,7 +37,6 @@ export class FrameAssembler {
   #count = 0;
   #total = 0;
 
-  /** かけらを 1 つ渡す。フレームが揃ったら base64 全体を返す */
   push(c: FrameChunk): string | null {
     if (c.f <= this.#done || c.f < this.#current) return null;
     if (c.f > this.#current || c.n !== this.#total) {

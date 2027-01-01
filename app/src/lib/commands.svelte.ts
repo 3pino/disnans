@@ -4,7 +4,6 @@ import { addKey, findConflicts, overrideOf, removeKey } from '@3pino/app-kit-web
 import { registerSlashCommand, SLASH_NAME_RE, type SlashArgSuggestion } from './slashCommands.svelte';
 import type { SlashAliases } from './slashAlias';
 
-/** コマンドをどこから実行したか */
 export type CommandVia = 'hotkey' | 'palette' | 'slash';
 
 export type CommandContext = {
@@ -18,11 +17,9 @@ export type CommandContext = {
  * ホットキー（設定で変えられる）・コマンドパレット・スラッシュコマンド（slash があれば）から実行できる
  */
 export type AppCommand = {
-  /** `app:open-settings`、`dice:quick-roll` など。ホットキーの設定の保存に使う */
+  /** ホットキーの設定の保存に使う */
   id: string;
-  /** 表示名（パレット・設定に出す） */
   name: string;
-  /** アイコン（Svelte の部品か、アイコンの名前） */
   icon?: IconRef;
   /** 既定のホットキー（"Mod+Shift+D" 形式。複数なら配列）。利用者が設定で変えられる */
   defaultHotkey?: string | string[];
@@ -32,7 +29,6 @@ export type AppCommand = {
   description?: string;
   /** スラッシュコマンドの引数の書き方（補完のヒント） */
   args?: string;
-  /** スラッシュコマンドの引数の候補 */
   suggestArgs?: (input: string) => SlashArgSuggestion[];
   /** 出どころ（プラグイン名など）。本体のコマンドは省略 */
   source?: string;
@@ -44,7 +40,6 @@ export type AppCommand = {
   run(ctx: CommandContext): void | Promise<void>;
 };
 
-/** 本体のコマンドの ID の接頭辞 */
 export const APP_COMMAND_PREFIX = 'app:';
 
 let commands = $state.raw<AppCommand[]>([]);
@@ -58,16 +53,13 @@ export function findCommand(id: string): AppCommand | undefined {
   return commands.find((c) => c.id === id);
 }
 
-/** 利用者が付けたスラッシュコマンドの別名（prefs の slashNames）を返す源。lib/commandHost.svelte.ts が設定する */
+/** 利用者が付けたスラッシュコマンドの別名（prefs の slashNames）を返す */
 let slashAliasSource: () => SlashAliases = () => ({});
 
 export function setSlashAliasSource(fn: () => SlashAliases): void {
   slashAliasSource = fn;
 }
 
-/**
- * いまのスラッシュコマンドの名前。別名があればそれ、なければ slash。slash のないコマンドは undefined
- */
 export function effectiveSlash(cmd: AppCommand, aliases: SlashAliases = slashAliasSource()): string | undefined {
   if (!cmd.slash) return undefined;
   return Object.hasOwn(aliases, cmd.id) ? aliases[cmd.id] : cmd.slash;
@@ -117,25 +109,20 @@ export async function runCommand(cmd: AppCommand, ctx: CommandContext): Promise<
   }
 }
 
-// ---- ホットキー ----
-
 /**
  * 利用者の設定（コマンド ID → ホットキーの一覧。空の一覧は「なし」）。項目がなければ既定のもの。
  * 古い保存値（1つの文字列。"" は「なし」）も読む
  */
 export type HotkeyOverrides = Record<string, string[]>;
 
-/** 既定のホットキー（なければ空の一覧） */
 export function defaultHotkeys(cmd: AppCommand): string[] {
   return ([] as string[]).concat(cmd.defaultHotkey ?? []).filter((t) => t !== '');
 }
 
-/** いま効いているホットキー（"Mod+Shift+D" 形式の一覧）。設定がなければ既定 */
 export function effectiveHotkeys(cmd: AppCommand, overrides: HotkeyOverrides): string[] {
   return Object.hasOwn(overrides, cmd.id) ? overrides[cmd.id] : defaultHotkeys(cmd);
 }
 
-/** 既定から変えているか */
 export function isHotkeyCustomized(cmd: AppCommand, overrides: HotkeyOverrides): boolean {
   return Object.hasOwn(overrides, cmd.id) && overrideOf(defaultHotkeys(cmd), overrides[cmd.id], HOTKEY_OPTIONS) !== null;
 }
@@ -147,14 +134,12 @@ export function hotkeyOverride(cmd: AppCommand, list: string[]): string[] | null
   return overrideOf(defaultHotkeys(cmd), list, HOTKEY_OPTIONS);
 }
 
-/** ホットキーを足す（同じキーがもうあれば変えない） */
 export function addHotkey(list: string[], text: string): string[] {
   const id = hotkeyId(text);
   if (list.some((t) => hotkeyId(t) === id)) return list;
   return addKey(list, text, HOTKEY_OPTIONS);
 }
 
-/** ホットキーを外す（同じキーのものを外す） */
 export function removeHotkey(list: string[], text: string): string[] {
   return removeKey(list, text, HOTKEY_OPTIONS);
 }
@@ -177,7 +162,6 @@ export function findHotkeyConflicts(list: AppCommand[], overrides: HotkeyOverrid
       if (key === null) continue;
       for (const id of byKey.get(key) ?? []) if (id !== c.id) others.add(id);
     }
-    // 登録順に並べる
     if (others.size > 0) out.set(c.id, list.filter((x) => others.has(x.id)));
   }
   return out;
@@ -201,8 +185,6 @@ export function commandForKey(
   return null;
 }
 
-// ---- パレット ----
-
 /** ひらがな・カタカナ・全角英数を見分けずに比べるための形 */
 function fold(s: string): string {
   return s
@@ -211,7 +193,6 @@ function fold(s: string): string {
     .replace(/[ァ-ヶ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
 }
 
-/** query の文字が、この順に s に出てくるか（あいまい検索） */
 function isSubsequence(q: string, s: string): boolean {
   let i = 0;
   for (const ch of s) {

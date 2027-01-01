@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatItem, ChatTransport, MessageDraft, SendOutcome } from '../transport/chat';
 
-// Android（opt-in の rust チャット）: 復帰（visibilitychange→visible）とネットワーク変化（online）で chat_start（作り直し）。
-// 既定（JS Socket）や Windows/Linux では、これらの購読を増やさない。
+// Android: 復帰（visibilitychange→visible）とネットワーク変化（online）で chat_start（作り直し）。
+// Windows/Linux では、これらの購読をしない。
 
 class FakeChat implements ChatTransport {
   starts = 0;

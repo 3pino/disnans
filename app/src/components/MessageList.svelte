@@ -34,11 +34,11 @@
   let scroller: HTMLDivElement | undefined = $state();
   let content: HTMLDivElement | undefined = $state();
   let atBottom = $state(true);
-  /** 「ここから未読」の区切り線を出すメッセージ。表示したときに決め、読んでいる間は動かさない */
+  /** 表示したときに決め、読んでいる間は動かさない */
   let separatorId = $state<string | null>(null);
 
   const all = $derived<Message[]>([...timeline.messages, ...timeline.pending]);
-  /** 返信を受けているメッセージの ID（その返信が一覧にあるもの） */
+  /** 返信が一覧にあるものだけ */
   const repliedIds = $derived(new Set(all.map((m) => m.reply_to).filter((id): id is string => id !== null)));
 
   type Row = { msg: Message; grouped: boolean; day: string | null; replied: boolean };
@@ -68,8 +68,8 @@
   }
 
   /**
-   * 隠れている間（display: none や高さ 0）の記録。隠れたスクロール箱は scrollTop が 0 と読める。
-   * その 0 を「上まで来た」と取って過去を読み込んでしまい（戻ると、さらに過去が出ていた）、隠れている間の動きは無視する。
+   * 隠れている間（display: none や高さ 0）は true。隠れたスクロール箱は scrollTop が 0 と読めるため、
+   * その 0 を「上まで来た」と取って過去を読み込まないように、隠れている間の動きは無視する
    */
   let hidden = false;
   /** 見えていたときの最後の scrollTop（下に張り付いていなかったときだけ使う） */
@@ -81,7 +81,7 @@
 
   /** 区切り線の位置を保つ（上の画像が後から大きくなっても、読んでいた場所が動かないように）。利用者が動かしたら外す */
   let anchor: { el: HTMLElement; offset: number } | null = null;
-  /** 自分が書いた scrollTop（その scroll の事件は利用者の操作ではない） */
+  /** 自分が書いた scrollTop（その scroll イベントは利用者の操作ではない） */
   let ownTop: number | null = null;
 
   function onscroll() {
@@ -116,7 +116,6 @@
     try {
       await timeline.loadOlder();
       await tick();
-      // 上に足した分だけずらして、見ている位置を保つ
       el.scrollTop += el.scrollHeight - h - kept;
     } finally {
       el.removeEventListener(PLACE_KEPT_EVENT, count);
@@ -204,7 +203,6 @@
     };
   });
 
-  // タイムラインが切り替わったら一番下から
   $effect(() => {
     void timeline;
     atBottom = true;
@@ -215,8 +213,6 @@
     });
     void tick().then(() => scrollToBottom());
   });
-
-  // ---- 未読 ----
 
   /** 見えていて、未読の位置を比べられる（区切り線の位置を決められる） */
   const showing = $derived(active && page.visible && timeline.loaded && unread.loaded);
@@ -261,7 +257,6 @@
     untrack(() => {
       if (isShowing && !wasShowing) {
         separatorId = findFirstUnread();
-        // 開いたとき（と、移動を頼まれたとき）は最初の未読へ
         const requested = takePendingJump();
         if (separatorId !== null || requested) jumpToSeparator();
       } else if (isShowing && !canMark && separatorId === null && count > 0) {

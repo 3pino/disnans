@@ -56,7 +56,6 @@
     if (attachPanel.open) input?.blur();
   });
   let fileEl: HTMLInputElement | undefined = $state();
-  /** 添付（アップロードの途中・できた・失敗）。できたものは本文に埋め込まれる（lib/composerAttachments） */
   const attach = new ComposerAttachments({
     prepare: prepareUpload,
     upload: (file, onProgress, clientId) => uploadFile(file, onProgress, clientId),
@@ -82,16 +81,13 @@
     toast: (text) => ui.toast(text, 'error'),
     stash: fileStash,
   });
-  /** 書式ボタンを出す（Android。設定で隠せる） */
   const formatting = $derived(isAndroid() && prefs.formatButtons);
-  /** 切り抜く範囲を選んでいる画像 */
   let cropping = $state<StagedItem | null>(null);
   let menuOpen = $state(false);
   let hasText = $state(false);
   /** コマンドを実行中（終わるまで次を送らない） */
   let running = $state(false);
 
-  /** 下書きを保存する場所（接続先・ユーザー・メインチャット/スレッドごと）。 */
   const desktopShared = isDesktopStorageSupported() ? getDesktopSharedStorage() : null;
   const draftTarget = $derived(client.me ? draftLocation(getServerUrl(), client.me.id) : null);
   const draftIdentity = $derived(draftTarget
@@ -281,12 +277,10 @@
     untrack(() => attach.forget());
   });
 
-  /** 切り抜きできる画像か（寸法が読めて、アニメーションでないもの） */
   function croppable(s: StagedItem): boolean {
     return canCropImage(s.info);
   }
 
-  // 「写真を撮る」（カメラのモーダル）。依頼を取り出したら開く。撮った写真は添付に加える
   let cameraOpen = $state(false);
   /** Android は標準のカメラアプリを開く（隠しの input の capture）。戻ると撮った写真が添付に入る */
   let cameraEl: HTMLInputElement | undefined = $state();
@@ -337,7 +331,6 @@
     });
   });
 
-  // 共有で受け取ったものを、メインチャットの入力欄が拾う
   $effect(() => {
     if (!draftReady || !input) return;
     if (shareInbox.files.length === 0 && shareInbox.text === '') return;
@@ -353,7 +346,6 @@
     input?.focus();
   }
 
-  // 「＋」メニューの項目。並び順と出す項目は利用者の設定（設定 > 一般 > ＋メニュー）
   const actions = $derived(
     composerMenuItems(
       composerMenuAvailable(() => fileEl?.click()).filter((a) => !a.when || a.when()),
@@ -376,7 +368,7 @@
     input?.focus();
   }
 
-  /** Append text dropped onto the chat area without sending. */
+  /** Appends text without sending */
   export function appendText(text: string) {
     if (!text) return;
     input?.appendText(text);
@@ -521,7 +513,6 @@
         <div class="composer-upload" class:composer-upload-failed={s.status === 'failed'} title={s.file.name}>
           {#if s.preview}
             {#if s.status === 'ready' && croppable(s)}
-              <!-- 画像は、タップすると切り抜く範囲を選べる（送れたあとに切り抜くと、送るものが入れ替わる） -->
               <button type="button" class="composer-upload-thumb" aria-label="{s.file.name} を切り抜く" onclick={() => (cropping = s)}>
                 <img class="composer-upload-preview" src={s.preview} alt="" />
               </button>
@@ -636,7 +627,6 @@
       <div class="composer-input-wait">{placeholder}</div>
     {/if}
 
-    <!-- 切れた状態が 15 秒を超えたら印を出す。押すと設定の「接続」 -->
     {#if outage.stage === 'long' && client.ready}
       <IconButton class="composer-offline" label="未接続" title="未接続" icon={WifiOff} iconSize={18} onclick={openConnectionSettings} />
     {/if}
@@ -656,7 +646,6 @@
     >
       {#if sendLift > 0}
         <BellOff size={18} />
-        <!-- 上へスワイプ中。しきい値に届くと、離したときに通知なしで送る -->
         <span class="composer-send-hint" class:composer-send-hint-ready={isSilentSwipe(sendLift)}>通知なしで送信</span>
       {:else}
         <Send size={18} />
@@ -766,7 +755,6 @@
   .composer-plus {
     position: relative;
   }
-  /* メニューの見た目は .menu（@3pino/design-system の components.css）。ここでは ＋ ボタンの上に出す位置だけを決める */
   .composer-plus > :global(.composer-menu) {
     position: absolute;
     bottom: calc(100% + 8px);
@@ -816,7 +804,6 @@
   .composer-send-lifting {
     box-shadow: var(--shadow);
   }
-  /* 上へスワイプ中の小さなラベル（ボタンの上に出す） */
   .composer-send-hint {
     position: absolute;
     right: 0;

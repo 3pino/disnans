@@ -21,7 +21,7 @@
 
   const linked = $derived(bodyAttachmentNames(body));
   const unlinked = $derived(attachments.filter((a) => !linked.has(a.file_name.toLowerCase())));
-  // 削除された添付は名前だけ出し、開けない。残りが今ある添付
+  // 削除された添付は名前だけ出し、開けない
   const live = $derived(unlinked.filter((a) => !a.deleted));
   const gone = $derived(unlinked.filter((a) => a.deleted));
   // 画像かどうかは mime と拡張子で決める（isImage）。mime が汎用のままの画像も、画像として出す。動画（isVideo）は、画像と同じ列に出す

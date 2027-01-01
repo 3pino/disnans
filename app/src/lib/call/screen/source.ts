@@ -6,10 +6,6 @@ import type { ScreenCapturePort, ScreenFrame, ScreenSettingsValue, ScreenSource,
 import type { VideoCodec } from './video';
 import { captureFailure, isCaptureCancelled, pickVideo, stopTracks, type CameraFacing } from './webCapture';
 
-/**
- * 共有する映像の取得元（ポート）。OS ごとの違い（getDisplayMedia / Android のネイティブ中継 / Linux の取得）は
- * ここのアダプタが持ち、共有の store は取得元がどれかを知らない。選ぶのは store を作るときの 1 回だけ（selectScreenSource）。
- */
 export type ScreenHooks = {
   /** 取得したフレーム（ネイティブの取得だけ。web は stream を返す） */
   onFrame(frame: ScreenFrame): void;
@@ -36,6 +32,7 @@ export type VideoTarget = { codec: VideoCodec; bitrate: number };
 /** 自分のプレビューを表示しているかと、送る相手がいるか。video: send video instead of images */
 export type ScreenDemand = { preview: boolean; send: boolean; video?: VideoTarget | null };
 
+/** 共有する映像の取得元。OS ごとの違い（getDisplayMedia / Android のネイティブ中継 / Linux の取得）はアダプタが持つ */
 export interface ScreenSourcePort {
   /** 取得したフレームを通話へ送るのが、取得側（ネイティブ）か。true なら JS の送信側・状態・問い合わせを持たない */
   readonly relay: boolean;
@@ -43,7 +40,7 @@ export interface ScreenSourcePort {
   start(source: ScreenSource, settings: ScreenSettingsValue, hooks: ScreenHooks): Promise<ScreenAcquired>;
   /** 取得中の品質調整（できない取得元では何もしない） */
   tune(patch: { quality?: number; scale?: number }): void;
-  /** 画像にする処理の要否を伝える。取得側が画像を送ってこない間は true（しることが無ければ false） */
+  /** プレビューと送る相手の状態を伝える。取得側が画像を送らなくなるなら true */
   demand(state: ScreenDemand): boolean;
   /** The source encodes video itself (Linux screen), instead of the sender */
   readonly encodes?: boolean;
@@ -80,7 +77,7 @@ export class WebScreenSource implements ScreenSourcePort {
   failure = failure;
 }
 
-/** 開いてある映像（カメラのプレビューで開いたもの）を、そのまま共有に使う取得元 */
+/** 開いてある映像を、そのまま共有に使う */
 export class PresetStreamSource implements ScreenSourcePort {
   readonly relay = false;
   constructor(private readonly stream: MediaStream) {}
@@ -178,7 +175,6 @@ export class NativeRelayScreenSource extends NativeScreenSource {
   }
 }
 
-/** 取得元を選ぶ（store を作るときの 1 回）。ネイティブの取得が無ければ web */
 export function selectScreenSource(capture: ScreenCapturePort): ScreenSourcePort {
   if (!capture.supported) return new WebScreenSource();
   return capture.supportsCallRelay === true ? new NativeRelayScreenSource(capture) : new NativeFramesScreenSource(capture);

@@ -1,7 +1,4 @@
-/**
- * デスクトップの小窓（PiP）。映像を canvas に描き、その captureStream を <video> に入れて requestPictureInPicture する。
- * Android は本体の PiP（pipApi）を使うので、ここは使わない。
- */
+/** デスクトップの小窓（PiP）。PiP に出せるのは <video> だけなので、映像を canvas に描いてその captureStream を入れる */
 
 import { AppError } from '../../errors';
 
@@ -14,7 +11,6 @@ const pictureSize = (p: PipPicture): [number, number] =>
 export type WebPip = {
   /** 新しい画像を描く（大きさが変われば canvas を作り直す） */
   draw(picture: PipPicture): void;
-  /** 閉じる（小窓を出ていれば戻す。資源を解放する） */
   close(): void;
 };
 
@@ -23,7 +19,7 @@ export function webPipAvailable(): boolean {
   return typeof document !== 'undefined' && (document as Document & { pictureInPictureEnabled?: boolean }).pictureInPictureEnabled === true && typeof HTMLCanvasElement !== 'undefined' && typeof HTMLCanvasElement.prototype.captureStream === 'function';
 }
 
-/** 小窓を始める。失敗したら例外（呼び出し側が表示する） */
+/** 失敗したら例外 */
 export async function startWebPip(first: PipPicture, onLeave: () => void): Promise<WebPip> {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');

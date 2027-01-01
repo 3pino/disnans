@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 行の中の部品（InlineNodes）: 上付き・下付き（sub / sup）と、HTML の文字列を作らないこと（文字はテキストとして出る）
 import { afterEach, describe, expect, it } from 'vitest';
 import { flushSync, mount, unmount, type Component } from 'svelte';
 import InlineNodes from './InlineNodes.svelte';

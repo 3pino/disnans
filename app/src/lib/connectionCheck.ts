@@ -10,14 +10,14 @@ import { pinohubServer } from './stores/pinohubServer.svelte';
 import { ui } from './stores/ui.svelte';
 import { tauriInvoke } from './transport/tauri';
 
-/** サーバーに 1 回尋ねる。アドレスがまだ無ければ null */
+/** アドレスがまだ無ければ null */
 async function probeServer(): Promise<Probe | null> {
   const server = getServerUrl();
   if (!server) return null;
   return tauriInvoke<Probe>('api_probe', { args: { server, devUser } });
 }
 
-/** デバイスの状態。PC は、日時の設定を調べない */
+/** PC は日時の設定を調べない */
 async function readFacts(): Promise<Facts> {
   const assumed = { online: navigator.onLine, autoTime: true };
   if (!isAndroid()) return assumed;
@@ -46,7 +46,6 @@ function fix(kind: Fix): void {
   );
 }
 
-/** `outage.start` に渡すもの */
 export function outageDeps(): OutageDeps {
   return {
     up: () => client.status === 'open',
@@ -76,7 +75,6 @@ export function refuseOfflineJoin(): boolean {
   return true;
 }
 
-/** 設定の「接続」を開く（入力欄のアイコンから） */
 export function openConnectionSettings(): void {
   ui.openSettings();
   // After the render

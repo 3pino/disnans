@@ -34,7 +34,6 @@ export function orderViews(screen: Pick<ScreenShareView, 'sharing' | 'source' | 
   return [...out, ...remote.filter((e) => e.mine), ...remote.filter((e) => !e.mine)];
 }
 
-/** 表示の名前。自分のこのデバイスは「自分の…」、自分の別のデバイスは「…（別のデバイス）」 */
 export function viewLabel(entry: ScreenViewEntry, nameOf: (userId: string) => string): string {
   const kind = entry.source === 'camera' ? 'カメラ' : '画面';
   if (entry.local) return `自分の${kind}`;

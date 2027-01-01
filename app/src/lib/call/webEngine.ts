@@ -10,13 +10,13 @@ import { WebAudio, errName } from './webAudio';
 import type { CallEngine, CallHost } from './types';
 
 // WebView 所有の通話。参加・退出・ミュートと、サーバーの call.*（参加者の一覧・音声の中継・kick・生存）を受け持つ。
-// 音の経路は WebAudio（webAudio.ts）。音声は全員のあいだをサーバー経由（call.emit の audio。16kHz モノラル PCM）で流す（WebRTC は使わない）。
+// 音声は全員のあいだをサーバー経由（call.emit の audio。16kHz モノラル PCM）で流す（WebRTC は使わない）。
 
-/** 参加を送ったあと、サーバーの参加者一覧に自分が居るかを確認するまでの時間（診断用） */
+/** 参加を送ったあと、サーバーの参加者一覧に自分が居るかを確認するまでの時間 */
 const LISTED_CHECK_MS = 3000;
 /** 参加中であることを伝える間隔（サーバーは ALIVE_TIMEOUT の 20 秒届かなければ外す） */
 const ALIVE_MS = 5000;
-/** 診断用に、直近に送った call.* を覚えておく件数 */
+/** 診断用に覚えておく件数 */
 const TRAIL_MAX = 8;
 
 export class WebCallEngine implements CallEngine {
@@ -41,9 +41,6 @@ export class WebCallEngine implements CallEngine {
     this.audio = new WebAudio(h, (ev) => this.sendCall(ev));
   }
 
-  // ---- サーバーからのイベント ----
-
-  /** client.subscribe から受け取る。call.* 以外と hello を見る */
   onServerEvent(ev: ServerEvent): void {
     switch (ev.type) {
       case 'hello':
@@ -71,7 +68,6 @@ export class WebCallEngine implements CallEngine {
   }
 
   /**
-   * サーバーのエラー（通話の操作が通らなかったとき）。診断のため種別と code を出す。
    * peer_in_use: 再接続して入り直すときに、前の接続（まだサーバーが切断に気づいていない）が同じ接続 ID を持っている。
    * 新しい接続 ID で一度だけ入り直す（前の接続は、サーバーが切断に気づいた時点で外れる）。
    */
@@ -94,14 +90,12 @@ export class WebCallEngine implements CallEngine {
     if (code === 'not_in_call') this.onRemoved();
   }
 
-  /** 参加が通らなかった（一覧に載らない・拒否された）。通話の表示を閉じる。理由は診断の記録に残す */
   private failJoin(logged: string): void {
     console.warn(`[call] could not join: ${logged} recent=${this.trailText()}`);
     this.leave(true, 'join-failed');
     this.h.deps.toast('通話に参加できませんでした', 'error');
   }
 
-  /** 新しい接続 ID で入り直す（サーバーの通話の一覧に自分を入れ直す） */
   private rejoin(): void {
     this.h.peerId = randomId();
     this.h.listed = false;
@@ -109,10 +103,6 @@ export class WebCallEngine implements CallEngine {
     this.checkListed();
   }
 
-  /**
-   * 診断: 入る（call.join）を送って少し後に、サーバーの参加者一覧に自分が居るかを確認する。
-   * 居なければ、入れなかった（拒否・未達・外された）ので、console.warn に残す。
-   */
   private checkListed(): void {
     const peer = this.h.peerId;
     setTimeout(() => {
@@ -122,10 +112,7 @@ export class WebCallEngine implements CallEngine {
     }, LISTED_CHECK_MS);
   }
 
-  /**
-   * チャットの接続が切れた・戻った（client.subscribeLink）。切れているあいだは音声を取りこぼす（許容）。
-   * 戻ったら hello（onReconnect）で入り直す。ここでは表示（通話のバーの「再接続中」）のみ。
-   */
+  /** 切れているあいだは音声を取りこぼす（許容）。ここでは表示だけを変え、入り直しは hello で行う */
   onLink(up: boolean): void {
     if (!this.h.joined) return;
     this.h.linkDown = !up;
@@ -167,7 +154,7 @@ export class WebCallEngine implements CallEngine {
   }
 
   /**
-   * サーバーの一覧から自分が外れた（見回りで外された・接続が替わった）。JS が止まっていたあとに戻ったときも、ここに来る。
+   * サーバーの一覧から自分が外れた（見回りで外された・接続が替わった・JS が止まっていた）。
    * 一度だけ入り直す。入り直しが載らなければ rejoin → checkListed → failJoin で理由を表示して閉じる。
    * その入り直しもまた外れたら、通話から外れる。
    */
@@ -209,7 +196,7 @@ export class WebCallEngine implements CallEngine {
     return { muted: this.h.muted, deafened: this.h.deafened, device: this.h.deps.deviceKind() };
   }
 
-  /** call.* の送信は必ずここを通る（直近の送信を診断用に覚える） */
+  /** call.* の送信は必ずここを通す（直近の送信を診断用に覚える） */
   private sendCall(ev: ClientEvent): void {
     const label = ev.type === 'call.emit' ? (ev.name === EV_AUDIO ? 'call.emit(audio)' : `call.emit(${ev.name})`) : ev.type;
     const at = this.h.deps.now() - this.trailStart;
@@ -224,7 +211,6 @@ export class WebCallEngine implements CallEngine {
     this.h.deps.send(ev);
   }
 
-  /** 診断用: 直近に送った call.* を「種別@経過ms」で並べる */
   private trailText(): string {
     return this.trail.map((t) => `${t.label}${t.count > 1 ? `×${t.count}` : ''}@${t.at}ms`).join(' > ') || '(なし)';
   }
@@ -257,8 +243,6 @@ export class WebCallEngine implements CallEngine {
     // 参加が一覧に載るまでは送らない（載ったときに、その時点の状態を一度送る）
     if (this.h.listed) this.sendCall({ type: 'call.update', status: this.status() });
   }
-
-  // ---- 参加・退出 ----
 
   async join(): Promise<void> {
     const h = this.h;
@@ -299,7 +283,7 @@ export class WebCallEngine implements CallEngine {
         this.background = await h.deps.hold({
           microphone: true,
           ...this.notification(),
-          // アプリが裏にいても届く。届かないとき、切断は本体が通知を止める（dismiss）
+          // アプリが裏にいても届く。届かないときの切断は、通知側が通知を止める（dismiss）
           onAction: (id) => {
             if (id === 'mute') this.toggleMute();
             else if (id === 'deafen') this.toggleDeafen();
@@ -318,7 +302,6 @@ export class WebCallEngine implements CallEngine {
         this.rejoinRetried = false;
         this.autoRejoinUsed = false;
         this.aliveAt = h.deps.now();
-        // 参加時の状態。mic はミュート、speaker はスピーカーミュート（ミュートも入り、外すと一緒に外れる）
         const join = joinStateOf(h.settings.joinMode);
         h.muted = join.muted;
         h.deafened = join.deafened;
@@ -349,7 +332,7 @@ export class WebCallEngine implements CallEngine {
     }
   }
 
-  /** 抜ける。sendLeave が false なのは、サーバーに外されたとき */
+  /** sendLeave が false なのは、サーバーに外されたとき */
   leave(sendLeave: boolean, reason: string): void {
     const h = this.h;
     if (!h.joined && !this.audio.localStream) return;
@@ -374,8 +357,6 @@ export class WebCallEngine implements CallEngine {
     this.serviceOff = null;
     h.refresh();
   }
-
-  // ---- ミュート・音量 ----
 
   applyMicVolume(): void { this.audio.applyMicVolume(); }
   applyOutVolume(): void { this.audio.applyOutVolume(); }
@@ -420,12 +401,10 @@ export class WebCallEngine implements CallEngine {
   async adopt(): Promise<void> {}
   onServerChanged(): void {}
 
-  /** 参加したとき、前に選んだ出力先に戻す（Web は参加時に自分で呼ぶ。外部呼び出し用のメソッド） */
   async restoreOutputs(): Promise<void> {
     await this.h.outputControl.restore();
   }
 
-  /** LEVEL_MS ごと。生存の印・出力先の取り直し・声の取り出し・メーター */
   tick(): void {
     const h = this.h;
     if (!h.joined) return;
@@ -444,7 +423,6 @@ export class WebCallEngine implements CallEngine {
     if (this.audio.tick(now)) h.refresh();
   }
 
-  /** 接続の状態（しゃべっている・消音）を画面用に写す */
   syncView(): void {
     const h = this.h;
     h.peerView = this.audio.syncView(h.peerView);
@@ -456,7 +434,6 @@ export class WebCallEngine implements CallEngine {
     return notificationContent({ muted: this.h.muted, deafened: this.h.deafened, count: this.h.participants.length });
   }
 
-  /** 人数やミュートが変わったら、通知を差し替える */
   updateNotification(): void {
     if (!this.background) return;
     const content = this.notification();

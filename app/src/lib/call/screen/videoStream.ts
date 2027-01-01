@@ -1,5 +1,5 @@
 /**
- * カメラの映像（MediaStream）を <video> に入れる Svelte の action。src ではなく srcObject に入れる。
+ * カメラの映像（MediaStream）を <video> に入れる Svelte の action。
  * カメラを切り替えると新しいストリームに差し替わるので、そのとき必ず再生し直す
  * （srcObject を替えただけでは autoplay の無い video は止まったままで、映像が消える）。
  */

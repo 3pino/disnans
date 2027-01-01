@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import PlainInput from './PlainInput.svelte';
 
-// 添付パネルを開いたとき、本文の入力欄のフォーカスを外す（blur）。本文（下書き）は消さない
 let instance: ReturnType<typeof mount> | undefined;
 let target: HTMLElement | undefined;
 afterEach(async () => {

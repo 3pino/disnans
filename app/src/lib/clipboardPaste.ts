@@ -1,11 +1,10 @@
 import { pasteSource } from '@3pino/app-kit-web/core/pasteSource';
 import { invokeNative } from '@3pino/app-kit-web/core/nativeInvoke';
 
-// 共有フォルダへの貼り付けで使う、OS のクリップボードの文字と「何があるか」。画像は clipboardImage.ts の readClipboardImage。
-// - Android: notifier の clipboard_peek（説明だけ見るので「貼り付けました」の通知は出ない）・clipboard_text
-// - デスクトップ（Windows・Linux）: Rust のクリップボード（プラグイン）
+// OS のクリップボードの文字と「何があるか」を読む。画像は clipboardImage.ts の readClipboardImage。
+// Android の clipboard_peek は説明だけ見るので「貼り付けました」の通知は出ない。
 
-/** クリップボードに文字・画像があるか。unknown は確認できない（押したときに読む） */
+/** unknown は確認できない */
 export type ClipboardPeek = { text: boolean; image: boolean } | 'unknown';
 
 export async function peekClipboard(): Promise<ClipboardPeek> {
@@ -28,7 +27,7 @@ export async function peekClipboard(): Promise<ClipboardPeek> {
   }
 }
 
-/** クリップボードの文字。無い・読めないときは null */
+/** 無い・読めないときは null */
 export async function readClipboardText(): Promise<string | null> {
   try {
     if (pasteSource().android) {
@@ -42,7 +41,6 @@ export async function readClipboardText(): Promise<string | null> {
   }
 }
 
-/** 貼り付けた文字から作るファイルの名前（clipboard-20261025-061230.txt） */
 export function clipboardTextName(now = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `clipboard-${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}.txt`;

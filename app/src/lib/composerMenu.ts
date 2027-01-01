@@ -9,10 +9,9 @@ import { moveItem } from './sortable';
  * 設定がなければ、本体の「ファイルを添付」→ 登録された操作（プラグインなど）の順。コマンドは設定で足したものだけ出る
  */
 
-/** メニューに並べられる項目の種類 */
 export type ComposerMenuKind = 'builtin' | 'action' | 'command';
 
-/** 項目の見た目と識別（id は builtin:・action:・cmd: の接頭辞付き） */
+/** id は builtin:・action:・cmd: の接頭辞付き */
 export type ComposerMenuEntry = {
   id: string;
   kind: ComposerMenuKind;
@@ -22,9 +21,8 @@ export type ComposerMenuEntry = {
   source?: string;
 };
 
-/** 実行できる項目（＋メニューに出すとき） */
 export type ComposerMenuItem = ComposerMenuEntry & {
-  /** 出すかどうか（設定画面では見ない） */
+  /** 設定画面では見ない */
   when?: () => boolean;
   run: () => void | Promise<void>;
 };
@@ -37,16 +35,14 @@ export type ComposerMenuPrefs = {
 };
 
 export const BUILTIN_FILE_ID = 'builtin:file';
-/** 「写真を撮る」コマンドの「＋」メニューの id */
 export const TAKE_PHOTO_COMMAND_ID = 'cmd:app:take-photo';
 export const DEFAULT_COMPOSER_MENU: Readonly<ComposerMenuPrefs> = Object.freeze({ order: [], hidden: [] });
 
-/** 「通話に参加する」コマンドの「＋」メニューの id */
 export const CALL_JOIN_COMMAND_ID = 'cmd:app:call-join';
 /** The mark saved with the menu. Earlier versions of the app convert a menu without it, which would add removed commands back */
 export const COMPOSER_MENU_VERSION = 3;
 
-/** 保存したもの（サーバーの設定の composerMenu）を読む。文字列でないものと重複は捨てる。知らない id は残す（入れ直したプラグインのため） */
+/** 知らない id は残す（入れ直したプラグインのため） */
 export function normalizeComposerMenu(raw: unknown): ComposerMenuPrefs {
   const strings = (v: unknown): string[] => {
     if (!Array.isArray(v)) return [];
@@ -67,10 +63,6 @@ export function savedOrFirstComposerMenu(raw: unknown): { value: Record<string, 
   return { value: { order, hidden: [], v: COMPOSER_MENU_VERSION }, created: true };
 }
 
-/**
- * 「＋」メニューの項目。本体の「ファイルを添付」→ 登録された操作 → アプリのコマンド（登録順）。
- * pickFiles は本体の「ファイルを添付」が使う
- */
 export function composerMenuAvailable(pickFiles: () => void): ComposerMenuItem[] {
   return [
     { id: BUILTIN_FILE_ID, kind: 'builtin', label: 'ファイルを選択', icon: Paperclip, run: () => pickFiles() },
@@ -118,12 +110,10 @@ export function composerMenuItems<T extends ComposerMenuEntry>(
     const hidden = hiddenIds.has(e.id);
     if (!hidden || includeHidden) out.push({ entry: e, hidden });
   };
-  // 並び順に入っているものが先。コマンドは並び順に入っているものだけ
   for (const id of prefs.order) {
     const e = byId.get(id);
     if (e) push(e);
   }
-  // 残りは既定の順（コマンドは足されていなければ出さない）
   for (const e of byId.values()) if (e.kind !== 'command') push(e);
   return out;
 }
@@ -139,7 +129,7 @@ function visibleIds(available: ComposerMenuEntry[], prefs: ComposerMenuPrefs): s
 }
 
 /**
- * 項目を、表示の並びの toIndex 番目に動かす（並べ替えのリストで使う）。
+ * 項目を、表示の並びの toIndex 番目に動かす。
  * toIndex は範囲に収めて扱う。動かさないときは同じ prefs を返す
  */
 export function reorderComposerMenuEntry(
@@ -156,13 +146,12 @@ export function reorderComposerMenuEntry(
   return { ...prefs, order: orderWith(available, prefs, moveItem(ids, from, to)) };
 }
 
-/** 出す・出さないを切り替える */
 export function setComposerMenuHidden(prefs: ComposerMenuPrefs, id: string, hidden: boolean): ComposerMenuPrefs {
   const rest = prefs.hidden.filter((x) => x !== id);
   return { ...prefs, hidden: hidden ? [...rest, id] : rest };
 }
 
-/** コマンドを「＋」メニューに足す（末尾・出す状態）。もう入っていれば、出す状態にするだけ */
+/** もう入っていれば、出す状態にするだけ */
 export function addComposerMenuCommand(prefs: ComposerMenuPrefs, available: ComposerMenuEntry[], id: string): ComposerMenuPrefs {
   const ids = visibleIds(available, prefs);
   if (!ids.includes(id)) ids.push(id);
@@ -174,7 +163,6 @@ export function composerMenuRemovable(entry: ComposerMenuEntry): boolean {
   return entry.kind === 'command';
 }
 
-/** 項目を「＋」メニューから外す（並び順と非表示の印から消す） */
 export function removeComposerMenuEntry(prefs: ComposerMenuPrefs, id: string): ComposerMenuPrefs {
   return { order: prefs.order.filter((x) => x !== id), hidden: prefs.hidden.filter((x) => x !== id) };
 }

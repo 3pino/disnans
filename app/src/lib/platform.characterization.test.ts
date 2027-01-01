@@ -1,4 +1,4 @@
-// ステップ7 P0: デバイス分岐の特徴付けテスト（Tauri だけ。ブラウザー版は持たない）。
+// デバイス分岐の特徴付けテスト。
 // いまの判定（UA・Tauri の注入）の結果を、環境ごとに固定する。
 // この表が変わるなら、表を直す前に理由を書く。
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -19,14 +19,14 @@ type Row = {
   os: TauriOs;
   isAndroid: boolean;
   isLinuxDesktop: boolean;
-  sharedStorage: boolean; // isDesktopStorageSupported（Windows・Linux 以外の Tauri は false のまま。Android は true（step6 の (3)））
+  sharedStorage: boolean; // isDesktopStorageSupported（Windows・Linux 以外の Tauri は false。Android は true）
   devFolder: boolean;
   writeMode: 'raw' | 'base64' | 'none';
   chat: 'rust' | 'none';
   deviceKindGuess: 'smartphone' | 'laptop';
 };
 
-// 現在の挙動。Windows・Linux・Android 以外の Tauri は shared storage と Rust の API（読取・書込）を使わず、チャットも無い（Q1 の判断）
+// 現在の挙動。Windows・Linux・Android 以外の Tauri は shared storage と Rust の API（読取・書込）を使わず、チャットも無い
 const EXPECTED: Row[] = [
   { os: 'windows', isAndroid: false, isLinuxDesktop: false, sharedStorage: true, devFolder: true, writeMode: 'raw', chat: 'rust', deviceKindGuess: 'laptop' },
   { os: 'linux', isAndroid: false, isLinuxDesktop: true, sharedStorage: true, devFolder: true, writeMode: 'raw', chat: 'rust', deviceKindGuess: 'laptop' },

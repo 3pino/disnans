@@ -8,12 +8,9 @@
   import { guiSections, type UiPage, type UiSlot } from '../lib/uiTree';
   import { ui, type SettingsSubpage } from '../lib/stores/ui.svelte';
 
-  // 設定の木（view::ui の Page）の 1 ページを描く。節は Section、Field は SettingsField、Link はサブページを開く行、
-  // Note は控えめな文。Slot は呼び出し側（SettingsView）が id ごとに中身を描く。TUI は同じ木を ratatui で描く
-
   let { page, slot }: { page: UiPage; slot: Snippet<[UiSlot]> } = $props();
 
-  /** 以前の節のクラス（CSS とテストの当て先）。無い節は settings-section-{id} */
+  /** 節のクラス（CSS とテストの当て先）。無い節は settings-section-{id} */
   const SECTION_CLASS: Record<string, string> = {
     profile: 'settings-profile',
     appearance: 'settings-appearance',

@@ -18,14 +18,12 @@
   import { textLightboxItem, videoLightboxItem } from '../lib/viewers';
   import VideoCard from './VideoCard.svelte';
 
-  // 本文のファイルリンク（`[別名](パス)`）と埋め込み（`![…](パス)`）。どちらも共有フォルダのパスを今の一覧と突き合わせて表す。
-  // 見た目は仮（利用者の確認を取る）。判断の仕様は lib/fileLink.ts
+  // 本文のファイルリンク（`[別名](パス)`）と埋め込み（`![…](パス)`）。判断の仕様は lib/fileLink.ts
   let { path: rawPath, alias, embed }: { path: string; alias: string | null; embed: boolean } = $props();
   // `/` を含まない名前は添付（`attachments/名前`）。送信の途中の本文（`![[名前]]`）もここで引ける
   const path = $derived(linkPath(rawPath));
 
-  // 一覧が手元になければ読む（files.changed で捨てられたら、ここで読み直す）
-  // 読めなかった一覧は、時間が経てば読み直す（ensure が判断する。一時的な失敗が再読み込みまで続かないように）
+  // files.changed で捨てられた一覧は、ここで読み直す
   $effect(() => {
     const dir = parentOf(path);
     const st = sharedIndex.state(dir);
@@ -47,7 +45,6 @@
   /** 埋め込みの画像が読めなかった（消えた・取れない） */
   let broken = $state(false);
 
-  /** 動画は、画像と同じ拡大表示で再生する（前後は、チャットの画像と動画） */
   function openVideo(name: string, src: string): void {
     ui.openLightbox(videoLightboxItem(name, src), chatGallery);
   }
@@ -73,7 +70,6 @@
     target="_blank"
     rel="noopener"
     onclick={(ev) => {
-      // プラグインが「開く」を登録していれば、そちらへ（登録が無ければ、いつもどおり）
       const open = linkOpener();
       if (open) {
         ev.preventDefault();
@@ -190,7 +186,7 @@
   :global(.file-link-embed-image-img) {
     display: block;
     max-width: 100%;
-    /* 全デバイス共通。高さの上限はテーマの変数（添付の画像と同じ）。幅の最大はそのまま */
+    /* 高さの上限は、添付の画像と同じ */
     max-height: min(var(--chat-image-single-max), var(--chat-image-max-height));
     object-fit: contain;
   }

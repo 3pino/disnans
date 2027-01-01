@@ -7,25 +7,20 @@ import { parentOf } from '../sharedPath';
 import { readUrl } from '../sharedUrls';
 import { pluginUploads } from '../updateRestart/uploads.svelte';
 
-/** manifest.json の permissions に入れると使える、共有フォルダの権限（disnans.Plugin の files） */
 export const PERMISSION_FILES = 'files';
 
-/** 共有フォルダの変更（`files.changed`）を受け取る購読関数。解除関数を返す */
 export type FilesChangedSubscribe = (cb: (path: string) => void) => () => void;
 
-/** move / copy の任意の指定 */
 export type FileCopyOptions = { overwrite?: boolean };
 
-/** 共有フォルダの機能の有無（API 19。Disnans の共有フォルダはゴミ箱があり、添付は attachments/ に読み取り専用で並ぶ） */
+/** 共有フォルダの機能（API 19）。添付は attachmentsDir に読み取り専用で並ぶ */
 export type SharedCapSet = { trash: boolean; restore: boolean; attachmentsDir: string | null };
 export const DISNANS_SHARED_CAPS: SharedCapSet = { trash: true, restore: true, attachmentsDir: 'attachments' };
 
-/** 権限があるか（manifest.json の permissions に "files" があるか） */
 export function hasPermission(permissions: readonly string[] | undefined, name: string): boolean {
   return !!permissions?.includes(name);
 }
 
-/** 権限のないプラグインが呼んだときの例外 */
 function denied(): PluginError {
   return new PluginError('permission_denied', `この操作には権限（"${PERMISSION_FILES}"）が必要です。manifest.json の permissions に追加してください`);
 }
@@ -48,11 +43,6 @@ export function checkSharedPath(path: unknown, allowRoot = false): string {
 
 export { parentOf };
 
-/**
- * プラグインに渡す共有フォルダの API（disnans.Plugin の files）。
- * 権限がなければ、どの操作も PluginError（permission_denied）で失敗する。
- * サーバーの失敗（not_found・forbidden・exists・parent_missing・too_large・insufficient_storage）は、その code のまま。
- */
 export type FilesDragOut = (
   items: readonly { url: string; name: string; mime: string | null; size: number }[],
   opts?: {
@@ -62,6 +52,11 @@ export type FilesDragOut = (
   },
 ) => Promise<void>;
 
+/**
+ * プラグインに渡す共有フォルダの API（disnans.Plugin の files）。
+ * 権限がなければ、どの操作も PluginError（permission_denied）で失敗する。
+ * サーバーの失敗（not_found・forbidden・exists・parent_missing・too_large・insufficient_storage）は、その code のまま。
+ */
 export class PluginFiles {
   constructor(
     private readonly allowed: boolean,
@@ -75,7 +70,6 @@ export class PluginFiles {
     if (!this.allowed) throw denied();
   }
 
-  /** サーバーの失敗を PluginError にそろえる */
   private async call<T>(fn: () => Promise<T>): Promise<T> {
     try {
       return await fn();
@@ -84,7 +78,7 @@ export class PluginFiles {
     }
   }
 
-  /** フォルダの中身（path が空なら直下） */
+  /** path が空なら直下 */
   async list(path = ''): Promise<SharedEntry[]> {
     this.need();
     const p = checkSharedPath(path, true);
@@ -103,7 +97,7 @@ export class PluginFiles {
     });
   }
 
-  /** ファイルの中身（Blob。文字は `await (await files.read(p)).text()`）。フォルダは invalid_argument */
+  /** フォルダは invalid_argument */
   async read(path: string): Promise<Blob> {
     this.need();
     const p = checkSharedPath(path);
@@ -112,7 +106,7 @@ export class PluginFiles {
     return this.call(() => this.api.read(p));
   }
 
-  /** 作成・上書き。data は Blob・ArrayBuffer・文字列 */
+  /** 作成・上書き */
   async write(path: string, data: Blob | ArrayBuffer | string): Promise<SharedEntry> {
     this.need();
     const p = checkSharedPath(path);
@@ -122,7 +116,6 @@ export class PluginFiles {
     return this.call(() => this.api.write(p, data));
   }
 
-  /** フォルダを作る */
   async mkdir(path: string): Promise<SharedEntry> {
     this.need();
     const p = checkSharedPath(path);
@@ -144,7 +137,7 @@ export class PluginFiles {
     return this.call(() => this.api.move(f, t, opts.overwrite === true));
   }
 
-  /** コピー。opts.overwrite の仕様は move と同じ */
+  /** opts.overwrite は move と同じ */
   async copy(from: string, to: string, opts: FileCopyOptions = {}): Promise<SharedEntry> {
     this.need();
     const f = checkSharedPath(from);
@@ -152,19 +145,14 @@ export class PluginFiles {
     return this.call(() => this.api.copy(f, t, opts.overwrite === true));
   }
 
-  /** 共有フォルダの変更（作成・上書き・移動・コピー・削除。どのデバイスでも）。cb は `{ path }`。解除関数を返す */
+  /** どのデバイスでの変更（作成・上書き・移動・コピー・削除）も届く */
   onChange(cb: (ev: { path: string }) => void): () => void {
     this.need();
     if (typeof cb !== 'function') throw new PluginError('invalid_argument', 'cb は関数にしてください');
     return this.subscribe((path) => cb({ path }));
   }
 
-  // ---- API 19 ----
-
-  /**
-   * <img>・<a> で使える URL（同期）。項目から、explorer と同じ規則（lib/explorer/urls.ts の readUrl）で作る。
-   * 添付は ID の URL（thumb なら縮小版）、ゴミ箱の中の項目は共有フォルダのパスの URL
-   */
+  /** <img>・<a> で使える URL（同期）。規則は lib/sharedUrls.ts の readUrl */
   url(entry: SharedEntry, opts: { thumb?: boolean } = {}): string {
     this.need();
     if (typeof entry !== 'object' || entry === null || typeof entry.path !== 'string') {
@@ -173,7 +161,7 @@ export class PluginFiles {
     return readUrl(entry, opts.thumb === true);
   }
 
-  /** 送る（作成・上書き）。onProgress は送った量と全体（バイト）。signal で中止できる（中止は AbortError） */
+  /** 作成・上書き。onProgress は送った量と全体（バイト）。中止は AbortError */
   async upload(
     path: string,
     data: Blob,
@@ -191,14 +179,13 @@ export class PluginFiles {
     }
   }
 
-  /** フォルダ（またはファイル）の大きさ。path を省くと共有フォルダ全体 */
+  /** path を省くと共有フォルダ全体 */
   async size(path = ''): Promise<SharedSize> {
     this.need();
     const p = checkSharedPath(path, true);
     return this.call(() => this.api.size(p));
   }
 
-  /** この置き場所の機能（同期） */
   caps(): SharedCapSet {
     this.need();
     return { ...this.capSet };
@@ -209,13 +196,12 @@ export class PluginFiles {
     if (!this.capSet.trash) throw new PluginError('unsupported', 'この置き場所にはゴミ箱がありません');
   }
 
-  /** ゴミ箱の一覧 */
   async trashList(): Promise<SharedTrashEntry[]> {
     this.needTrash();
     return this.call(() => this.api.trashList());
   }
 
-  /** ゴミ箱へ入れる（フォルダは中身ごと） */
+  /** フォルダは中身ごと */
   async trash(path: string): Promise<SharedTrashEntry> {
     this.needTrash();
     const p = checkSharedPath(path);
@@ -230,7 +216,7 @@ export class PluginFiles {
     return this.call(() => this.api.restore(id));
   }
 
-  /** ゴミ箱から完全に消す（元に戻せない） */
+  /** 元に戻せない */
   async purge(id: string): Promise<void> {
     this.needTrash();
     if (typeof id !== 'string' || id === '') throw new PluginError('invalid_argument', 'id は空でない文字列にしてください');

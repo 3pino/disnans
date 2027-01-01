@@ -9,7 +9,7 @@ import { registeredKey, LOCAL_KEYS } from './localKeys';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FILES = readSourceFiles(SRC, { skipDirs: ['test-support'] });
-/** 直接の localStorage を読んでよいファイル（src からの相対） */
+/** src からの相対パス */
 const DIRECT_ALLOWED = new Set(['lib/desktopStorage.ts']);
 
 describe('localStorage の直接の利用は、許された場所だけ', () => {
