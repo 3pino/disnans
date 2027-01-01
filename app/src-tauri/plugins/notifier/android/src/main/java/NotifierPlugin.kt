@@ -29,10 +29,11 @@ import dev.threepino.diag.DeviceState
     Permission(strings = ["android.permission.READ_EXTERNAL_STORAGE"], alias = "storage")
   ]
 )
-class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
+class NotifierPlugin(private var activity: Activity) : Plugin(activity) {
   private val prefs = Prefs(activity)
 
   private var webView: WebView? = null
+  private val pageListeners = PageListeners(this)
 
   /** 機能が使う、このプラグインの接点（Plugin の保護された members は、ここでだけ包む） */
   private val bridge: NotifierBridge = object : NotifierBridge {
@@ -57,21 +58,47 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
   private val connection = NotifierConnection(bridge)
 
   override fun load(webView: WebView) {
-    this.webView = webView
+    instance = this
     DiagLog.init(activity)
     DiagLog.i(DiagLog.numbered("[app] started ${DeviceState.appVersion(activity)}"))
     notifications.load()
-    call.load()
     share.handle(activity.intent)
+    openPage(webView)
+  }
+
+  /**
+   * The WebView of a later activity: Tauri keeps this instance and does not call [load] again.
+   * [newIntent] is false when Android restores an activity, whose intent was handled before.
+   */
+  internal fun reopen(activity: Activity, webView: WebView, newIntent: Boolean) {
+    this.activity = activity
+    pageListeners.forget()
+    DiagLog.i(DiagLog.numbered("[app] opening a new activity"))
+    openPage(webView)
+    if (newIntent) onNewIntent(activity.intent)
+  }
+
+  private fun openPage(webView: WebView) {
+    this.webView = webView
+    call.load()
     dnd.install(webView)
   }
 
   override fun onDestroy() {
+    // Tauri reports every activity. One which ends after the next was created must leave the new page alone
+    if (!activity.isDestroyed) return
     DiagLog.i(DiagLog.numbered("[app] closing the activity (call=${CallService.running} native call=${NativeCallService.running})"))
     call.close()
     webView = null
+    pageListeners.forget()
     dnd.shutdown()
     share.shutdown()
+  }
+
+  @Command
+  override fun registerListener(invoke: Invoke) {
+    pageListeners.note(invoke)
+    super.registerListener(invoke)
   }
 
   /** アプリが起動している間に通知が開かれた、または共有された */
@@ -186,4 +213,13 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
 
   @PermissionCallback
   private fun permissionCallback(invoke: Invoke) = notifications.permissionResult(invoke)
+
+  companion object {
+    private var instance: NotifierPlugin? = null
+
+    /** MainActivity calls this for each WebView it gets. Does nothing before [load] */
+    fun attach(activity: Activity, webView: WebView, newIntent: Boolean) {
+      instance?.reopen(activity, webView, newIntent)
+    }
+  }
 }

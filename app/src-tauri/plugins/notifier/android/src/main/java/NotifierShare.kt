@@ -17,7 +17,7 @@ internal class NotifierShare(private val bridge: NotifierBridge) {
   private val shareLock = Any()
   /** 届け先（JS）がまだ受け取っていない共有。1件 = 1回の共有 */
   private val pendingShares = ArrayList<JSObject>()
-  private val shareExecutor = Executors.newSingleThreadExecutor()
+  private var shareExecutor = Executors.newSingleThreadExecutor()
 
   /**
    * 共有の intent なら、content:// のファイルをアプリのキャッシュにコピーして JS に渡す（別スレッドで）。
@@ -103,7 +103,10 @@ internal class NotifierShare(private val bridge: NotifierBridge) {
   }
 
   fun shutdown() {
+    // What is being copied is still finished
     shareExecutor.shutdown()
+    // A share can arrive for the next activity, in this same instance. The new one has no thread until it is used
+    shareExecutor = Executors.newSingleThreadExecutor()
   }
 
   companion object {

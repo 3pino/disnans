@@ -4,14 +4,24 @@ import android.app.Activity
 import android.content.Intent
 import android.webkit.WebView
 import app.tauri.PermissionState
+import app.tauri.plugin.CHANNEL_PREFIX
+import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.PluginManager
+import com.fasterxml.jackson.annotation.JsonAutoDetect
+import com.fasterxml.jackson.annotation.PropertyAccessor
+import com.fasterxml.jackson.core.JsonParser
+import com.fasterxml.jackson.databind.DeserializationContext
+import com.fasterxml.jackson.databind.JsonDeserializer
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.module.SimpleModule
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -21,6 +31,8 @@ import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
 
 /** Tauri makes a plugin once in a process: it has to keep working after the activity it was made with */
 class PageLifecycleTest {
@@ -28,6 +40,8 @@ class PageLifecycleTest {
 
   private lateinit var activity: Activity
   private lateinit var plugin: NotifierPlugin
+  /** What was sent to the listeners of the pages */
+  private val sent = LinkedBlockingQueue<String>()
 
   @Before fun load() {
     activity = activity()
@@ -75,6 +89,41 @@ class PageLifecycleTest {
     dnd.install(mock(WebView::class.java))
   }
 
+  @Test fun onlyThePageOfTheNextActivityGetsAShare() {
+    listen("share")
+    destroy()
+    open(activity())
+    listen("share")
+    plugin.onNewIntent(textShare("to the new page"))
+    assertTrue("to the new page" in sent.poll(5, TimeUnit.SECONDS)!!)
+    assertNull(sent.poll(200, TimeUnit.MILLISECONDS))
+  }
+
+  @Test fun thePageOfTheNextActivityGetsTheCallButtons() {
+    destroy()
+    assertNull(CallService.actionSink)
+    open(activity())
+    listen("call_action")
+    assertTrue(CallService.actionSink!!("mute"))
+    assertTrue("mute" in sent.poll(5, TimeUnit.SECONDS)!!)
+  }
+
+  @Test fun whatALaterActivityWasOpenedWithIsKeptForItsPage() {
+    destroy()
+    val intent = textShare("opened with")
+    val next = activity()
+    `when`(next.intent).thenReturn(intent)
+    open(next, newIntent = true)
+    assertTrue(takeShared("opened with"))
+  }
+
+  @Test fun theIntentOfARestoredActivityIsNotDeliveredAgain() {
+    destroy()
+    val next = activity()
+    open(next)
+    verify(next, never()).intent
+  }
+
   private fun activity(): Activity {
     val activity = mock(Activity::class.java)
     doAnswer { (it.arguments[0] as Runnable).run() }.`when`(activity).runOnUiThread(any())
@@ -86,6 +135,9 @@ class PageLifecycleTest {
     `when`(activity.isDestroyed).thenReturn(true)
     plugin.onDestroy()
   }
+
+  private fun open(next: Activity, newIntent: Boolean = false) =
+    plugin.reopen(next, mock(WebView::class.java), newIntent)
 
   private fun textShare(text: String): Intent {
     val intent = mock(Intent::class.java)
@@ -105,11 +157,28 @@ class PageLifecycleTest {
     return false
   }
 
-  private fun listen(event: String) =
-    plugin.registerListener(invoke("""{"event":"$event","handler":"__CHANNEL__:7"}"""))
+  private var channel = 0L
 
-  private fun invoke(args: String = "{}", respond: (String) -> Unit = {}) =
-    Invoke(0, "command", 0, 1, { _, data -> respond(data) }, args, plugin.jsonMapper())
+  /** A page listens for an event. Its channel records what is sent instead of calling into Rust */
+  private fun listen(event: String) {
+    val args = """{"event":"$event","handler":"$CHANNEL_PREFIX${++channel}"}"""
+    plugin.registerListener(invoke(args, recording))
+  }
+
+  private val recording = ObjectMapper()
+    .setVisibility(PropertyAccessor.FIELD, JsonAutoDetect.Visibility.ANY)
+    .registerModule(
+      SimpleModule().addDeserializer(
+        Channel::class.java,
+        object : JsonDeserializer<Channel>() {
+          override fun deserialize(parser: JsonParser, context: DeserializationContext) =
+            Channel(parser.valueAsString.removePrefix(CHANNEL_PREFIX).toLong(), { sent.add(it) }, ObjectMapper())
+        },
+      ),
+    )
+
+  private fun invoke(args: String = "{}", mapper: ObjectMapper = plugin.jsonMapper(), respond: (String) -> Unit = {}) =
+    Invoke(0, "command", 0, 1, { _, data -> respond(data) }, args, mapper)
 
   private fun bridge(of: Activity) = object : NotifierBridge {
     override val activity = of

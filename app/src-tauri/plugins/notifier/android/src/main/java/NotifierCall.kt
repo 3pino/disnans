@@ -15,14 +15,15 @@ import app.tauri.plugin.JSObject
 internal class NotifierCall(private val bridge: NotifierBridge) {
   private val activity get() = bridge.activity
 
-  private val nativeCall by lazy {
-    NativeCallBridge(
+  private var current: NativeCallBridge? = null
+  /** A closed bridge takes no more work, so the next activity gets a new one */
+  private val nativeCall: NativeCallBridge
+    get() = current ?: NativeCallBridge(
       activity,
       microphoneGranted = { ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
       requestMicrophone = { invoke -> bridge.requestPermission("microphone", invoke, MICROPHONE_CALLBACK) },
       deliver = { event -> if (bridge.webView != null && bridge.hasListener("call_native")) bridge.trigger("call_native", event) },
-    )
-  }
+    ).also { current = it }
 
   fun load() {
     nativeCall.load()
@@ -31,7 +32,8 @@ internal class NotifierCall(private val bridge: NotifierBridge) {
   }
 
   fun close() {
-    nativeCall.close()
+    current?.close()
+    current = null
     CallService.actionSink = null
     CallService.failedSink = null
   }
