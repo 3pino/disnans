@@ -1,11 +1,13 @@
 use std::{
     collections::BTreeMap,
+    ffi::OsString,
     fs::{self, File, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock, PoisonError},
 };
 
+use app_paths::old::{Earlier, Refused, Removed};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tempfile::NamedTempFile;
@@ -110,15 +112,16 @@ struct DraftFile {
 
 /// Shared local configuration and draft storage. All methods do synchronous filesystem I/O.
 ///
-/// The data is in the unified folder (`~/.3pino-works/disnans/`), with a copy in the old folders (see
-/// `storage/unified.rs`). Without the unified folder (the environment overrides, or a move that did not succeed)
-/// the old folders are used as before.
+/// The data is in the unified folder (`~/.3pino-works/disnans/`; see `storage/unified.rs`). Without it (the
+/// environment overrides, or a move that did not succeed) the old folders are used as before.
 pub struct LocalStore {
     /// The old folders (before the unified one)
     config_dir: PathBuf,
     data_dir: PathBuf,
     unified: Option<Unified>,
     notice: Option<String>,
+    /// The home folder (on Android the app's data folder), when opened at the default locations
+    home: Option<PathBuf>,
 }
 
 impl LocalStore {
@@ -133,7 +136,9 @@ impl LocalStore {
             match app_paths::WorksHome::resolve().and_then(|home| home.app(unified::APP_ID)) {
                 Ok(app) => {
                     hold_in_use(&app);
-                    return Self::open_once_a_run(config_dir, data_dir, app.root());
+                    let mut store = Self::open_once_a_run(config_dir, data_dir, app.root())?;
+                    store.home = home_folder();
+                    return Ok(store);
                 }
                 Err(e) => notice = Some(format!("the old folders stay in use: {e}")),
             }
@@ -204,7 +209,22 @@ impl LocalStore {
         static FAILED: Mutex<BTreeMap<PathBuf, String>> = Mutex::new(BTreeMap::new());
         // Held while trying, so that calls made at the same time do not each try
         let mut failed = FAILED.lock().unwrap_or_else(PoisonError::into_inner);
-        Self::open_remembering(config_dir, data_dir, unified_dir.to_path_buf(), &mut failed)
+        // Whether the move was recorded before this run: asked before the first open, which may move
+        static EARLIER: Mutex<BTreeMap<PathBuf, Earlier>> = Mutex::new(BTreeMap::new());
+        let earlier = app_paths::AppPaths::from_root(unified_dir.to_path_buf())
+            .ok()
+            .map(|app| {
+                let mut seen = EARLIER.lock().unwrap_or_else(PoisonError::into_inner);
+                *seen
+                    .entry(unified_dir.to_path_buf())
+                    .or_insert_with(|| unified::earlier_move(&app))
+            });
+        let mut store =
+            Self::open_remembering(config_dir, data_dir, unified_dir.to_path_buf(), &mut failed)?;
+        if let (Some(unified), Some(earlier)) = (&mut store.unified, earlier) {
+            unified.earlier = earlier;
+        }
+        Ok(store)
     }
 
     /// `failed` holds why a unified folder could not be used: it is not tried again, and a new failure is added.
@@ -223,9 +243,16 @@ impl LocalStore {
                         data_dir,
                         unified: Some(unified),
                         notice,
+                        home: None,
                     });
                 }
                 Err(e) => {
+                    // Retired old folders hold nothing: falling back to them would make a second device
+                    let retired = app_paths::AppPaths::from_root(unified_dir.clone())
+                        .is_ok_and(|app| app_paths::old::retired(&app));
+                    if retired {
+                        return Err(e);
+                    }
                     let notice = format!("the old folders stay in use: {e}");
                     failed.insert(unified_dir, notice.clone());
                     notice
@@ -243,7 +270,42 @@ impl LocalStore {
         let app = app_paths::WorksHome::from_android_files_dir(data_dir.join("files"))
             .and_then(|home| home.app(unified::APP_ID))
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e.to_string()))?;
-        Self::open_once_a_run(data_dir.join("config"), data_dir.join("data"), app.root())
+        let mut store =
+            Self::open_once_a_run(data_dir.join("config"), data_dir.join("data"), app.root())?;
+        store.home = Some(data_dir.to_path_buf());
+        Ok(store)
+    }
+
+    /// Removes what the versions before left in the old folders, after taking over what they changed there
+    /// ([`app_paths::old`] says when a file goes). Nothing while the old folders are in use. `home`: the user's home
+    /// folder, on Android the app's data folder. `window_state`: the window's file in its old place. `env`: the
+    /// process's variables.
+    pub fn remove_old(
+        &self,
+        home: &Path,
+        window_state: Option<&Path>,
+        env: &dyn Fn(&str) -> Option<OsString>,
+    ) -> Result<Removed, Refused> {
+        match &self.unified {
+            Some(unified) => unified.remove_old(home, window_state, env),
+            None => Ok(Removed::default()),
+        }
+    }
+
+    /// [`Self::remove_old`] for the start of the app, on a store opened at the default locations. Returns a line for
+    /// the log when there is something to tell.
+    pub fn remove_old_at_start(&self, window_state: Option<&Path>) -> Option<String> {
+        let home = self.home.as_deref()?;
+        match self.remove_old(home, window_state, &app_paths::old::process_env) {
+            Ok(done) if done.removed == 0 && done.failed.is_empty() => None,
+            Ok(done) => Some(format!(
+                "old files: removed {}, failed {}",
+                done.removed,
+                done.failed.len()
+            )),
+            Err(Refused::Replaced | Refused::NotMoved) => None,
+            Err(e) => Some(format!("old files not removed: {e:?}")),
+        }
     }
 
     /// Something worth telling in a log about how the store was opened (in English).
@@ -279,6 +341,7 @@ impl LocalStore {
             data_dir,
             unified: None,
             notice: None,
+            home: None,
         })
     }
 
@@ -455,15 +518,6 @@ fn read_config_file(path: &Path) -> Result<Option<ConfigFile>, StoreError> {
         ServerUrl::parse(url)?;
     }
     Ok(Some(config))
-}
-
-fn write_config_file(path: &Path, server_url: Option<String>) -> Result<(), StoreError> {
-    let bytes = serde_json::to_vec(&ConfigFile {
-        schema_version: STORAGE_SCHEMA,
-        server_url,
-    })?;
-    atomic_replace(path, &bytes)?;
-    Ok(())
 }
 
 fn check_schema(version: u32) -> Result<(), StoreError> {
@@ -670,6 +724,10 @@ fn platform_defaults() -> Result<(PathBuf, PathBuf), StoreError> {
             .ok_or_else(|| missing_home_error("XDG_DATA_HOME/HOME"))?;
         Ok((config.join("disnans"), data.join("disnans")))
     }
+}
+
+fn home_folder() -> Option<PathBuf> {
+    absolute_environment_path(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
 }
 
 fn absolute_environment_path(name: &str) -> Option<PathBuf> {

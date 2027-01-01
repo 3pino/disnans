@@ -1,15 +1,18 @@
-//! The move to `~/.3pino-works/disnans/`, and running beside older versions. Never uses platform-default directories.
+//! The move to `~/.3pino-works/disnans/`, what older versions leave and change in the old folders, and their
+//! removal. Never uses platform-default directories.
 //!
 //! An older version is `LocalStore::open_at`: it reads and writes the old folders only, as released versions do.
 
 use std::{
     collections::BTreeMap,
+    ffi::OsString,
     fs,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     time::{Duration, SystemTime},
 };
 
+use app_paths::old::{Refused, Removed};
 use disnans_client_core::{
     DraftKey, DraftPlace, LocalStore, ServerUrl, StoreError, StoredValue, Surface,
 };
@@ -167,6 +170,64 @@ impl Env {
                 .set_modified(earlier)
                 .unwrap();
         }
+    }
+
+    /// A start of the app which removes what the versions before left; the home folder is this one
+    fn remove(&self, store: &LocalStore) -> Result<Removed, Refused> {
+        self.remove_with(store, &|_| None)
+    }
+
+    fn remove_with(
+        &self,
+        store: &LocalStore,
+        env: &dyn Fn(&str) -> Option<OsString>,
+    ) -> Result<Removed, Refused> {
+        let window = self.path("app/.window-state.json");
+        store.remove_old(self.temp.path(), Some(&window), env)
+    }
+
+    /// A previous version's data, moved by an earlier start; the store of the next one
+    fn moved() -> (Self, LocalStore) {
+        let env = Self::new();
+        env.previous_version();
+        env.open();
+        let store = env.open();
+        (env, store)
+    }
+
+    /// What else the versions before leave in the old places
+    fn leave_other_files(&self) {
+        // Left by writes which were stopped
+        self.write("config/.tmpAb12Cd", "x");
+        self.write("data/drafts/.tmpEf34Gh", "x");
+        self.write("app/.window-state.json", "{}");
+        // On Windows the data folder is the one the program is installed in
+        self.write("data/disnans.exe", "program");
+    }
+
+    /// The files in the old places
+    fn old_files(&self) -> Vec<String> {
+        let mut found: Vec<String> = ["config", "data", "app"]
+            .iter()
+            .map(|folder| self.path(folder))
+            .filter(|folder| folder.is_dir())
+            .flat_map(|folder| files(&folder))
+            .map(|path| {
+                let below = path.strip_prefix(self.temp.path()).unwrap();
+                let parts: Vec<_> = below
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy())
+                    .collect();
+                parts.join("/")
+            })
+            .collect();
+        found.sort();
+        found
+    }
+
+    fn retired(&self) -> bool {
+        let app = app_paths::AppPaths::from_root(self.path(".3pino-works/disnans")).unwrap();
+        app_paths::old::retired(&app)
     }
 
     /// Content and time of every file but the locks
@@ -375,7 +436,7 @@ fn a_second_start_changes_nothing() {
 }
 
 #[test]
-fn a_fresh_install_writes_the_new_folder_and_the_copy_that_others_read() {
+fn a_fresh_install_makes_no_old_folder() {
     let env = Env::new();
     let store = env.open();
     assert_eq!(store.notice(), None);
@@ -384,32 +445,38 @@ fn a_fresh_install_writes_the_new_folder_and_the_copy_that_others_read() {
     assert_eq!(env.open().device_id(Surface::Tauri).unwrap(), tauri);
 
     store.save_draft(&key("u1"), Some("hello")).unwrap();
+    assert!(store.import_draft_if_missing(&key("u2"), "legacy").unwrap());
 
-    assert_eq!(env.old().device_id(Surface::Tauri).unwrap(), tauri);
     assert!(env.unified(&format!("drafts/{DRAFT_U1}")).is_file());
+    assert!(!env.path("config").exists() && !env.path("data").exists());
 }
 
 #[test]
-fn a_hand_edited_address_is_copied_for_older_versions_byte_for_byte() {
+fn what_is_saved_now_is_not_written_to_the_old_folders() {
     let env = Env::new();
+    env.previous_version();
     let store = env.open();
-    env.edit_settings_server(SERVER);
-    assert_eq!(store.server_setting().unwrap(), value(SERVER));
-    // What released versions and Fixplor read
-    assert_eq!(env.text("config/config.json"), old_config(SERVER));
-}
+    let before = env.old_files();
+    let bytes = |path: &str| env.text(path);
+    let old: Vec<String> = before
+        .iter()
+        .filter(|p| !p.ends_with(".lock"))
+        .map(|p| bytes(p))
+        .collect();
 
-#[test]
-fn a_draft_imported_from_the_webview_is_written_to_both() {
-    let env = Env::new();
-    // A previous version has run here (it made the folders), but saved nothing in them
-    env.old();
-    let store = env.open();
-    assert!(store.import_draft_if_missing(&key("u1"), "legacy").unwrap());
-    assert_eq!(
-        env.old().load_draft(&key("u1")).unwrap().as_deref(),
-        Some("legacy")
-    );
+    env.edit_settings_server("http://new:1");
+    store.server_url().unwrap();
+    store.save_draft(&key("u1"), Some("new text")).unwrap();
+    store.load_draft(&key("u1")).unwrap();
+    store.device_id(Surface::Cli).unwrap();
+
+    assert_eq!(env.old_files(), before);
+    let after: Vec<String> = before
+        .iter()
+        .filter(|p| !p.ends_with(".lock"))
+        .map(|p| bytes(p))
+        .collect();
+    assert_eq!(after, old);
 }
 
 #[test]
@@ -587,6 +654,14 @@ fn android_tries_a_failed_move_once_a_run_too() {
 }
 
 #[test]
+fn the_default_places_are_removed_by_the_run_after_the_one_which_moves() {
+    let env = Env::new();
+    env.previous_version_in("appdata/disnans", "localappdata/disnans");
+    env.run_with_defaults("moving", &[]);
+    env.run_with_defaults("moved", &[]);
+}
+
+#[test]
 fn an_overridden_folder_does_not_make_the_new_folder() {
     let config = ("DISNANS_CLIENT_CONFIG_DIR", "override/config");
     let data = ("DISNANS_CLIENT_DATA_DIR", "override/data");
@@ -606,12 +681,30 @@ fn default_locations_subprocess() {
     };
     let root = PathBuf::from(root);
     let store = LocalStore::open_default().unwrap();
-    assert_eq!(store.logs_dir(), None);
+    let old_config_file = root.join("appdata/disnans/config.json");
     match std::env::var("DISNANS_DEFAULTS_TEST_CASE")
         .unwrap()
         .as_str()
     {
+        // The run which moves removes nothing, however often it opens the store
+        "moving" => {
+            let store = LocalStore::open_default().unwrap();
+            assert_eq!(store.notice(), None);
+            let done = store.remove_old(&root, None, &|_| None);
+            assert_eq!(done, Err(Refused::NotMoved));
+            assert!(old_config_file.is_file());
+        }
+        // A later run with THREEPINO_WORKS_HOME, as this process has, and then without it
+        "moved" => {
+            assert_eq!(store.remove_old_at_start(None), None);
+            let done = store.remove_old(&root, None, &app_paths::old::process_env);
+            assert_eq!(done, Err(Refused::Replaced));
+            assert!(old_config_file.is_file());
+            store.remove_old(&root, None, &|_| None).unwrap();
+            assert!(!old_config_file.exists());
+        }
         "once" => {
+            assert_eq!(store.logs_dir(), None);
             assert!(store.notice().is_some());
             // What stopped the move is gone, but this run stays with the old folders
             fs::write(
@@ -636,6 +729,7 @@ fn default_locations_subprocess() {
             );
         }
         "override" => {
+            assert_eq!(store.logs_dir(), None);
             store.save_draft(&key("u1"), Some("a")).unwrap();
             store.device_id(Surface::Tauri).unwrap();
         }
@@ -721,13 +815,9 @@ fn settings_edited_by_hand_apply_and_keep_their_comments() {
         store.server_url().unwrap().as_deref(),
         Some("http://other:8100/disnans")
     );
-    // Fixplor and older versions see it
-    assert_eq!(
-        env.old().server_url().unwrap().as_deref(),
-        Some("http://other:8100/disnans")
-    );
 
     // An older version's change is written into the file
+    env.age();
     env.old_saves_server("http://third:1");
     assert_eq!(
         store.server_url().unwrap().as_deref(),
@@ -741,7 +831,6 @@ fn settings_edited_by_hand_apply_and_keep_their_comments() {
     // A removed line is a cleared address
     fs::write(env.unified("settings.jsonc"), "{}\n").unwrap();
     assert_eq!(store.server_setting().unwrap(), StoredValue::Cleared);
-    assert_eq!(env.old().server_setting().unwrap(), StoredValue::Cleared);
 }
 
 #[test]
@@ -755,25 +844,16 @@ fn what_an_older_version_changes_is_taken_over_item_by_item() {
         .save_draft(&key("u1"), Some("from the new one"))
         .unwrap();
     store.save_draft(&key("u2"), Some("also new")).unwrap();
-    let cli = store.device_id(Surface::Cli).unwrap();
     env.age();
 
-    // Downgraded: the older version sees all of it, then changes one draft only
+    // Downgraded: the older version changes one draft and makes its CLI device
     let old = env.old();
-    assert_eq!(old.server_url().unwrap().as_deref(), Some("http://new:1"));
-    assert_eq!(
-        old.device_id(Surface::Cli).unwrap(),
-        cli,
-        "no second device"
-    );
-    assert_eq!(
-        old.load_draft(&key("u2")).unwrap().as_deref(),
-        Some("also new")
-    );
     old.save_draft(&key("u1"), Some("from the old one"))
         .unwrap();
+    let cli = old.device_id(Surface::Cli).unwrap();
 
     let store = env.open();
+    assert_eq!(store.device_id(Surface::Cli).unwrap(), cli);
     assert_eq!(store.server_url().unwrap().as_deref(), Some("http://new:1"));
     assert_eq!(
         store.load_draft(&key("u1")).unwrap().as_deref(),
@@ -812,10 +892,6 @@ fn an_older_version_saving_what_it_had_does_not_undo_a_hand_edit() {
         env.open().server_url().unwrap().as_deref(),
         Some("http://hand:1")
     );
-    assert_eq!(
-        env.old().server_url().unwrap().as_deref(),
-        Some("http://hand:1")
-    );
 }
 
 #[test]
@@ -826,7 +902,6 @@ fn when_both_sides_change_the_server_the_newer_one_is_used() {
     let edit = |server: &str| env.edit_settings_server(server);
     let both = |expected: &str| {
         assert_eq!(env.open().server_url().unwrap().as_deref(), Some(expected));
-        assert_eq!(env.old().server_url().unwrap().as_deref(), Some(expected));
         assert_eq!(
             env.json(".3pino-works/disnans/settings.jsonc")["server_url"],
             expected
@@ -845,39 +920,242 @@ fn when_both_sides_change_the_server_the_newer_one_is_used() {
 }
 
 #[test]
-fn a_copy_that_cannot_be_written_keeps_the_new_value_and_is_made_later() {
+fn the_start_after_the_move_removes_the_old_files() {
     let env = Env::new();
     env.previous_version();
+    env.leave_other_files();
+    let all = env.old_files();
     let store = env.open();
+    assert_eq!(
+        env.remove(&store),
+        Err(Refused::NotMoved),
+        "not in the run which moves"
+    );
+    // The move made a lock for each draft
+    assert!(all.iter().all(|file| env.path(file).is_file()));
+
+    let store = env.open();
+    let done = env.remove(&store).unwrap();
+    // The data folder holds the program
+    assert_eq!((done.left, done.failed), (1, vec![]));
+    assert_eq!(env.old_files(), ["data/disnans.exe"]);
+    assert!(!env.path("config").exists() && !env.path("data/drafts").exists());
+    // The window-state plugin makes this one again at every end of the app
+    assert!(env.path("app").is_dir());
+    assert!(env.retired());
+
+    let store = env.open();
+    assert_eq!(store.server_url().unwrap().as_deref(), Some(SERVER));
+    assert_eq!(
+        store.load_draft(&key("u1")).unwrap().as_deref(),
+        Some("打ちかけ")
+    );
+    assert_eq!(
+        store.load_draft_state(&key("u2")).unwrap(),
+        StoredValue::Cleared
+    );
+    assert_eq!(store.device_id(Surface::Tauri).unwrap(), TAURI_ID);
+    assert_eq!(store.device_id(Surface::Tui).unwrap(), TUI_ID);
+    assert_eq!(env.remove(&store).unwrap().removed, 0);
+}
+
+#[test]
+fn what_an_older_version_changed_is_taken_over_before_the_removal() {
+    let (env, store) = Env::moved();
     env.age();
-    let config = Unwritable::new(&env.path("config/config.json"));
-    let drafts = Unwritable::new(&env.path(&format!("data/drafts/{DRAFT_U1}")));
+    env.old()
+        .save_draft(&key("u1"), Some("from the old one"))
+        .unwrap();
+    let cli = env.old().device_id(Surface::Cli).unwrap();
+    env.old_saves_server("http://old:2");
 
-    env.edit_settings_server("http://new:1");
-    store.save_draft(&key("u1"), Some("new text")).unwrap();
-    assert_eq!(store.server_url().unwrap().as_deref(), Some("http://new:1"));
-    assert_eq!(
-        store.load_draft(&key("u1")).unwrap().as_deref(),
-        Some("new text")
-    );
-    assert_eq!(env.json("config/config.json")["server_url"], SERVER);
-    assert_eq!(
-        env.json(&format!("data/drafts/{DRAFT_U1}"))["body"],
-        "打ちかけ"
-    );
-
-    drop((config, drafts));
+    env.remove(&store).unwrap();
+    assert_eq!(env.old_files(), Vec::<String>::new());
     let store = env.open();
-    assert_eq!(store.server_url().unwrap().as_deref(), Some("http://new:1"));
+    assert_eq!(store.server_url().unwrap().as_deref(), Some("http://old:2"));
     assert_eq!(
         store.load_draft(&key("u1")).unwrap().as_deref(),
-        Some("new text")
+        Some("from the old one")
     );
-    assert_eq!(env.json("config/config.json")["server_url"], "http://new:1");
+    assert_eq!(store.device_id(Surface::Cli).unwrap(), cli);
+}
+
+#[test]
+fn nothing_is_taken_over_once_the_removal_has_begun() {
+    let (env, store) = Env::moved();
+    env.remove(&store).unwrap();
+    // An older version which runs again finds nothing and starts anew
+    let old = env.old();
+    old.save_draft(&key("u1"), Some("written later")).unwrap();
+    old.device_id(Surface::Tui).unwrap();
+    old.device_id(Surface::Cli).unwrap();
+    env.old_saves_server("http://old:9");
+    env.write("app/.window-state.json", r#"{"main":{"width":700}}"#);
+
+    let store = env.open();
+    assert_eq!(store.server_url().unwrap().as_deref(), Some(SERVER));
     assert_eq!(
-        env.json(&format!("data/drafts/{DRAFT_U1}"))["body"],
-        "new text"
+        store.load_draft(&key("u1")).unwrap().as_deref(),
+        Some("打ちかけ")
     );
+    assert_eq!(store.existing_device_id(Surface::Cli).unwrap(), None);
+    assert_eq!(store.device_id(Surface::Tui).unwrap(), TUI_ID);
+    store
+        .window_state_path(&env.path("app/.window-state.json"))
+        .unwrap();
+    assert!(!env.unified("local/window-state.json").exists());
+
+    // And they go again
+    env.remove(&store).unwrap();
+    assert_eq!(env.old_files(), Vec::<String>::new());
+}
+
+#[test]
+fn nothing_goes_while_a_variable_replaces_a_folder() {
+    for set in [
+        "THREEPINO_WORKS_HOME",
+        "DISNANS_CLIENT_CONFIG_DIR",
+        "DISNANS_CLIENT_DATA_DIR",
+    ] {
+        let (env, store) = Env::moved();
+        let before = env.old_files();
+        let done = env.remove_with(&store, &|name| (name == set).then(|| "elsewhere".into()));
+        assert_eq!(done, Err(Refused::Replaced), "{set}");
+        assert_eq!(env.old_files(), before, "{set}");
+        assert!(!env.retired());
+    }
+}
+
+#[test]
+fn nothing_goes_outside_the_home_folder() {
+    let (env, store) = Env::moved();
+    let before = env.old_files();
+    // A run with only HOME changed
+    let other = env.path("other-home");
+    fs::create_dir(&other).unwrap();
+    let done = store.remove_old(&other, None, &|_| None);
+    assert_eq!(done, Err(Refused::OutsideHome));
+    assert_eq!(env.old_files(), before);
+    assert!(!env.retired());
+}
+
+#[test]
+fn nothing_goes_while_the_old_folders_are_in_use() {
+    let env = Env::new();
+    env.previous_version();
+    env.write("config/devices.json", "{broken");
+    env.open();
+    let store = env.open();
+    assert!(store.notice().is_some());
+    let before = env.old_files();
+    assert_eq!(env.remove(&store), Ok(Removed::default()));
+    assert_eq!(env.old_files(), before);
+}
+
+#[test]
+fn an_old_file_stays_while_ours_cannot_stand_in_for_it() {
+    let (env, store) = Env::moved();
+    fs::write(env.unified("settings.jsonc"), "{ broken").unwrap();
+    fs::write(env.unified("local/device.json"), "{broken").unwrap();
+    fs::write(env.unified(&format!("drafts/{DRAFT_U1}")), "{broken").unwrap();
+    // One which was never readable
+    env.write(&format!("data/drafts/{DRAFT_U2}"), "{broken");
+
+    env.remove(&store).unwrap();
+    assert_eq!(
+        env.old_files(),
+        [
+            "config/config.json".to_owned(),
+            "config/devices.json".to_owned(),
+            format!("data/drafts/{DRAFT_U2}"),
+            format!("data/drafts/{DRAFT_U1}"),
+        ]
+    );
+}
+
+#[test]
+fn nothing_goes_while_an_old_file_cannot_be_read() {
+    let (env, store) = Env::moved();
+    let before = env.old_files();
+    let draft = env.path(&format!("data/drafts/{DRAFT_U1}"));
+    #[cfg(unix)]
+    let readable = |on: bool| {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = if on { 0o600 } else { 0o000 };
+        fs::set_permissions(&draft, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    #[cfg(unix)]
+    readable(false);
+    #[cfg(windows)]
+    let open = {
+        use std::os::windows::fs::OpenOptionsExt;
+        fs::File::options()
+            .read(true)
+            .share_mode(0)
+            .open(&draft)
+            .unwrap()
+    };
+
+    assert_eq!(env.remove(&store), Ok(Removed::default()));
+    assert_eq!(env.old_files(), before);
+    assert!(!env.retired());
+
+    #[cfg(unix)]
+    readable(true);
+    #[cfg(windows)]
+    drop(open);
+    env.remove(&store).unwrap();
+    assert_eq!(env.old_files(), Vec::<String>::new());
+}
+
+#[test]
+fn nothing_goes_from_an_old_folder_which_is_a_link() {
+    let (env, store) = Env::moved();
+    // Kept with the user's dotfiles
+    fs::rename(env.path("config"), env.path("dotfiles")).unwrap();
+    link_dir(&env.path("dotfiles"), &env.path("config"));
+
+    env.remove(&store).unwrap();
+    for name in ["config.json", "devices.json", "config.lock", "devices.lock"] {
+        assert!(env.path("dotfiles").join(name).is_file(), "{name}");
+    }
+    // The data folder is no link
+    assert!(!env.path("data").exists());
+}
+
+#[test]
+fn what_cannot_be_removed_goes_at_a_later_start() {
+    let (env, store) = Env::moved();
+    let draft = env.path(&format!("data/drafts/{DRAFT_U1}"));
+    let held = Unwritable::new(&draft);
+    let done = env.remove(&store).unwrap();
+    assert!(!done.failed.is_empty(), "{done:?}");
+    assert!(draft.is_file());
+    assert!(!env.path("config").exists());
+
+    drop(held);
+    let done = env.remove(&env.open()).unwrap();
+    assert!(done.failed.is_empty(), "{done:?}");
+    assert_eq!(env.old_files(), Vec::<String>::new());
+}
+
+/// A new install has no `settings.jsonc`. Retired old folders hold nothing (using them would make a second device),
+/// so the unified folder is used also while its record cannot be read
+#[test]
+fn a_broken_record_after_the_removal_keeps_the_unified_folder() {
+    let (env, store) = Env::moved();
+    env.remove(&store).unwrap();
+    fs::remove_file(env.unified("settings.jsonc")).unwrap();
+    fs::write(env.unified("local/migration-state.json"), "{broken").unwrap();
+    let store = env.try_open().unwrap();
+    assert!(store.notice().is_some());
+    assert_eq!(
+        store.load_draft(&key("u1")).unwrap().as_deref(),
+        Some("打ちかけ")
+    );
+    assert_eq!(store.device_id(Surface::Tauri).unwrap(), TAURI_ID);
+    store.save_draft(&key("u1"), Some("next")).unwrap();
+    assert!(!env.path("config").exists());
 }
 
 #[test]
@@ -886,10 +1164,10 @@ fn a_draft_cleared_on_one_side_is_not_brought_back_by_the_other() {
     env.previous_version();
     let store = env.open();
 
-    // Sent from the new version: the older one must not keep the text
+    // Sent from the new version: the older text is not brought back
     store.save_draft(&key("u1"), None).unwrap();
     assert_eq!(
-        env.old().load_draft_state(&key("u1")).unwrap(),
+        store.load_draft_state(&key("u1")).unwrap(),
         StoredValue::Cleared
     );
 

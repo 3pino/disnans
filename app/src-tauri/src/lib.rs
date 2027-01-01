@@ -285,6 +285,17 @@ macro_rules! desktop_handler {
     };
 }
 
+#[cfg(any(windows, target_os = "linux", target_os = "android"))]
+fn remove_old_files_at_start(app: &tauri::AppHandle) {
+    use tauri_plugin_diag::DiagExt;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Some(line) = client_storage::remove_old_files(&app.config().identifier) {
+            app.diag().info("data", &line);
+        }
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "android")]
@@ -390,6 +401,7 @@ pub fn run() {
                 diag::remove_old_logs_at_start(app.handle());
                 // 共有の設定と下書きは、アプリのデータの中に置く（Android には HOME が無い）
                 client_storage::use_app_data_root(app.path().app_data_dir()?);
+                remove_old_files_at_start(app.handle());
                 Ok(())
             })
             .plugin(tauri_plugin_apk_updater::init())
@@ -456,6 +468,9 @@ pub fn run() {
             enable_webrtc(app);
             #[cfg(any(windows, target_os = "linux"))]
             diag::remove_old_logs_at_start(app.handle());
+            // Here, after the single-instance plugin: a second start must not get this far
+            #[cfg(any(windows, target_os = "linux"))]
+            remove_old_files_at_start(app.handle());
             dev_cli::init(app.handle());
             use tauri_plugin_update_restart::UpdateRestartExt;
             let restored = app.update_restart().restored();
