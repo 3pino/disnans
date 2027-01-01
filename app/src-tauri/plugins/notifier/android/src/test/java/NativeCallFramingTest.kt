@@ -5,7 +5,7 @@ package dev.disnans.notifier
  */
 object NativeCallFramingTest {
   fun run() {
-    // 1. 短い読みを足しても、フレームは順番どおりに欠けずに出る（捨てない）
+    // 短い読みを足しても、フレームは順番どおりに欠けずに出る（捨てない）
     run {
       val source = ShortArray(3600) { (it % 30000 - 15000).toShort() }
       val acc = NativeFrameAccumulator(800)
@@ -21,7 +21,7 @@ object NativeCallFramingTest {
       Check.that(got.indices.all { got[it] == source[it] }) { "order preserved" }
     }
 
-    // 2. 読んだ数より後ろの値は使わない（配列の端を越えない）
+    // 読んだ数より後ろの値は使わない（配列の端を越えない）
     run {
       val acc = NativeFrameAccumulator(4)
       val frames = acc.feed(shortArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9), 6)
@@ -30,7 +30,7 @@ object NativeCallFramingTest {
       Check.eq(0, acc.feed(shortArrayOf(), 0).size, "empty read gives nothing")
     }
 
-    // 3. 書き込みが部分的・0 でも、塊は最後まで書かれ、待ちは空回りしない
+    // 書き込みが部分的・0 でも、塊は最後まで書かれ、待ちは空回りしない
     run {
       val block = ShortArray(800) { it.toShort() }
       val written = ArrayList<Short>()
@@ -56,7 +56,7 @@ object NativeCallFramingTest {
       Check.that(sleeps.size == calls / 3 && sleeps.all { it == NativePump.IDLE_WAIT_MS }) { "waits only on zero writes" }
     }
 
-    // 4. 止められたら、残りは書かずに戻る（古い音を流し続けない）
+    // 止められたら、残りは書かずに戻る（古い音を流し続けない）
     run {
       val block = ShortArray(800)
       var running = true
@@ -71,13 +71,13 @@ object NativeCallFramingTest {
       Check.that(calls <= 2) { "no writes after stop" }
     }
 
-    // 5. 負の値は失敗（その理由の値を返す）
+    // 負の値は失敗（その理由の値を返す）
     run {
       val result = NativePump.writeAll(ShortArray(10), write = { _, _, _ -> -3 }, running = { true }, sleepMs = {})
       Check.eq(PumpResult.Failed(-3), result, "negative write fails")
     }
 
-    // 6. 16 ビットの値とリトルエンディアンのバイトは往復で同じ
+    // 16 ビットの値とリトルエンディアンのバイトは往復で同じ
     run {
       val values = shortArrayOf(-32768, -1, 0, 1, 255, 256, 32767)
       Check.that(NativePcm.leToShorts(NativePcm.shortsToLe(values)).contentEquals(values)) { "LE round trip" }

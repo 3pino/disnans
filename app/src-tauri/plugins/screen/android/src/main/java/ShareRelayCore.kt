@@ -5,14 +5,14 @@ import kotlin.math.min
 
 /*
  * 画面の中継（ネイティブ）の純粋な部分。Android の型も、通話の実物も使わない。
- * 数値と形は SDK の契約と、受け手（examples/screenshare/main.js の FrameAssembler / parseChunk）に合わせる。
+ * 数値と形は、受け手（JS の lib/call/screen/protocol.ts の FrameAssembler / parseChunk）に合わせる。
  * 1 本のスレッド（中継の実行）から呼ぶ前提。時刻は呼び出し側が渡す（テストで進める）。
  */
 
 object RelayLimits {
   /** 1 かけらの上限（base64 の文字数）。音声の送信の余裕を残すため小さめ */
   const val CHUNK_CHARS = 8 * 1024
-  /** 受け手が受け取るかけらの数の上限（main.js MAX_CHUNKS） */
+  /** 受け手が受け取るかけらの数の上限（protocol.ts の MAX_CHUNKS） */
   const val MAX_CHUNKS = 64
   /** 1 フレームの上限（base64 の文字数）。これを超えたら捨てて、画質を下げるよう頼む */
   const val MAX_FRAME_CHARS = CHUNK_CHARS * MAX_CHUNKS
@@ -35,11 +35,11 @@ object RelayLimits {
   const val EXPIRY_MS = 2000L
   /** 画質を下げるよう頼むのは、この間隔より速くはしない */
   const val OVERSIZE_GAP_MS = 2000L
-  /** main.js の SERVER_BUDGET_KBPS と同じ */
+  /** constants.ts の SERVER_BUDGET_KBPS と同じ */
   const val BUDGET_KBPS = 2400.0
-  /** main.js の MAX_DELAY_MS と同じ */
+  /** pacing.ts の MAX_DELAY_MS と同じ */
   const val MAX_DELAY_MS = 5000L
-  /** main.js の MIN_QUALITY / MIN_SCALE と同じ */
+  /** pacing.ts の MIN_QUALITY / MIN_SCALE と同じ */
   const val MIN_QUALITY = 0.35
   const val MIN_SCALE = 0.4
   const val NAME_MAX_CHARS = 64
@@ -197,7 +197,7 @@ object RelayPolicy {
     }
   }
 
-  /** ネイティブ中継は JS を動かし続けない。従来の取得か小窓だけが再開を必要とする。 */
+  /** JS が動き続ける必要があるのは、小窓か、中継でない取得（JS が画像を受け取る）のときだけ */
   fun keepWebViewActive(inPip: Boolean, capturing: Boolean, nativeRelay: Boolean): Boolean =
     inPip || (capturing && !nativeRelay)
 
@@ -208,7 +208,7 @@ object RelayPolicy {
   fun deliverPreview(relayOn: Boolean, previewVisible: Boolean): Boolean = !relayOn || previewVisible
 }
 
-/** 間隔と画質の計算（main.js の nextInterval / tuneQuality と同じ式） */
+/** 間隔と画質の計算（pacing.ts の nextInterval / tuneQuality と同じ式） */
 object RelayPacing {
   fun intervalMs(fps: Int, chunks: Int, b64Chars: Int): Long {
     val byFps = 1000.0 / max(fps, 1)

@@ -105,8 +105,6 @@ class RelayInboxTest {
     assertTrue("wakes stay far below offers (bounded)", wakes.get() < threads * perThread / 10)
   }
 
-  // ---- 入り口から中継まで（本番の RelayInbox と ShareRelay を、偽の窓口で動かす） ----
-
   private class Port : RelayPort {
     val binding = RelayBinding("s", 1L, joined = true, listed = true, wanted = true)
     val sent = ArrayList<Pair<String, String>>()
@@ -172,8 +170,6 @@ class RelayInboxTest {
     relay.step(10L)
     assertTrue(port.sent.count { it.first == "screen.state" } > before)
   }
-
-  // ---- 始める門（時間切れのあとに、遅れて始まらない） ----
 
   @Test fun abandonedGateNeverRunsTheStart() {
     val gate = ActivationGate()

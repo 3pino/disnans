@@ -7,8 +7,8 @@
 
     <application>
         <!--
-          ピクチャーインピクチャー（小窓）に入れるようにする。MainActivity は tauri android init の生成物（gen/）なので触らず、
-          マニフェストの統合で同じ名前の activity に属性を足す（notifier プラグインの共有の intent-filter と同じやり方）。
+          ピクチャーインピクチャー（小窓）に入れるようにする。生成物（gen/）の AndroidManifest は触らず、
+          マニフェストの統合で同じ名前の activity に属性を足す。
         -->
         <activity
             android:name="dev.disnans.app.MainActivity"

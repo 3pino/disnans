@@ -97,10 +97,8 @@ interface RuntimeLog {
   fun warn(message: String)
 }
 
-/** 通知のボタン */
 enum class NotificationAction { MUTE, DEAFEN, HANGUP }
 
-/** 通知（古いものも含む）の判定の結果 */
 data class NotificationDecision(
   /** 今の通話（または保存された通話）に効いたか */
   val accepted: Boolean,
@@ -460,8 +458,6 @@ class NativeCallRuntime(
     merged.toSortedMap()
   }
 
-  // ---- 実行の土台 ----
-
   private fun <T> call(block: () -> T): T {
     return try {
       onControl(block)
@@ -616,8 +612,6 @@ class NativeCallRuntime(
       is Fx.Report -> log.warn("報告: ${f.code}")
     }
   }
-
-  // ---- 保存 ----
 
   /**
    * 保存された通話を消す（数回試す）。書けたら true。書けなかったら、保存は確認できない（savedUnconfirmed）。
@@ -947,8 +941,6 @@ class NativeCallRuntime(
     routeHeld = false
     onIo { route.end() }
   }
-
-  // ---- 時計・画面 ----
 
   private fun timer(f: Fx.Timer) {
     val s = sessionNow ?: return

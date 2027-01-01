@@ -139,7 +139,7 @@ sealed interface NativeCallEvent {
   data class Relay(val relay: NativeCallRelay) : NativeCallEvent
 }
 
-/** Limits shared by the protocol and the transport (see contract "Audio / protocol parity"). */
+/** Limits shared by the protocol and the transport. */
 object NativeCallLimits {
   /** Authoritative ranges: crates/client-core/src/view/settings.rs (MIC_VOLUME_MAX, OUT_VOLUME_MAX, LIMIT_DB_*). Minimum volume is 0. */
   const val MIC_VOLUME_MAX: Double = 2.0

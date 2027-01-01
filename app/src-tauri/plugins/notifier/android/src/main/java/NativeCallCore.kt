@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode
 /**
  * ネイティブの通話の状態機械（Android に依存しない）。
  * 入力（呼び出し・サービス・通信・時計）から、次の状態と「やること」（Fx）を決める。
- * 実行はアダプタ（NativeCallService）が行う。すべての入力は 1 本の制御のスレッドから呼ぶこと。
+ * 実行は呼び出し側が順番どおりに行う。すべての入力は 1 本の制御のスレッドから呼ぶこと。
  *
  * 規則（development/design/android-call.md）:
  * - 通話への参加は、サーバーの一覧に自分が載り、音声が始まってから `wanted` を保存する。失敗した初回は再試行しない。
@@ -82,7 +82,6 @@ enum class TimerKey { CONNECT, LISTED, ALIVE, RETRY }
 /** 命令の結果（同期の呼び出しに返す）。ok が false なら code で理由を言う */
 data class Outcome(val ok: Boolean, val code: String? = null)
 
-/** 1 回の入力の結果 */
 class Step(val outcome: Outcome, val fx: List<Fx>)
 
 /** 通信・サービス・時計からの入力。session は、その入力が属する通話（古いものは無視する） */
@@ -263,8 +262,6 @@ class NativeCallCore(private val newPeer: () -> String, initialGeneration: Long 
     }
     return Step(outcome, fx)
   }
-
-  // ---- 開始 ----
 
   private fun prepare(r: NativeCallStartArgs): Outcome {
     if (phase != CallPhase.IDLE) return Outcome(false, "busy")
@@ -462,9 +459,6 @@ class NativeCallCore(private val newPeer: () -> String, initialGeneration: Long 
     if (wanted) enterRecovery("audio_$reason") else fail("audio_$reason")
   }
 
-
-  // ---- 切れたとき・再接続 ----
-
   private fun socketLost(s: String, reason: String) {
     if (!isCurrent(s) || phase == CallPhase.IDLE || phase == CallPhase.STOPPING || phase == CallPhase.PREPARING || phase == CallPhase.STARTING) return
     // 認証の拒否（401・403）と、設定の誤り（URL・ID）は、待っても直らないので再試行しない
@@ -531,8 +525,6 @@ class NativeCallCore(private val newPeer: () -> String, initialGeneration: Long 
       TimerKey.RETRY -> if (phase == CallPhase.RECOVERING && wanted) connect()
     }
   }
-
-  // ---- 操作（ミュート・音量・キック・送信） ----
 
   private fun control(s: String, p: NativeCallControlPatch): Outcome {
     if (!isCurrent(s) || phase == CallPhase.IDLE || phase == CallPhase.STOPPING) return Outcome(false, "no_session")
@@ -639,8 +631,6 @@ class NativeCallCore(private val newPeer: () -> String, initialGeneration: Long 
     return Outcome(true)
   }
 
-  // ---- 受け取り・音量 ----
-
   private fun callEvent(s: String, peerId: String, from: String, name: String, payload: JsonNode) {
     if (!isCurrent(s) || phase != CallPhase.JOINED) return
     fx.add(Fx.Relay(peerId, from, name, payload, nextSeq()))
@@ -671,8 +661,6 @@ class NativeCallCore(private val newPeer: () -> String, initialGeneration: Long 
       changed = true
     }
   }
-
-  // ---- 停止・失敗 ----
 
   private fun isCurrent(s: String): Boolean = session != null && s == session
 

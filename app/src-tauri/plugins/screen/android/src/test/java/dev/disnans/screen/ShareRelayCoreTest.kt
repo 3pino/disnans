@@ -132,8 +132,6 @@ class ShareRelayCoreTest {
     }
   }
 
-  // ---- 始め方・止め方 ----
-
   @Test fun startRequiresAnActiveCall() {
     val relay = ShareRelay(names(), 5, FakePort())
     assertFalse(relay.start(active().copy(joined = false), 0, emptySet()))
@@ -227,8 +225,6 @@ class ShareRelayCoreTest {
     assertTrue(lastBefore.isNotEmpty() && resent.payload.contains("\"d\":\""))
     assertTrue(relay.counters.get(RelayCount.STATE_SENT) > 0)
   }
-
-  // ---- 送る中身 ----
 
   @Test fun everyChunkStaysWithinTheLimitsAndFrameIdsIncrease() {
     val port = FakePort()
@@ -376,8 +372,6 @@ class ShareRelayCoreTest {
     assertEquals(sentFirst, port.frames().size)
   }
 
-  // ---- 長い時間・問い合わせ・人の出入り ----
-
   @Test fun sixMinutesOfFrozenUiKeepsHeartbeatAndFramesFlowing() {
     val port = FakePort()
     val relay = ShareRelay(names(), 5, port)
@@ -448,8 +442,6 @@ class ShareRelayCoreTest {
     assertEquals(first.payload.substringAfter("\"d\":"), again.payload.substringAfter("\"d\":"))
     assertTrue(ObjectMapper().readTree(again.payload).get("f").asLong() > ObjectMapper().readTree(first.payload).get("f").asLong())
   }
-
-  // ---- 見ている人に合わせた送り（screen.watch） ----
 
   /** 相手 a が 3 秒ごとに合図を送りながら、時計を進める */
   private fun runWatching(relay: ShareRelay, port: FakePort, on: Boolean, fromMs: Long, toMs: Long, onTick: (Long) -> Unit = {}) {
@@ -617,7 +609,7 @@ class ShareRelayCoreTest {
   }
 
   @Test fun stateLimitCountsTheWholeJsonIncludingBraces() {
-    // SDK と同じく追加項目 {"k":"..."} 全体を数える（固定の on はこの上限に含めない）。
+    // JS の側と同じく追加項目 {"k":"..."} 全体を数える（固定の on はこの上限に含めない）。
     val exact = RelayConfig.parse(FRAME, STATE, null, mapOf("k" to "a".repeat(248)))
     assertTrue(exact is RelayParse.Ok)
     val extra = ObjectMapper().readTree((exact as RelayParse.Ok).config.onStateJson).deepCopy<com.fasterxml.jackson.databind.node.ObjectNode>()
@@ -631,8 +623,6 @@ class ShareRelayCoreTest {
     assertTrue(RelayConfig.parse(FRAME, STATE, null, mapOf("" to "x")) is RelayParse.Ok)
     assertTrue(RelayConfig.parse(FRAME, STATE, null, mapOf("k".repeat(120) to 1)) is RelayParse.Ok)
   }
-
-  // ---- 判断・間隔・画質（純粋な表） ----
 
   @Test fun nativeRelayDoesNotKeepTheWebViewAwake() {
     assertFalse(RelayPolicy.keepWebViewActive(false, true, true))
@@ -684,8 +674,6 @@ class ShareRelayCoreTest {
     assertEquals(RelayLimits.MIN_SCALE, s, 1e-9)
     assertNull(RelayPacing.lowerQuality(RelayLimits.MIN_QUALITY, RelayLimits.MIN_SCALE))
   }
-
-  // ---- 動画（screen.video） ----
 
   private val json = ObjectMapper()
 
@@ -880,8 +868,6 @@ class ShareRelayCoreTest {
     assertFalse(line.contains("screen.frame"))
   }
 
-  // ---- 要求の検査（画面を取得する前に決める） ----
-
   @Test fun configAcceptsTheDocumentedShape() {
     val r = RelayConfig.parse(FRAME, STATE, QUERY, mapOf("source" to "screen", "n" to 2, "f" to 1.5, "b" to true))
     assertTrue(r is RelayParse.Ok)
@@ -926,9 +912,6 @@ class ShareRelayCoreTest {
     assertEquals("{\"on\":true,\"q\":\"a\\\"b\\\\c\\n\"}", json)
     assertNotNull(ObjectMapper().readTree(json))
   }
-
-
-  // ---- callRelay の厳しい検査（型・未知の項目・null・配列） ----
 
   private fun fromRawCode(present: Boolean, value: Any?): String? =
     (RelayConfig.fromRaw(present, value) as? RelayParse.Err)?.code

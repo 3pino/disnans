@@ -147,7 +147,7 @@ object NativeCallTwoPeerTest {
   fun run() {
     val frame = ByteArray(1600) { (it % 7).toByte() }
 
-    // 1. 二人が参加する。どちらも参加中になり、互いの音が届く（相手の peer で再生される）
+    // 二人が参加する。どちらも参加中になり、互いの音が届く（相手の peer で再生される）
     run {
       val h = Harness()
       val a = h.add("a", "ua", "pa")
@@ -164,7 +164,7 @@ object NativeCallTwoPeerTest {
       Check.that(a.played.isEmpty()) { "a does not play its own voice" }
     }
 
-    // 2. 相手がミュートすると、こちらはその相手の音を受けない（状態が届いてから）
+    // 相手がミュートすると、こちらはその相手の音を受けない（状態が届いてから）
     run {
       val h = Harness()
       val a = h.add("a", "ua", "pa")
@@ -183,7 +183,7 @@ object NativeCallTwoPeerTest {
       Check.eq(listOf("pa"), b.played, "unmuted sender plays again")
     }
 
-    // 3. キック: 外された側は止まり、wanted を消す。残る側の一覧からも消える
+    // キック: 外された側は止まり、wanted を消す。残る側の一覧からも消える
     run {
       val h = Harness()
       val a = h.add("a", "ua", "pa")
@@ -197,7 +197,7 @@ object NativeCallTwoPeerTest {
       Check.eq(listOf("pb"), b.core.snapshot().members.map { it.peer }, "kicker sees the other gone")
     }
 
-    // 4. 接続が切れて戻る: 同じ peer で入り直す（一覧に戻り、音が戻る）
+    // 接続が切れて戻る: 同じ peer で入り直す（一覧に戻り、音が戻る）
     run {
       val h = Harness()
       val a = h.add("a", "ua", "pa")
@@ -217,7 +217,7 @@ object NativeCallTwoPeerTest {
       Check.eq(listOf("pa"), b.played, "audio returns after reconnect")
     }
 
-    // 5. peer_in_use: 別の人が同じ peer を使うと、参加者は peer を作り直して入り直す（一度だけ）
+    // peer_in_use: 別の人が同じ peer を使うと、参加者は peer を作り直して入り直す（一度だけ）
     run {
       val h = Harness()
       val a = h.add("a", "ua", "pa")
@@ -228,7 +228,7 @@ object NativeCallTwoPeerTest {
       Check.eq("pc2", c.core.snapshot().peer, "regenerated peer")
     }
 
-    // 6. 再起動（保存された wanted から）: 同じ peer で戻り、音も戻る
+    // 再起動（保存された wanted から）: 同じ peer で戻り、音も戻る
     run {
       val h = Harness()
       val a = h.add("a", "ua", "pa")
@@ -250,7 +250,7 @@ object NativeCallTwoPeerTest {
       Check.eq("pb", b2.core.snapshot().peer, "restart reuses saved peer")
     }
 
-    // 7. 保存が無ければ、再起動は何も始めない（強制終了のあと）
+    // 保存が無ければ、再起動は何も始めない（強制終了のあと）
     run {
       val core = NativeCallCore(newPeer = { "x" })
       val step = core.handle(Input.Adopt(null, permissionOk = true))

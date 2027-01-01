@@ -11,8 +11,6 @@ class NotifyPolicyTest {
   private val b = NotifyPolicy.accountKey("http://srv:8080", "user-b")
   private val other = NotifyPolicy.accountKey("http://other:8080", "user-a")
 
-  // ---- 既読の位置（ULID の文字列の大小） ----
-
   @Test
   fun read_when_at_or_before_marker_and_unread_without_marker() {
     assertTrue(NotifyPolicy.isRead("01H0000000", "01H0000000"))
@@ -30,8 +28,6 @@ class NotifyPolicyTest {
     assertNull(NotifyPolicy.maxMarker(null, null))
   }
 
-  // ---- 表示するか ----
-
   @Test
   fun hide_read_and_shown_messages_show_unread_unshown() {
     assertFalse(NotifyPolicy.shouldShow("01", "02", emptyList()))
@@ -44,8 +40,6 @@ class NotifyPolicyTest {
   fun sample_without_message_id_is_always_shown() {
     assertTrue(NotifyPolicy.shouldShow(null, "99", emptyList()))
   }
-
-  // ---- タグ（アカウントとメッセージ ID を持つ） ----
 
   @Test
   fun tag_round_trips_account_and_message_id() {
@@ -60,8 +54,6 @@ class NotifyPolicyTest {
     assertNull(NotifyPolicy.parseTag("msg:01H0000001"))
     assertNull(NotifyPolicy.parseTag(""))
   }
-
-  // ---- 取り下げ（既読の位置まで・同じアカウントだけ） ----
 
   @Test
   fun cancel_only_same_account_at_or_before_marker() {
@@ -89,8 +81,6 @@ class NotifyPolicyTest {
     val active = listOf(NotifyPolicy.ActiveNote(NotifyPolicy.messageTag(NotifyPolicy.UNKNOWN_ACCOUNT, "01"), 1))
     assertTrue(NotifyPolicy.cancelTargets(active, a, "09").isEmpty())
   }
-
-  // ---- 既読の位置の保存（1 行 = アカウント・区切り・ID） ----
 
   @Test
   fun markers_round_trip_and_keep_only_the_newest_accounts() {

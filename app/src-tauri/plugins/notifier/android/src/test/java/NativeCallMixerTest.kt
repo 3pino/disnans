@@ -1,7 +1,6 @@
 package dev.disnans.notifier
 
 /**
- * 再生の並べ方・ゲイン・上限・無音の判定の試験（Android に依存しない）。
  * 期待値は pure.ts の式から計算した数（例: lead 0.12s は 1920 サンプル）。
  */
 object NativeCallMixerTest {
@@ -9,7 +8,7 @@ object NativeCallMixerTest {
   private fun block(m: NativeMixer): ShortArray = ShortArray(NativePcm.FRAME).also { m.mixBlock(it) }
 
   fun run() {
-    // 1. 最初の塊は lead（0.12s = 1920 サンプル）の位置に置かれる。前の塊は無音
+    // 最初の塊は lead（0.12s = 1920 サンプル）の位置に置かれる。前の塊は無音
     run {
       val m = NativeMixer()
       m.addPeer("a")
@@ -22,13 +21,13 @@ object NativeCallMixerTest {
       Check.that(b2[320].toInt() != 0) { "audio should start at sample 1920" }
     }
 
-    // 2. 知らない相手は受けない
+    // 知らない相手は受けない
     run {
       val m = NativeMixer()
       Check.eq(NativeMixer.Accept.UNKNOWN_PEER, m.accept("nobody", frame(0.1)), "unknown peer")
     }
 
-    // 3. 先に溜まりすぎたら捨てる（maxLead 0.6s。11 個目から）
+    // 先に溜まりすぎたら捨てる（maxLead 0.6s。11 個目から）
     run {
       val m = NativeMixer()
       m.addPeer("a")
@@ -37,7 +36,7 @@ object NativeCallMixerTest {
       Check.eq(NativeMixer.Accept.LATE, results[10], "11th frame is late")
     }
 
-    // 4. 二人の音を足す（ゲインつき）。ゲイン 0 は無音
+    // 二人の音を足す（ゲインつき）。ゲイン 0 は無音
     run {
       val m = NativeMixer()
       m.addPeer("a")
@@ -53,7 +52,7 @@ object NativeCallMixerTest {
       Check.eq(expected, mix[400].toInt(), "gain 0 silences b")
     }
 
-    // 5. 上限: 足した音は上限を超えない（-6dB ≒ 0.501）
+    // 上限: 足した音は上限を超えない（-6dB ≒ 0.501）
     run {
       val m = NativeMixer()
       m.addPeer("a")
@@ -68,7 +67,7 @@ object NativeCallMixerTest {
       Check.that(maxAbs <= Math.round(ceiling * 32767).toInt() + 2) { "sum above ceiling: $maxAbs" }
     }
 
-    // 6. 上限をオフにすると、足し合わせた音はそのまま（32767 で止まる）
+    // 上限をオフにすると、足し合わせた音はそのまま（32767 で止まる）
     run {
       val m = NativeMixer()
       m.addPeer("a")
@@ -81,7 +80,7 @@ object NativeCallMixerTest {
       Check.that(mix.maxOf { it.toInt() } >= 32000) { "without limit the sum passes through" }
     }
 
-    // 7. 途切れたあとの再開は、また lead を置く（空になったら、ためてから鳴らす）
+    // 途切れたあとの再開は、また lead を置く（空になったら、ためてから鳴らす）
     run {
       val m = NativeMixer()
       m.addPeer("a")
@@ -92,7 +91,7 @@ object NativeCallMixerTest {
       Check.that(silent.all { it.toInt() == 0 }) { "after underrun the new block waits for lead" }
     }
 
-    // 8. 相手を外すと、その音は消え、もう受けない
+    // 相手を外すと、その音は消え、もう受けない
     run {
       val m = NativeMixer()
       m.addPeer("a")
@@ -102,7 +101,7 @@ object NativeCallMixerTest {
       Check.eq(NativeMixer.Accept.UNKNOWN_PEER, m.accept("a", frame(0.4)), "after removal")
     }
 
-    // 9. 無音の判定（RMS ≤ 0.004 が 500ms 続いたら送らない）
+    // 無音の判定（RMS ≤ 0.004 が 500ms 続いたら送らない）
     run {
       val gate = NativeSilenceGate()
       val loud = FloatArray(800) { 0.1f }
@@ -115,7 +114,7 @@ object NativeCallMixerTest {
       Check.that(!gate.shouldSend(quiet, 1300)) { "quiet 600ms later does not" }
     }
 
-    // 11. 800 以外の長さの塊は、その長さの時間だけ進む（400 の次の塊は、400 サンプル後から鳴る）
+    // 800 以外の長さの塊は、その長さの時間だけ進む（400 の次の塊は、400 サンプル後から鳴る）
     run {
       val m = NativeMixer()
       m.addPeer("a")
@@ -132,7 +131,7 @@ object NativeCallMixerTest {
       Check.that(Math.abs(b2[720].toInt() - highEnd) <= 2) { "first sample of the 800 packet at 2320: ${b2[720]}" }
     }
 
-    // 12. 空の塊は受けない。リングに収まらない長さも受けない
+    // 空の塊は受けない。リングに収まらない長さも受けない
     run {
       val m = NativeMixer()
       m.addPeer("a")
@@ -140,7 +139,7 @@ object NativeCallMixerTest {
       Check.eq(NativeMixer.Accept.TOO_LONG, m.accept("a", ShortArray(20_000)), "too long packet rejected")
     }
 
-    // 10. 上限の値（クランプ）と音量の値
+    // 上限の値（クランプ）と音量の値
     run {
       Check.near(-6.0, NativePcm.clampLimitDb(null), 0.0, "null limit -> default")
       Check.near(-6.0, NativePcm.clampLimitDb(Double.NaN), 0.0, "NaN limit -> default")

@@ -7,7 +7,7 @@ import org.junit.Test
 
 /**
  * 送り手の JSON（[RelayWire.chunkJson]）が、固定の golden（resources/screen-relay/golden-v1.json）と一致するか。
- * 同じ golden を JS（nativeScreenRelayWire.test.ts）でも読み、受け手の組み立てまで確かめる。
+ * 同じ golden を JS（nativeWireGolden.test.ts）でも読み、受け手の組み立てまで確認する。
  * データは合成の base64 だけ（画像・音声・ユーザー情報は含まない）。
  */
 class ShareRelayWireGoldenTest {

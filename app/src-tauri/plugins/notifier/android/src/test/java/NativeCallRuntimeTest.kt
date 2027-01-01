@@ -8,7 +8,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * 実行の中心（[NativeCallRuntime]）の試験。本物の制御のスレッド・io のスレッドを使い、
+ * 本物の制御のスレッド・io のスレッドを使い、
  * 保存・通信・録音・経路・サービス・タイマーは偽物（ポート）にする。デバイス・マイク・通信は使わない。
  */
 object NativeCallRuntimeTest {
@@ -290,7 +290,7 @@ object NativeCallRuntimeTest {
   }
 
   fun run() {
-    // 1. 準備は、権限より前に ID を登録する（資源は動かさない）。世代は保存される
+    // 準備は、権限より前に ID を登録する（資源は動かさない）。世代は保存される
     run {
       val r = Rig()
       try {
@@ -304,7 +304,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 2. 新しいプロセスの初回の準備も、保存された世代より大きくなる（1 に戻らない）
+    // 新しいプロセスの初回の準備も、保存された世代より大きくなる（1 に戻らない）
     run {
       val r = Rig(storeGeneration = 99L)
       try {
@@ -316,7 +316,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 3. 参加して、停止する。停止は、保存（wanted=false）が済んでから戻る。後始末（通信・録音）はその後
+    // 参加して、停止する。停止は、保存（wanted=false）が済んでから戻る。後始末（通信・録音）はその後
     run {
       val r = Rig()
       try {
@@ -334,7 +334,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 4. 古い通信の応答は、新しい通話を動かさない（試みごとに持ち主を確かめる）
+    // 古い通信の応答は、新しい通話を動かさない（試みごとに持ち主を確認する）
     run {
       val r = Rig()
       try {
@@ -363,7 +363,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 5. 止めたあとに届いた古い録音の音は、新しい通話へ送られない（録音の番号と、送ってよい状態で確かめる）
+    // 止めたあとに届いた古い録音の音は、新しい通話へ送られない（録音の番号と、送ってよい状態で確認する）
     run {
       val r = Rig()
       try {
@@ -384,7 +384,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 5b. 世代を指定した送信: 同じ世代だけ送る。古い世代・同じ通話 ID の再開の後・停止の後は送らない
+    // 世代を指定した送信: 同じ世代だけ送る。古い世代・同じ通話 ID の再開の後・停止の後は送らない
     run {
       val r = Rig()
       try {
@@ -414,7 +414,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 6. 状態と中継は、一つの番号の列（世代の中で単調に増える）。停止中・準備中の状態の番号も、最後に出したものと同じ
+    // 状態と中継は、一つの番号の列（世代の中で単調に増える）。停止中・準備中の状態の番号も、最後に出したものと同じ
     run {
       val r = Rig()
       try {
@@ -442,7 +442,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 7. 通知の停止（プロセスが作り直された後）: 保存された通話の印を、再開より先に消す
+    // 通知の停止（プロセスが作り直された後）: 保存された通話の印を、再開より先に消す
     run {
       val seed = Rig()
       val cfg = CallSessionConfig("old", "https://example.invalid", "ua", null, "p0")
@@ -463,7 +463,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 8. 古い通知・間違った通話の ID・保存の無い通話は効かない
+    // 古い通知・間違った通話の ID・保存の無い通話は効かない
     run {
       val r = Rig()
       try {
@@ -480,7 +480,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 9. サービスが壊されたとき、新しい通話は止めない（自分の番号の通話だけを止める）
+    // サービスが壊されたとき、新しい通話は止めない（自分の番号の通話だけを止める）
     run {
       val r = Rig()
       try {
@@ -501,7 +501,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 10. プロセスが強制終了されていない（信号による）再起動: UI の起動では消さず、遅れて来た再起動が再開する
+    // プロセスが強制終了されていない（信号による）再起動: UI の起動では消さず、遅れて来た再起動が再開する
     run {
       val r = Rig()
       try {
@@ -517,7 +517,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 11. 強制終了の証拠（API 30 以上の利用者による停止）があれば、UI の起動で消し、再開しない
+    // 強制終了の証拠（API 30 以上の利用者による停止）があれば、UI の起動で消し、再開しない
     run {
       val r = Rig()
       try {
@@ -532,7 +532,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 12. 読み取り（スナップショット）は、再開の資源を何も始めない
+    // 読み取り（スナップショット）は、再開の資源を何も始めない
     run {
       val r = Rig()
       try {
@@ -548,7 +548,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 13. 録音が始まらなかったら、初回の参加は止まり、保存は書かれない
+    // 録音が始まらなかったら、初回の参加は止まり、保存は書かれない
     run {
       val r = Rig()
       try {
@@ -569,7 +569,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 14. 録音の開始が遅れている間に止めても、遅れて始まった録音は片付けられ、保存は書かれない
+    // 録音の開始が遅れている間に止めても、遅れて始まった録音は片付けられ、保存は書かれない
     run {
       val gate = CountDownLatch(1)
       val r = Rig(startGate = gate)
@@ -596,7 +596,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 15. 保存が書けなかったら、参加は失敗として止まる
+    // 保存が書けなかったら、参加は失敗として止まる
     run {
       val r = Rig()
       try {
@@ -617,7 +617,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 17. 自分の声: 録音の音から大きさを取り、音が途切れたら（時計が進んで）無音になる
+    // 自分の声: 録音の音から大きさを取り、音が途切れたら（時計が進んで）無音になる
     run {
       val r = Rig()
       try {
@@ -634,7 +634,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 18. 相手の声: 受けた音の大きさで、その人が話していると分かる
+    // 相手の声: 受けた音の大きさで、その人が話していると分かる
     run {
       val r = Rig()
       try {
@@ -649,7 +649,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 19. diagnostic line: state and counts only (no sound or IDs), when the state changes and every 30 s
+    // diagnostic line: state and counts only (no sound or IDs), when the state changes and every 30 s
     run {
       val r = Rig()
       try {
@@ -677,7 +677,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 20. 世代（エポック）は停止のたびに保存され、新しいプロセスは保存された値より大きく始まる
+    // 世代（エポック）は停止のたびに保存され、新しいプロセスは保存された値より大きく始まる
     run {
       val r = Rig()
       try {
@@ -697,7 +697,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 21. 停止の保存が 3 回とも書けなければ、ACK は偽。後始末（録音・通信・サービス）は済み、再開はしない
+    // 停止の保存が 3 回とも書けなければ、ACK は偽。後始末（録音・通信・サービス）は済み、再開はしない
     run {
       val r = Rig()
       try {
@@ -721,7 +721,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 22. 通知の切断で保存が消せなければ、失敗として報告し、サービスは止める（成功とはみなさない）
+    // 通知の切断で保存が消せなければ、失敗として報告し、サービスは止める（成功とはみなさない）
     run {
       val r = Rig(seed = { wanted = true; config = CallSessionConfig("old", "https://example.invalid", "ua", null, "p0") })
       try {
@@ -737,7 +737,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 23. 遅れた古い開始の命令は、新しい通話の前景を作らず、止まった通話も再び前景にしない
+    // 遅れた古い開始の命令は、新しい通話の前景を作らず、止まった通話も再び前景にしない
     run {
       val r = Rig()
       try {
@@ -754,7 +754,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 24. スピーカーミュートの持ち主は再起動をまたいで保たれる。利用者のミュートは残る
+    // スピーカーミュートの持ち主は再起動をまたいで保たれる。利用者のミュートは残る
     run {
       val r = Rig()
       try {
@@ -783,7 +783,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 25. 利用者が先にミュートしていたなら、スピーカーミュートを外しても、ミュートは残る（再起動の後も）
+    // 利用者が先にミュートしていたなら、スピーカーミュートを外しても、ミュートは残る（再起動の後も）
     run {
       val r2 = Rig(seed = {
         wanted = true
@@ -801,7 +801,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 26. 通知のミュート（エンジンが無い）: 保存を書いてから、正規の再開で戻す。権限が無ければ再開せず、保存は残す
+    // 通知のミュート（エンジンが無い）: 保存を書いてから、正規の再開で戻す。権限が無ければ再開せず、保存は残す
     run {
       val seeded = { store: FakeStore ->
         store.wanted = true
@@ -828,7 +828,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 27. 通話の持続（スティッキー）の戻り値の決まり: 操作は続け、切断と無効な意図は止める
+    // 通話の持続（スティッキー）の戻り値の決まり: 操作は続け、切断と無効な意図は止める
     run {
       Check.that(NativeCallSticky.keepAfter(NotificationAction.MUTE, isNullIntent = false)) { "mute stays sticky" }
       Check.that(NativeCallSticky.keepAfter(NotificationAction.DEAFEN, isNullIntent = false)) { "deafen stays sticky" }
@@ -837,7 +837,7 @@ object NativeCallRuntimeTest {
       Check.that(!NativeCallSticky.keepAfter(null, isNullIntent = false)) { "unknown intent is not sticky" }
     }
 
-    // 36. 古い通知・古い開始が来ても、生きている新しい通話の再起動の印（STICKY）を消さない
+    // 古い通知・古い開始が来ても、生きている新しい通話の再起動の印（STICKY）を消さない
     run {
       // 古い切断（新しい通話が生きている）→ STICKY。生きていない・有効な切断だけは止まる
       Check.that(NativeCallSticky.keepAfter(NotificationAction.HANGUP, isNullIntent = false, liveCallRemains = true)) { "stale hangup with a live newer call stays sticky" }
@@ -845,11 +845,11 @@ object NativeCallRuntimeTest {
       // 古い開始（生きている通話がある）→ 残す。生きている通話が無ければ止める
       Check.that(NativeCallSticky.staleStartKeeps(liveCallRemains = true)) { "stale start keeps the live call" }
       Check.that(!NativeCallSticky.staleStartKeeps(liveCallRemains = false)) { "stale start with no live call stops" }
-      // 生きている通話が無いとき、古いミュートだけは従来どおり（通話の操作として STICKY）
+      // 生きている通話が無くても、古いミュートは通話の操作として STICKY
       Check.that(NativeCallSticky.keepAfter(NotificationAction.MUTE, isNullIntent = false, liveCallRemains = false)) { "mute keeps the call sticky" }
     }
 
-    // 28. 新しい通話の準備は、古い保存を先に消す（死んでも、古い通話は戻らない）。消せなければ拒否する
+    // 新しい通話の準備は、古い保存を先に消す（死んでも、古い通話は戻らない）。消せなければ拒否する
     run {
       val r = Rig(seed = { wanted = true; config = CallSessionConfig("X", "https://example.invalid", "ua", null, "pX") })
       try {
@@ -879,7 +879,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 29. 古い API の UI の起動は保存を消さない。遅れて来た正当な再起動は、保存された通話を再開する
+    // 古い API の UI の起動は保存を消さない。遅れて来た正当な再起動は、保存された通話を再開する
     run {
       val r = Rig(seed = { wanted = true; config = CallSessionConfig("S", "https://example.invalid", "ua", null, "p0") })
       try {
@@ -892,7 +892,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 30. 録音中に許可が無くなる（許可の判定が偽）: 次の確認で、保存を消して止める（再接続の繰り返しにしない）
+    // 録音中に許可が無くなる（許可の判定が偽）: 次の確認で、保存を消して止める（再接続の繰り返しにしない）
     run {
       var permitted = true
       val r = Rig(micPermitted = { permitted })
@@ -908,7 +908,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 31. 許可の無い開始: 録音は開かず、保存も残さない（資源を動かさない）
+    // 許可の無い開始: 録音は開かず、保存も残さない（資源を動かさない）
     run {
       val r = Rig(micPermitted = { false })
       try {
@@ -933,7 +933,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 32. 通知の操作（エンジン無し）で許可が無い: 保存は消して止める（残さない）
+    // 通知の操作（エンジン無し）で許可が無い: 保存は消して止める（残さない）
     run {
       val r = Rig(seed = { wanted = true; config = CallSessionConfig("S", "https://example.invalid", "ua", null, "p0") })
       try {
@@ -945,14 +945,13 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 34. 前の録音が解放されないあいだ、新しい録音は開かない（作成も開始も増えない）
+    // 前の録音が解放されないあいだ、新しい録音は開かない（作成も開始も増えない）
     run {
       val r = Rig(audioUnreleased = true)
       try {
         join(r, "s1")
         val beforeCreates = r.audio.created
         r.runtime.stop("s1", "user")
-        // 前の録音が解放されない: 次の通話の録音は、作成も開始も行わない（止めた録音は保持したまま）
         // 次の通話は録音の段階まで進むが、古い録音が解放されないので、新しい録音は作られない
         Check.that(r.runtime.prepare(args("s2")).ok) { "prepare s2" }
         Check.that(r.runtime.startPrepared("s2").ok) { "start s2" }
@@ -974,7 +973,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 35. キック（専用の通話の接続で受ける）: 保存は消え、キックの案内が 1 件だけ残る（by は表示用で、ログには出ない）
+    // キック（専用の通話の接続で受ける）: 保存は消え、キックの案内が 1 件だけ残る（by は表示用で、ログには出ない）
     run {
       val r = Rig()
       try {
@@ -992,7 +991,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 37. 開始中に退出した run が未解放なら、次の通話も新しい録音を作らない。
+    // 開始中に退出した run が未解放なら、次の通話も新しい録音を作らない。
     run {
       val gate = CountDownLatch(1)
       val r = Rig(startGate = gate, audioUnreleased = true)
@@ -1020,7 +1019,7 @@ object NativeCallRuntimeTest {
       } finally { gate.countDown(); r.close() }
     }
 
-    // 38. 別の io 作業が待っていても、停止の成功応答の前に現在の録音を止める。
+    // 別の io 作業が待っていても、停止の成功応答の前に現在の録音を止める。
     run {
       val r = Rig()
       val busy = CountDownLatch(1)
@@ -1037,7 +1036,7 @@ object NativeCallRuntimeTest {
       } finally { release.countDown(); r.close() }
     }
 
-    // 39. 許可の照会と実際の録音の間で拒否されても、再接続を続けず保存を消す。
+    // 許可の照会と実際の録音の間で拒否されても、再接続を続けず保存を消す。
     run {
       val r = Rig()
       try {
@@ -1048,7 +1047,7 @@ object NativeCallRuntimeTest {
       } finally { r.close() }
     }
 
-    // 37. 初回の参加: 保存された相手の音量（0.5）は、後から入った相手にも当たる（既定の 1 のままにしない）
+    // 初回の参加: 保存された相手の音量（0.5）は、後から入った相手にも当たる（既定の 1 のままにしない）
     run {
       val r = Rig()
       try {
@@ -1066,7 +1065,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 38. 初回の参加: 保存された上限（オン）は、最初の音から効く（混合器の上限が無効のままにしない）
+    // 初回の参加: 保存された上限（オン）は、最初の音から効く（混合器の上限が無効のままにしない）
     run {
       val r = Rig()
       try {
@@ -1079,7 +1078,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 39. スピーカーミュートで参加しても、後から入った相手の音は鳴らない
+    // スピーカーミュートで参加しても、後から入った相手の音は鳴らない
     run {
       val r = Rig()
       try {
@@ -1094,7 +1093,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 40. 音の入力の指定の切り替え（録音のし直し）のあとも、相手は混合器に残る（そのまま音が届く）
+    // 音の入力の指定の切り替え（録音のし直し）のあとも、相手は混合器に残る（そのまま音が届く）
     run {
       val r = Rig()
       try {
@@ -1112,7 +1111,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 16. 経路の選択が失敗しても、通話は止まらない（既定の経路のまま）
+    // 経路の選択が失敗しても、通話は止まらない（既定の経路のまま）
     run {
       val r = Rig()
       try {
@@ -1125,7 +1124,7 @@ object NativeCallRuntimeTest {
       }
     }
 
-    // 41. The call is registered as work for an update from its first state to its end, once, and can be interrupted
+    // The call is registered as work for an update from its first state to its end, once, and can be interrupted
     run {
       val r = Rig()
       try {

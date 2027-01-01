@@ -108,7 +108,7 @@ internal class ProvideDndFileArgs {
 /**
  * Android cross-app drag and drop for Disnans.
  * Incoming drops (images, files, text) are staged into disnans-share/ and delivered
- * through NotifierShare so they attach to the Composer without auto-sending.
+ * through NotifierShare without sending anything automatically.
  * Outgoing drags are restricted strictly to files under cacheDir/dnd-out/.
  */
 internal class NotifierDnd(
@@ -294,7 +294,7 @@ internal class NotifierDnd(
       return true
     }
 
-    // L3: Reject when the sender did not grant temporary read permissions.
+    // Reject when the sender did not grant temporary read permissions.
     val perms = try {
       activity.requestDragAndDropPermissions(event)
     } catch (_: Exception) {
@@ -314,7 +314,7 @@ internal class NotifierDnd(
     }
 
     val dropId = nextDropId.getAndIncrement()
-    // D1: Emit drop coordinates immediately on ACTION_DROP so JS locks the destination before copying finishes.
+    // Emit drop coordinates immediately on ACTION_DROP so JS locks the destination before copying finishes.
     if (bridge.hasListener("dnd_drop_start")) {
       bridge.trigger(
         "dnd_drop_start",

@@ -6,7 +6,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 
-// Dedicated call WebSocket (contract v1). One logical socket at a time; the engine owns every retry.
+// Dedicated call WebSocket. One logical socket at a time; the engine owns every retry.
 //
 // Ownership: every connect() creates an Attempt. All state changes go through `lock`. Callbacks from an
 // old attempt see `done` and do nothing, so they can never clear or emit into a newer attempt.

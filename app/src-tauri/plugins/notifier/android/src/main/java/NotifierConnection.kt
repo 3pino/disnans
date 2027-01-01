@@ -9,7 +9,7 @@ import android.provider.Settings
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 
-/** 接続できないときに画面が使う、デバイスの状態と、直すための設定の画面 */
+/** 接続できないときの、デバイスの状態と、直すための設定の画面 */
 internal class NotifierConnection(private val bridge: NotifierBridge) {
   private val activity get() = bridge.activity
 

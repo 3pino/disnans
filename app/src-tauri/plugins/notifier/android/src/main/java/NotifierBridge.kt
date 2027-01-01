@@ -7,7 +7,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 
 /**
- * NotifierPlugin と、その機能（共有・写真・クリップボード・振動・表示・通話・通知・診断）のあいだの小さな接点。
+ * NotifierPlugin と、機能ごとのクラスのあいだの接点。
  * プラグインだけが実装する（Plugin の trigger・許可などは保護されているので、プラグインの中で包む）。
  * 機能は、この接点と自分の状態だけを使う。
  */
@@ -17,9 +17,7 @@ internal interface NotifierBridge {
   /** 読み込まれた WebView。まだ無い・破棄されたあとは null */
   val webView: WebView?
 
-  /** JS へ、名前つきの合図を送る */
   fun trigger(event: String, payload: JSObject)
-  /** JS がその合図のリスナーを付けているか */
   fun hasListener(event: String): Boolean
 
   /** 許可の状態（null は未確定） */

@@ -4,8 +4,6 @@ import org.junit.Test
 
 /**
  * 通話の純粋部分の試験（`object` の `run()` の検査）を、JUnit の @Test として走らせる。
- * `:notifier:testDebugUnitTest` が、これらを他の JUnit と同じように実行する。
- * 検査そのものは各 `*Test.kt` にある。ここでは件数を標準出力に出す（前後の比較に使う）。
  */
 class NativeCallPcmJUnit {
   @Test fun pureChecks() = runHarness("NativeCallPcmTest") { NativeCallPcmTest.run() }

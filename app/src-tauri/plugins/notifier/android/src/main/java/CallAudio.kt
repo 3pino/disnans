@@ -9,7 +9,7 @@ import android.os.Build
  * 通話中の音の出力先（受話口・スピーカー・有線イヤホン・Bluetooth）の切り替え。
  * Android 12（API 31）以降は getAvailableCommunicationDevices / setCommunicationDevice、
  * それより前は setSpeakerphoneOn / startBluetoothSco を使う。
- * 通話のあいだ（CallService が動いている間）は MODE_IN_COMMUNICATION にする。
+ * 通話のあいだは MODE_IN_COMMUNICATION にする。
  */
 data class AudioOutput(val id: String, val label: String, val kind: String)
 
@@ -116,7 +116,7 @@ object CallAudio {
     return out
   }
 
-  /** 通話を始めるときの既定の出力先: Bluetooth、なければイヤホン、なければスピーカー、なければ受話口（begin だけが使う） */
+  /** 通話を始めるときの既定の出力先: Bluetooth、なければイヤホン、なければスピーカー、なければ受話口 */
   private fun defaultOf(outs: List<AudioOutput>): AudioOutput? =
     outs.firstOrNull { it.kind == "bluetooth" } ?: outs.firstOrNull { it.kind == "wired" } ?: outs.firstOrNull { it.kind == "speaker" } ?: outs.firstOrNull()
 
