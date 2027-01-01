@@ -190,6 +190,9 @@ mod tests {
             }
         }
         assert_eq!(count, Chapter::value_variants().len());
+        // An agent takes the version from the documents as well as from the template
+        let current = format!("いまの版は `{}`", api_version());
+        assert!(guide(Some(Chapter::Basics)).contains(&current), "{current}");
         for chapter in Chapter::value_variants() {
             let name = chapter.to_possible_value().unwrap().get_name().to_owned();
             assert!(guide(None).contains(&name), "{name}");

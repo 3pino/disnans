@@ -9,7 +9,9 @@ this user only, and reloads them when a file is saved.
 3. Edit main.js. disnans.d.ts in that folder is the whole host API.
 4. disnans plugin list            shows "loaded", "off" or the load error of each plugin
 5. disnans dev eval "return window.__DISNANS_DEV_RUN__('<name>', '<args>')"
-                                  runs the slash command /<name> <args>
+                                  runs the slash command /<name> <args>. It prints undefined when the
+                                  command worked, and the error when it failed (the app's own toast for
+                                  an error shows only when the command is typed in the composer).
 6. disnans dev logs               shows errors while running, and what the plugin gives to console
 7. disnans dev screenshot, dom, eval
                                   show what the app shows

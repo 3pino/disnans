@@ -23,6 +23,9 @@ export const PLUGIN_CONSOLE_LINE = `const console = globalThis[Symbol.for('${PLU
 
 let installed = false;
 
+/** The file of a script which has no path of its own: one which the app was handed to evaluate */
+const NO_FILE = /^[a-z]+:\/\/[^/]+\/?$/;
+
 /** Call once, before anything else, so that errors during startup are recorded too */
 export function installDiag(): void {
   if (installed || typeof window === 'undefined') return;
@@ -70,6 +73,9 @@ export function installDiag(): void {
   }
 
   window.addEventListener('error', (e) => {
+    // `disnans dev eval` parses its code as an expression first (dev_eval.rs), and WebKit reports a
+    // failure of that as an error of the page
+    if (e.error instanceof SyntaxError && NO_FILE.test(e.filename)) return;
     const plugin = PLUGIN_URL.test(e.filename) || fromPlugin(e.error);
     devLogUncaught(e.error ?? e.message, e.filename);
     // e.message repeats a thrown string, so only the error object is described
