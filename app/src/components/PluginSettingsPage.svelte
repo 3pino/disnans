@@ -24,7 +24,7 @@
   <div class="scroll plugin-settings-page-body">
     <div class="plugin-settings-page-content">
       {#each tabs as tab, i (i)}
-        <PluginSettingTab {tab} {name} />
+        <PluginSettingTab {tab} {id} {name} />
       {/each}
       {#if entry && manageable}
         <PluginManageSection {entry} />

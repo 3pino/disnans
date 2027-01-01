@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEV_CLI_DOM_EVENT, DEV_CLI_MOBILE_EVENT, startDevCliBridge } from './devCliBridge';
+import { registerSlashCommand } from './slashCommands.svelte';
 
 const tauri = vi.hoisted(() => ({ listen: vi.fn(), invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: tauri.listen }));
@@ -41,6 +42,18 @@ describe('developer CLI renderer admission', () => {
         ...ids, payload: { forced, is_mobile: forced },
       });
     }
+    stop();
+  });
+
+  it('lets eval run a slash command', async () => {
+    const run = vi.fn();
+    const off = registerSlashCommand({ name: 'hello', description: '', run });
+    const stop = await startDevCliBridge();
+    const devRun = (window as unknown as { __DISNANS_DEV_RUN__: (name: string, args?: string) => Promise<void> }).__DISNANS_DEV_RUN__;
+    await devRun('hello', 'a b');
+    expect(run).toHaveBeenCalledWith({ args: 'a b' });
+    await expect(devRun('nope')).rejects.toThrow('/nope');
+    off();
     stop();
   });
 

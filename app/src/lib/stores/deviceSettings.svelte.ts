@@ -142,10 +142,11 @@ export class DeviceSettings {
    * サーバーから読み直す。
    * 書き込みの途中は読まない。最短 REFRESH_MIN_MS の間隔（それより頻繁な呼び出しは何もしない）。
    * quiet なら、失敗を利用者に表示せず記録のみにする（オフラインで戻ったときの連続の通知を避ける）。
+   * now reads however recent the last read was (a command of the CLI has just written).
    */
-  async refresh(opts: { quiet?: boolean } = {}): Promise<void> {
+  async refresh(opts: { quiet?: boolean; now?: boolean } = {}): Promise<void> {
     if (!this.id || this.pending > 0) return;
-    if (!this.gate.allow()) return;
+    if (!opts.now && !this.gate.allow()) return;
     // まだ同期していない（最初の読みが失敗した）なら、登録からやり直す
     if (!this.synced) return this.load();
     const before = this.version;

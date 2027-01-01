@@ -1,6 +1,6 @@
 # プラグインの基本（manifest・main.js・ライフサイクル・ホスト API）
 
-最終更新: v0.2.107
+最終更新: v0.2.109
 
 この文書はプラグインの作り方（[README.md](README.md)）の一部です。
 
@@ -13,7 +13,7 @@
 | `version` | ○ | `1.0.0` のような版。更新のときに上げる |
 | `description` | ○ | 一覧に出る説明 |
 | `author` | ○ | 作った人 |
-| `minApiVersion` | ○ | 必要なホスト API のバージョン。本体のほうが古ければ読み込まない。いまの版は `20`。どの版で何が増えたかは [API を追加した版](distribution.md#api-を追加した版) |
+| `minApiVersion` | ○ | 必要なホスト API のバージョン。本体のほうが古ければ読み込まない。いまの版は `21`。どの版で何が増えたかは [API を追加した版](distribution.md#api-を追加した版) |
 | `apiVersion` | | このプラグインを作った（対象の）ホスト API のバージョン。省略すると `minApiVersion` とみなす。`minApiVersion` 以上の整数。本体がこれより新しく、その後に削除・意味を変えた API があると、読み込んだうえで設定の一覧に警告が出る（→ [互換](distribution.md#互換apiversion-と削除の警告)） |
 | `icon` | | プラグインのアイコン。[Lucide](https://lucide.dev/icons/) のアイコン名（`dice-5` など。英小文字・数字・ハイフン、64 文字まで） |
 | `permissions` | | 使う権限の配列（v15）。`"files"` で共有フォルダ（`this.files`）。入れていないと、その API は `permission_denied` で失敗する。知らない名前は無視される（→ [共有フォルダ](runtime.md#共有フォルダfilesv15)） |
@@ -168,4 +168,4 @@ app/node_modules/.bin/tsc -p examples/dice
 | `disnans.call.*` | 本体の通話の状態の読み取りと、参加者どうしのデータの送受信、通話のバーのボタン（v7）、通話の画面の領域と送信待ちの量（v10。→ [通話の拡張 API](call.md#通話の拡張-apidisnanscallv8)） |
 | `disnans.ui.onBack(handler)` / `ui.setImmersive(on)` | 戻る操作（Android の戻るジェスチャー・PC の Alt+←）で閉じる層を足す／Android で全画面（システムバーを隠す没入モード）にする（v9。→ [全画面と戻る操作](call.md#全画面と戻る操作v9)） |
 | `this.files` | 共有フォルダ（v15。権限 `files` が要る。→ [共有フォルダ](runtime.md#共有フォルダfilesv15)） |
-| `disnans.apiVersion` | ホスト API のバージョン（いまは 20） |
+| `disnans.apiVersion` | ホスト API のバージョン（いまは 21） |

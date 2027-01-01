@@ -32,6 +32,7 @@ import { callApi } from '../call/instance.svelte';
 import { loadLucide, registerIcon } from '../icons.svelte';
 import { API_VERSION, errorMessage, type HostServices, type Manifest, type PluginClass } from './types';
 import { errorForLog } from '../logSafe';
+import { devLog, pluginFailure } from '../devLog';
 import { viewTexts } from '../viewTexts';
 import { onServerChange } from '../config';
 import { isAndroid, isLinuxDesktop, isTauri, osName } from '../platform';
@@ -186,6 +187,8 @@ export class PluginHost {
   private started = false;
   private devTimer: ReturnType<typeof setInterval> | null = null;
   private devBusy = false;
+  /** The dev folder which [restartDevPolling] last started with */
+  private polledDir = '';
   /** reconcile を順番に走らせる */
   private queue: Promise<void> = Promise.resolve();
 
@@ -418,7 +421,10 @@ export class PluginHost {
       for (const l of this.loaded.values()) l.runtime.applyPresence(sessionId, viewers);
     });
     // デバイスの設定（オフの一覧）と、テーマ（prefs）が変わったら、読み込みを合わせ直す（サーバーの値が後から届くため）
-    deviceSettings.subscribe(() => void this.reconcile());
+    deviceSettings.subscribe(() => {
+      if (this.helloSeen) this.followDevDir();
+      void this.reconcile();
+    });
     prefs.subscribe(() => void this.reconcile());
     // すでに hello を受け取っていたら（HMR など）そのまま始める
     if (client.ready) this.onHello();
@@ -590,8 +596,8 @@ export class PluginHost {
           slot.off = registerIcon(pluginIconName(id), svg);
           this.rev++;
         },
-        (e: unknown) => console.warn(`[plugin:${id}] could not read icon.svg`, errorForLog(e)),
-      ).catch((e: unknown) => console.warn(`[plugin:${id}] could not read icon.svg`, errorForLog(e)));
+        (e: unknown) => pluginFailure('warn', id, 'could not read icon.svg', e),
+      ).catch((e: unknown) => pluginFailure('warn', id, 'could not read icon.svg', e));
     }
   }
 
@@ -694,9 +700,9 @@ export class PluginHost {
     this.errors = next;
   }
 
-  /** The list shows [text] with the reason of [cause]; the log gets only the kind of [cause] (plugin code can quote anything) */
+  /** The list shows [text] with the reason of [cause] */
   private fail(id: string, sig: string, text: string, cause?: unknown): void {
-    console.error(`[plugin:${id}] ${text}`, ...(cause === undefined ? [] : [errorForLog(cause)]));
+    pluginFailure('error', id, text, cause);
     this.failedSig.set(id, sig);
     this.errors = { ...this.errors, [id]: cause === undefined ? text : `${text}: ${errorMessage(cause)}` };
   }
@@ -851,14 +857,31 @@ export class PluginHost {
 
   setDevDir(dir: string): void {
     deviceSettings.set('pluginsDevDir', dir.trim() || null);
+    this.followDevDir();
+    this.reconcile();
+  }
+
+  /** The dev folder can also change under the app (`disnans plugin devdir`) */
+  private followDevDir(): void {
+    if (this.devDir === this.polledDir) return;
     this.dev = [];
     this.devError = null;
     this.devScanned = false;
     this.restartDevPolling();
-    this.reconcile();
+  }
+
+  /** For `disnans plugin list`: reads the settings and the dev folder again, so that it gives what was just saved */
+  async devState(): Promise<{ plugins: { id: string; enabled: boolean; loaded: boolean; error: string | null }[] }> {
+    await deviceSettings.refresh({ quiet: true, now: true });
+    // A scan which is running may have started before the file was saved
+    while (this.devBusy) await new Promise((done) => setTimeout(done, 50));
+    if (devFolderSupported() && this.devDir) await this.pollDev();
+    await this.queue;
+    return { plugins: this.entries.map(({ id, enabled, loaded, error }) => ({ id, enabled, loaded, error })) };
   }
 
   private restartDevPolling(): void {
+    this.polledDir = this.devDir;
     if (this.devTimer) clearInterval(this.devTimer);
     this.devTimer = null;
     if (!devFolderSupported() || !this.devDir) return;
@@ -927,9 +950,13 @@ export class PluginHost {
       }
     } catch (e) {
       d.error = errorMessage(e);
+      devLog('error', d.manifest?.id ?? folder, [d.error]);
     }
     return d;
   }
 }
 
 export const pluginHost = new PluginHost();
+
+// `disnans plugin list` calls it by this name (crates/cli/src/plugin.rs)
+(globalThis as unknown as { __DISNANS_DEV_PLUGINS__?: PluginHost['devState'] }).__DISNANS_DEV_PLUGINS__ = () => pluginHost.devState();

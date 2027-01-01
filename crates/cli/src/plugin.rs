@@ -1,6 +1,6 @@
 //! `disnans plugin publish / list / remove`。プラグインの配布を、非対話で行う。テーマは配布しない（全アプリ共通の CSS ファイル）。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use disnans_client_core::dev_plugins::{self, ManifestInfo, parse_manifest};
 use disnans_client_core::view::settings::device_defaults;
@@ -8,8 +8,10 @@ use disnans_client_core::{LocalStore, ReadFailure, RestClient, ServerUrl, Surfac
 use serde_json::{Value, json};
 
 use crate::args::{
-    PluginAction, PluginDevdirArgs, PluginListArgs, PluginPublishArgs, PluginRemoveArgs,
+    PluginAction, PluginDevdirArgs, PluginListArgs, PluginNewArgs, PluginPublishArgs,
+    PluginRemoveArgs,
 };
+use crate::plugin_dev::{self, PluginState};
 use crate::{CliError, output};
 
 const FILES: [&str; 4] = ["manifest.json", "main.js", "styles.css", "icon.svg"];
@@ -73,11 +75,37 @@ pub async fn run(
     action: PluginAction,
 ) -> Result<String, CliError> {
     match action {
+        PluginAction::Guide(args) => Ok(plugin_dev::guide(args.chapter).trim_end().to_owned()),
+        PluginAction::New(args) => {
+            let dir = match &args.dir {
+                Some(dir) => dir.clone(),
+                None => {
+                    plugin_dev::check_id(&args.id).map_err(usage)?;
+                    let client = RestClient::new(server, dev_user)?;
+                    let base = resolve_dev_dir(&client).await.ok_or_else(|| {
+                        usage("no dev folder; set it with `disnans plugin devdir <PATH>`, or use --dir <PATH>")
+                    })?;
+                    PathBuf::from(base).join(&args.id)
+                }
+            };
+            new(&args, &dir)
+        }
         PluginAction::Publish(args) => publish(server, dev_user, args).await,
         PluginAction::List(opts) => list(server, dev_user, opts).await,
         PluginAction::Devdir(args) => devdir(server, dev_user, args).await,
         PluginAction::Remove(args) => remove(server, dev_user, args).await,
     }
+}
+
+pub fn new(args: &PluginNewArgs, dir: &Path) -> Result<String, CliError> {
+    plugin_dev::create(&args.id, dir).map_err(usage)?;
+    let path = dir.display().to_string();
+    if args.json {
+        return Ok(output::json_value(
+            &json!({ "id": args.id, "path": path }),
+        )?);
+    }
+    Ok(format!("created {}", output::escape_human(&path)))
 }
 
 /// 開発用フォルダ = このマシンの GUI（Surface::Tauri）のデバイス設定 `pluginsDevDir`（唯一の出どころ）。
@@ -168,6 +196,8 @@ async fn devdir(
         .put_device_prefs(&id, &prefs)
         .await
         .map_err(CliError::Api)?;
+    // A running app does not learn about the change by itself; without one there is nothing to do
+    let _ = plugin_dev::app_state().await;
     show(value.as_str(), args.json)
 }
 
@@ -214,6 +244,13 @@ async fn list(
             (a["source"] != "dev").cmp(&(b["source"] != "dev"))
         })
     });
+    let has_dev = rows.iter().any(|r| r["source"] == "dev");
+    match plugin_dev::app_state().await {
+        Ok(states) => add_states(&mut rows, states),
+        // Scripts which read the JSON see it from the missing fields
+        Err(e) if has_dev && !opts.json => eprintln!("load errors are not shown: {e}"),
+        Err(_) => {}
+    }
     if opts.json {
         return Ok(output::json_value(&rows)?);
     }
@@ -226,17 +263,42 @@ async fn list(
     Ok(rows
         .iter()
         .map(|r| {
-            format!(
+            let row = format!(
                 "{}\t{}\t{}\t{}\t{}",
                 field(r, "id"),
                 field(r, "version"),
                 field(r, "type"),
                 field(r, "source"),
                 field(r, "name")
-            )
+            );
+            match state_text(r) {
+                Some(state) => format!("{row}\t{}", output::escape_human(&state)),
+                None => row,
+            }
         })
         .collect::<Vec<_>>()
         .join("\n"))
+}
+
+/// The app runs one plugin per id, the one of the dev folder first; `rows` are in that order.
+fn add_states(rows: &mut [Value], states: Vec<PluginState>) {
+    for state in states {
+        if let Some(row) = rows.iter_mut().find(|r| r["id"] == state.id.as_str()) {
+            row["enabled"] = json!(state.enabled);
+            row["loaded"] = json!(state.loaded);
+            row["error"] = json!(state.error);
+        }
+    }
+}
+
+fn state_text(row: &Value) -> Option<String> {
+    let loaded = row.get("loaded")?.as_bool()?;
+    Some(match row["error"].as_str() {
+        Some(error) => format!("error: {error}"),
+        None if row["enabled"] == false => "off".to_owned(),
+        None if loaded => "loaded".to_owned(),
+        None => "not loaded".to_owned(),
+    })
 }
 
 async fn existing_visibility(client: &RestClient, id: &str) -> Result<Option<String>, ReadFailure> {
@@ -370,6 +432,40 @@ mod tests {
         assert_eq!(names, ["manifest.json", "main.js"]);
         assert_eq!(files[1].1.len(), 1);
         assert_eq!(data.len(), files[1].1.end);
+    }
+
+    #[test]
+    fn the_state_of_the_app_goes_to_the_plugin_which_it_runs() {
+        let mut rows = vec![
+            json!({ "id": "dice", "source": "dev" }),
+            json!({ "id": "dice", "source": "public" }),
+            json!({ "id": "sakura", "source": "dev" }),
+        ];
+        let state = |id: &str, enabled, loaded, error: Option<&str>| PluginState {
+            id: id.to_owned(),
+            enabled,
+            loaded,
+            error: error.map(str::to_owned),
+        };
+        add_states(
+            &mut rows,
+            vec![
+                state("dice", true, false, Some("boom")),
+                // The app also has plugins which the list does not show
+                state("fixplor", true, true, None),
+            ],
+        );
+        let texts: Vec<_> = rows.iter().map(state_text).collect();
+        assert_eq!(texts, [Some("error: boom".to_owned()), None, None]);
+
+        for (enabled, loaded, text) in [
+            (true, true, "loaded"),
+            (false, false, "off"),
+            (true, false, "not loaded"),
+        ] {
+            add_states(&mut rows, vec![state("sakura", enabled, loaded, None)]);
+            assert_eq!(state_text(&rows[2]).as_deref(), Some(text));
+        }
     }
 
     #[test]

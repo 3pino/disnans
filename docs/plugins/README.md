@@ -1,6 +1,6 @@
 # プラグインの作り方
 
-最終更新: v0.2.107
+最終更新: v0.2.109
 
 Disnans のプラグインは、 JavaScript で書かれます。
 このガイドは、実例の **ダイス**（[`examples/dice/`](../../examples/dice/)）を題材に説明します。
@@ -23,7 +23,7 @@ Disnans のプラグインは、 JavaScript で書かれます。
 - 仕組みと配り方は、このファイルの各章と [REST API](../api/rest.md)
 - 型定義: [`packages/plugin-sdk/index.d.ts`](../../packages/plugin-sdk/index.d.ts)
 - UI 部品（`disnans.ui`）とアイコン: [ui.md](ui.md)
-- ホスト API のバージョン: **20**（`disnans.apiVersion`）。どの版で何が増えたかは [distribution.md の「API を追加した版」](distribution.md#api-を追加した版)
+- ホスト API のバージョン: **21**（`disnans.apiVersion`）。どの版で何が増えたかは [distribution.md の「API を追加した版」](distribution.md#api-を追加した版)
 - 通話・画面共有はアプリ本体の標準機能です。通話に別の操作を足す拡張は `disnans.call` で作れます（→ [通話の拡張 API](call.md#通話の拡張-apidisnanscallv8)）
 
 ## 目次
@@ -44,6 +44,10 @@ Disnans のプラグインは、 JavaScript で書かれます。
 
 ---
 
+## AI に作らせる
+
+AI に「`disnans plugin guide` を読んで」と伝えて、作りたいものを説明します。PC に入る `disnans` コマンドで、AI がひな型を作り、起動中の Disnans で動かし、エラーを確認します。
+
 ## 5分で動かす
 
 ### 1. 開発用フォルダを決める
@@ -54,6 +58,8 @@ PC 版（Windows / Linux）の **設定 → プラグイン → 開発用フォ�
 > Android には開発用フォルダはありません。ファイルを選んで直接配布できます。
 
 ### 2. プラグインのフォルダを作る
+
+`disnans plugin new hello` で、開発用フォルダに次のひな型ができます。手で作ってもかまいません。
 
 ```
 ~/disnans-plugins/
@@ -98,7 +104,7 @@ export default class HelloPlugin extends Plugin {
 `main.js` や `styles.css` を保存すると、アプリが自動で読み込み直します（古いほうの `onunload()` を呼んでから、新しいほうを読み込む）。
 
 読み込みに失敗したり、`onload()` で例外が出たりしたときは、設定のプラグイン一覧にエラーが出ます。本体は動き続けます。
-細かいことは開発者ツール（DevTools）のコンソールで見られます。
+`disnans plugin list` でも、同じエラーが分かります。動いている間のエラーと `console.log` は、`disnans dev logs` か開発者ツール（DevTools）のコンソールで見られます。
 
 ### 5. 配布する
 

@@ -1,8 +1,8 @@
 <script lang="ts">
   // プラグインの設定タブ（addSettingTab）を描く。表示のたびに空の containerEl で display を呼び、閉じたら hide を呼ぶ
-  import { errorForLog } from '../lib/logSafe';
+  import { pluginFailure } from '../lib/devLog';
 
-  let { tab, name }: { tab: Disnans.SettingTab; name: string } = $props();
+  let { tab, id, name }: { tab: Disnans.SettingTab; id: string; name: string } = $props();
 
   let el: HTMLDivElement | undefined = $state();
   let error = $state<string | null>(null);
@@ -16,14 +16,14 @@
     try {
       t.display(c);
     } catch (e) {
-      console.error(`[plugin] could not show the settings of ${name}`, errorForLog(e));
+      pluginFailure('error', id, `could not show the settings of ${name}`, e);
       error = `設定を表示できませんでした: ${e instanceof Error ? e.message : String(e)}`;
     }
     return () => {
       try {
         t.hide?.();
       } catch (e) {
-        console.error(`[plugin] settings hide of ${name} failed`, errorForLog(e));
+        pluginFailure('error', id, `settings hide of ${name} failed`, e);
       }
       c.replaceChildren();
     };

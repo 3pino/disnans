@@ -6,7 +6,7 @@ import { AppError } from '../errors';
 import { PluginFiles, hasPermission, PERMISSION_FILES } from './files';
 import { errorMessage, type Cleanup, type HostTimelineEntry, type HostTimelineHandle, type HostServices, type Manifest, type PluginClass } from './types';
 import { viewTexts } from '../viewTexts';
-import { errorForLog } from '../logSafe';
+import { pluginFailure, traced } from '../devLog';
 
 /** view の作り手。セッションのない view（openView に session を渡さない）では session が null */
 export type ViewFactory = (session: SessionImpl | null) => Disnans.View;
@@ -183,9 +183,8 @@ export class PluginRuntime {
     return this.manifest.id;
   }
 
-  /** Plugin errors can quote anything, so only their kind is written */
   private log(text: string, cause?: unknown): void {
-    console.error(`[plugin:${this.id}] ${text}`, ...(cause === undefined ? [] : [errorForLog(cause)]));
+    pluginFailure('error', this.id, text, cause);
   }
 
   /** 例外はそのまま投げる（stop() はしない） */
@@ -274,7 +273,7 @@ export class PluginRuntime {
             }
           : undefined,
         // run の例外は本体（入力欄）がトーストで表示する
-        run: ({ args }) => cmd.run({ args: args.trim() }),
+        run: ({ args }) => traced(id, `/${cmd.name}`, () => cmd.run({ args: args.trim() })),
         // 省くとプラグインのアイコン（icon.svg はあとから読めることがあるので、そのつど引く）
         get icon() {
           return cmd.icon || services.pluginIcon(id);
@@ -302,7 +301,7 @@ export class PluginRuntime {
         return action.icon || services.pluginIcon(id);
       },
       // run の例外は本体（入力欄）がトーストで表示する
-      run: () => action.run(),
+      run: () => traced(id, `composer action "${action.label}"`, () => action.run()),
       source: this.manifest.name,
     });
     this.register(off);
@@ -344,7 +343,7 @@ export class PluginRuntime {
           }
         : undefined,
       // run の例外は本体（メッセージの操作）がトーストで表示する
-      run: (c) => action.run(c.message as unknown as Disnans.Message),
+      run: (c) => traced(id, `message action "${action.label}"`, () => action.run(c.message as unknown as Disnans.Message)),
       source: this.manifest.name,
     });
     this.register(off);
@@ -461,7 +460,7 @@ export class PluginRuntime {
           : undefined,
         source: this.manifest.name,
         // run の例外は本体（入力欄・ホットキー・パレット）がトーストで表示する
-        run: ({ args, via }) => cmd.run({ args: args.trim(), via }),
+        run: ({ args, via }) => traced(this.manifest.id, `command "${cmd.name}"`, () => cmd.run({ args: args.trim(), via })),
       });
     } catch (e) {
       this.addError(`コマンド「${cmd.name}」を登録できません`, e);
@@ -692,6 +691,7 @@ export class PluginRuntime {
     try {
       await view.onOpen(containerEl, panel);
     } catch (e) {
+      this.log('view onOpen failed', e);
       handle.close();
       throw e;
     }
