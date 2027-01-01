@@ -66,7 +66,7 @@ function sanitizeUrl(url: string): string {
 }
 
 /** Secrets that can appear anywhere in text. */
-function redactText(text: string): string {
+export function redactText(text: string): string {
   return text
     .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi, sanitizeUrl)
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/gi, `Bearer ${REDACTED}`)

@@ -5,6 +5,7 @@ mod files;
 mod live;
 mod output;
 mod plugin;
+mod plugin_dev;
 mod send;
 mod server;
 mod timefmt;
@@ -18,7 +19,7 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 use std::sync::OnceLock;
 
-use args::{Cli, Command, ConfigAction};
+use args::{Cli, Command, ConfigAction, PluginAction};
 use clap::Parser;
 use disnans_client_core::{
     ClientError, MessagesQuery, ReadFailure, RestClient, ServerUrl, StoreError, UrlError, WsError,
@@ -296,6 +297,14 @@ async fn run(cli: Cli) -> Result<String, CliError> {
         Command::Unreact(args) => {
             let server = server_of(cli.server.as_deref())?;
             live::react(server, cli.dev_user, args, false).await
+        }
+        // These two need no server
+        Command::Plugin(PluginAction::Guide(args)) => {
+            Ok(plugin_dev::guide(args.chapter).trim_end().to_owned())
+        }
+        Command::Plugin(PluginAction::New(args)) if args.dir.is_some() => {
+            let dir = args.dir.clone().unwrap_or_default();
+            plugin::new(&args, &dir)
         }
         Command::Plugin(action) => {
             let server = server_of(cli.server.as_deref())?;

@@ -1,0 +1,8 @@
+{
+  "id": "{id}",
+  "name": "{id}",
+  "version": "0.1.0",
+  "description": "",
+  "author": "",
+  "minApiVersion": {api}
+}

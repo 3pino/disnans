@@ -1,0 +1,33 @@
+How to make a Disnans plugin.
+
+A plugin is a folder with manifest.json and main.js (plain JavaScript, no build; styles.css and
+icon.svg are optional). The desktop app runs the folders in the "dev folder" of this device, for
+this user only, and reloads them when a file is saved.
+
+1. disnans plugin devdir          shows the dev folder. Set one with: disnans plugin devdir <PATH>
+2. disnans plugin new <id>        makes <dev folder>/<id>/ with a working plugin and its types
+3. Edit main.js. disnans.d.ts in that folder is the whole host API.
+4. disnans plugin list            shows "loaded", "off" or the load error of each plugin
+5. disnans dev eval "return window.__DISNANS_DEV_RUN__('<name>', '<args>')"
+                                  runs the slash command /<name> <args>
+6. disnans dev logs               shows errors while running, and what the plugin gives to console
+7. disnans dev screenshot, dom, eval
+                                  show what the app shows
+
+Disnans must be running for 4 to 7.
+
+The app is connected to the user's real server: a command which posts a message, makes a card or
+changes a shared file does so for everyone. Ask the user before you run such a command. Do not run
+`disnans plugin publish` or `remove` unless the user asks.
+
+Chapters, in Japanese: disnans plugin guide <chapter>
+  start         the first plugin
+  basics        manifest.json, main.js, the life cycle, the list of the host API
+  commands      commands, hotkeys, the + menu, actions on messages, timelines
+  views         panels, cards, shared state, errors
+  runtime       events, status, background, notifications, settings, shared folder
+  call          extensions of calls
+  styles        CSS, TypeScript
+  distribution  publishing, updates, API versions
+  ui            disnans.ui (the app's parts) and icons
+A link to x.md in a chapter is the chapter x (README.md is start).

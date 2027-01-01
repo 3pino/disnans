@@ -8,6 +8,7 @@ use disnans_client_core::dev_ipc::{
 /// Command line client of Disnans.
 #[derive(Debug, Parser)]
 #[command(name = "disnans", version, about, arg_required_else_help = true)]
+#[command(after_help = "To make a plugin (also for AI agents): read `disnans plugin guide`.")]
 pub struct Cli {
     /// The server to use, for development. Pinohub's server when omitted.
     #[arg(long, global = true, value_name = "URL")]
@@ -67,6 +68,8 @@ pub enum DevAction {
     Dom(DomArgs),
     /// Run JavaScript.
     Eval(EvalArgs),
+    /// Show the warnings, errors and plugin output of the app since it started.
+    Logs(JsonOption),
 }
 
 #[derive(Debug, Args)]
@@ -299,6 +302,10 @@ pub struct FilesMkdirArgs {
 
 #[derive(Debug, Subcommand)]
 pub enum PluginAction {
+    /// How to make a plugin. Read this first.
+    Guide(PluginGuideArgs),
+    /// Make a plugin from a template, in the dev folder.
+    New(PluginNewArgs),
     /// Publish the plugin of a directory (updates the same id).
     Publish(PluginPublishArgs),
     /// List plugins and themes, both in the dev folder and published.
@@ -307,6 +314,26 @@ pub enum PluginAction {
     Remove(PluginRemoveArgs),
     /// Show or set the dev folder (`pluginsDevDir` of this device, as in the GUI settings).
     Devdir(PluginDevdirArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct PluginGuideArgs {
+    /// A chapter of the documents. The way to start is shown when omitted.
+    pub chapter: Option<crate::plugin_dev::Chapter>,
+}
+
+#[derive(Debug, Args)]
+pub struct PluginNewArgs {
+    /// The id: 2 to 32 of a-z, 0-9 and -.
+    pub id: String,
+
+    /// The folder to make, instead of <dev folder>/<id>.
+    #[arg(long, value_name = "PATH")]
+    pub dir: Option<std::path::PathBuf>,
+
+    /// Print JSON.
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Debug, Args)]

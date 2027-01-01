@@ -70,6 +70,15 @@ describe('installDiag', () => {
     expect(originalWarn).toHaveBeenCalledWith('callback text of a plugin', 0, ['callback text of a plugin']);
   });
 
+  it('keeps what a plugin prints for `disnans dev logs`', async () => {
+    const { devLogs } = await import('./devLog');
+    pluginCode(`${pluginLine}console.log(text)`)('printed by a plugin');
+    console.info('[test] after the print');
+    await writtenUpTo('[test] after the print');
+    expect(devLogs().entries.map((e) => [e.level, e.text])).toContainEqual(['log', 'printed by a plugin']);
+    expect(h.written.join('\n')).not.toContain('printed by a plugin');
+  });
+
   it('writes every change of visibility, each with its number', async () => {
     for (let i = 0; i < 2; i++) document.dispatchEvent(new Event('visibilitychange'));
     console.info('[test] after the visibility');
