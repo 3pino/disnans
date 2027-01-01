@@ -1,7 +1,7 @@
 package dev.disnans.notifier
 
 /** ファイル選択の結果の行き先 */
-internal enum class Delivery {
+internal enum class ChooserDelivery {
   /** 求めた `<input>` へ */
   PAGE,
   /** 求めたページが無い。共有されたファイルと同じ経路で、入力欄へ */
@@ -16,7 +16,7 @@ internal enum class Delivery {
 /** 開いている選択。アクティビティを再作成した後にも残せる内容のみを持つ。[photoPath] はカメラで撮る先（ファイル選択は null） */
 internal data class Asked(val photoPath: String?, val multiple: Boolean)
 
-internal data class Answer<P>(val delivery: Delivery, val asked: Asked, val page: P?)
+internal data class Answer<P>(val delivery: ChooserDelivery, val asked: Asked, val page: P?)
 
 /**
  * 1 回のファイル選択を、開いてから結果が届くまで追う。[P] は求めたページのコールバック。
@@ -42,10 +42,10 @@ internal class FileChooserSession<P : Any>(restored: Asked? = null) {
     asked = null
     page = null
     val delivery = when {
-      callback == null -> Delivery.LOST
-      !ok -> Delivery.CANCELLED
-      files == 0 -> Delivery.EMPTY
-      else -> Delivery.PAGE
+      callback == null -> ChooserDelivery.LOST
+      !ok -> ChooserDelivery.CANCELLED
+      files == 0 -> ChooserDelivery.EMPTY
+      else -> ChooserDelivery.PAGE
     }
     return Answer(delivery, what, callback)
   }

@@ -15,29 +15,29 @@ class FileChooserSessionTest {
   private fun opened(what: Asked) = FileChooserSession<String>().apply { ask("page", what) }
 
   @Test fun aPhotoReturnsToThePageThatAsked() {
-    assertEquals(Answer(Delivery.PAGE, camera, "page"), opened(camera).answer(ok = true, files = 1))
+    assertEquals(Answer(ChooserDelivery.PAGE, camera, "page"), opened(camera).answer(ok = true, files = 1))
   }
 
   @Test fun aPhotoTakenWhileTheActivityWasRecreatedGoesToTheComposer() {
-    assertEquals(Delivery.COMPOSER, recreated(opened(camera)).answer(ok = true, files = 1)?.delivery)
+    assertEquals(ChooserDelivery.COMPOSER, recreated(opened(camera)).answer(ok = true, files = 1)?.delivery)
   }
 
   @Test fun filesPickedWhileTheActivityWasRecreatedGoToTheComposer() {
-    assertEquals(Delivery.COMPOSER, recreated(opened(manyFiles)).answer(ok = true, files = 2)?.delivery)
+    assertEquals(ChooserDelivery.COMPOSER, recreated(opened(manyFiles)).answer(ok = true, files = 2)?.delivery)
   }
 
   @Test fun aSingleFileIsNotPutIntoTheComposer() {
-    assertEquals(Delivery.LOST, recreated(opened(oneFile)).answer(ok = true, files = 1)?.delivery)
+    assertEquals(ChooserDelivery.LOST, recreated(opened(oneFile)).answer(ok = true, files = 1)?.delivery)
   }
 
   @Test fun cancellingDeliversNothing() {
-    assertEquals(Delivery.CANCELLED, opened(camera).answer(ok = false, files = 0)?.delivery)
-    assertEquals(Delivery.CANCELLED, recreated(opened(camera)).answer(ok = false, files = 0)?.delivery)
+    assertEquals(ChooserDelivery.CANCELLED, opened(camera).answer(ok = false, files = 0)?.delivery)
+    assertEquals(ChooserDelivery.CANCELLED, recreated(opened(camera)).answer(ok = false, files = 0)?.delivery)
   }
 
   @Test fun aPhotoThatNeverArrivedIsAFailure() {
-    assertEquals(Delivery.EMPTY, opened(camera).answer(ok = true, files = 0)?.delivery)
-    assertEquals(Delivery.EMPTY, recreated(opened(camera)).answer(ok = true, files = 0)?.delivery)
+    assertEquals(ChooserDelivery.EMPTY, opened(camera).answer(ok = true, files = 0)?.delivery)
+    assertEquals(ChooserDelivery.EMPTY, recreated(opened(camera)).answer(ok = true, files = 0)?.delivery)
   }
 
   @Test fun aResultIsAnsweredOnce() {
