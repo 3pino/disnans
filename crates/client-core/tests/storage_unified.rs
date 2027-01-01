@@ -1139,14 +1139,22 @@ fn what_cannot_be_removed_goes_at_a_later_start() {
     assert_eq!(env.old_files(), Vec::<String>::new());
 }
 
-/// Retired old folders hold nothing: using them would make a second device
+/// A new install has no `settings.jsonc`. Retired old folders hold nothing (using them would make a second device),
+/// so the unified folder is used also while its record cannot be read
 #[test]
-fn retired_old_folders_are_not_fallen_back_to() {
+fn a_broken_record_after_the_removal_keeps_the_unified_folder() {
     let (env, store) = Env::moved();
     env.remove(&store).unwrap();
     fs::remove_file(env.unified("settings.jsonc")).unwrap();
     fs::write(env.unified("local/migration-state.json"), "{broken").unwrap();
-    assert!(env.try_open().is_err());
+    let store = env.try_open().unwrap();
+    assert!(store.notice().is_some());
+    assert_eq!(
+        store.load_draft(&key("u1")).unwrap().as_deref(),
+        Some("打ちかけ")
+    );
+    assert_eq!(store.device_id(Surface::Tauri).unwrap(), TAURI_ID);
+    store.save_draft(&key("u1"), Some("next")).unwrap();
     assert!(!env.path("config").exists());
 }
 
