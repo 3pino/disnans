@@ -29,7 +29,7 @@
   const files = $derived(live.filter((a) => !isImage(a.file_name, a.mime) && !isVideo(a.file_name, a.mime)));
 
   function thumbSrc(a: Attachment): string {
-    return local[a.id] ?? fileUrl(a.id, a.has_thumb);
+    return local[a.id] ?? fileUrl(a.id, a.size, a.has_thumb);
   }
 
   /**
@@ -56,11 +56,11 @@
             style:--att-r={d.ratio}
             style:--att-h={d.height === null ? undefined : `${d.height}px`}
             style:aspect-ratio={d.ratio}
-            data-drag-url={fileUrl(a.id)}
+            data-drag-url={fileUrl(a.id, a.size)}
             data-drag-name={a.file_name}
             data-drag-mime={a.mime ?? ''}
             data-drag-size={a.size}
-            onclick={() => ui.openLightbox({ src: local[a.id] ?? fileUrl(a.id), alt: a.file_name, downloadUrl: fileUrl(a.id) }, chatGallery)}
+            onclick={() => ui.openLightbox({ src: local[a.id] ?? fileUrl(a.id, a.size), alt: a.file_name, downloadUrl: fileUrl(a.id, a.size) }, chatGallery)}
             aria-label="{a.file_name} を開く"
           >
             <img class="attachment-image-thumb" src={thumbSrc(a)} alt={a.file_name} loading="lazy" decoding="async" />
@@ -69,13 +69,13 @@
           <!-- 動画は、画像と同じ拡大表示で再生する。保存はそこのボタンから -->
           <VideoCard
             class={media.length === 1 ? 'attachment-image attachment-image-single' : 'attachment-image'}
-            href={fileUrl(a.id)}
+            href={fileUrl(a.id, a.size)}
             name={a.file_name}
             size={a.size}
             mime={a.mime}
-            src={fileUrl(a.id)}
+            src={fileUrl(a.id, a.size)}
             thumbKey={attachmentThumbKey(a.id, a.size)}
-            onplay={() => ui.openLightbox(videoLightboxItem(a.file_name, fileUrl(a.id)), chatGallery)}
+            onplay={() => ui.openLightbox(videoLightboxItem(a.file_name, fileUrl(a.id, a.size)), chatGallery)}
           />
         {/if}
       </div>
@@ -87,20 +87,20 @@
   <div class="attachment-files">
     {#each files as a (a.id)}
       <div class="attachment-item">
-        <a class="attachment-file" href={fileUrl(a.id)} download={a.file_name} target="_blank" rel="noopener"
-          data-drag-url={fileUrl(a.id)}
+        <a class="attachment-file" href={fileUrl(a.id, a.size)} download={a.file_name} target="_blank" rel="noopener"
+          data-drag-url={fileUrl(a.id, a.size)}
           data-drag-name={a.file_name}
           data-drag-mime={a.mime ?? ''}
           data-drag-size={a.size}
           onclick={(ev) => {
             // 文字のファイルは拡大表示で（色付き）。保存はそこのボタンから
-            const item = textLightboxItem(a.file_name, fileUrl(a.id), a.mime);
+            const item = textLightboxItem(a.file_name, fileUrl(a.id, a.size), a.mime);
             if (item) {
               ev.preventDefault();
               ui.openLightbox(item);
               return;
             }
-            interceptDownload(ev, { url: fileUrl(a.id), name: a.file_name });
+            interceptDownload(ev, { url: fileUrl(a.id, a.size), name: a.file_name });
           }}>
           <FileIcon size={18} />
           <span class="attachment-file-name">{a.file_name}</span>

@@ -25,7 +25,7 @@ export function isVideo(name: string, mime?: string | null): boolean {
   return VIDEO_EXT.test(name);
 }
 
-/** 添付の動画の、サムネイルを作り直さないための名前（中身は ID ごとに変わらない） */
+/** 添付の動画の、サムネイルを作り直さないための名前。上書きされた動画は、大きさで見分ける */
 export function attachmentThumbKey(id: string, size: number): string {
   return `file:${id}:${size}`;
 }
@@ -92,11 +92,11 @@ export function fileLinkView(
   }
   const entry: SharedEntry = state.entry;
   if (entry.kind === 'dir') return { kind: 'folder', name: entry.name, text };
-  const href = sharedFileUrl(link.path);
+  const href = sharedFileUrl(link.path, entry);
   const img = isImage(entry.name, entry.mime);
   const video = !img && isVideo(entry.name, entry.mime);
   // 画像と動画は添付の ID があれば、その URL（同じ添付の表示と揃う）。なければ共有フォルダのパス
-  const src = (img || video) && entry.file_id ? fileUrl(entry.file_id) : href;
+  const src = (img || video) && entry.file_id ? fileUrl(entry.file_id, entry.size) : href;
   if (!link.embed) {
     if (img) return { kind: 'image', src, alt: text, text };
     if (video) return { kind: 'video', src, name: entry.name, text };

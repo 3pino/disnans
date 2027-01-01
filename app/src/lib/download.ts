@@ -22,7 +22,7 @@ const DOWNLOADABLE = ['/api/files/', '/api/shared/'];
 const inflight = new Set<string>();
 
 /**
- * URL が、このサーバーの保存できる API のパスなら、そのパスを返す（dev_user のクエリは外す）。
+ * URL が、このサーバーの保存できる API のパスなら、そのパスを返す（dev_user と v のクエリは外す。取得は毎回サーバーからする）。
  * 別のサーバー・別の経路・余分なクエリ・フラグメントは null（ブラウザの既定に任せる）。
  */
 export function downloadPath(url: string, server: string): string | null {
@@ -40,6 +40,7 @@ export function downloadPath(url: string, server: string): string | null {
   const path = target.pathname.slice(prefix.length);
   if (!DOWNLOADABLE.some((p) => path.startsWith(p))) return null;
   target.searchParams.delete('dev_user');
+  target.searchParams.delete('v');
   if ([...target.searchParams].length > 0) return null;
   return path;
 }

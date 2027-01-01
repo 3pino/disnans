@@ -23,6 +23,8 @@ afterEach(async () => {
   applyServerUrl(null);
 });
 
+const attachmentUrl = () => fileUrl('abc', 3);
+
 function render(url: string): HTMLElement {
   target = document.createElement('div');
   document.body.appendChild(target);
@@ -33,9 +35,9 @@ function render(url: string): HTMLElement {
 
 describe('PDF のサムネイル（サーバーのものを先に使う）', () => {
   it('添付は、サーバーのサムネイルを読む。読めるまでは、ファイルの絵', () => {
-    const el = render(fileUrl('abc'));
+    const el = render(attachmentUrl());
     const img = el.querySelector('img');
-    expect(img?.getAttribute('src')).toBe('http://100.83.29.24:8100/disnans/api/files/abc/thumb');
+    expect(img?.getAttribute('src')).toBe('http://100.83.29.24:8100/disnans/api/files/abc/thumb?v=3');
     expect(img?.classList.contains('pending')).toBe(true);
     expect(el.querySelector('svg')).not.toBeNull();
     expect(el.querySelector('[data-fallback]')).toBeNull();
@@ -47,16 +49,16 @@ describe('PDF のサムネイル（サーバーのものを先に使う）', () 
   });
 
   it('共有フォルダのファイルは ?thumb=1', () => {
-    const el = render(sharedFileUrl('docs/a.pdf'));
-    expect(el.querySelector('img')?.getAttribute('src')).toBe('http://100.83.29.24:8100/disnans/api/shared/docs/a.pdf?thumb=1');
+    const el = render(sharedFileUrl('docs/a.pdf', { size: 3, modified: 7 }));
+    expect(el.querySelector('img')?.getAttribute('src')).toBe('http://100.83.29.24:8100/disnans/api/shared/docs/a.pdf?v=7-3&thumb=1');
   });
 
   it('サーバーのサムネイルが読めなければ、この画面で描く側に回る', () => {
-    const el = render(fileUrl('abc'));
+    const el = render(attachmentUrl());
     el.querySelector('img')!.dispatchEvent(new Event('error'));
     flushSync();
     expect(el.querySelector('img')).toBeNull();
-    expect(el.querySelector('[data-fallback]')?.getAttribute('data-url')).toBe(fileUrl('abc'));
+    expect(el.querySelector('[data-fallback]')?.getAttribute('data-url')).toBe(attachmentUrl());
   });
 
   it('このサーバーのファイルでない URL は、最初から自分で描く', () => {
