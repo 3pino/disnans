@@ -1,6 +1,4 @@
-//! `ChatConnection::react` を、偽の WebSocket サーバーで確かめる（cli-tui の依頼）。
-//! 結果の決まり: 自分の ID が付いた（外れた）`reaction.updated` で Confirmed、`error` で Rejected、
-//! 時間切れ・切断で Unknown。自動では再送しない。
+//! `ChatConnection::react` を、偽の WebSocket サーバーで確かめる。
 
 use std::{
     sync::{Arc, Mutex},
@@ -24,11 +22,8 @@ type Socket = WebSocketStream<TcpStream>;
 /// 偽サーバーが次にすること（hello のあと、クライアントの最初の 1 フレームを受けてから順に行う）
 #[derive(Clone)]
 enum Step {
-    /// JSON を 1 つ送る
     Send(Value),
-    /// 何もせず待つ
     Pause(Duration),
-    /// 接続を閉じる
     Close,
 }
 
@@ -47,7 +42,6 @@ async fn serve(steps: Vec<Step>) -> (ServerUrl, Arc<Mutex<Vec<Value>>>) {
             return;
         };
         let _ = socket.send(json_frame(&hello())).await;
-        // 最初のクライアントのフレーム（reaction.add / remove）を受けてから、応答を始める
         if !wait_for_first_text(&mut socket, &seen_task).await {
             return;
         }
@@ -116,7 +110,7 @@ fn hello() -> Value {
     })
 }
 
-/// 反応の状態の通知（`users` はその絵文字に反応した人の ID）
+/// `users` はその絵文字に反応した人の ID
 fn reaction_updated(message_id: &str, emoji: &str, users: &[&str]) -> Value {
     json!({
         "type": "reaction.updated",

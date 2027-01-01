@@ -18,20 +18,18 @@ pub enum Kind {
     Slash,
 }
 
-/// 候補 1 件。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
     /// 候補の ID（メンションは利用者 ID、絵文字は絵文字、コマンドは名前）。
     pub key: String,
     /// 見せる名前（メンションは表示名、絵文字は `:名前:`、コマンドは `/名前`）。
     pub title: String,
-    /// 選んだとき入力欄に入れる文字列。
     pub insert: String,
     /// 補足（メンションはログイン名、コマンドは説明）。
     pub detail: String,
 }
 
-/// いま出す補完。`chars` は、入力欄の末尾から置き換える文字数（記号を含む）。
+/// `chars` は、入力欄の末尾から置き換える文字数（記号を含む）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Suggestion {
     pub kind: Kind,
@@ -74,7 +72,7 @@ pub fn token_before(
     Some((query.len() + 1, query.into_iter().collect()))
 }
 
-/// 前方一致を先に、部分一致をあとに並べる（同じ順位の中は元の順）。`LIST_LIMIT` まで。
+/// 前方一致が先、部分一致が後（同じ順位の中は元の順）
 fn rank<T>(items: Vec<T>, names: impl Fn(&T) -> Vec<String>, query: &str) -> Vec<T> {
     let q = query.to_lowercase();
     let score = |item: &T| {
@@ -140,7 +138,6 @@ fn member_candidates(users: &[User], query: &str) -> Vec<Candidate> {
                 || u.login_name.to_lowercase().contains(&q)
         })
         .collect();
-    // 表示名が前方一致のものを先に（同じ中は元の順）
     found.sort_by_key(|u| !u.display_name.to_lowercase().starts_with(&q));
     found
         .into_iter()

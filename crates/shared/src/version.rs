@@ -39,18 +39,14 @@ mod tests {
         assert_eq!(is_newer("0.2.0", "y"), None);
     }
 
-    /// 以前は、サーバーと CLI で結果が違った入力（プレリリースの扱い）。今は semver の順に統一する
     #[test]
     fn prereleases_follow_semver_order() {
-        // 次の版のプレリリースは、いまの版より新しく、次の版の正式版より古い
         assert_eq!(is_newer("1.2.4-rc.1", "1.2.3"), Some(true));
         assert_eq!(is_newer("1.2.4-rc.1", "1.2.4"), Some(false));
         assert_eq!(is_newer("1.2.4", "1.2.4-rc.1"), Some(true));
-        // 同じ版の正式版は、そのプレリリースより新しい（以前の CLI は同じ扱いで false だった）
         assert_eq!(is_newer("1.2.3", "1.2.3-rc.1"), Some(true));
         assert_eq!(is_newer("1.2.3-rc.1", "1.2.3"), Some(false));
         assert_eq!(is_newer("v0.3.0-rc.1", "0.2.17"), Some(true));
-        // ビルドの情報は版の順に効かない
         assert_eq!(is_newer("1.2.3+build", "1.2.3"), Some(false));
     }
 }

@@ -1,4 +1,4 @@
-//! 表示データの fixture（`tests/fixtures/view/*.json`）を、Rust の実装が通すことを確かめる（V3）。
+//! 表示データの fixture（`tests/fixtures/view/*.json`）を、Rust の実装が通すことを確かめる。
 //! 同じ fixture を `app/src/lib/view/fixtures.test.ts`（TS 側）も読む。両方が通れば、GUI と core は揃っている。
 
 use disnans_client_core::view::markdown::{self, Block, Inline};

@@ -218,7 +218,6 @@ fn blank_first_cells(text: &str, cells: usize) -> String {
     out
 }
 
-/// Markdown の装飾をターミナルの修飾・色にする。
 fn deco_style(deco: Deco, base: Style) -> Style {
     let mut style = base;
     if deco.has(Deco::BOLD) {

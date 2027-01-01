@@ -477,13 +477,12 @@ pub struct SearchArgs {
 }
 
 impl SearchArgs {
-    /// 語を空白 1 つでつないだ検索語。
     pub fn query_text(&self) -> String {
         self.query.join(" ")
     }
 }
 
-/// 検索語の上限（サーバーは 200 文字を超えると `query_too_long`）。
+/// サーバーはこれを超えると `query_too_long`
 pub const SEARCH_QUERY_MAX: usize = 200;
 
 fn nonempty_query(value: &str) -> Result<String, String> {

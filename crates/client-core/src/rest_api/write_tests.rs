@@ -82,7 +82,6 @@ async fn serve_one(mut socket: TcpStream, action: Action, seen: Arc<Mutex<Seen>>
             }
         }
         Action::CutAfterRead => {
-            // 何も返さず閉じる
         }
         Action::Hang => {
             tokio::time::sleep(Duration::from_secs(30)).await;
@@ -270,7 +269,6 @@ async fn refused_connection_on_post_is_network_not_unknown() {
     assert_eq!(failure.status, None);
 }
 
-/// 再利用した接続が、応答のあとにサーバーから閉じられていても、次の書込は二重に送られない。
 #[tokio::test]
 async fn write_after_keep_alive_close_is_not_resent() {
     let (client, seen) = scripted(vec![

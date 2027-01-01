@@ -65,7 +65,6 @@ impl Env {
         )
     }
 
-    /// An older version: the old folders only
     fn old(&self) -> LocalStore {
         LocalStore::open_at(self.temp.path()).unwrap()
     }
@@ -75,7 +74,6 @@ impl Env {
         self.write("config/config.json", &old_config(url));
     }
 
-    /// The user edits the address in `settings.jsonc`
     fn edit_settings_server(&self, url: &str) {
         self.write(
             ".3pino-works/disnans/settings.jsonc",
@@ -97,7 +95,6 @@ impl Env {
         serde_json::from_str(&self.text(relative)).unwrap()
     }
 
-    /// The folders as released versions leave them
     fn previous_version(&self) {
         self.previous_version_in("config", "data");
     }
@@ -548,7 +545,7 @@ fn an_old_drafts_folder_that_is_a_broken_link_is_not_taken_as_empty() {
     an_old_folder_behind_a_broken_link("data/drafts");
 }
 
-/// The app, the CLI and the TUI: what they read and write stays in one place until the next start
+/// What is read and written stays in one place until the next start
 #[test]
 fn a_move_that_fails_is_tried_once_a_run() {
     let env = Env::new();

@@ -73,7 +73,7 @@ pub enum StoredValue<T> {
     Cleared,
 }
 
-/// 下書きの場所。メインチャットだけ（旧スレッドの下書きは読まない）。
+/// メインチャットだけ
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DraftPlace {
     Main,
@@ -178,8 +178,8 @@ impl LocalStore {
     }
 
     /// Open the unified folder `unified_dir` (absolute), moving what is in the old `config_dir` / `data_dir` there
-    /// the first time. When that does not succeed, the old folders are used (see [`Self::notice`]). Each call is on
-    /// its own: the app, the CLI and the TUI use [`Self::open_default`] or [`Self::open_android`].
+    /// the first time. When that does not succeed, the old folders are used (see [`Self::notice`]). The failure is not
+    /// remembered: the next call tries again, unlike with [`Self::open_default`] and [`Self::open_android`].
     pub fn open_in(
         config_dir: impl Into<PathBuf>,
         data_dir: impl Into<PathBuf>,

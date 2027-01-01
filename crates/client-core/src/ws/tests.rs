@@ -166,7 +166,6 @@ fn body_of(event: &ClientEvent) -> String {
     }
 }
 
-/// Confirm the send with its own `client_id`.
 fn ack(event: &ClientEvent) -> Step {
     Step::Event(ServerEvent::MessageCreated {
         client_id: Some(client_id_of(event)),
@@ -209,8 +208,6 @@ fn fast_tuning() -> Tuning {
         ..Tuning::DEFAULT
     }
 }
-
-// ----- pure helpers -------------------------------------------------------------------
 
 #[test]
 fn backoff_starts_at_one_second_doubles_and_caps_at_thirty() {
@@ -271,8 +268,6 @@ fn client_ids_are_unique_ulids() {
     assert_eq!(a.len(), 26);
     assert_ne!(a, b);
 }
-
-// ----- connect and hello gate ---------------------------------------------------------
 
 #[tokio::test]
 async fn connect_sends_dev_user_header_and_ignores_events_before_hello() {
@@ -395,8 +390,6 @@ async fn upgrade_rejection_is_an_http_error() {
     .unwrap();
     assert!(matches!(result, Err(WsError::Http { status: 401 })));
 }
-
-// ----- send_message -------------------------------------------------------------------
 
 #[tokio::test]
 async fn confirmed_when_client_id_matches_and_unrelated_events_are_ignored() {
@@ -685,8 +678,6 @@ async fn send_is_refused_once_the_connection_has_been_silent_for_the_idle_timeou
     assert!(sent_ids(&seen).is_empty());
 }
 
-// ----- next_event: ping, idle, size ---------------------------------------------------
-
 #[tokio::test]
 async fn ping_is_answered_with_pong_and_not_returned() {
     let (pongs, mut pong_rx) = mpsc::unbounded_channel::<Vec<u8>>();
@@ -796,8 +787,6 @@ async fn oversized_message_is_a_disconnect_not_a_huge_allocation() {
         Err(Disconnected { .. })
     ));
 }
-
-// ----- ChatWatch ----------------------------------------------------------------------
 
 #[tokio::test]
 async fn watch_reports_events_gap_and_reconnect_generation() {
@@ -1059,8 +1048,6 @@ async fn flapping_server_cannot_grow_the_queue_without_bound() {
     );
     watch.close().await;
 }
-
-// ----- ChatSession ---------------------------------------------------------------------
 
 fn created(event: &ClientEvent) -> ServerEvent {
     ServerEvent::MessageCreated {

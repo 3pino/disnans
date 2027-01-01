@@ -1,7 +1,6 @@
 //! 開発用フォルダのプラグイン・テーマの走査と読み込み（GUI と CLI で共通。通信には依存しない）。
 //!
 //! 開発用フォルダの中の、サブフォルダ1つが1つのプラグイン（またはテーマ）。
-//! フロントエンドは1秒ごとに `dev_plugins_scan` で更新時刻を見て、変わったものだけ `dev_plugin_read` で読み直す。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,22 +18,19 @@ pub const FILES: [&str; 5] = [
     "icon.svg",
 ];
 
-/// 1つのプラグインの合計の上限（サーバーの配布の上限と同じ。disnans-shared の値）
 const MAX_TOTAL: u64 = disnans_shared::limits::MAX_PLUGIN_PACKAGE_BYTES as u64;
 
 /// フォルダ1つ分の様子（中身は含まない）
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DevPluginStat {
-    /// サブフォルダの名前
     pub folder: String,
     /// FILES のうち、あるもの
     pub files: Vec<String>,
-    /// ファイルの更新時刻（ミリ秒）と大きさから作った値。変わったら読み直す
+    /// ファイルの更新時刻（ミリ秒）と大きさから作る（変更の検出用）
     pub stamp: String,
 }
 
-/// フォルダ1つ分の中身
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DevPluginFiles {
@@ -91,7 +87,6 @@ pub fn scan(dir: &str) -> Result<Vec<DevPluginStat>, String> {
         let Some(folder) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        // 隠しフォルダ（.git など）は見ない
         if folder.starts_with('.') {
             continue;
         }
@@ -109,7 +104,6 @@ pub fn scan(dir: &str) -> Result<Vec<DevPluginStat>, String> {
     Ok(out)
 }
 
-/// サブフォルダ1つのファイル（FILES）を読む
 pub fn read_folder(dir: &str, folder: &str) -> Result<DevPluginFiles, String> {
     let path = sub_dir(dir, folder)?;
     let (_, stamp) = stat_folder(&path);
@@ -159,7 +153,6 @@ pub struct ManifestInfo {
     pub kind: String,
 }
 
-/// `manifest.json` の本文から id / version / name / type を取り出す。
 pub fn parse_manifest(text: &[u8]) -> Result<ManifestInfo, String> {
     let value: Value =
         serde_json::from_slice(text).map_err(|e| format!("cannot read manifest.json: {e}"))?;
@@ -177,14 +170,12 @@ pub fn parse_manifest(text: &[u8]) -> Result<ManifestInfo, String> {
     })
 }
 
-/// 開発用フォルダ内の1つ分（フォルダ名と、読めた manifest か読めなかった理由）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DevEntry {
     pub folder: String,
     pub manifest: Result<ManifestInfo, String>,
 }
 
-/// 開発用フォルダの全プラグインを、manifest つきで並べる。
 pub fn list(dir: &str) -> Result<Vec<DevEntry>, String> {
     Ok(scan(dir)?
         .into_iter()
@@ -201,7 +192,7 @@ pub fn list(dir: &str) -> Result<Vec<DevEntry>, String> {
         .collect())
 }
 
-/// manifest の id で、開発用フォルダ内のサブフォルダを引く。見つからない・重複は理由を返す。
+/// 同じ id が複数あれば、見つからないときと同じく失敗にする
 pub fn find_by_id(dir: &str, id: &str) -> Result<PathBuf, String> {
     let hits: Vec<DevEntry> = list(dir)?
         .into_iter()

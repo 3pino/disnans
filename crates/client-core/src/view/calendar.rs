@@ -1,8 +1,8 @@
-//! 日付（ローカルの年月日）。タイムゾーンは呼び出し側（UI）が決める。core は時計を持たない。
+//! 日付（ローカルの年月日）。core は時計を持たない。
 
 use serde::{Deserialize, Serialize};
 
-/// 暦の日。`weekday` は 0 = 日曜 … 6 = 土曜。
+/// `weekday` は 0 = 日曜 … 6 = 土曜
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Day {
@@ -13,18 +13,16 @@ pub struct Day {
 }
 
 impl Day {
-    /// 区切りの識別子（`YYYY-MM-DD`）。同じ日なら同じ文字列になる
     pub fn key(&self) -> String {
         format!("{:04}-{:02}-{:02}", self.year, self.month, self.day)
     }
 }
 
-/// 時刻（Unix ミリ秒）を、利用者の暦の日に変える。タイムゾーンは実装が持つ（UTC・デバイスの設定など）
+/// タイムゾーンは実装が持つ（UTC・デバイスの設定など）
 pub trait Calendar {
     fn day_of(&self, timestamp_ms: i64) -> Day;
 }
 
-/// UTC の暦。テストと、タイムゾーンを持たない環境の既定に使う
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UtcCalendar;
 

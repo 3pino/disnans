@@ -36,7 +36,6 @@ pub fn escape_text(input: &str, keep_newline: bool) -> String {
     out
 }
 
-/// 1行の表示用（名前・理由など）。
 pub fn inline(input: &str) -> String {
     escape_text(input, false)
 }

@@ -12,7 +12,6 @@ use serde_json::{Map, Value, json};
 use super::commands::{self, Bindings, Mode, key_name, parse_keys};
 use super::device::Loaded;
 
-/// 設定画面で割り当てを変えられる操作。
 pub const REBINDABLE: &[(Mode, &str, &str)] = &[
     (Mode::Input, commands::SEARCH_OPEN, "検索を開く（入力欄）"),
     (
@@ -37,10 +36,10 @@ pub const REBINDABLE: &[(Mode, &str, &str)] = &[
     (Mode::Select, commands::SEARCH_OPEN, "検索を開く（選択中）"),
 ];
 
-/// 設定画面のページ（木のページの ID）。
+/// 木のページの ID
 pub type Page = &'static str;
 
-/// 画面の見出し（サブページは「設定 › 名前」）。
+/// サブページは「設定 › 名前」
 pub fn title(page: Page) -> String {
     match settings_page(page) {
         Some(p) if p.id == SETTINGS_TOP => p.title.to_owned(),
@@ -49,16 +48,14 @@ pub fn title(page: Page) -> String {
     }
 }
 
-/// 保存先の項目。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     /// 木の Field の `key`（`theme`・`enterKeys.enter` など）。
     Field(&'static str),
     /// キーの割り当て（デバイスの設定 `tuiKeys`）。
     Keys(Mode, &'static str),
-    /// 下の階層のページへ入る。
     Page(Page),
-    /// 変えられない（表示だけ・補足の文）。
+    /// 表示だけ・補足の文
     None,
 }
 
@@ -75,7 +72,6 @@ pub enum Editor {
     },
     /// `j, Down` のようなキー名の並び。空は既定に戻す。
     Keys,
-    /// 選ぶとサブページへ入る。
     Open,
     /// 表示だけ（選べるが変えられない）。
     Static,
@@ -96,7 +92,6 @@ pub struct Row {
 }
 
 impl Row {
-    /// カーソルを置ける行か（補足の文は置けない）。
     pub fn selectable(&self) -> bool {
         self.editor != Editor::Note
     }
@@ -125,7 +120,6 @@ pub struct Info<'a> {
     pub version: &'a str,
 }
 
-/// 保存する内容。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Save {
     pub scope: Scope,
@@ -144,7 +138,6 @@ fn show(value: &Value) -> String {
     }
 }
 
-/// 数を短く書く（整数なら小数点なし）。
 fn number(n: f64) -> String {
     let rounded = (n * 1000.0).round() / 1000.0;
     if rounded.fract() == 0.0 {
@@ -154,7 +147,6 @@ fn number(n: f64) -> String {
     }
 }
 
-/// 設定の値を持つ側（ユーザー共通かデバイスごとか）の prefs。
 fn prefs_of(loaded: &Loaded, scope: Scope) -> &Value {
     match scope {
         Scope::Device => &loaded.device,
@@ -259,7 +251,6 @@ fn slot_rows(
     }
 }
 
-/// ページに出す行（木の順。TUI に出さない節・項目は飛ばす）。
 pub fn rows(loaded: &Loaded, bindings: &Bindings, page: Page, info: Info<'_>) -> Vec<Row> {
     let Some(page) = settings_page(page).filter(|p| p.show.tui) else {
         return Vec::new();
@@ -391,7 +382,7 @@ fn pref(scope: Scope, key: &str, value: Value) -> Save {
     }
 }
 
-/// 起動時と保存後に、デバイスの設定のキー割り当てを重ねた表を作る。理由つきで飛ばした項目も返す。
+/// 飛ばした項目は理由つきで返す
 pub fn bindings_from(device: &Value) -> (Bindings, Vec<String>) {
     let mut bindings = Bindings::default();
     let warnings = device

@@ -1,8 +1,7 @@
 //! Rust client-side building blocks shared by the GUI, CLI, and TUI.
 //!
 //! Storage methods perform synchronous filesystem I/O; async callers should run them in a
-//! blocking context. The WebSocket client (`ChatConnection`, `ChatWatch`, `ChatSession`) is always
-//! compiled; the Tauri app (Windows, Linux, Android), the CLI and the TUI use it.
+//! blocking context.
 
 pub mod dev_ipc;
 pub mod dev_plugins;

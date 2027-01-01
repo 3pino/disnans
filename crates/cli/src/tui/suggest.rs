@@ -16,9 +16,7 @@ pub const SLASH: &[(&str, &str)] = &[
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
-    /// 一覧の表示。
     pub label: String,
-    /// 入力欄に入れる文字列。
     pub insert: String,
     /// メンションのときの利用者 ID（送るとき `<@id>` に直す）。
     pub user_id: Option<String>,

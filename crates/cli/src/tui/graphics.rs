@@ -211,7 +211,6 @@ pub struct Placement {
 
 pub struct Graphics {
     pub protocol: Protocol,
-    /// 画像の命令を tmux のパススルーで包む。
     tmux: bool,
     /// tmux のペインの左上の、外側のターミナルでの位置（行, 桁。0 始まり）。
     /// `None` は不明（tmux の中で位置が分からないときは、ずれて描くより画像を出さない）。

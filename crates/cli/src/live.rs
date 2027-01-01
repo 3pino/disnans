@@ -12,7 +12,6 @@ use tokio::signal::ctrl_c;
 use crate::args::{ReactArgs, SendArgs};
 use crate::{CliError, output, send, watch};
 
-/// 投稿の確認応答を待つ上限。
 const ACK_TIMEOUT: Duration = Duration::from_secs(15);
 /// 試験用に確認待ちを短くする隠し環境変数（ミリ秒）。利用者向けの設定ではない。
 const ACK_TIMEOUT_ENV: &str = "DISNANS_CLI_ACK_TIMEOUT_MS";

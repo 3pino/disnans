@@ -1,5 +1,4 @@
 //! 接続できないときの、原因の手がかり。サーバーに 1 回尋ねて、失敗の種類と理由コードを返す。
-//! 原因の表示（どの文を出すか）は、呼び出し側が決める。
 
 use std::error::Error;
 use std::io;
@@ -10,10 +9,8 @@ use serde_json::Value;
 
 use crate::RestClient;
 
-/// 1 回の問い合わせを待つ時間。
 const WAIT: Duration = Duration::from_secs(10);
 
-/// サーバーに尋ねた結果。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Probe {
@@ -27,13 +24,10 @@ pub enum Probe {
         /// `/api/health` の内容（404 と 5xx のときのみ尋ねる）。
         health: Health,
     },
-    /// 名前が引けない。
     Dns,
     /// 接続が拒否された（デバイスには届くが、サーバーが待ち受けていない）。
     Refused,
-    /// 証明書を確認できない。
     Certificate,
-    /// 時間内に応答が無い。
     Timeout,
     /// その他の通信の失敗。
     Network,
@@ -45,16 +39,14 @@ pub enum Probe {
 pub enum Health {
     /// 尋ねていないか、分からない。
     Unknown,
-    /// 動作中。
     Ok,
-    /// 不調。
     Unhealthy,
     /// 以前の形のサーバー（アプリごとの状態 `apps` が無い）。
     Old,
 }
 
 impl RestClient {
-    /// 自分の情報（`GET /api/me`）を 1 回尋ねる。何も変更しない。
+    /// `GET /api/me` を 1 回尋ねる。何も変更しない。
     pub async fn probe(&self) -> Probe {
         let response = match self.get_request("/api/me").timeout(WAIT).send().await {
             Ok(response) => response,

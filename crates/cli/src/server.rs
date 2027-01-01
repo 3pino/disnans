@@ -4,7 +4,6 @@
 use disnans_client_core::{ServerUrl, UrlError};
 use pinohub_link::{Phase, Server};
 
-/// 使う接続先。
 #[derive(Debug)]
 pub struct Found {
     pub url: ServerUrl,
@@ -54,7 +53,6 @@ pub fn choose(
     })
 }
 
-/// サーバーのアドレスから、Disnans の API のアドレスを作る。
 fn api_url(server: &str) -> Result<ServerUrl, UrlError> {
     ServerUrl::parse(&format!("{}/disnans", server.trim_end_matches('/')))
 }

@@ -3,11 +3,7 @@
 /**
  * 通話の参加者（接続）が自分で送る状態。サーバーは中身を解釈せずに保存して配る。
  */
-export type CallStatus = { 
-/**
- * マイクをミュートしている。
- */
-muted: boolean, 
+export type CallStatus = { muted: boolean, 
 /**
  * スピーカーミュート（相手の声を消している）。
  */

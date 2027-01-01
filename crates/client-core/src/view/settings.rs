@@ -1,17 +1,16 @@
-//! 設定項目の定義（ステップ8・V5）。キー・保存先（scope）・型・既定値を、ここの一か所に置く。
+//! 設定項目の定義。キー・保存先（scope）・型・既定値を、ここの一か所に置く。
 //!
 //! 保存先の分類（development/design/settings-storage.md）:
 //! - `User`: ユーザー共通。サーバーの `/api/me/prefs` に置く（この表は値の形と既定を決めるだけ）。
 //! - `Device`: デバイスごと。サーバーの `/api/me/devices/{id}/prefs` に置く（`normalize_device_prefs` で正規化する）。
 //! - `Local`: このデバイスだけ。サーバーには送らない（接続先・開発用の値・更新の確認など）。
 //!
-//! GUI の既存の保存先（localStorage のキー）の移行は GUI 側の作業。ここのキーは、サーバーに置く JSON の項目名。
-//! 既定値は、GUI が今使っている値と同じにする（`DEFAULT_CALL_SETTINGS` など。変えるときは理由を残す）。
+//! キーは、サーバーに置く JSON の項目名。
+//! 既定値は、GUI の値（`DEFAULT_CALL_SETTINGS` など）と同じにする。
 
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-/// 保存先
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Scope {
@@ -20,7 +19,6 @@ pub enum Scope {
     Local,
 }
 
-/// 値の型
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
     Bool,
@@ -29,16 +27,15 @@ pub enum Kind {
         min: f64,
         max: f64,
     },
-    /// 文字列の選択肢。`nullable` なら null も受ける
+    /// `nullable` なら null も受ける
     Choice {
         options: &'static [&'static str],
         nullable: bool,
     },
-    /// 文字列（空を含む）
+    /// 空を含む
     Text,
-    /// 文字列、または null（`null` は「未設定」）
+    /// `null` は「未設定」
     NullableText,
-    /// 文字列の配列
     TextList,
     /// ホットキー（コマンド ID → キーの一覧）。`prefs.svelte`・`commands.svelte.ts` の `normalizeHotkeys` と同じ
     HotkeyMap,
@@ -60,7 +57,6 @@ pub enum Kind {
     ExplorerDirs,
 }
 
-/// 既定値
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DefaultValue {
     Null,
@@ -87,7 +83,6 @@ impl DefaultValue {
     }
 }
 
-/// 設定項目 1 つ
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Def {
     pub key: &'static str,
@@ -96,8 +91,6 @@ pub struct Def {
     pub default: DefaultValue,
 }
 
-/// 文字列の選択肢の候補（`Kind::Choice`）
-///
 /// 画面の向きの `auto` は、画面の「自動回転」ではなく「デバイスの設定に従う」。以前の「自動回転」はデバイスの設定に
 /// 従う動作で、選んでいない人にも既定値として `auto` が保存されているため、値の意味（動作）を変えていない。
 /// 「自動回転」は `sensor`。`sensor` を知らない版は `auto` に戻す
@@ -110,13 +103,13 @@ pub const JOIN_MODE_OPTIONS: &[&str] = &["none", "mic", "speaker"];
 /// Enter キーの動作（`enterKeys.ts` の ACTIONS）と組み合わせ
 const ENTER_ACTIONS: &[&str] = &["send", "newline", "none"];
 const ENTER_COMBOS: &[&str] = &["enter", "shift", "ctrl", "alt"];
-/// ナビの既定の並び（`DEFAULT_NAV_ITEMS`）。本体の 2 つ
+/// `DEFAULT_NAV_ITEMS` と同じ
 const NAV_ITEMS_DEFAULT: &str = r#"["app:open-chat","app:open-settings"]"#;
-/// 削除した項目（`NAV_REMOVED_IDS`）。読むときに捨てる
+/// 削除した項目。読むときに捨てる（`NAV_REMOVED_IDS` と同じ）
 const NAV_REMOVED_IDS: &[&str] = &["app:open-threads"];
-/// 必ず出す項目（`NAV_REQUIRED_IDS`）。無ければ末尾に足す
+/// 必ず出す項目。無ければ末尾に足す（`NAV_REQUIRED_IDS` と同じ）
 const NAV_REQUIRED_IDS: &[&str] = &["app:open-chat", "app:open-settings"];
-/// 既定: Enter・Shift+Enter は改行、Ctrl+Enter・Alt+Enter は送信（`DEFAULT_ENTER_KEYS`）
+/// `DEFAULT_ENTER_KEYS` と同じ
 const ENTER_KEYS_DEFAULT: &str =
     r#"{"enter":"newline","shift":"newline","ctrl":"send","alt":"send"}"#;
 
@@ -126,12 +119,11 @@ pub const LIMIT_DB_MAX: f64 = -3.0;
 pub const LIMIT_DB_DEFAULT: f64 = -6.0;
 /// マイクの音量の上限（等倍が 1）。`call/pure.ts` の `MIC_VOLUME_MAX`
 pub const MIC_VOLUME_MAX: f64 = 2.0;
-/// 相手の音量の上限。`call/pure.ts` の `OUT_VOLUME_MAX`
+/// `call/pure.ts` の `OUT_VOLUME_MAX`
 pub const OUT_VOLUME_MAX: f64 = 1.0;
 
 /// 設定項目の一覧。順序は表示や一覧の都合で変えてよいが、キーは変えない（サーバーに保存済みの値の名前）
 pub const DEFINITIONS: &[Def] = &[
-    // ---- ユーザー共通（サーバーの prefs）----
     Def {
         key: "theme",
         scope: Scope::User,
@@ -237,7 +229,6 @@ pub const DEFINITIONS: &[Def] = &[
         kind: Kind::ComposerMenu,
         default: DefaultValue::Json(r#"{"order":[],"hidden":[]}"#),
     },
-    // ---- デバイスごと（サーバーのデバイスの prefs）----
     Def {
         key: "inputId",
         scope: Scope::Device,
@@ -304,7 +295,7 @@ pub const DEFINITIONS: &[Def] = &[
         kind: Kind::ExplorerDirs,
         default: DefaultValue::EmptyObject,
     },
-    // ---- このデバイスだけ（サーバーに送らない。キーは移行の目印として一覧に置く）----
+    // サーバーに送らないもののキーは、移行の目印として一覧に置く
     Def {
         key: "server",
         scope: Scope::Local,
@@ -334,17 +325,14 @@ pub const DEFINITIONS: &[Def] = &[
     },
 ];
 
-/// デバイスごとの項目（`/api/me/devices/{id}/prefs` の中身）
 pub fn device_definitions() -> impl Iterator<Item = &'static Def> {
     DEFINITIONS.iter().filter(|d| d.scope == Scope::Device)
 }
 
-/// ユーザー共通の項目（`/api/me/prefs` の中身）
 pub fn user_definitions() -> impl Iterator<Item = &'static Def> {
     DEFINITIONS.iter().filter(|d| d.scope == Scope::User)
 }
 
-/// 既定値のデバイスごとの設定（オブジェクト）
 pub fn device_defaults() -> Value {
     Value::Object(
         device_definitions()
@@ -390,7 +378,6 @@ pub fn normalize_value(def: &Def, value: Option<&Value>) -> Value {
     }
 }
 
-/// 既定の値（定義の既定を JSON にしたもの）
 pub fn default_of(def: &Def) -> Value {
     def.default.to_value()
 }
@@ -433,7 +420,6 @@ fn screen_share(raw: &Value) -> Value {
     serde_json::json!({"fps": fps, "quality": quality})
 }
 
-/// フォルダごとの表示の件数の上限と、JSON（コンパクトな書き方）の大きさの上限
 const EXPLORER_DIRS_MAX_ENTRIES: usize = 200;
 const EXPLORER_DIRS_MAX_BYTES: usize = 24 * 1024;
 
@@ -469,7 +455,6 @@ fn explorer_dirs(raw: &Value) -> Value {
     Value::Object(out)
 }
 
-/// フォルダ 1 つ分の表示。オブジェクトでなければ None（捨てる）
 fn explorer_entry(raw: &Value) -> Option<Value> {
     let Value::Object(map) = raw else {
         return None;
@@ -520,12 +505,10 @@ fn nav_labels(raw: &Value) -> Value {
     )
 }
 
-/// 定義をキーで探す
 pub fn find_definition(key: &str) -> Option<&'static Def> {
     DEFINITIONS.iter().find(|d| d.key == key)
 }
 
-/// 文字列の一覧（空でない文字列だけ、重複は最初の 1 つ。順序は保つ）
 fn unique_strings(items: &[Value]) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::new();
     for item in items {
@@ -694,7 +677,7 @@ mod tests {
         assert_eq!(defaults["orientation"], "auto");
         assert_eq!(defaults["pluginsDisabled"], json!([]));
         assert_eq!(defaults["pluginsDevDir"], Value::Null);
-        // 未設定は null（既定の 5・p720・full は表示側の既定。保存の有無を区別するため）
+        // 未設定は null（既定の 5・p720 は表示側の既定。保存の有無を区別するため）
         assert_eq!(defaults["screenShare"], Value::Null);
     }
 

@@ -1,24 +1,21 @@
 //! サーバーとクライアントで共有する上限の値。ここが正（サーバーが強制し、クライアントは先に断る）。
 
-/// 本文の最大文字数（サーバーが受ける上限）。
 pub const MAX_BODY_CHARS: usize = 10_000;
 
-/// 一時的なイベントの payload（JSON）の最大バイト数。`call.emit` とセッションのイベントで同じ。
+/// 一時的なイベント（`call.emit` とセッションのイベント）の payload の、JSON のバイト数。
 pub const MAX_EVENT_PAYLOAD_BYTES: usize = 64 * 1024;
 
-/// プラグインのパッケージ（ファイルの合計）の最大バイト数。
+/// ファイルの合計
 pub const MAX_PLUGIN_PACKAGE_BYTES: usize = 5 * 1024 * 1024;
 
-/// 本文の検査の結果の理由（サーバーと CLI はこの順で見る）
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BodyError {
     /// 空または空白だけ（添付がないとき）
     Empty,
-    /// `MAX_BODY_CHARS` を超える
     TooLong,
 }
 
-/// 本文を検査する。`has_attachments` が真なら、本文が空でもよい（添付だけの投稿）。
+/// `has_attachments` が真なら、本文が空でもよい（添付だけの投稿）。
 /// 空を先に見る。長さは文字数（`chars`）で数える
 pub fn validate_body(body: &str, has_attachments: bool) -> Result<(), BodyError> {
     if body.trim().is_empty() && !has_attachments {

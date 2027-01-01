@@ -7,7 +7,7 @@ use disnans_client_core::view::markdown::{self, Block, Inline};
 
 use super::sanitize;
 
-/// 装飾の種類（ビットの組み合わせ）。
+/// ビットの組み合わせ
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Deco(pub u16);
 
@@ -24,9 +24,9 @@ impl Deco {
     pub const HIGHLIGHT: u16 = 256;
     pub const REACTION: u16 = 512;
     pub const REACTION_MINE: u16 = 1024;
-    /// リストの記号（薄く出す）。
     /// リアクションの丸い端（前景色が背景色、背景は既定）。
     pub const CAP: u16 = 4096;
+    /// リストの記号（薄く出す）。
     pub const MARKER: u16 = 2048;
 
     pub fn has(self, flag: u16) -> bool {
@@ -61,7 +61,7 @@ fn width_of(cells: &[Cell]) -> usize {
     cells.iter().map(|(c, _)| sanitize::char_width(*c)).sum()
 }
 
-/// 本文を行にする。`name_of` はメンションの表示名（分からなければ呼び出し側が代わりの文言を返す）。
+/// `name_of` はメンションの表示名（分からないときの代わりの文言も返す）
 pub fn render(body: &str, name_of: &dyn Fn(&str) -> String) -> Vec<MdLine> {
     blocks(&markdown::parse(body), name_of, false)
 }
@@ -242,7 +242,6 @@ fn inline_cells(items: &[Inline], deco: Deco, name_of: &dyn Fn(&str) -> String) 
                 }
             }
             // 共有フォルダのファイル: 別名か、なければパスを、リンクの見た目（テーマの accent + 下線）で出す。
-            // 開く・画像の埋め込み（embed）は後で。
             Inline::FileLink { path, alias, .. } => {
                 let shown = alias.as_deref().unwrap_or(path);
                 out.extend(cells(
@@ -301,7 +300,6 @@ fn trim_end(mut cells: Vec<Cell>) -> Vec<Cell> {
 /// 表示行 1 つ（文字列と、装飾の範囲。範囲は文字列内のバイト位置）。
 pub type LaidLine = (String, Vec<(usize, usize, Deco)>);
 
-/// 論理行を、幅 `inner` 桁の表示行（文字列と、装飾の範囲）へ。範囲は文字列内のバイト位置。
 pub fn layout_line(line: &MdLine, inner: usize) -> Vec<LaidLine> {
     let lead = width_of(&line.first).max(width_of(&line.rest));
     let avail = inner.saturating_sub(lead).max(1);
