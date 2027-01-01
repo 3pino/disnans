@@ -579,7 +579,6 @@ expect('ルートに「.trash」の行が見える', await evalJs(`window.__tc.n
   expect('パンくずで共有フォルダへ戻れる', await pressCrumb('共有フォルダ'));
   expect('共有フォルダの一覧に docs と a.txt が戻っている', await waitFor(`(()=>{const n=window.__tc.names(); return n.includes('docs') && n.includes('a.txt')})()`));
 }
-// （Alt+← は Android では使わない（戻るボタン）。デスクトップの検査で確かめる）
 await selectBtns();
 // 空きスペース: 一覧の項目の外（一覧の下の余白。項目が余白まで届かないときは、本文の下端）
 const emptySpot = await evalJs(`(()=>{const b=document.querySelector('.file-explorer-body'); const list=document.querySelector('.file-explorer-list'); const r=b.getBoundingClientRect(); const lr=list.getBoundingClientRect(); const y=Math.min(r.bottom-8, lr.bottom+ (r.bottom-lr.bottom)/2); const x=r.x+r.width/2; const hit=document.elementFromPoint(x,y); return {x, y, onEmpty: !hit?.closest('.file-explorer-item, .file-explorer-bar, .file-explorer-crumbs, .file-explorer-menu')}})()`);

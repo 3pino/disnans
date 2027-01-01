@@ -3,8 +3,6 @@
  * クラスにはすべてプラグイン ID の接頭辞（dice-）を付け、本体のクラス（.btn など）は書き換えない
  */
 
-/* ---- view: 中身とタブのバー ---- */
-
 /* パネルの中いっぱいに広げ、タブのバー（ui.navbar）を下に置く */
 .dice-view {
   display: flex;
@@ -22,8 +20,6 @@
 .dice-view .nav-bar {
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--space-2));
 }
-
-/* ---- 「結果」タブ ---- */
 
 .dice-result {
   display: flex;
@@ -66,7 +62,6 @@
   line-height: 1;
 }
 
-/* 振る前 */
 .dice-face-pending {
   border-style: dashed;
   box-shadow: none;
@@ -74,7 +69,6 @@
   color: var(--text-muted);
 }
 
-/* 最大の目・1 の目 */
 .dice-face-max {
   border-color: var(--accent);
   background: var(--accent-soft);
@@ -93,7 +87,6 @@
   animation: dice-shake 0.24s ease-in-out infinite;
 }
 
-/* 目が出たとき（出目の演出） */
 .dice-face-reveal {
   animation: dice-reveal 0.32s ease-out;
 }
@@ -149,8 +142,6 @@
   font-size: 17px;
 }
 
-/* ---- 「使い方」タブ ---- */
-
 .dice-help {
   padding: 16px;
 }
@@ -181,8 +172,6 @@
   margin: 12px 0 0;
   font-size: 12px;
 }
-
-/* ---- チャットのカード（registerCardRenderer） ---- */
 
 .dice-card-head {
   display: flex;

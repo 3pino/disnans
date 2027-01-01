@@ -66,7 +66,7 @@ try {
     return true;
   })()`);
 
-  // 1. 押す（実際の押下）が効く・トグルは見た目も切り替わる
+  // 押す（実際の押下）が効く・トグルは見た目も切り替わる
   await evaluate(`(() => {
     const { __ui: ui, __place: place, __log: log } = window;
     const b = place(ui.button({ text: '押す', variant: 'primary', onClick: () => log.push('button') }), 200, 100); b.id = 'b1';
@@ -79,7 +79,7 @@ try {
   assert(await evaluate(`document.querySelector('#t1').classList.contains('toggle-on') && document.querySelector('#t1').getAttribute('aria-checked') === 'true'`), 'toggle did not switch');
   console.log('ok  real clicks reach the plugin callbacks and the toggle switches');
 
-  // 2. メニュー: 基準の要素の下に開く（左そろえ・右そろえ）、下の端では上へ
+  // メニュー: 基準の要素の下に開く（左そろえ・右そろえ）、下の端では上へ
   const openMenu = (id, align = 'start') =>
     evaluate(`(() => { const { __ui: ui, __log: log } = window; const a = document.querySelector('#${id}'); window.__menu = ui.menu({ anchor: a, align: '${align}', items: [{ text: 'コピー', onClick: () => log.push('copy') }, { text: '削除', danger: true, onClick: () => log.push('del') }], onClose: () => log.push('menu-closed') }); return true; })()`);
   await evaluate(`(() => { const { __ui: ui, __place: place } = window; const a = place(ui.button({ text: '上' }), 300, 200); a.id = 'a1'; const e = place(ui.button({ text: '右' }), 700, 200); e.id = 'a2'; const d = place(ui.button({ text: '下' }), 300, 650); d.id = 'a3'; const r = place(ui.button({ text: '端' }), 940, 200); r.id = 'a4'; return true; })()`);
@@ -112,7 +112,7 @@ try {
   await evaluate('window.__menu.close()');
   console.log('ok  menu opens below the anchor (start / end aligned), flips above at the bottom edge, stays inside at the right edge; item pick and backdrop close it');
 
-  // 3. モーダル: 画面の中・最初のボタンにフォーカス・Esc / 幕 / close
+  // モーダル: 画面の中・最初のボタンにフォーカス・Esc / 幕 / close
   await evaluate(`(() => { const { __ui: ui, __log: log } = window; window.__modal = ui.modal({ title: '確認', children: '本文', actions: [{ text: 'OK', variant: 'primary', onClick: () => log.push('ok') }, { text: '閉じる' }], onClose: () => log.push('modal-closed') }); return true; })()`);
   const box = await rect('.modal');
   assert(box && box.left >= 0 && box.right <= 1000 && box.top >= 0 && box.bottom <= 700, `modal outside the screen ${JSON.stringify(box)}`);
@@ -128,7 +128,7 @@ try {
   assert.deepEqual((await evaluate('window.__log')).slice(-1), ['scrim']);
   console.log('ok  modal is inside the screen, focuses the first button, closes with Esc and the backdrop (onClose), action buttons do not close it');
 
-  // 4. 設定の行: 操作の包み（setting-row-control-slot）があり、行の高さ・操作の縦位置を測る（旧 DOM 版 = 包みなし との差を表示）
+  // 設定の行: 操作の包み（setting-row-control-slot）があり、行の高さ・操作の縦位置を測る（旧 DOM 版 = 包みなし との差を表示）
   const geo = await evaluate(`(() => {
     const { __ui: ui, __place: place } = window;
     const box = place(document.createElement('div'), 100, 300); box.style.width = '420px'; box.className = 'scroll';

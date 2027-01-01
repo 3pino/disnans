@@ -50,7 +50,6 @@ export default class ReadLater extends Plugin {
     const had = this.ids.includes(id);
     this.ids = had ? this.ids.filter((x) => x !== id) : [id, ...this.ids].slice(0, MAX_ITEMS);
     void this.saveData(this.ids);
-    // 開いているパネルの並びも更新する
     this.panel?.update({ messageIds: this.ids });
     disnans.ui.toast(had ? 'あとで読むから外しました' : 'あとで読むに入れました');
   }

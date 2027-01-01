@@ -27,7 +27,7 @@ export function cmpVer(a, b) {
 
 /**
  * 1 つの id について、互換な最新の版を探す。
- * fetchJson(url) → JSON、fetchBytes(url) → Buffer を使う（テストで差し替える）。
+ * fetchJson(url) → JSON、fetchBytes(url) → Buffer を使う。
  * 返す: { entry（更新後の lock の項目）| null（すでに最新・候補なし）, newer: 互換でない新しい版のタグ一覧 }
  */
 export async function bumpEntry({ id, current, apiVersion, apiBase, baseUrl, fetchJson, fetchBytes }) {
