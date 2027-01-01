@@ -287,7 +287,6 @@ macro_rules! desktop_handler {
 
 #[cfg(any(windows, target_os = "linux", target_os = "android"))]
 fn remove_old_files_at_start(app: &tauri::AppHandle) {
-    use tauri::Manager;
     use tauri_plugin_diag::DiagExt;
     let app = app.clone();
     std::thread::spawn(move || {
