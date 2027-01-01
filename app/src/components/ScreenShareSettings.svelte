@@ -12,11 +12,8 @@
   import type { ScreenSettingsPort, ScreenSettingsValue, ScreenSnapshot } from '../lib/call/screen/types';
   import { commandErrorForLog } from '../lib/logSafe';
 
-  // 設定の「通話」の画面共有の行（FPS・画質）。保存は設定の値（port）に渡す。
   // 変えた設定は、次に共有を始めたときから使う（共有中の画面は変わらない。許可のダイアログも出し直さない）。
-  // 「プレビュー」は、いまの画面を 1 枚だけ撮り（押したときだけ。開いただけでは撮らない・共有は始めない）、今の設定で符号化して見せる。
-  // 設定を変えたら、撮ってある 1 枚を符号化し直す（撮り直さない）。1 フレームの大きさと、動き続けたときの帯域の見積もりを出す。
-
+  // プレビューは押したときだけ撮る（開いただけでは撮らない。共有も始めない）
   let { settings, snapshot }: { settings: ScreenSettingsPort; snapshot: (() => Promise<ScreenSnapshot>) | null } = $props();
 
   // 設定の変更を読むための版（port の subscribe で上げる）

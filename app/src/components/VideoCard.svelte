@@ -7,9 +7,7 @@
   import { videoThumbs } from '../lib/videoThumb';
   import type { Thumb, VideoSize } from '../lib/videoThumbStore';
 
-  // チャットの動画の添付。画像のように、動画の最初の 1 コマを出して、押すと拡大表示で再生する。
-  // 枠の大きさは画像と同じに決める（置く側の画像の class を付ける）。動画の縦横の大きさはサムネイルを作ったときに分かり、
-  // このデバイスに残すので、次からは最初からその形になる。分かるまでは 1280×720 の画像と同じ大きさにする
+  // 動画の縦横の大きさはサムネイルを作ったときに分かり、このデバイスに残す。分かるまでは 1280×720 の画像と同じ大きさにする
   let {
     href,
     name,
@@ -21,17 +19,14 @@
     class: frameClass,
     imageClass,
   }: {
-    /** ドラッグに使う URL */
     href: string;
     name: string;
     size: number;
     mime?: string | null;
-    /** 動画を読む URL */
     src: string;
     /** 中身を表す名前（同じなら、作ったサムネイルを使う） */
     thumbKey: string;
     onplay: () => void;
-    /** 置く場所の、画像の枠の class */
     class: string;
     /** 画像の大きさで枠の大きさが決まる場所（本文の埋め込み）では、その画像の class。動画の大きさの、空の canvas を中に置く */
     imageClass?: string;
@@ -162,7 +157,6 @@
     min-width: 40px;
     min-height: 40px;
   }
-  /* 画像と同じく、枠をすべて埋める */
   .video-card-picture {
     position: absolute;
     inset: 0;

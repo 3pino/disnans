@@ -17,10 +17,9 @@ import { devUser, getServerUrl, onServerChange } from '../config';
 import { pipApi, screenCaptureApi } from '../media/nativeScreen';
 import { screenShareSettings } from './screen/settings.svelte';
 
-/** Android（Tauri）の通話は、参加・マイク・音・再接続をネイティブが持つ。それ以外（Windows・Linux）は従来の WebView の通話 */
+/** Android（Tauri）の通話は、参加・マイク・音・再接続をネイティブが持つ。それ以外（Windows・Linux）は WebView の通話 */
 const nativePort = isTauri() && isAndroid() ? createTauriNativePort() : undefined;
 
-/** アプリの通話（シングルトン）。画面・コマンド・プラグイン API が使う */
 export const call = new CallStore({
   native: nativePort,
   screen: {
@@ -51,7 +50,6 @@ export const call = new CallStore({
   buffered: () => client.sendBuffered,
 });
 
-/** プラグイン向けの disnans.call */
 export const callApi: Disnans.Call = createCallApi(call, (id) => {
   const u = client.user(id);
   return u ? toPluginUser(u) : { id, login_name: '', display_name: viewTexts.unknownUser, avatar_url: null };
@@ -59,13 +57,13 @@ export const callApi: Disnans.Call = createCallApi(call, (id) => {
 
 let started = false;
 
-/** サーバーの call.* イベントを通話に流し始める（1回だけ） */
+/** 2 回目以降の呼び出しは何もしない */
 export function startCall(): void {
   if (started) return;
   started = true;
   client.subscribe((ev) => call.onServerEvent(ev));
   client.subscribeLink((up) => call.onLink(up));
-  // チャットの接続を作り直すと通話が切れるのは、同じ接続を使う従来の通話だけ。
+  // チャットの接続を作り直すと通話が切れるのは、同じ接続を使う WebView の通話だけ。
   client.setInCall(() => !call.nativeOwned && call.joined);
   if (call.nativeOwned) {
     // 回復中・参加中のネイティブの通話を採用する（読むだけ。参加も開始もしない）。接続先が変わったら止める

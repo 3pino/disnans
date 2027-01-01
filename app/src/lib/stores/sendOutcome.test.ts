@@ -85,5 +85,3 @@ describe('timeline pending states', () => {
     expect(p).toMatchObject({ failed: true, unknown: false });
   });
 });
-
-/** WebSocket を差し替えて、Client の送信・切断・受信を動かす */

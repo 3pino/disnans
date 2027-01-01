@@ -10,10 +10,6 @@
   import { ui } from '../lib/stores/ui.svelte';
   import type { DeviceInfo } from '../lib/transport/device';
 
-  // 設定の「デバイス」: 同じアカウントのデバイスの一覧と、古いデバイスの削除。名前は tailnet の名前。
-  // このデバイス自身は削除できない（削除すると、このデバイスの設定が保存できなくなるため）。
-  // 削除したデバイスの設定も消える。確認のあと1件ずつ消す。読み込みは設定を書かない。
-
   const fmt = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'medium', timeStyle: 'short' });
 
   onMount(() => {

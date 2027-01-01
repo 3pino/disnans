@@ -12,20 +12,15 @@
   import { addNavItem, DEFAULT_NAV_LABELS, navItemRemovable, removeNavItem, reorderNavItem } from '../lib/navBar';
   import { navBar } from '../lib/stores/navBar.svelte';
 
-  // 設定の「ナビゲーションバー」: 出すコマンドを、並べ替え・追加・削除で決める。
-  // 並べ替え・削除は共通の SortableList（行をドラッグ。長押しで編集モード。行にフォーカスして上下キーで動かし、Delete で編集モード）。
   // 保存は同じアカウントのデバイスで共有する（ユーザーごとの設定）。チャットと設定は外せない（設定に戻れるように）
   // 表示名は項目ごとに入力欄で決める（空欄で保存するとコマンド名になる。入力欄を空のままにすると既定の名前）
 
   let pickerOpen = $state(false);
-  /** 登録されているコマンド（本体・プラグインのもの） */
   const available = $derived(commandList());
   const availableIds = $derived(new Set(available.map((c) => c.id)));
-  /** 並べている項目（登録されているものだけ。表示の順） */
   const shown = $derived(
     navBar.items.map((id) => available.find((c) => c.id === id)).filter((c): c is AppCommand => c !== undefined),
   );
-  /** まだ並べていないコマンド */
   const addable = $derived(available.filter((c) => !navBar.items.includes(c.id)));
 
   function reorder(id: string, toIndex: number) {

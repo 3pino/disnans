@@ -9,7 +9,7 @@ export function linkOpener(): LinkOpener | null {
   return current;
 }
 
-/** 登録する。戻り値の関数で外す（自分のものだったときだけ空にする） */
+/** 戻り値の関数は、自分のものが登録されたままのときだけ空にする */
 export function setLinkOpener(fn: LinkOpener): () => void {
   current = fn;
   return () => {

@@ -15,28 +15,18 @@
 
   let { updater }: { updater: Updater } = $props();
 
-  // 狭い画面（Android など）では画面の下に横に並べ、広い画面では左に縦に並べる（向きは .nav-bar-side。見た目は ui/NavBar）。
-  // 並びと出す項目はデバイスごとの設定（lib/stores/navBar.svelte.ts）。チャット・設定は本体の項目で、
-  // 他のコマンド（プラグインなど）は押すとそのコマンドを実行する。
-  // 選んでいる項目は、いま見せている画面（タブ）に合わせる
-
-  // 選んでいる項目（開いている view を開くコマンド、またはチャット・設定・通話のどれか。規則は lib/navBar.ts の navActiveId）
   const current = $derived(navActiveId({ tab: ui.tab, viewCommand: ui.panel?.kind === 'plugin' ? viewCommandOf(ui.panel.view) : null }));
 
-  /** 登録されている（出せる）コマンドの ID */
   const available = $derived(new Set(commandList().map((c) => c.id)));
   const ids = $derived(visibleNavItems(navBar.items, available));
 
-  /** 項目の見た目。表示名は設定どおり（lib/navBar.ts の navItemLabel）。本体の3つは専用のアイコンとバッジ、他はコマンドのアイコン */
   function toItem(id: string): NavBarItem | null {
     const c = findCommand(id);
     if (!c && !NAV_BUILTIN_IDS.includes(id)) return null;
     const label = navItemLabel(id, c?.name, navBar.labels);
     if (id === NAV_CHAT_ID) {
-      // Chat はアプリのロゴ（disnans-logo）
       return { id, label, icon: 'disnans-logo', badge: unread.count };
     }
-    // 設定には、新しい版があるときに点を出す
     if (id === NAV_SETTINGS_ID) return { id, label, icon: Settings, alert: showUpdateBadge(updater.state) ? UPDATE_BADGE_LABEL : null };
     return { id, label, icon: c?.icon ?? Puzzle };
   }
@@ -44,7 +34,6 @@
   const items = $derived(ids.map(toItem).filter((x): x is NavBarItem => x !== null));
 
   function select(id: string) {
-    // タブの切り替えは遷移の履歴を捨てる（チャット以外のタブで戻ると、チャットのトップへ）
     if (id === NAV_CHAT_ID) {
       ui.selectTab('chat', true);
     } else if (id === NAV_SETTINGS_ID) {

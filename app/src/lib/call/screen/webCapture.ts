@@ -55,7 +55,6 @@ export async function switchableCamera(): Promise<boolean> {
   } catch { return false; }
 }
 
-/** 映像の向き（分からなければ fallback） */
 export function facingOf(stream: MediaStream | null, fallback: CameraFacing): CameraFacing {
   const f = stream?.getVideoTracks()[0]?.getSettings?.().facingMode;
   return f === 'user' || f === 'environment' ? f : fallback;

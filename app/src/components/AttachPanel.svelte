@@ -23,7 +23,6 @@
   import { commandErrorForLog } from '../lib/logSafe';
   import { escapeClosesPanel, OVERLAY_SELECTOR } from '@3pino/app-kit-web/core/escape';
 
-  // 入力欄の上に出す「ファイルを追加」パネル。ボタンは入力欄（Composer）の隠しの入力を開く。見た目は仮
   let {
     oncamera,
     onimage,
@@ -36,12 +35,10 @@
     onimage: () => void;
     onfile: () => void;
     onrecent: (image: RecentImage) => void;
-    /** クリップボードの画像（先頭に出す）を添付する */
     onclipboard: (file: File) => void;
     onclose: () => void;
   } = $props();
 
-  /** クリップボードの画像（パネルを開いたときに読む。閉じると消す） */
   let clip = $state<{ file: File; url: string } | null>(null);
   $effect(() => {
     let alive = true;
@@ -71,7 +68,7 @@
   const fit = $derived(recentGridFit({ width: gridWidth, maxHeight: maxH, gap }));
   /** 枠に入る件数（クリップボードの 1 件を含む）。幅が分からないうちは上限まで */
   const slots = $derived(gridWidth > 0 ? fit.capacity : RECENT_IMAGE_MAX);
-  /** 枠に出す最近の画像。クリップボードの画像があれば、その 1 件を先頭に足して、残りを埋める（合計は同じ） */
+  /** クリップボードの画像があるときは、その 1 件の分を減らす（合計は同じ） */
   const shown = $derived(recent.slice(0, slots - (clip ? 1 : 0)));
   $effect(() => {
     if (gridEl) gap = parseFloat(getComputedStyle(gridEl).columnGap) || 8;
@@ -81,7 +78,7 @@
   let loading = $state(true);
   /** 一覧を読めなかった（空とは区別して出す） */
   let failed = $state(false);
-  /** 再試行の回数（増えると読み直す） */
+  /** 増えると読み直す */
   let attempt = $state(0);
   const notice = $derived(permissionNotice(permission));
   $effect(() => {

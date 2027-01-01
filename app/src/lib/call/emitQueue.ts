@@ -7,7 +7,7 @@ export class EmitQueue {
   private queue: { name: string; payload: unknown }[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
 
-  /** 積む。上限を超えたものは捨てる（例外にはしない） */
+  /** 上限を超えたものは捨てる（例外にはしない） */
   push(name: string, payload: unknown): void {
     if (this.queue.length >= EMIT_QUEUE_MAX) {
       console.warn(`[call] 一覧に載るまでの送信が多いので捨てました: name=${name}`);
@@ -22,7 +22,6 @@ export class EmitQueue {
     }, EMIT_QUEUE_MS);
   }
 
-  /** 一覧に載ったら、積んだ emit を順に渡す */
   flush(send: (name: string, payload: unknown) => void): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;

@@ -25,9 +25,6 @@
   import { slashCommands } from '../lib/slashCommands.svelte';
   import { prefs } from '../lib/stores/prefs.svelte';
 
-  // 設定の「操作」→「ホットキー」（デスクトップのみ）。画面の部品は kit の HotkeySettings。
-  // ここでは、このアプリの操作の一覧・保存（prefs.hotkeys）・文言と、スラッシュコマンドの名前（別名）の行（rowExtra）だけを持つ。
-
   /** 本体のもの → プラグインのもの、それぞれ名前順 */
   const commands = $derived(filterCommands(commandList(), ''));
   const items = $derived<HotkeyItem[]>(commands.map((c) => ({ id: c.id, name: c.name, description: c.source, icon: c.icon })));
@@ -46,9 +43,6 @@
     prefs.setHotkeys(c.id, hotkeyOverride(c, list));
   }
 
-  // ---- スラッシュコマンドの名前（別名） ----
-
-  /** 名前を編集しているコマンド（ID）と、入力中の名前・エラー */
   let slashEditing = $state<string | null>(null);
   let slashDraft = $state('');
   let slashError = $state<string | null>(null);
@@ -77,7 +71,6 @@
     stopSlashEdit();
   }
 
-  /** 別名を付けているか */
   function hasSlashAlias(c: AppCommand): boolean {
     return Object.hasOwn(prefs.slashNames, c.id);
   }
@@ -163,7 +156,6 @@
 </HotkeySettings>
 
 <style>
-  /* スラッシュコマンドの名前（別名）の行 */
   .hotkey-settings-slash,
   .hotkey-settings-slash-form {
     display: flex;

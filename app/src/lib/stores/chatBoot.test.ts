@@ -1,4 +1,4 @@
-// チャットの起動（boot）と client.start。JS の WebSocket は無い（ブラウザー版は廃止）。
+// チャットの起動（boot）と client.start。
 // Rust のチャットを持つ Tauri（Windows・Linux・Android）は、chat_start を invoke で呼ぶ（WebSocket は作らない）。
 // 対象外の OS はチャットを使えない（接続せず、理由を出す）。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,7 +30,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** 起動と同じ決め方（client.start() の既定の boot）で、Tauri の環境の client を作る */
+/** 起動と同じ決め方（client.start() の既定の boot）を使う */
 async function bootClient(os: TauriOs) {
   const tauri = stubTauri({ os, inject: injectedPlatform(os) });
   const { client } = await import('./client.svelte');

@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// 添付・共有フォルダのファイルの保存（Tauri では直接保存して、トーストで知らせる）。invoke は差し替える。
 const h = vi.hoisted(() => ({
   invoke: vi.fn(),
 }));
@@ -15,7 +14,7 @@ const SERVER = 'https://disnans.example.ts.net';
 const FILE = `${SERVER}/api/files/01HXABC`;
 const SHARED = `${SERVER}/api/shared/docs/a%20b.pdf`;
 
-/** Tauri の WebView のふり（isTauri は __TAURI_INTERNALS__ で決まる） */
+/** isTauri は __TAURI_INTERNALS__ で決まる */
 function tauri(on: boolean): void {
   if (on) (window as unknown as { __TAURI_INTERNALS__: object }).__TAURI_INTERNALS__ = {};
   else delete (window as unknown as { __TAURI_INTERNALS__?: object }).__TAURI_INTERNALS__;

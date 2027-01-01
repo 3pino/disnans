@@ -1,16 +1,13 @@
 import type { IconRef } from './icons.svelte';
 import { SvelteMap } from 'svelte/reactivity';
 
-/**
- * 入力欄の「＋」メニューの項目。
- * 本体の「ファイルを添付」と、registerComposerAction で登録されたもの（プラグインの addComposerAction など）を並べる
- */
+/** 入力欄の「＋」メニューの項目 */
 export type ComposerAction = {
   id: string;
   label: string;
-  /** アイコン（Svelte の部品か、アイコンの名前: lib/icons.svelte.ts）。無ければ既定のアイコン（Puzzle） */
+  /** 無ければ Puzzle */
   icon?: IconRef;
-  /** 出すかどうか（省略なら出す） */
+  /** 省略なら出す */
   when?: () => boolean;
   run: () => void | Promise<void>;
   /** 出どころ（プラグイン名など）。本体の項目は省略 */
@@ -29,7 +26,7 @@ export function composerActions(): ComposerAction[] {
   return [...registered.values()];
 }
 
-/** 「＋」メニューに項目を足す。同じ id は後勝ち。返り値の関数で解除する */
+/** 同じ id は後勝ち。返り値の関数で解除する */
 export function registerComposerAction(action: ComposerAction): () => void {
   registered.delete(action.id);
   registered.set(action.id, action);

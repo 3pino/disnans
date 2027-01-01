@@ -7,9 +7,7 @@
   import type { ScreenShareView } from '../lib/call/screen/view';
   import CameraSharePreview from './CameraSharePreview.svelte';
 
-  // 画面共有・カメラ共有の押すボタン（通話のバーと通話の画面に置く）。
-  // 押したら共有を始める・止める（エンジンの toggleScreen / toggleCamera）。カメラの切り替えは、ここには置かない（自分の映像のカードの見出しと、自分の映像の全画面に置く）。
-  // カメラは、始める前にプレビューを出す（向きを選んでから「共有を開始」）
+  // カメラの切り替えは、ここには置かない（自分の映像の側に置く）
   let { screen }: { screen: ScreenShareView } = $props();
 
   const sharingScreen = $derived(screen.sharing && screen.source === 'screen');

@@ -5,7 +5,6 @@ import Attachments from './Attachments.svelte';
 import type { Attachment } from '../lib/protocol/Attachment';
 import { ui } from '../lib/stores/ui.svelte';
 
-// 本文に埋め込まれた添付は、別枠に出さない（本文の中で出す）。本文に無い添付だけ別枠に出す
 let instance: ReturnType<typeof mount> | undefined;
 let target: HTMLElement | undefined;
 afterEach(async () => {

@@ -9,7 +9,6 @@ export type SuggestRange = {
   query: string;
 };
 
-/** 補完の候補1つ */
 export type SuggestItem = {
   key: string;
   title: string;
@@ -22,7 +21,7 @@ export type SuggestItem = {
   icon?: IconRef;
   /** 範囲（start〜end）をこの文字列で置き換える */
   insert: string;
-  /** 選んだあとに呼ぶ（メンションの対応表に足す、など） */
+  /** 選んだあとに呼ぶ */
   picked?: () => void;
 };
 
@@ -37,5 +36,4 @@ export type SuggestProvider = {
   items(text: string, range: SuggestRange): SuggestItem[];
 };
 
-/** いま出す補完 */
 export type Suggestion = SuggestRange & { label: string; items: SuggestItem[] };

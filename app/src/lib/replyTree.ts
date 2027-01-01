@@ -1,11 +1,11 @@
 import type { Message } from './protocol/Message';
 
-/** ツリーの1行。depth は起点が 0、その返信が 1、返信の返信が 2 … */
+/** depth は起点が 0 */
 export type TreeEntry = { message: Message; depth: number };
 
 /**
  * rootId のメッセージを起点にした返信のツリーを、上から順に並べて返す（深さ優先、兄弟は古い順）。
- * messages は同じ場所（メインチャットか、同じスレッド）のメッセージ。起点が見つからなければ空。
+ * 起点が見つからなければ空。
  * 返信は起点より新しいので、起点が読み込まれていれば返信もすべて読み込まれている
  */
 export function replyTree(messages: readonly Message[], rootId: string): TreeEntry[] {

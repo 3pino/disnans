@@ -1,7 +1,7 @@
 import { findRegisteredKey, type LocalKeyEntry } from '@3pino/app-kit-web/core/localKeys';
 
 // localStorage / sessionStorage のキーの一覧（本体のコードが使うものすべて）。
-// 読み書きは lib/storage.ts（getItem / setItem）を通す。ここに無いキーを使うと、test（localKeys.test.ts）が止める。
+// 読み書きは @3pino/app-kit-web/core/storage（getItem / setItem）を通す。ここに無いキーを使うと、test（localKeys.test.ts）が止める。
 // kind:
 // - cache: 再構成できるキャッシュ（サーバーの値のコピー）。消えても困らない
 // - state: 利用者の状態（サーバー・デバイス・下書きなど）。消すと困る
@@ -15,7 +15,6 @@ export type LocalKeyKind = 'cache' | 'state' | 'flag' | 'legacy-import' | 'plugi
 export type LocalKey = LocalKeyEntry<LocalKeyKind> & { scope: 'local' | 'session' };
 
 export const LOCAL_KEYS: readonly LocalKey[] = [
-  // ---- 利用者の状態 ----
   { key: 'disnans.pinohubServer', scope: 'local', owner: 'lib/stores/pinohubServer.svelte.ts', purpose: 'Pinohub から最後に受け取ったサーバーの URL', kind: 'state' },
   { key: 'disnans.previousServer', scope: 'local', owner: 'lib/stores/pinohubServer.svelte.ts', purpose: '1 つ前のサーバーの URL（下書きの引き継ぎに使う）', kind: 'state' },
   { key: 'disnans.devUser', scope: 'session', owner: 'lib/config.ts', purpose: '開発用のユーザー（DEV のみ。タブごと）', kind: 'state' },
@@ -29,23 +28,18 @@ export const LOCAL_KEYS: readonly LocalKey[] = [
   { key: 'disnans.update.files', scope: 'local', owner: 'lib/updateRestart/held.svelte.ts', purpose: 'The files the last save wrote into its restore data', kind: 'state' },
   { key: 'disnans.logSerial', scope: 'session', owner: 'lib/logSafe.ts', purpose: '診断ログの状態の行の連番（読み込み直しても続ける）', kind: 'state' },
 
-  // ---- 再構成できるキャッシュ ----
   { key: 'disnans.prefs', scope: 'local', owner: 'lib/stores/prefs.svelte.ts', purpose: 'ユーザー共通の設定のキャッシュ（起動を速くする）', kind: 'cache' },
   { key: 'disnans.devicePrefs', scope: 'local', owner: 'lib/stores/deviceSettings.svelte.ts', purpose: 'このデバイスの設定のキャッシュ（起動を速くする）', kind: 'cache' },
   { key: 'disnans.videoSizes', scope: 'local', owner: 'lib/videoSizes.ts', purpose: 'サムネイルを作った動画の縦横の大きさ（再表示のときに、最初から同じ形の枠にする。上限あり）', kind: 'cache' },
   { key: 'disnans.diagLog', scope: 'local', owner: 'lib/diagCapture.ts', purpose: '以前の版が診断ログを残した行（起動のときに削除する。レポートには入れない）', kind: 'cache' },
 
-
-  // ---- プラグインのデータ ----
   { key: 'disnans.plugin.', prefix: true, scope: 'local', owner: 'lib/plugins/runtime.ts', purpose: 'プラグインごとのデータ（disnans.plugin.<id>.data）', kind: 'plugin' },
 
-  // ---- 以前の保存先（読むだけ。取り込みのあと、消さずに残す） ----
   { key: 'disnans.explorer.dirs', scope: 'local', owner: 'lib/legacyExplorer.ts（LEGACY_EXPLORER_KEYS）', purpose: '以前のフォルダごとの表示（取り込みのあと残す）', kind: 'legacy-import' },
   { key: 'disnans.explorer.view', scope: 'local', owner: 'lib/legacyExplorer.ts（LEGACY_EXPLORER_KEYS）', purpose: '以前の表示方法（ルート）', kind: 'legacy-import' },
   { key: 'disnans.explorer.sort', scope: 'local', owner: 'lib/legacyExplorer.ts（LEGACY_EXPLORER_KEYS）', purpose: '以前の並び順（ルート）', kind: 'legacy-import' },
 ];
 
-/** キーに当たる登録（完全一致が先。無ければ、prefix で始まるもの）。登録が無ければ undefined（照合は @3pino/app-kit-web/core/localKeys） */
 export function registeredKey(key: string): LocalKey | undefined {
   return findRegisteredKey(LOCAL_KEYS, key);
 }

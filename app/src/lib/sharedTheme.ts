@@ -11,7 +11,6 @@ import { errorForLog } from './logSafe';
 
 export const sharedTheme = new ThemeStore('disnans');
 
-/** この起動で取り込んだか */
 let takenOver = false;
 
 /**

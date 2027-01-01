@@ -130,7 +130,7 @@ describe('未読の区切り線の位置を保つ', () => {
     growAbove(200);
     expect(box.top).toBe(3152);
     expect(divider.getBoundingClientRect().top).toBe(48);
-    // 自分が書いた scroll の事件は、利用者の操作として扱わない（位置は保たれたまま）
+    // 自分が書いた scroll イベントは、利用者の操作として扱わない（位置は保たれたまま）
     el.dispatchEvent(new Event('scroll'));
     growAbove(100);
     expect(box.top).toBe(3252);

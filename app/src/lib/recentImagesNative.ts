@@ -1,11 +1,11 @@
-// 最近の画像の Tauri の出どころ。コマンドの形は helper-1 の決め（notifier プラグインと Rust の recent_images）。
+// 最近の画像の Tauri の出どころ。
 // Android: plugin:notifier|recent_images / request_recent_images_permission / read_image（base64）。
-// デスクトップ: recent_images（許可の概念は無い）。本体は既存のパス経路（plugin-fs の readFile）で読む。
+// デスクトップ: recent_images（許可の概念は無い）。ファイルの中身は plugin-fs の readFile で読む。
 
 import type { RecentImage, RecentImageSource, RecentImages, RecentPermission } from './recentImages';
 import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
 
-/** 1 件の形（Rust・Kotlin が返すもの） */
+/** Rust・Kotlin が返す形 */
 export type RecentImageInfo = {
   id: string;
   name: string;
@@ -38,7 +38,6 @@ export function toRecentImage(info: RecentImageInfo, load: () => Promise<File>):
   };
 }
 
-/** base64 を、バイト列にする */
 export function base64ToBytes(data: string): Uint8Array<ArrayBuffer> {
   const bin = atob(data);
   const out = new Uint8Array(new ArrayBuffer(bin.length));
@@ -46,7 +45,6 @@ export function base64ToBytes(data: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** 出どころを作る。invoke と読み込みは差し替えられる（テスト用） */
 export function nativeRecentImageSource(
   platform: 'android' | 'desktop',
   deps: { invoke?: Invoke; readDesktopFile?: (path: string) => Promise<Uint8Array<ArrayBuffer>> } = {},

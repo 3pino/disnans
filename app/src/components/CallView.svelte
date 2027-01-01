@@ -29,15 +29,13 @@
   import { client } from '../lib/stores/client.svelte';
   import { ui } from '../lib/stores/ui.svelte';
 
-  // 通話の画面（全画面版）。チャットや設定と並ぶタブ。参加者を大きなアバターのグリッドで出し、操作のボタンを下に置く。
-  // 参加者を押すとミュート（自分）/ 自分の側だけ消音（相手）、長押し（PC は右クリック）で通話から外す。CallBar と同じ操作
+  // 参加者を押すとミュート（自分）/ 自分の側だけ消音（相手）、長押し（PC は右クリック）で通話から外す（CallBar と同じ）
 
   const deviceIcons = { smartphone: Smartphone, tablet: Tablet, laptop: Laptop, monitor: Monitor };
   const badgeIcons: Record<StatusBadge, typeof Mic> = { muted: MicOff, deafened: HeadphoneOff, 'local-muted': VolumeX };
   const badgeLabels: Record<StatusBadge, string> = { muted: 'ミュート中', deafened: 'スピーカーミュート中', 'local-muted': 'このデバイスでは消音中' };
 
   const people = $derived(call.participants);
-  // 共有されている映像（カメラも画面も）があれば、下半分に出す（上は参加者）。自分のアカウントの判別は、通話の自分の参加者から
   const myUserId = $derived(people.find((p) => p.self)?.userId ?? null);
   const hasStreams = $derived(call.joined && !!call.screen && orderViews(call.screen, myUserId).length > 0);
 
@@ -60,10 +58,9 @@
   const selectedOutput = $derived(call.outputs.find((o) => o.selected)?.id ?? '');
   const outputOptions = $derived(call.outputs.map((o) => ({ value: o.id, label: o.label })));
 
-  // 出力先の一覧は、開いたときに取り直す（参加中は store が定期的にも取り直す）
   onMount(() => void call.refreshOutputs());
 
-  // プラグインの領域（call.addPanel。API v10）。要素はプラグインが持ち、この画面が開いている間だけここに入れる
+  // プラグインの領域（call.addPanel）。要素はプラグインが持ち、この画面が開いている間だけここに入れる
   const panels = $derived(call.joined ? call.panels.filter((p) => p.visible) : []);
 
   function mountPanel(node: HTMLElement, p: { id: number; el: HTMLElement }) {
@@ -141,12 +138,10 @@
         {/each}
       </ul>
     {/if}
-    <!-- プラグインの領域（画面共有など）は、参加者の下に置く -->
     {#each panels as p (p.id)}
       <section class="call-view-panel" aria-label={p.label || undefined} use:mountPanel={{ id: p.id, el: p.el }}></section>
     {/each}
     </div>
-    <!-- 共有されている映像は、下半分（高さは画面の半分で固定）。押すと全画面で開く -->
     {#if hasStreams && call.screen}
       <div class="call-view-streams">
         <CallStreams screen={call.screen} {nameOf} {myUserId} />
@@ -169,7 +164,6 @@
         onclick={() => call.toggleDeafen()}
       />
       {#if call.outputs.length > 0}
-        <!-- 音の出力先（設定の「通話」と同じ選択欄） -->
         <label class="call-view-output" title="音の出力先">
           <Speaker size={18} aria-hidden="true" />
           <Select
@@ -227,12 +221,10 @@
   .call-view-body-split {
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   }
-  /* 参加者（と、プラグインの領域）。縦にスクロールする。映像があるときは上半分 */
   .call-view-people {
     min-height: 0;
     padding: var(--space-7);
   }
-  /* 共有されている映像。本体の下半分（高さは固定） */
   .call-view-streams {
     min-height: 0;
     box-sizing: border-box;
@@ -289,7 +281,6 @@
     user-select: none;
     transition: box-shadow 0.1s;
   }
-  /* 話している人は緑の輪で強調する */
   .call-person-speaking {
     box-shadow: 0 0 0 4px var(--success);
   }
@@ -349,7 +340,6 @@
     min-width: 0;
     color: var(--text-muted);
   }
-  /* 長い機器名は「…」で省略する（設定の「通話」の選択欄と同じ） */
   .call-view-output :global(.call-view-output-select) {
     max-width: 180px;
     overflow: hidden;

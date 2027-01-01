@@ -1,6 +1,6 @@
 // 開発用の検査スクリプトが共有する、Chromium（chrome-headless-shell）の起動と CDP の送受信。
 // 実行ファイルの探し方: 環境変数 CHROME_BIN（旧名 CHROME も可）→ puppeteer のキャッシュの一番新しい版。
-// 本体のコードも製品の挙動も変えない。タイムアウトは各送信ごとに持つ（既定 15 秒）。
+// タイムアウトは各送信ごとに持つ（既定 15 秒）。
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';

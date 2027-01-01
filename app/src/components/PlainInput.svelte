@@ -37,7 +37,7 @@
     onfiles?: (files: File[]) => void;
     onarrowupempty?: () => void;
     oninput?: (text: string) => void;
-    /** 先頭の `/` でコマンドを補完する（送る側の入力欄だけ。編集では出さない） */
+    /** 先頭の `/` でコマンドを補完する */
     commands?: boolean;
   } = $props();
 
@@ -45,7 +45,7 @@
   // svelte-ignore state_referenced_locally
   let text = $state(bodyToDraft(initial, client.users, mentionMap));
   let ta: HTMLTextAreaElement | undefined = $state();
-  /** 高さを測るための、画面に出さない複製（resize で使う） */
+  /** 高さを測るための、画面に出さない複製 */
   let mirror: HTMLDivElement | undefined;
   let suggest = $state<(Suggestion & { index: number }) | null>(null);
   let suggestList: SuggestList<SuggestItem> | undefined = $state();
@@ -66,7 +66,7 @@
   export function getBody(): string {
     return draftToBody(text, mentionMap).trim();
   }
-  /** 下書き用。送る形（メンションは <@id>）で、前後の空白も残す */
+  /** 送る形（メンションは <@id>）で、前後の空白も残す */
   export function getRawBody(): string {
     return draftToBody(text, mentionMap);
   }
@@ -79,7 +79,6 @@
     suggest = null;
     void tick().then(resize);
   }
-  /** 本文の末尾に文章を足す（共有で受け取った本文など） */
   export function appendText(add: string): void {
     if (!add) return;
     text = text === '' ? add : `${text.replace(/\s+$/, '')}\n${add}`;
@@ -123,7 +122,6 @@
       oninput?.(text);
     }
   }
-  /** 本文の中に、その文字があるか */
   export function includesText(part: string): boolean {
     return text.includes(part);
   }
@@ -138,7 +136,7 @@
     ta?.blur();
   }
 
-  /** 本文を書き換える（キャレットは指定の位置へ。フォーカスは動かさない） */
+  /** フォーカスは動かさない */
   function applyEdit(next: { text: string; caret: number }): void {
     text = next.text;
     oninput?.(text);
@@ -316,7 +314,7 @@
       return;
     }
     // Linux の WebKitGTK は、画像のペーストで clipboardData.files が空になることがある。
-    // 文字のペーストは今まで通り（テキストが入っているときは、ネイティブのクリップボードを見ない）
+    // 文字のペーストはブラウザに任せる（テキストが入っているときは、ネイティブのクリップボードを見ない）
     if (onfiles && pasteSource().linuxDesktop && (e.clipboardData?.getData('text/plain') ?? '') === '') {
       void pasteNativeImage();
     }
@@ -429,8 +427,7 @@
     color: var(--text-muted);
     opacity: 0.8;
   }
-  /* 候補の見た目は .suggest-list（@3pino/design-system の components.css）。ここでは入力欄の上に出す位置だけを決める。
-     基準は近くの position の付いた要素（ふつうは .message-input）。使う側が .message-input を static にすると、
+  /* 位置の基準は近くの position の付いた要素（ふつうは .message-input）。使う側が .message-input を static にすると、
      その外側の枠いっぱいに広げられる。左右のはみ出しは --message-input-suggest-inset で変えられる */
   .message-input > :global(.message-input-suggestions),
   .message-input-hint {

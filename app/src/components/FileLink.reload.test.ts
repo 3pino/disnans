@@ -5,7 +5,6 @@ import type { SharedEntry } from '../lib/protocol/SharedEntry';
 import type { Block, Inline } from '../lib/markdown';
 import { sharedIndex } from '../lib/stores/sharedIndex.svelte';
 
-// 「読み込めませんでした」の横の「再読み込み」: 押すと一覧を読み直し、読めれば表示が直る
 let fail = true;
 const entry: SharedEntry = { name: 'a.txt', path: 'docs/a.txt', kind: 'file', size: 3, modified: 0, mime: 'text/plain', message_id: null, file_id: null };
 const list = vi.fn(async (): Promise<SharedEntry[]> => {

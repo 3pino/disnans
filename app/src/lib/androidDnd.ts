@@ -56,17 +56,11 @@ function errorMessageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err || 'ドラッグを準備できませんでした');
 }
 
-/**
- * Return the cached drag file immediately if already prepared, or null if not yet downloaded.
- */
 export function readyAndroidDrag(url: string): PreparedDrag | null {
   const info = keyFor(url);
   return info ? (prepared.get(info.key)?.file ?? null) : null;
 }
 
-/**
- * Drop a prepared drag entry from memory (e.g. after a mutable shared file drag or start failure).
- */
 export function clearPreparedAndroidDrag(url: string): void {
   const info = keyFor(url);
   if (!info) return;
@@ -78,7 +72,7 @@ export function clearPreparedAndroidDrag(url: string): void {
  * Android drag can start with a FileProvider content:// URI.
  * Immutable `/api/files/` items are reused across drags.
  * Mutable `/api/shared/` items allow one immediate reuse right after preparation completes
- * (so retrying after moving too early works), then re-fetch on subsequent drags (D1).
+ * (so retrying after moving too early works), then re-fetch on subsequent drags.
  */
 export async function prepareAndroidDrag(
   url: string,
@@ -98,7 +92,7 @@ export async function prepareAndroidDrag(
     if (existing) {
       if (immutable) return { ok: true, file: existing.file };
       if (existing.freshOnce && Date.now() - existing.fetchedAtMs < SHARED_FRESH_TTL_MS) {
-        // Consume the one-time reuse; startAndroidDrag deletes it after the drag completes.
+        // Consume the one-time reuse; startAndroidDrag drops the entry once the drag starts.
         existing.freshOnce = false;
         return { ok: true, file: existing.file };
       }
@@ -133,14 +127,13 @@ export async function prepareAndroidDrag(
   return promise;
 }
 
-/** Cancel an in-flight Android drag download in Rust. */
 export async function cancelAndroidDrag(cancelId: string): Promise<void> {
   if (!isTauri() || !isAndroid() || !cancelId) return;
   try {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('api_cancel_drag', { cancelId });
   } catch {
-    // Best-effort cancellation; caller already marks state cancelled.
+    // Best-effort: a failed cancel only leaves the download to finish unused.
   }
 }
 
@@ -169,9 +162,6 @@ export async function startAndroidDrag(file: PreparedDrag, url?: string, dragId?
   }
 }
 
-/**
- * Trigger View.startDragAndDrop for one or more prepared files (used by the Fixplor plugin).
- */
 export async function startAndroidDragMany(
   items: readonly { file: PreparedDrag; url: string }[],
   dragId?: string,
@@ -201,9 +191,6 @@ export async function startAndroidDragMany(
   }
 }
 
-/**
- * Listen for Android native drag hover events so ChatView and plugins can highlight drop targets.
- */
 export async function listenAndroidHover(handler: (ev: AndroidHoverEvent) => void): Promise<() => void> {
   if (!isTauri() || !isAndroid()) return () => {};
   const { addPluginListener } = await import('@tauri-apps/api/core');
@@ -224,10 +211,7 @@ export async function listenAndroidHover(handler: (ev: AndroidHoverEvent) => voi
   };
 }
 
-/**
- * Listen for Android own-drag drop events triggered by plugins or chat attachments.
- * Note: chat attachment drags pass an empty `dragId`.
- */
+/** Drags started without a `dragId` (chat attachments) arrive with an empty one. */
 export async function listenAndroidOwnDrop(handler: (ev: AndroidOwnDropEvent) => void): Promise<() => void> {
   if (!isTauri() || !isAndroid()) return () => {};
   const { addPluginListener } = await import('@tauri-apps/api/core');
@@ -247,9 +231,7 @@ export async function listenAndroidOwnDrop(handler: (ev: AndroidOwnDropEvent) =>
   };
 }
 
-/**
- * Listen for Android native drag-ended events (fires for external drops, cancels, and after self drops).
- */
+/** Fires for external drops, cancels, and after self drops. */
 export async function listenAndroidDragEnd(handler: (ev: AndroidDragEndEvent) => void): Promise<() => void> {
   if (!isTauri() || !isAndroid()) return () => {};
   const { addPluginListener } = await import('@tauri-apps/api/core');
@@ -289,7 +271,6 @@ function clearDraggingElement(): void {
   }
 }
 
-/** Dim the source attachment element while an Android drag is active, clearing on drag end. */
 export function markDraggingElement(el: HTMLElement | null): void {
   clearDraggingElement();
   if (!el) return;
@@ -371,7 +352,7 @@ function ensureDeferredOpenListener(): Promise<void> {
           if (res.ok) {
             const ok = await provideDeferredFile(token, res.file.path, null);
             if (!ok) {
-              // N1: OS may have evicted the cached copy, or token expired/timed out.
+              // OS may have evicted the cached copy, or token expired/timed out.
               clearPreparedAndroidDrag(item.url);
               item.onDownloadError?.(item.name, '期限切れまたは取り消しました');
             }
@@ -420,8 +401,8 @@ export async function startAndroidDeferredDrag(
   if (opts.begin && !opts.begin()) return { ok: true };
   for (const item of items) {
     if (!keyFor(item.url)) return { ok: false, error: 'このファイルはドラッグできません' };
-    // M5: Only reject oversized items before starting when there is no in-app destination (chat attachments).
-    // Fixplor plugin drags (dragId present) can move >100 MiB files in-app with zero download;
+    // Only reject oversized items before starting when there is no in-app destination (no dragId: chat attachments).
+    // With a dragId, >100 MiB files can still be moved in-app with zero download;
     // external drops are still rejected inside dnd_open_request before downloading.
     if (!opts.dragId && item.size > MAX_ANDROID_DRAG_BYTES) {
       return { ok: false, error: '大きすぎるためドラッグできません' };
@@ -464,7 +445,7 @@ export async function startAndroidDeferredDrag(
   }
 }
 
-// ---- Android plugin osDrop router (Fixplor plugin receives drops without exposing raw paths) ----
+// Drops reach plugins as files read through commands, so raw paths are never exposed.
 
 type PluginDropHandler = (ev: Disnans.OsDropEvent) => void;
 type PendingPluginDrop = {
@@ -520,7 +501,7 @@ function ensureDropStartListener(): Promise<void> {
 }
 
 /**
- * D2: Make duplicate dropped filenames unique within a batch (case-insensitive, <= 255 UTF-8 bytes)
+ * Make duplicate dropped filenames unique within a batch (case-insensitive, <= 255 UTF-8 bytes)
  * so two files named `image.jpg` from different folders never silently overwrite each other.
  */
 export function uniqueDropName(name: string, usedLower: Set<string>): string {
@@ -568,7 +549,7 @@ async function discardSharedFiles(files: readonly AndroidDropShareFile[]): Promi
 /**
  * Route an incoming Android native drop to an active plugin `.file-explorer` view.
  * When `share.dropId` was locked at drop time (`dnd_drop_start`), routes to that locked
- * session even if the user navigated away or closed the panel during staging (D1).
+ * session even if the user navigated away or closed the panel during staging.
  */
 export function routeAndroidDrop(share: AndroidDropShare): boolean {
   if (share.source !== 'drop') return false;
@@ -609,7 +590,7 @@ export function routeAndroidDrop(share: AndroidDropShare): boolean {
 }
 
 /**
- * Android `ui.osDrop` adapter for plugins (such as Fixplor).
+ * Android `ui.osDrop` adapter for plugins.
  * Files stay inside `disnans-share/` and are read/discarded strictly via dedicated commands.
  */
 export function createAndroidPluginOsDrop(): Disnans.OsDropPort & {
@@ -662,7 +643,6 @@ export function createAndroidPluginOsDrop(): Disnans.OsDropPort & {
   };
 }
 
-/** Test helper to clear prepared drag cache. */
 export function resetAndroidDragCache(): void {
   prepared.clear();
   inflight.clear();

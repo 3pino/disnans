@@ -5,7 +5,6 @@ import type { SharedEntry } from '../lib/protocol/SharedEntry';
 import type { Block, Inline } from '../lib/markdown';
 import { sharedIndex } from '../lib/stores/sharedIndex.svelte';
 
-// 取りこぼした files.changed で「attachments」の一覧の写しが古いままでも、「見つからない」と出た項目が一度だけ読み直して直る
 let present = false;
 const entry = (): SharedEntry => ({ name: 'p.webp', path: 'attachments/p.webp', kind: 'file', size: 3, modified: 0, mime: 'image/webp', message_id: 'm1', file_id: 'F1' });
 const list = vi.fn(async (dir: string): Promise<SharedEntry[]> => (dir === 'attachments' && present ? [entry()] : []));

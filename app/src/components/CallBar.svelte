@@ -23,8 +23,7 @@
   import { client } from '../lib/stores/client.svelte';
   import { ui } from '../lib/stores/ui.svelte';
 
-  // 通話のバー（画面上部の枠 TopBarSlot に出る）。いま通話にいる人と、通話の操作。
-  // 退出ボタンはバーの右端。参加者の長押し（PC は右クリック）で、その人を通話から外せる
+  // 参加者の長押し（PC は右クリック）で、その人を通話から外せる
 
   const deviceIcons = { smartphone: Smartphone, tablet: Tablet, laptop: Laptop, monitor: Monitor };
   const badgeIcons: Record<StatusBadge, typeof Mic> = { muted: MicOff, deafened: HeadphoneOff, 'local-muted': VolumeX };
@@ -112,7 +111,6 @@
         onclick={() => call.toggleDeafen()}
       />
       <IconButton label="通話の設定" title="通話の設定" icon={Settings} onclick={() => ui.openSettingsSub('call')} />
-      <!-- 退出は右端に、危険色で置く -->
       <IconButton class="call-leave" label="通話から退出" title="通話から退出" icon={PhoneOff} onclick={() => call.leave()} />
     </div>
   {:else if !call.joining}

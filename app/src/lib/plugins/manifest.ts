@@ -2,10 +2,9 @@ import type { PluginInfo } from '../protocol/PluginInfo';
 import type { PluginKind } from '../protocol/PluginKind';
 import type { Manifest } from './types';
 
-/** プラグイン ID: 英小文字・数字・ハイフン（2〜32文字） */
 export const PLUGIN_ID_RE = /^[a-z0-9-]{2,32}$/;
 
-/** manifest の icon（Lucide のアイコン名）: 英小文字・数字・ハイフン */
+/** manifest の icon（Lucide のアイコン名） */
 export const MANIFEST_ICON_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 /**
@@ -16,7 +15,7 @@ export function parseManifest(text: string): Manifest {
   return parsePackageManifest(text).manifest;
 }
 
-/** manifest.json を読み、種類（`type`。省略すると plugin）も返す */
+/** 種類（`type`）は、省略すると plugin */
 export function parsePackageManifest(text: string): { manifest: Manifest; kind: PluginKind } {
   let v: unknown;
   try {
@@ -36,7 +35,7 @@ export function parsePackageManifest(text: string): { manifest: Manifest; kind: 
   if (!PLUGIN_ID_RE.test(id)) throw new Error(`manifest.json の id「${id}」は、英小文字・数字・ハイフンの 2〜32 文字にしてください`);
   const min = o.minApiVersion ?? 1;
   if (typeof min !== 'number' || !Number.isInteger(min) || min < 0) throw new Error('manifest.json の minApiVersion は整数にしてください');
-  // 作られた対象の版（任意。1 以上の整数で、minApiVersion 以上）。省略すると minApiVersion とみなす
+  // 作られた対象の版。省略すると minApiVersion とみなす
   const api = o.apiVersion;
   if (api !== undefined && (typeof api !== 'number' || !Number.isInteger(api) || api < 1 || api < min)) {
     throw new Error('manifest.json の apiVersion は 1 以上の整数で、minApiVersion 以上にしてください');
@@ -78,7 +77,6 @@ export function permissionsOf(text: string): string[] {
   }
 }
 
-/** サーバーの PluginInfo から manifest を作る */
 export function manifestOf(info: PluginInfo): Manifest {
   const api = info.api_version;
   return {

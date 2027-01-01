@@ -5,11 +5,9 @@ import { CALL_DEVICE_KEYS, CALL_USER_KEYS } from '../settingsModel';
 
 // 通話の設定。機器によらない項目はユーザーごと（prefs）、入力・出力の機器はデバイスごと（deviceSettings）に保存する
 
-/** 通話の設定の保存先（本体では prefs と deviceSettings。テストでは手元の値に差し替える） */
 export type CallSettingsSource = {
-  /** ユーザーごとの値（機器の項目は含まない） */
+  /** 機器の項目は含まない */
   user(): Partial<CallSettingsData>;
-  /** このデバイスの機器の値 */
   device(): { inputId: string; output: unknown };
   setUser(patch: Partial<CallSettingsData>): void;
   setDevice(key: (typeof CALL_DEVICE_KEYS)[number], value: unknown): void;
@@ -41,7 +39,7 @@ export class CallSettings {
 
   constructor(private src: CallSettingsSource = liveSource) {}
 
-  /** 設定が変わったとき（保存 save・動かしている途中の反映 preview）に呼ばれる。戻り値の関数で外す */
+  /** save は保存、preview は動かしている途中の反映。戻り値の関数で外す */
   onChange(fn: (kind: 'preview' | 'save') => void): () => void {
     this.listeners.add(fn);
     return () => void this.listeners.delete(fn);
@@ -57,7 +55,7 @@ export class CallSettings {
     }
   }
 
-  /** いまの設定（保存済みの値に、動かしている途中の値を重ねたもの） */
+  /** 保存済みの値に、動かしている途中の値を重ねる */
   get value(): CallSettingsData {
     const d = this.src.device();
     // 値は Rust が正規化したもの（prefs・deviceSettings）。ここでは重ねるだけ
@@ -65,7 +63,6 @@ export class CallSettings {
     return { ...saved, ...this.draft };
   }
 
-  /** 設定を変えて保存する */
   patch(p: Partial<CallSettingsData>): void {
     this.draft = {};
     const user: Partial<CallSettingsData> = {};
@@ -75,13 +72,11 @@ export class CallSettings {
     this.notify('save');
   }
 
-  /** 音量のスライダーを動かしている間は反映だけして、離したときに保存する */
   preview(p: Partial<CallSettingsData>): void {
     this.draft = { ...this.draft, ...p };
     this.notify('preview');
   }
 
-  /** 仮の値を保存する */
   save(): void {
     const d = this.draft;
     this.patch(d);

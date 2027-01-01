@@ -52,7 +52,6 @@ class FakeCapture implements ScreenCapturePort {
   });
   stop = vi.fn(async () => { if (this.timer) clearInterval(this.timer); this.timer = null; });
   snapshot = vi.fn();
-  /** 画面が 1 回変わる */
   change(): void {
     this.picture++;
     if (!this.paused) this.deliver();

@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 設定の「通話」のデバイスの行。Android のネイティブ所有の通話は、Web の入力の一覧を使わず、保存した値も消さない
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 

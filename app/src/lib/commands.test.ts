@@ -248,7 +248,6 @@ describe('filterCommands', () => {
   });
 });
 
-// ---- 移行後の決まり（保存の形・Meta と Mod・押した文字・入力中） ----
 describe('ホットキーの移行後の決まり', () => {
   const key = (init: KeyboardEventInit) => new KeyboardEvent('keydown', init);
   const cmd = (id: string, defaults: string | string[]): AppCommand => ({ id, name: id, defaultHotkey: defaults, run: () => {} });

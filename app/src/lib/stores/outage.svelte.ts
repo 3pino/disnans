@@ -21,17 +21,12 @@ export const TRY_MS = 10_000;
 export type Stage = 'brief' | 'short' | 'long';
 
 export type OutageDeps = {
-  /** いま接続しているか */
   up: () => boolean;
-  /** 接続の変化を受け取る。返り値で解除 */
   subscribe: (fn: (up: boolean) => void) => () => void;
   /** 会話を受け取ったことがあるか（無ければ、通知せず、画面の中央に出す） */
   ready: () => boolean;
-  /** 再接続を、すぐに試す */
   reconnect: () => void;
-  /** Pinohub の返事 */
   server: () => PinohubServer | null;
-  /** 原因を調べる（サーバーに尋ね、デバイスの状態を読む） */
   check: () => Promise<{ probe: Probe | null; facts: Facts }>;
   notify: (text: string, action: { label: string; run: () => void } | undefined) => number;
   dismiss: (id: number) => void;
@@ -48,7 +43,6 @@ export class Outage {
   /** サーバーが応答したので、再接続を待っている */
   private trying = $state(false);
 
-  /** いま分かっている原因 */
   readonly cause: Cause = $derived(
     this.deps && !this.trying
       ? causeOf({ server: this.deps.server(), probe: this.probe, facts: this.facts, android: this.deps.android })
@@ -72,7 +66,6 @@ export class Outage {
   private round = 0;
   private checking = false;
 
-  /** 起動時に 1 回呼ぶ。返り値でやめる */
   start(deps: OutageDeps): () => void {
     this.deps = deps;
     const unsubscribe = deps.subscribe((up) => (up ? this.found() : this.lost()));
@@ -89,7 +82,6 @@ export class Outage {
     };
   }
 
-  /** 表示中の原因の操作をする */
   act(): void {
     const { fix } = this.shown;
     if (fix) this.deps?.fix(fix);

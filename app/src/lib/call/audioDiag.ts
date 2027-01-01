@@ -6,7 +6,6 @@
 /** 要約の間隔（壁の時計の ms） */
 export const DIAG_MS = 5000;
 
-/** 要約・即時の行に出す状態（store が組み立てる） */
 export type DiagState = {
   joined: boolean;
   listed: boolean;
@@ -19,7 +18,6 @@ export type DiagState = {
   ctxTime: number | null;
   /** getOutputTimestamp の contextTime（対応しない環境は null） */
   outTime: number | null;
-  /** マイクの取り込み（worklet / ScriptProcessor）が動いているか */
   capture: boolean;
   /** マイクの track の状態（describeTrack の結果） */
   track: string;
@@ -94,7 +92,6 @@ export class AudioDiag {
   private lastAt = 0;
   private nextAt = 0;
 
-  /** 参加したとき。累計と基準を捨てて、開始の時刻から数え直す */
   reset(now: number): void {
     this.counts = new Map();
     this.base = null;
@@ -110,7 +107,6 @@ export class AudioDiag {
     return this.counts.get(key) ?? 0;
   }
 
-  /** 要約の時刻になったか（JS が止まっていれば、なっても呼ばれない） */
   due(now: number): boolean {
     return now >= this.nextAt;
   }
@@ -126,7 +122,7 @@ export class AudioDiag {
     return text;
   }
 
-  /** 即時の 1 行（参加・背景・表示・退出・音の再構築）。累計だけ書き、基準は動かさない */
+  /** 累計だけ書き、差分の基準は動かさない */
   immediate(now: number, label: string, s: DiagState): string {
     const gap = Math.round((now - this.lastAt) / 100) / 10;
     return `[call] 診断 ${label}: 前回の要約から=${gap}s | ${stateText(s)} | ${countsText(this.counts, null)}`;

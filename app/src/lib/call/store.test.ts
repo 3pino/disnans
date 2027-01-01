@@ -13,8 +13,6 @@ import { CallStore, type CallDeps } from './store.svelte';
 // マイクの取り出しは本物の AudioContext が要るので、偽物にする（音は store の onCapture に直接渡す）
 vi.mock('./capture', () => ({ startCapture: () => ({ stop() {} }) }));
 
-// ---- 偽物 ----
-
 let seq = 0;
 
 class FakeTrack {
@@ -59,7 +57,6 @@ class FakeAudioContext {
   sampleRate = 48000;
   currentTime = 0;
   destination = {};
-  /** 鳴らした音の数 */
   plays = 0;
   buffers: Float32Array[] = [];
   shapers: { curve: Float32Array | null; connect: ReturnType<typeof vi.fn> }[] = [];
@@ -92,8 +89,6 @@ class FakeAudioContext {
   async close() {}
 }
 
-// ---- サーバーの代わり ----
-
 type Client = { store: CallStore; settings: CallSettings; userId: string; conn: number; toast: ReturnType<typeof vi.fn>; confirm: ReturnType<typeof vi.fn>; hold: ReturnType<typeof vi.fn>; sent: ClientEvent[]; failService: () => void; serviceOff: ReturnType<typeof vi.fn> };
 
 class FakeServer {
@@ -108,14 +103,13 @@ class FakeServer {
     const members = [...this.members.values()].sort((a, b) => a.peer.localeCompare(b.peer));
     for (const c of this.clients) this.deliver(c, { type: 'call.state', members });
   }
-  /** 接続が切れた */
   drop(c: Client) {
     if (!this.members.delete(c.conn)) return;
     // 切れた接続には届かない（実際のサーバーと同じ）
     const members = [...this.members.values()].sort((x, y) => x.peer.localeCompare(y.peer));
     for (const x of this.clients) if (x !== c) this.deliver(x, { type: 'call.state', members });
   }
-  /** 自分から抜ける（接続は生きているので、自分にも一覧が届く） */
+  /** 接続は生きているので、自分にも一覧が届く */
   leave(c: Client) {
     if (this.members.delete(c.conn)) this.broadcastState();
   }

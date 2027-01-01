@@ -111,7 +111,7 @@ export function livePreview(): Plugin {
 }
 
 /**
- * Writes or removes the symbols around the selection (Ctrl+B and the like).
+ * Writes or removes the symbols around the selection.
  * An empty selection gets a pair with the cursor between them. Symbols just outside the selection, or just inside it, are removed
  */
 export function toggleSymbol(open: string, close = open): Command {

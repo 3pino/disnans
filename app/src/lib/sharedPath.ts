@@ -1,12 +1,11 @@
-// 共有フォルダのパスの小さな処理（URL・親のフォルダ・名前）。サーバーと同じ区切り `/`。
+// 共有フォルダのパス。区切りはサーバーと同じ `/`。
 
-/** 親のフォルダ（直下の項目は空文字） */
+/** 直下の項目は空文字 */
 export function parentOf(path: string): string {
   const i = path.lastIndexOf('/');
   return i < 0 ? '' : path.slice(0, i);
 }
 
-/** 名前（最後の区切りの後ろ） */
 export function baseName(path: string): string {
   const i = path.lastIndexOf('/');
   return i < 0 ? path : path.slice(i + 1);

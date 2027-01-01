@@ -1,10 +1,7 @@
-// 通話の純粋な処理（DOM・ストアに触れないもの）。テストしやすいように store.svelte.ts から分けてある
+// 通話の純粋な処理（DOM・ストアに触れないもの）
 
 import type { CallStatus } from '../protocol/CallStatus';
 
-// ---- 定数 ----
-
-/** 音量を見る間隔 */
 export const LEVEL_MS = 100;
 /** しゃべっていると見なす音量（0〜1 の RMS）と、そのあと光らせ続ける長さ */
 export const SPEAK_THRESHOLD = 0.02;
@@ -38,8 +35,6 @@ export const LIMIT_RELEASE_MS = 150;
 /** 出力先の一覧を取り直す間隔（tick の回数。LEVEL_MS 刻み） */
 export const OUTPUTS_REFRESH_TICKS = 50;
 
-// ---- 設定 ----
-
 export type SavedOutput = { id: string; kind: string; label: string };
 
 /**
@@ -49,27 +44,21 @@ export type SavedOutput = { id: string; kind: string; label: string };
 export const JOIN_MODES = ['none', 'mic', 'speaker'] as const;
 export type JoinMode = (typeof JOIN_MODES)[number];
 
-/**
- * 参加したときのミュート・スピーカーの状態。スピーカーミュートはミュートを伴う（setDeafened と同じ）。
- * web の参加とネイティブの参加の両方で使う。
- */
+/** スピーカーミュートはミュートを伴う（setDeafened と同じ） */
 export function joinStateOf(mode: JoinMode): { muted: boolean; deafened: boolean } {
   return { muted: mode !== 'none', deafened: mode === 'speaker' };
 }
 
-/** 通話の設定。デバイスごとに保存する（同期されない） */
 export type CallSettingsData = {
-  /** 参加したときの状態（ミュートなし・ミュート・スピーカーミュート） */
   joinMode: JoinMode;
-  /** マイクの音量。1 が等倍 */
+  /** 1 が等倍 */
   micVolume: number;
-  /** 相手の音量。0〜1 */
+  /** 0〜1 */
   outVolume: number;
-  /** マイクの機器 ID（空なら既定。デスクトップ） */
+  /** 空なら既定（デスクトップ） */
   inputId: string;
-  /** 選んだ出力先 */
   output: SavedOutput | null;
-  /** 受け取った大きい音を抑える（既定は入） */
+  /** 受け取った大きい音を抑える */
   limiter: boolean;
   /** 抑える上限（dBFS。LIMIT_DB_MIN〜LIMIT_DB_MAX） */
   limitDb: number;
@@ -85,7 +74,6 @@ export const DEFAULT_CALL_SETTINGS: CallSettingsData = {
   limitDb: LIMIT_DB_DEFAULT,
 };
 
-/** 上限（dBFS）を範囲に収める。数でなければ既定値 */
 export function clampLimitDb(v: unknown): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return LIMIT_DB_DEFAULT;
   return Math.min(LIMIT_DB_MAX, Math.max(LIMIT_DB_MIN, v));
@@ -94,7 +82,7 @@ export function clampLimitDb(v: unknown): number {
 const LIMIT_STRENGTH_DB = { weak: -3, medium: -6, strong: -12 } as const;
 export type LimiterStrength = 'none' | keyof typeof LIMIT_STRENGTH_DB;
 
-/** 保存形式は変えず、表示だけを4段階にまとめる。中間の保存値は近い段階で表示する */
+/** 表示だけの 4 段階。中間の保存値は近い段階にする */
 export function limiterStrength(s: Pick<CallSettingsData, 'limiter' | 'limitDb'>): LimiterStrength {
   if (!s.limiter) return 'none';
   const db = clampLimitDb(s.limitDb);
@@ -108,7 +96,6 @@ export function limiterStrengthPatch(v: LimiterStrength): Pick<CallSettingsData,
   return v === 'none' ? { limiter: false } : { limiter: true, limitDb: LIMIT_STRENGTH_DB[v] };
 }
 
-/** dB を振幅の倍率に直す（-6 dB ≒ 0.501） */
 export function dbToLinear(db: number): number {
   return Math.pow(10, db / 20);
 }
@@ -123,9 +110,6 @@ export function pickOutput(outputs: Disnans.AudioOutput[], saved: SavedOutput | 
   );
 }
 
-// ---- 参加者・接続の判断 ----
-
-/** 参加者を通話の一覧に見せるときの状態アイコン（アバターの左下） */
 export type StatusBadge = 'muted' | 'deafened' | 'local-muted';
 
 export function statusBadges(status: Pick<CallStatus, 'muted' | 'deafened'>, localMuted: boolean): StatusBadge[] {
@@ -141,7 +125,7 @@ export function normalizeDevice(v: unknown): 'smartphone' | 'tablet' | 'laptop' 
   return v === 'smartphone' || v === 'tablet' || v === 'laptop' || v === 'monitor' ? v : null;
 }
 
-/** 通話中の通知の文言とボタン（Android）。人数は自分を含む */
+/** 人数は自分を含む */
 export function notificationContent(s: { muted: boolean; deafened: boolean; count: number }) {
   const states = [s.muted ? 'ミュート中' : '通話中'];
   if (s.deafened) states.push('スピーカーミュート中');
@@ -156,7 +140,7 @@ export function notificationContent(s: { muted: boolean; deafened: boolean; coun
   };
 }
 
-/** 前回と今回の参加者の peer ID の差（自分は除く） */
+/** 自分は除く */
 export function diffPeers(prev: string[], next: string[], me: string): { added: string[]; removed: string[] } {
   const a = new Set(prev);
   const b = new Set(next);
@@ -166,9 +150,7 @@ export function diffPeers(prev: string[], next: string[], me: string): { added: 
   };
 }
 
-// ---- 音量・しゃべっているか ----
-
-/** 音量から、しゃべっているかを更新する。state を書き換え、変わったら true */
+/** state を書き換え、変わったら true */
 export function updateSpeaking(state: { lastLoud: number; speaking: boolean }, level: number, now: number, silent: boolean): boolean {
   const loud = !silent && level > SPEAK_THRESHOLD;
   if (loud) state.lastLoud = now;
@@ -183,7 +165,7 @@ export function micConstraints(): { echoCancellation: boolean; noiseSuppression:
   return { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 }
 
-/** 時間領域のバイト列（128 が無音）から RMS を出す */
+/** buf は時間領域（128 が無音） */
 export function byteLevel(buf: Uint8Array): number {
   let sum = 0;
   for (let i = 0; i < buf.length; i++) {
@@ -193,9 +175,7 @@ export function byteLevel(buf: Uint8Array): number {
   return buf.length === 0 ? 0 : Math.sqrt(sum / buf.length);
 }
 
-// ---- リレー音声 ----
-
-/** 入力の音（srcRate）を dstRate に直す（線形補間。チャンクをまたいでも続きから） */
+/** 線形補間。チャンクをまたいでも続きから */
 export class Resampler {
   private ratio: number;
   private pos = 0;
@@ -312,7 +292,7 @@ export class PeakLimiter {
     this.gs = new Float32Array(this.lookahead).fill(1);
   }
 
-  /** 上限を変える（次の音から効く） */
+  /** 次の音から効く */
   setCeilingDb(db: number): void {
     this.ceiling = dbToLinear(clampLimitDb(db));
   }
@@ -388,7 +368,6 @@ export function scheduleFrame(st: { next: number }, now: number, dur: number, le
   return at;
 }
 
-/** ランダムな ID（peer ID・接続の世代 ID） */
 export function randomId(): string {
   const a = new Uint8Array(6);
   crypto.getRandomValues(a);

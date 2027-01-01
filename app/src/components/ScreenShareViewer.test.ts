@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 共有の全画面の表示: 写真の拡大表示と同じ部品（LightboxView）に載る。開く・閉じる（Esc・戻る・閉じるボタン）、見る画面の切り替え、拡大・移動（ホイール・ダブルタップ）、小窓（本体の PiP）
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount, type Component } from 'svelte';
 import ScreenShareViewer from './ScreenShareViewer.svelte';
@@ -72,7 +71,6 @@ const imgOf = (el: HTMLElement) => {
   flushSync();
   return el.querySelector<HTMLImageElement>('.lightbox-slide-current .image-viewer-image')!;
 };
-/** 拡大の倍率は transform の scale から読む */
 const scaleOf = (el: HTMLElement) => Number(/scale\(([\d.]+)\)/.exec(imgOf(el).style.transform)?.[1] ?? '1');
 
 beforeEach(() => {

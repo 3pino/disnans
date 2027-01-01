@@ -28,7 +28,6 @@
   // チャットは Chat タブのときだけ。設定・通話はその場所を使う（どの幅でも同じ）
   const showChat = $derived(ui.tab === 'chat');
 
-  // 設定（ホットキーなど）の読み込み・本体のコマンドの登録・ホットキーの受け付けを始める
   onMount(() => commandHost.start());
   // 全画面の plugin view（registerView の layout: 'full'）は、通話・設定と同じく、チャットや他の画面の代わりに主の場所をぜんぶ使う（どの幅でも）。
   // 狭い画面では、ナビゲーションバーの上に収めてナビバーを出し続ける（重ならない）。
@@ -113,7 +112,6 @@
 {/snippet}
 
 <div class="shell-root">
-<!-- 画面上部の共通の枠（通話のバー・プラグインのステータス欄）。どのタブでも一番上に出る -->
 <TopBarSlot />
 <div class="shell" bind:this={shellEl} class:shell-mobile={ui.isMobile} class:shell-with-panel={panelOpen && !fullView} data-tab={ui.tab}>
   <main id="main-chat" class="shell-main-chat" class:shell-main-chat-hidden={!showChat} class:shell-away={fullView}>
@@ -136,14 +134,12 @@
   {/if}
 
   {#if ui.panel?.kind === 'timeline'}
-    <!-- メッセージの集合（プラグインのタイムライン）。枠は同じ -->
     <div class="shell-panel">
       {#key ui.panel.id}
         <TimelinePanel id={ui.panel.id} />
       {/key}
     </div>
   {:else if ui.panel?.kind === 'replyTree'}
-    <!-- 返信のツリー。表示はメッセージの集合と同じ -->
     <div class="shell-panel">
       {#key ui.panel.messageId}
         <TimelinePanel tree={{ messageId: ui.panel.messageId }} />
@@ -151,12 +147,10 @@
     </div>
   {:else if ui.panel?.kind === 'plugin'}
     {#if fullView}
-      <!-- 全画面の view（layout: 'full'）。ヘッダーなし（上端の安全域は、この枠が取る） -->
       <div class="shell-panel shell-panel-full">
         <PluginPanel plugin={ui.panel.plugin} view={ui.panel.view} sessionId={ui.panel.sessionId} bare />
       </div>
     {:else}
-      <!-- プラグインの view。枠は同じ -->
       <div class="shell-panel">
         <PluginPanel plugin={ui.panel.plugin} view={ui.panel.view} sessionId={ui.panel.sessionId} />
       </div>
@@ -234,7 +228,6 @@
     vertical-align: -0.125em;
   }
 
-  /* モバイル */
   /* パネルが開いている間はナビゲーションバーを出さない（下の横並びが覆われるため）。全画面の view では出す */
   .shell-mobile.shell-with-panel > :global(.app-nav-bar) {
     display: none;
@@ -248,7 +241,7 @@
   .shell-main-chat.shell-main-chat-hidden {
     display: none;
   }
-  /* ファイルエクスプローラーを出すとき、チャット・通話・設定は高さを取らない（表示は残し、戻ったときの位置を保つ） */
+  /* 全画面の view を出すとき、チャット・通話・設定は高さを取らない（表示は残し、戻ったときの位置を保つ） */
   .shell-mobile .shell-away {
     flex: 0 0 0;
     height: 0;
@@ -284,7 +277,6 @@
     inset: 0;
     z-index: 30;
     border: none;
-    /* 全画面のパネルは、ステータスバー・ノッチの分を、ここでまとめて空ける（中のヘッダーでは足さない） */
     padding-top: env(safe-area-inset-top);
     box-sizing: border-box;
     animation: slide 0.18s ease-out;

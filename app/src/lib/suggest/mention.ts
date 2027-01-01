@@ -2,7 +2,7 @@ import type { User } from '../protocol/User';
 import { filterUsers, mentionQuery } from '../mentions';
 import type { SuggestProvider } from './types';
 
-/** `@` でメンバーを出す。選んだら `@表示名 ` を入れ、onpick で対応表に足してもらう */
+/** `@` でメンバーを出し、選んだら `@表示名 ` を入れる */
 export function mentionProvider(users: () => User[], onpick: (u: User) => void): SuggestProvider {
   return {
     label: 'メンション',

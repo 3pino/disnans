@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import type { VideoSurface } from '../lib/call/screen/videoSurface';
 
-  /** ScreenShareViewer puts the surface of the video being viewed here */
+  /** Context key: the surface of the video being viewed */
   export const LIVE_VIDEO = Symbol('live-video');
   export type LiveVideoContext = () => VideoSurface | null;
 </script>

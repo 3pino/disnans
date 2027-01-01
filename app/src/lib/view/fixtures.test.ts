@@ -1,6 +1,6 @@
 // 表示データの固定値（fixture）を確かめる。fixture 本体は crates/client-core/tests/fixtures/view/*.json にあり、
 // Rust の cargo test（view_fixtures.rs）が木の値を、ここが TS の部品（メンションの名前・続きの判定）を確かめる。
-// Markdown の解析は Rust だけが持つので、ここでは fixture の木の形が描画の部品（型）と合うかを見る（段 A）。
+// Markdown の解析は Rust だけが持つので、ここでは fixture の木の形が描画の部品（型）と合うかを見る。
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';

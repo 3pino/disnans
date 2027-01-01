@@ -1,7 +1,5 @@
 /**
- * 画面の 1 枚を、送れる画像にする純粋な部品。
- * DOM は作らない（canvas は引数で受ける。読み込むときに DOM を触らない）。
- * 送信側（sender）と、設定の見本（settings の preview）が使う。
+ * 画面の 1 枚を画像にする。DOM は作らない（canvas は引数で受け、読み込み時にも DOM に触れない）。
  */
 
 import { AppError } from '../../errors';
@@ -13,7 +11,6 @@ export { sniffImageMime } from './protocol';
 /** 符号化の結果（mime は実際の形式。b64 は base64 の本体） */
 export type EncodedFrame = { mime: string; b64: string };
 
-/** 符号化に要る canvas の口（DOM の HTMLCanvasElement の必要な部分だけ） */
 export type EncodeCanvas = {
   width: number;
   height: number;
@@ -39,7 +36,6 @@ export function estimateBandwidth(b64Length: number, fps: number, budgetKBps = S
   return { imageBytes, bytesPerSec: Math.min(raw, cap), capped: raw > cap };
 }
 
-/** バイト数を読みやすくする（KB / MB） */
 export function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;

@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// プラグインの「共有フォルダから選択」画面: 一覧・フォルダ・単一／複数／フォルダだけ・取り消し
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import type { SharedEntry } from '../lib/protocol/SharedEntry';

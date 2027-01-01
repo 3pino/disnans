@@ -175,8 +175,6 @@ describe('NativeCallSession（論理セッションで、古い開始・停止�
   });
 });
 
-/* ---- 停止・読み込み・採用の順序（チャットの接続とは別に、論理セッションの token で守る） ---- */
-
 describe('停止の完了（ack）で初めて終わる。失敗したら状態を読み直し、生きていれば表示を残す', () => {
   it('停止が拒否されたら、停止は完了していない。通話は生きたまま残り、もう一度止められる', async () => {
     const { port, hooks, session } = setup();
@@ -470,8 +468,7 @@ describe('記録（任意の文章・例外の中身を出さない）', () => {
 });
 
 
-/* ---- 頼んだ開始が返事を返さなかったとき（生きているかもしれない）。読み直して確かめてから決める ---- */
-
+// 頼んだ開始が返事を返さなかったとき（生きているかもしれない）は、読み直して状態を確認してから決める
 /** 開始は受け付けられた（ネイティブは参加を続けている）が、返事だけ失敗する。次の読み直しの結果を指定できる */
 function rejectedStart(port: FakeNativePort, after: { snapshot?: Partial<NativeSnapshot> | 'fail'; code?: string }) {
   const seen: { session: string }[] = [];

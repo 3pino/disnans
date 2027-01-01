@@ -48,13 +48,11 @@
 
   let { updater }: { updater: Updater } = $props();
 
-  // 表示名は、カードの名前を押したときだけその場で編集する
   let editingName = $state(false);
   let name = $state('');
   let saving = $state(false);
   let error = $state<string | null>(null);
 
-  // アバター
   let avatarInput = $state<HTMLInputElement>();
   let avatarMenuOpen = $state(false);
   let avatarBusy = $state(false);
@@ -118,7 +116,6 @@
   async function save(e: SubmitEvent) {
     e.preventDefault();
     if (saving) return;
-    // 変えていなければ、そのまま閉じる
     if (!changed) {
       if (name.trim() === client.me?.display_name) cancelEditName();
       return;
@@ -144,7 +141,6 @@
     }
   }
 
-  // 自分で設定した画像なら、選び直すか Tailscale の画像に戻すかをメニューで選ぶ。そうでなければすぐ画像を選ぶ
   function onAvatarClick() {
     if (avatarBusy) return;
     if (isCustomAvatar(client.me?.avatar_url)) avatarMenuOpen = true;
@@ -238,7 +234,6 @@
           <div class="muted settings-small-text settings-profile-login-name">{client.me.login_name}</div>
         </div>
       {/if}
-      <!-- このデバイスの種類は、プロフィールのカードの右に並べる -->
       <DeviceKindSettings />
     </div>
   {:else if item.id === 'customThemes'}
@@ -334,7 +329,6 @@
     flex: 1;
     min-height: 0;
   }
-  /* 「操作」のサブページ。一覧の上を覆う。左上に戻るボタン、中は設定と同じ幅で並べる */
   .settings-sub-page {
     position: absolute;
     inset: 0;
@@ -371,7 +365,6 @@
     flex: 1;
     min-width: 0;
   }
-  /* アバターを押すと画像を選ぶ。右下にカメラの印を付ける */
   .settings-profile-avatar-wrap {
     position: relative;
     flex: none;
@@ -413,7 +406,6 @@
     top: calc(100% + 6px);
     left: 0;
   }
-  /* 名前を押すと、その場で表示名を編集する */
   .settings-profile-display-name {
     display: inline-flex;
     align-items: center;

@@ -41,7 +41,6 @@ export class Audience {
     return on && (!before || !before.on || now - before.at > WATCH_STALE_MS);
   }
 
-  /** いなくなった相手を忘れる */
   retain(peers: Iterable<string>): void {
     const here = new Set(peers);
     for (const peer of this.#viewers.keys()) if (!here.has(peer)) this.#viewers.delete(peer);

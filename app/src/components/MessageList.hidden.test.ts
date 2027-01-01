@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
-// チャットが隠れて（通話の画面など）戻ったとき、スクロール位置を保ち、過去を勝手に読み込まない。
-// 隠れたスクロール箱は scrollTop が 0 と読める（Chromium は戻すと元の位置に戻る）。それを「上まで来た」と取って過去を読み込んでいた。
+// 隠れたスクロール箱は scrollTop が 0 と読める（Chromium は戻すと元の位置に戻る）。それを「上まで来た」と取って過去を読み込まないことを確認する。
 // jsdom には配置が無いので、スクロール箱の寸法と ResizeObserver を決めて動かす（実際の見え方は未検証）。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';

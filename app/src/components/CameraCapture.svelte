@@ -8,8 +8,6 @@
   import { captureJpeg, cameraErrorText, photoFileName } from '../lib/camera';
   import { errorForLog } from '../lib/logSafe';
 
-  // 写真を撮るモーダル。映像を見ながらシャッターを押すと、JPEG のファイルを onphoto に渡す（添付の流れに乗る）。
-  // 閉じる・撮ったあとはカメラを止める。前後のカメラは、2 つ以上あるときだけ切り替えを出す
   let { onphoto, onclose }: { onphoto: (file: File) => void; onclose: () => void } = $props();
 
   let video: HTMLVideoElement | undefined = $state();

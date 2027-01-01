@@ -9,12 +9,10 @@ import { bridgeDetachedEvents } from './detachedEvents';
 import { AppError } from '../../errors';
 import { errorForLog } from '../../logSafe';
 
-// ---- 中身の要素の入れ替え ----
-
 const pendingNodes = new Map<string, Node>();
 let nodeSeq = 0;
 
-/** Slot.svelte が、プラグインの要素の置き場所の印に付ける名前 */
+/** プラグインの要素の置き場所の印に付ける名前 */
 export function nodeKey(node: Node): string {
   const key = `n${++nodeSeq}`;
   pendingNodes.set(key, node);
@@ -43,8 +41,6 @@ function tidyClasses(root: Element): void {
   }
 }
 
-// ---- mount ----
-
 type App = ReturnType<typeof mount>;
 
 export type Mounted<E extends Element> = {
@@ -70,7 +66,7 @@ function run(Comp: Component<any>, props: Record<string, unknown>, target: HTMLE
   return app;
 }
 
-/** 要素を 1 つ作る部品を mount し、できた要素を返す（登録して、画面から外れたら片付ける） */
+/** 要素を 1 つ作る部品を mount する。画面から外れたら片付ける */
 export function mountElement<E extends Element = HTMLElement>(Comp: Component<any>, props: Record<string, unknown> = {}): Mounted<E> {
   const host = document.createElement('div');
   const app = run(Comp, props, host);
@@ -92,7 +88,7 @@ export function mountOverlay(Comp: Component<any>, props: Record<string, unknown
   return { dispose: () => void unmount(app) };
 }
 
-// ---- registry: 画面から外れた要素の片付け ----
+// registry: 画面から外れた要素の片付け
 // プラグインが要素を `el.remove()` で外しても、Svelte の購読は残る。そこで、作った要素を覚えておき、
 // 一度は画面（document）につながったあと 30 秒以上つながっていないものは unmount する（プラグインを外したときは、すぐに）。
 // 一度もつながらないままのものは、5 分たったら。unmount したあとも要素は残り、押したときのコールバックは呼ばれるが、見た目の切り替え（トグルの表示など）は止まる
@@ -134,7 +130,7 @@ function release(entry: Entry): void {
 }
 
 /**
- * 片付ける。now を省くと、いま。画面につながったことがあり、いまは外れているもの（graceMs 以上）と、
+ * 画面につながったことがあり、いまは外れているもの（graceMs 以上）と、
  * 一度もつながらないままのもの（NEVER_ATTACHED_MS 以上）を unmount する
  */
 export function sweep(now = Date.now(), graceMs = DETACHED_MS): void {
@@ -151,7 +147,7 @@ export function sweep(now = Date.now(), graceMs = DETACHED_MS): void {
   }
 }
 
-/** プラグインを外したとき: 画面から外れたもの（つながったことがあるもの）を、待たずに片付ける */
+/** 画面から外れたもの（つながったことがあるもの）を、待たずに片付ける */
 export function releaseDetached(): void {
   for (const e of [...entries]) {
     if (e.el.isConnected) {
@@ -161,12 +157,12 @@ export function releaseDetached(): void {
   }
 }
 
-/** 覚えている要素の数（試験用） */
+/** 試験用 */
 export function mountedCount(): number {
   return entries.size;
 }
 
-/** すべて片付ける（試験用） */
+/** 試験用 */
 export function releaseAll(): void {
   for (const e of [...entries]) release(e);
 }

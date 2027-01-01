@@ -14,17 +14,14 @@ export type ViewFactory = (session: SessionImpl | null) => Disnans.View;
 /** パネルの上部（題名・アイコン）。null は既定（プラグイン名・プラグインのアイコン）、空文字列は出さない */
 export type ViewHeader = { title: string | null; icon: string | null };
 
-/** パネルに開いている view 1つ分 */
 export type ViewHandle = {
   readonly view: Disnans.View;
   /** 開いた view のセッション（セッションなしの view は null） */
   readonly session: SessionImpl | null;
-  /** 閉じる（onClose を呼ぶ）。何度呼んでもよい */
+  /** 何度呼んでもよい */
   close(): void;
   readonly closed: boolean;
 };
-
-// ---- Plugin の基底クラス ----
 
 /** インスタンスごとのホストの文脈。new の直前に constructing に入れておき、基底クラスのコンストラクターで受け取る */
 const runtimes = new WeakMap<object, PluginRuntime>();
@@ -36,7 +33,7 @@ function rt(p: object): PluginRuntime {
   return r;
 }
 
-/** disnans.Plugin。プラグインはこれを継承する */
+/** disnans.Plugin */
 export class PluginBase implements Disnans.Plugin {
   constructor() {
     const r = constructing;
@@ -139,8 +136,6 @@ export class PluginBase implements Disnans.Plugin {
   }
 }
 
-// ---- 読み込み1回分 ----
-
 /**
  * プラグインを1回読み込んだもの。登録物をすべて覚えておき、stop() でまとめて片付ける。
  * 読み込み直し（更新・ホットリロード）のたびに新しく作る。
@@ -193,7 +188,7 @@ export class PluginRuntime {
     console.error(`[plugin:${this.id}] ${text}`, ...(cause === undefined ? [] : [errorForLog(cause)]));
   }
 
-  /** new して onload を呼ぶ。例外はそのまま投げる（呼び出し側で stop() する） */
+  /** 例外はそのまま投げる（stop() はしない） */
   async start(Cls: PluginClass): Promise<void> {
     if (typeof Cls !== 'function') throw new AppError('main.js が Plugin を継承したクラスを export default していません');
     let inst: Disnans.Plugin;
@@ -237,8 +232,6 @@ export class PluginRuntime {
     this.broadcastListeners.clear();
     this.services.changed();
   }
-
-  // ---- 登録 ----
 
   register(cleanup: Cleanup): void {
     if (this.stopped) {
@@ -515,7 +508,6 @@ export class PluginRuntime {
     this.services.changed();
   }
 
-  /** この view の種類が、全画面（layout: 'full'）として登録されているか */
   isFullView(type: string): boolean {
     return this.fullViews.has(type);
   }
@@ -535,8 +527,6 @@ export class PluginRuntime {
     this.register(() => el.removeEventListener(type, cb));
   }
 
-  // ---- プラグイン全体の一時的なイベント ----
-
   broadcast(name: string, payload?: unknown): void {
     if (this.stopped) return;
     this.services.send({ type: 'plugin.emit', plugin: this.id, name, payload: payload ?? null });
@@ -555,7 +545,6 @@ export class PluginRuntime {
     return off;
   }
 
-  /** plugin.event を受け取ったとき */
   dispatchBroadcast(name: string, payload: unknown, fromId: string): void {
     if (this.stopped) return;
     const set = this.broadcastListeners.get(name);
@@ -574,8 +563,6 @@ export class PluginRuntime {
       }
     }
   }
-
-  // ---- ステータス欄・常駐 ----
 
   addStatusBarItem(): HTMLElement {
     const el = document.createElement('div');
@@ -613,8 +600,6 @@ export class PluginRuntime {
     });
   }
 
-  // ---- view ----
-
   /** カードをタップしたときに開く view の type（プラグイン ID と同じもの → 最初に登録されたもの） */
   defaultViewType(): string | null {
     if (this.views.has(this.id)) return this.id;
@@ -629,14 +614,14 @@ export class PluginRuntime {
     this.services.openPanel(this.id, type, sessionId);
   }
 
-  /** このプラグインの設定画面を開く（API v6） */
+  /** API v6 */
   openSettings(): void {
     if (this.stopped) return;
     this.services.openSettings(this.id);
   }
 
   /**
-   * パネルの containerEl に view を描く（PluginPanel から呼ぶ）。
+   * パネルの containerEl に view を描く。
    * 閉じるときは返した handle の close() を呼ぶ。
    * onHeader は、パネルの上部（題名・アイコン）が決まったとき・view が変えたときに呼ぶ
    */
@@ -739,7 +724,6 @@ export class PluginRuntime {
     for (const [sessionId, n] of this.presenceCounts) if (n > 0) this.services.presence(sessionId, true);
   }
 
-  /** セッションの参加者の一覧を、受け取った値で置き換える（session.presence） */
   applyPresence(sessionId: string, viewers: readonly string[]): void {
     this.sessions.applyPresence(sessionId, viewers);
   }
@@ -749,8 +733,6 @@ export class PluginRuntime {
     for (const h of [...this.openViews]) if (h.session?.messageId === messageId) h.close();
     return this.sessions.dropByMessage(messageId);
   }
-
-  // ---- カード ----
 
   /** カードを描く。描けたら true（例外は握りつぶして標準の見た目に戻す） */
   renderCard(el: HTMLElement, card: Disnans.CardData): boolean {
@@ -764,8 +746,6 @@ export class PluginRuntime {
       return false;
     }
   }
-
-  // ---- データ ----
 
   private get dataKey(): string {
     return `disnans.plugin.${this.id}.data`;

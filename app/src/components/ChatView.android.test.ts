@@ -80,7 +80,7 @@ describe('ChatView Android text drops (R3 & internalDragActive)', () => {
   });
 
   it('resets internalDragActive on drop and touchstart even without dragend', () => {
-    // 1. dragstart marks drag as internal -> drop ignored -> bubble drop resets flag.
+    // dragstart marks drag as internal -> drop ignored -> bubble drop resets flag.
     window.dispatchEvent(new Event('dragstart', { bubbles: true }));
     chat().dispatchEvent(makeTextDragEvent('drop', 'internal-1'));
     expect(appended()).toEqual([]);
@@ -89,7 +89,7 @@ describe('ChatView Android text drops (R3 & internalDragActive)', () => {
     chat().dispatchEvent(makeTextDragEvent('drop', 'external-after-drop'));
     expect(appended()).toEqual(['external-after-drop']);
 
-    // 2. dragstart followed by touchstart (no dragend, no drop) must also reset flag.
+    // dragstart followed by touchstart (no dragend, no drop) must also reset flag.
     window.dispatchEvent(new Event('dragstart', { bubbles: true }));
     window.dispatchEvent(new Event('touchstart', { bubbles: true }));
     chat().dispatchEvent(makeTextDragEvent('drop', 'external-after-touch'));

@@ -69,7 +69,6 @@ function fakeApi(entries: SharedEntry[] = []) {
 
 const noSubscribe = () => () => {};
 
-/** 権限のあるもの */
 function allowed(entries: SharedEntry[] = []) {
   const f = fakeApi(entries);
   const files = new PluginFiles(true, f.api, noSubscribe);

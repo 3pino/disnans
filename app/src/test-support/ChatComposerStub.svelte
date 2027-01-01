@@ -1,4 +1,3 @@
-<!-- Android DnD test stub for Composer inside ChatView. -->
 <script lang="ts">
   const { onappend }: { onappend?: (text: string) => void } = $props();
   export function appendText(text: string): void {

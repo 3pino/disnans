@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Tauri の API を明示的にモックする（Android の受け口・デスクトップの受け口と通知）
 const h = vi.hoisted(() => ({
   invoke: vi.fn(),
   addPluginListener: vi.fn(),

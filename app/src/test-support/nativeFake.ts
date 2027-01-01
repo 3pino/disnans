@@ -1,5 +1,3 @@
-// テスト用の、ネイティブの通話の偽物（NativeCallPort）。本番のコードからは使わない
-
 import type { NativeCallPort, NativeControlPatch, NativeEvent, NativePhase, NativeSnapshot, NativeStartArgs } from '../lib/call/native';
 
 export function settingsOf(over: Partial<NativeSnapshot['settings']> = {}): NativeSnapshot['settings'] {
@@ -63,10 +61,8 @@ export class FakeNativePort implements NativeCallPort {
   snapshotGate: Deferred<void> | null = null;
   controlGate: Deferred<void> | null = null;
   listenGate: Deferred<void> | null = null;
-  /** 受け取り先（購読中のもの） */
   private listeners = new Set<(ev: NativeEvent) => void>();
   listenCount = 0;
-  /** 外された購読の数 */
   unlistenCount = 0;
 
   async start(args: NativeStartArgs): Promise<NativeSnapshot> {

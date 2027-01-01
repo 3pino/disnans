@@ -24,7 +24,6 @@ export type Cleanup = Disnans.Cleanup;
 /** プラグインの main.js が default export するクラス */
 export type PluginClass = new () => Disnans.Plugin;
 
-/** 本体のスラッシュコマンド・「＋」メニューの項目（登録先の型をそのまま使う） */
 export type HostSlashCommand = SlashCommandDef;
 export type HostComposerAction = ComposerAction;
 export type HostCommand = AppCommand;
@@ -39,7 +38,7 @@ export type HostTimelineHandle = TimelineHandle;
  */
 export interface HostServices {
   app: Disnans.App;
-  /** 共有フォルダ（disnans.Plugin の files。権限は各プラグインの PluginFiles が見る） */
+  /** 権限は、プラグインごとの PluginFiles が見る */
   files: {
     api: SharedApi;
     onChanged: (cb: (path: string) => void) => () => void;
@@ -65,17 +64,12 @@ export interface HostServices {
   presence(sessionId: string, open: boolean): void;
   registerSlashCommand(def: HostSlashCommand): Cleanup;
   registerComposerAction(action: HostComposerAction): Cleanup;
-  /** コマンド（ホットキー・パレット・スラッシュコマンド）を登録する（lib/commands.svelte.ts） */
   registerCommand(cmd: HostCommand): Cleanup;
-  /** メッセージの操作（長押しのメニュー・ホバーのツールバー）に項目を足す（API v9）。返り値の関数で外す */
   registerMessageAction(action: HostMessageAction): Cleanup;
-  /** 読み込み済みのメッセージを ID で探す（なければ undefined。API v9 の openTimeline の messageIds で使う） */
+  /** 読み込み済みのものだけ */
   findMessage(id: string): Message | undefined;
-  /** メッセージの集合をパネルに開く（API v9） */
   openTimeline(spec: HostTimelineSpec): HostTimelineHandle;
-  /** パネルに view を開く */
   openPanel(pluginId: string, view: string, sessionId: string | null): void;
-  /** そのプラグインの設定画面を開く（API v6。ui.openPluginSettings） */
   openSettings(pluginId: string): void;
   /** 開いているパネルを閉じる（そのプラグインの view が開いていれば） */
   closePanel(pluginId: string): void;
@@ -84,18 +78,16 @@ export interface HostServices {
   legacyData(pluginId: string): unknown;
   /** 古い保存先を取り込んだ印（プラグインが最初に saveData したとき） */
   markLegacyTaken(pluginId: string): void;
-  /** デバイスに保存する（lib/storage.ts） */
   storage: {
     get(key: string): string | null;
     set(key: string, value: string | null): void;
   };
   /** プラグインのアイコンの名前（icon.svg → manifest.icon → puzzle）。リアクティブ */
   pluginIcon(pluginId: string): string;
-  /** アイコンを登録する（lib/icons.svelte.ts の registerIcon）。返り値の関数で外す */
   registerIcon(name: string, svg: string): Cleanup;
-  /** 常時表示のステータス欄（画面上部の枠。components/TopBarSlot.svelte）に要素を出す。返り値の関数で外す */
+  /** 常時表示のステータス欄（画面上部の枠）に出す */
   registerStatusItem(pluginId: string, el: HTMLElement): Cleanup;
-  /** 画面を切っても動き続けるための常駐（Android のフォアグラウンドサービス）。返り値の関数で解除する。他の環境では何もしない */
+  /** 画面を切っても動き続けるための常駐（Android のフォアグラウンドサービス）。他の環境では何もしない */
   holdBackground(opts: Disnans.BackgroundOptions): Promise<Disnans.BackgroundHandle>;
   /** 登録物（view・カードの描画・設定タブなど）が変わったときに呼ぶ */
   changed(): void;

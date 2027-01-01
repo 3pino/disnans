@@ -3,7 +3,6 @@ import { ComposerAttachments, ORPHAN_GRACE_MS, UPLOAD_DEADLINE_MS, UPLOAD_RETRY_
 import type { Attachment } from './protocol/Attachment';
 import { HttpError } from './transport/httpError';
 
-// 入力欄の添付: 上げる・埋め込む・取り消す・送る・切り抜きのやり直し（通信と入力欄は差し替える）
 const att = (name: string): Attachment => ({
   id: `id-${name}`,
   file_name: name,
@@ -17,7 +16,7 @@ const att = (name: string): Attachment => ({
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-/** 通信の 1 回（完了・失敗は手で決める） */
+/** 完了・失敗は手で決める */
 function fakeUploads() {
   const handles: { resolve: (a: Attachment) => void; reject: (e: Error) => void; abort: ReturnType<typeof vi.fn> }[] = [];
   const upload = vi.fn(() => {
@@ -55,7 +54,6 @@ function setup(over: Partial<AttachDeps> = {}) {
 
 const file = (name: string) => new File(['x'], name, { type: 'image/png' });
 
-/** 猶予の計時を手で進める（実際の時間は待たない） */
 function fakeTimers() {
   let now = 0;
   let seq = 0;

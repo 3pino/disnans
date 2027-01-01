@@ -1,4 +1,4 @@
-// Android の通話（ネイティブ所有）の橋（Tauri の notifier プラグイン）。本番だけで使う。
+// Android の通話（ネイティブ所有）の橋（Tauri の notifier プラグイン）。
 // notifier のコマンド名は native_call_*（snake case）。開始の引数は平らな項目（封筒なし）。イベントは 'call_native'。
 
 import type { NativeCallPort, NativeEvent, NativeSnapshot } from './native';

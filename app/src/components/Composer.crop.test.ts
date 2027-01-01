@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import Composer from './Composer.svelte';
 
-// 切り抜きの「決定」: 実機（v0.2.82）で、決定を押すと `Cannot read properties of null (reading 'key')` で止まり、元画像のままだった
+// 切り抜きの「決定」で例外が出ず、切り抜いた画像が上げ直される。
+// 決定で選んでいる画像を空にするとその導出値も null になるので、順序を誤ると null の key を読んで止まる
 const up = vi.hoisted(() => ({ uploadFile: vi.fn() }));
 vi.mock('../lib/api', () => ({ uploadFile: up.uploadFile, discardUpload: vi.fn(async () => {}) }));
 vi.mock('../lib/imageCrop', async (orig) => {

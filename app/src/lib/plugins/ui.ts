@@ -29,42 +29,35 @@ export type UiDeps = {
   onBack?(run: () => void): () => void;
   /** 没入モード（システムバーを隠す。Android）。ネイティブで切り替えたら true（API v9） */
   setImmersive?(on: boolean): Promise<boolean>;
-  // ---- API 19（省くと、その API は unsupported で失敗する） ----
-  /** ナビバーの項目（コマンドとして登録する。解除関数を返す） */
+  // API 19（省くと、その API は unsupported で失敗する）
+  /** ナビバーの項目（コマンドとして登録する） */
   navItem?(opts: { id: string; label: string; icon: string; view?: string; onOpen?(): void; badge?: number | string | null }): Disnans.NavItemHandle;
   /** 共有フォルダからの選択（画面に一覧を開く）。取り消しは null */
   pickSharedFiles?(opts?: { multiple?: boolean; folderOnly?: boolean }): Promise<Disnans.SharedEntry[] | null>;
-  /** OS からのドロップの口（本体の dropFiles。省くと unsupported） */
   osDrop?: Disnans.OsDropPort;
-  /** 保存（ブラウザ・Tauri の本体の経路） */
-  /** 拡大表示（本体の lightbox）。items は本体の形に直して渡す */
   openLightbox?(item: Disnans.LightboxItemOptions, gallery?: () => Disnans.LightboxItemOptions[]): void;
-  /** PDF のサムネイルを el の中に描く（本体の部品。解除関数で外す） */
   renderPdfThumb?(el: HTMLElement, source: string, key: string): Cleanup;
-  /** チャットの検索を開く（query があれば、その語で検索） */
   openSearch?(query?: string): void;
-  /** クリップボード（本体の実装。ユーザーの操作の中から呼ぶ） */
+  /** ユーザーの操作の中から呼ぶ */
   clipboard?: {
     copyText(text: string): Promise<boolean>;
     readText(): Promise<string | null>;
-    /** 画像（Linux の WebView の代わりの経路を含む。無ければ null） */
+    /** 無ければ null */
     readImage(): Promise<Blob | null>;
-    /** 中身の種類（文字・画像が有るか。読めなければ 'unknown'） */
+    /** 文字・画像が有るか。読めなければ 'unknown' */
     peek(): Promise<Disnans.ClipboardPeek>;
     /** 文字を貼り付けて作るファイルの名前 */
     textName(): string;
   };
-  /** 本体の保存（リンクの先を Tauri では直接保存する。url は本体のサーバーの URL） */
+  /** url は本体のサーバーの URL */
   download?(req: { url: string; name: string }): Promise<void>;
   /** リンクの押しを、保存の処理に差し替える（差し替えたら true） */
   interceptDownload?(ev: MouseEvent, req: { url: string; name: string }): boolean;
-  /** ファイルの保存（本体の実装） */
   saveBlob?(blob: Blob, name: string): Promise<void>;
 };
 
 type Cleanup = () => void;
 
-/** OS ドロップの機能が無いときの代替実装（どれも unsupported） */
 function unsupportedOsDrop(): Disnans.OsDropPort {
   const no = (): never => {
     throw unsupported('ui.osDrop');
@@ -79,14 +72,12 @@ function unsupportedOsDrop(): Disnans.OsDropPort {
   };
 }
 
-/** この環境・この版では使えない API の失敗（code は unsupported） */
 function unsupported(what: string): PluginError {
   return new PluginError('unsupported', `${what} は、この環境では使えません`);
 }
 
-// ---- プラグインが渡す値の確認（文字は文字として入れる。HTML としては読まない） ----
+// プラグインが渡す文字は文字として入れる（HTML としては読まない）
 
-/** disnans.ui のメソッドの、オプションの型 */
 type Opts<K extends keyof Disnans.Ui> = NonNullable<Parameters<Extract<Disnans.Ui[K], (...a: never[]) => unknown>>[0]>;
 
 const invalid = (message: string): PluginError => new PluginError('invalid_argument', message);
@@ -121,7 +112,6 @@ function optNum(v: unknown, what: string): number | undefined {
   return v;
 }
 
-/** 中身（文字・要素・その配列）。文字列は文字として入る */
 function parts(v: unknown, what: string): (string | Node)[] {
   if (v === undefined || v === null) return [];
   const one = (x: unknown): string | Node => {
@@ -140,7 +130,6 @@ type ButtonProps = {
   onclick?: () => void;
 };
 
-/** ui.button（と modal の actions）のオプションを、部品の引数にする。呼び方の誤りは invalid_argument */
 function buttonProps(raw: unknown, fn: string): ButtonProps {
   const o = requireOpts<Opts<'button'>>(raw, fn);
   const text = o.text === undefined || o.text === null ? '' : String(o.text);
@@ -157,22 +146,18 @@ function buttonProps(raw: unknown, fn: string): ButtonProps {
   };
 }
 
-// ---- 重ねて出すもの（メニュー・モーダル） ----
-// ui は本体に 1 つで、どのプラグインが呼んだかは分からない。そのため、開いているものをここで覚え、
-// プラグインが外されたとき（本体が closePluginOverlays を呼ぶ）に、開いたままのものを全部閉じる（一時的な表示なので、もう一度開ける）。
+// ui は本体に 1 つで、どのプラグインが呼んだかは分からない。そのため、開いているメニュー・モーダルをここで覚え、
+// プラグインが外されたときに、開いたままのものを全部閉じる（一時的な表示なので、もう一度開ける）。
 // 持ち主だけを閉じたいときは、プラグインが `this.register(overlay.close)` で渡す
 
 const openOverlays = new Set<() => void>();
 
-/** 開いているメニュー・モーダルを、すべて閉じる（onClose は呼ばない） */
+/** onClose は呼ばない */
 export function closePluginOverlays(): void {
   for (const close of [...openOverlays]) close();
 }
 
-/**
- * プラグインを外したとき、本体が呼ぶ: 開いているメニュー・モーダルを閉じ、画面から外れた部品を片付ける（ui/mount.ts）。
- * disnans.ui は本体に 1 つで、呼んだプラグインを区別できないので、他のプラグインの開いているメニューも閉じる（もう一度開ける一時的な表示）
- */
+/** プラグインを外したとき用: 開いているメニュー・モーダルを閉じ、画面から外れた部品を片付ける */
 export function cleanupPluginUi(): void {
   closePluginOverlays();
   releaseDetached();
@@ -193,7 +178,7 @@ export function createUi(deps: UiDeps): Disnans.Ui {
       remove();
     };
     openOverlays.add(close);
-    // 戻る操作では、層を先に外されてから呼ばれる（外し忘れても空回りしない）。閉じて、onClose を呼ぶ
+    // 戻る操作では、層を先に外されてから呼ばれる（外し忘れても空回りしない）
     offBack = deps.onBack?.(() => {
       offBack = undefined;
       dismiss();
@@ -453,7 +438,6 @@ export function createUi(deps: UiDeps): Disnans.Ui {
         if (!run) throw invalid('action.run は関数で渡してください');
         a = { label: requireText(o.label, 'action.label'), run: () => run() };
       }
-      // 操作がなければ、今までどおり 2 つの引数だけで呼ぶ
       if (a) deps.toast(String(text), kind === 'error' ? 'error' : 'info', a);
       else deps.toast(String(text), kind === 'error' ? 'error' : 'info');
     },
@@ -467,8 +451,6 @@ export function createUi(deps: UiDeps): Disnans.Ui {
         danger: opts.danger,
       });
     },
-
-    // ---- API 19 ----
 
     navItem(opts) {
       const o = requireOpts<Disnans.NavItemOptions>(opts, 'ui.navItem');

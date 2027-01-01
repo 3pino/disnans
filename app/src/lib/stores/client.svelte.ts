@@ -28,28 +28,22 @@ import { numbered } from '../logSafe';
 
 type Listener = (ev: ServerEvent) => void;
 
-/** チャットの接続の状態（接続の表示と、通話の判断に使う） */
 export type LinkStatus = 'connecting' | 'open' | 'closed';
 
-/** 添付の変更を読み直すまでの待ち時間（ms） */
+/** 添付の変更をまとめて読み直すための待ち時間（ms。アップロードが続いても 1 回で済ませる） */
 const ATTACHMENT_REFRESH_MS = 300;
 
-/** 接続できないとき、チャットを再試行する間隔 */
 const CHAT_RETRY_MS = 30_000;
 
-/** 通話の音声（call.emit の audio）か */
 function isAudioEmit(ev: ChatEmitEvent): boolean {
   return ev.type === 'call.emit' && ev.name === EV_AUDIO;
 }
 
-/** 失敗の code（Rust の {code,message}。分からなければ unknown） */
 function errorCodeOf(e: unknown): string {
   const c = (e as { code?: unknown } | null)?.code;
   return typeof c === 'string' ? c : 'unknown';
 }
 
-
-/** chat_emit が失敗しても toast しない種類（通話の音声・状態、プレゼンス） */
 const SILENT_EMIT_FAILURES: ReadonlySet<string> = new Set(['call.emit', 'call.alive', 'call.update', 'session.open', 'session.close']);
 
 class Client {
@@ -60,10 +54,9 @@ class Client {
   linkReason = $state<string | null>(null);
   /** 最初の hello を受け取ったか */
   ready = $state(false);
-  /** 何度目の接続か（再接続の判定用） */
+  /** hello を受け取った回数 */
   generation = $state(0);
 
-  /** メインチャットの履歴 */
   private readonly main = new Timeline();
   private listeners = new Set<Listener>();
   /** What was sent or done and is not confirmed yet */
@@ -77,25 +70,23 @@ class Client {
     show: (id, body, editedAt) => this.showBody(id, body, editedAt),
     restored: (p) => this.addTree(p.client_id, p.body),
   });
-  /** チャットの Rust 経路。null のときは、この環境ではチャットを使えない。start() で1回だけ決める */
+  /** null のときは、この環境ではチャットを使えない */
   private chat: ChatTransport | null = null;
   private started = false;
   private chatState: 'idle' | 'starting' | 'started' | 'failed' = 'idle';
   /** Rust 経路で、いま有効な接続の世代（古い項目は捨てる） */
   private chatGeneration = 0;
-  /** 添付の変更を、短い間にまとめて読み直すための時計（アップロードが続いても 1 回で済ませる） */
   private attachmentTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Rust 経路で、チャットに接続できていない（終端の失敗のあと、一定間隔で再試行する） */
+  /** チャットに接続できていない（終端の失敗のあと、一定間隔で再試行する） */
   chatDown = $state(false);
   private chatRetry: ReturnType<typeof setTimeout> | null = null;
-  /** 送信中の chat_emit の概算バイト数（bufferedAmount の近似に使う） */
+  /** WebSocket の bufferedAmount の代わり（送信中の chat_emit の概算バイト数） */
   private chatEmitBytes = 0;
 
   get userList(): User[] {
     return Object.values(this.users).sort((a, b) => a.display_name.localeCompare(b.display_name, 'ja'));
   }
 
-  /** 起動時に1回呼ぶ。chat は Rust 経路（Tauri の Windows・Linux・Android）。null なら、この環境ではチャットを使えない */
   start(chat: ChatTransport | null = bootChatTransport()): void {
     if (this.started) return;
     this.started = true;
@@ -107,8 +98,8 @@ class Client {
     }
     this.chat = chat;
     void this.startChat();
-    // Android（rust チャット。既定）: ネットワークが変わったら、接続を作り直す。背景から戻ったときは、
-    // 背景が長かったか・接続が切れていたときだけ作り直す（resumeReconnect。S2）。
+    // Android: ネットワークが変わったら、接続を作り直す。背景から戻ったときは、
+    // 背景が長かったか・接続が切れていたときだけ作り直す（resumeReconnect）。
     // chat_reconnect は接続中に何もしないので、chat_start（強制の再接続）を使う。新しい接続の hello で履歴も読み直す
     if (isTauri() && isAndroid() && typeof window !== 'undefined') {
       window.addEventListener('online', () => this.restartChat());
@@ -116,7 +107,7 @@ class Client {
     }
   }
 
-  /** 接続の状態の変化（open / 切れた）を購読者（通話、接続の表示など）へ通知する */
+  /** 接続の状態（open / 切れた）の変化を購読する */
   subscribeLink(fn: (up: boolean) => void): () => void {
     this.linkListeners.add(fn);
     return () => this.linkListeners.delete(fn);
@@ -143,19 +134,16 @@ class Client {
 
   private linkListeners = new Set<(up: boolean) => void>();
 
-  /** 生のサーバーイベントを購読する（プラグインのホストが使う） */
   subscribe(fn: Listener): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   }
 
   send(ev: ClientEvent): boolean {
-    // Rust 経路のメッセージ送信は ChatTransport からだけ出す（JS のキューに積まない）
     if (this.chat && ev.type === 'message.send') {
       void this.sendRawChat(ev);
       return true;
     }
-    // Rust 経路の編集・削除・リアクション・スレッド作成も、ChatTransport（chat_emit）からだけ出す
     if (this.chat && isChatEmit(ev)) {
       if (CALL_CONTROL_TYPES.has(ev.type)) {
         // 通話の制御は前の結果を待ってから次を送る（並行だと順序が保証されない）。失敗は emitChat 内で処理済み
@@ -173,15 +161,9 @@ class Client {
       }
       return true;
     }
-    // チャットを使えない環境では送らない（キューには積まない）
     return false;
   }
 
-  /**
-   * chat_emit で送る。失敗は toast（自動では再送しない。押し直しは利用者）。
-   * 音声（call.emit）と通話の状態（call.update）は、切れているあいだ黙って捨てる（毎回 toast すると邪魔になる）。
-   * 取りこぼしは許容（通話の音声は遅れて届くより捨てる）。
-   */
   /** 通話の制御の直列化用（直前の送信の完了を待つ鎖。emitChat は reject しない） */
   private callControl: Promise<void> = Promise.resolve();
 
@@ -190,9 +172,13 @@ class Client {
     return this.callControl;
   }
 
-  /** まだ返事の来ていない音声（call.emit）の数 */
   private audioInflight = 0;
 
+  /**
+   * chat_emit で送る。失敗は toast（自動では再送しない。押し直しは利用者）。
+   * 音声（call.emit）と通話の状態（call.update）は、切れているあいだ黙って捨てる（毎回 toast すると邪魔になる）。
+   * 取りこぼしは許容（通話の音声は遅れて届くより捨てる）。
+   */
   private async emitChat(chat: ChatTransport, ev: ChatEmitEvent): Promise<void> {
     const size = JSON.stringify(ev).length;
     this.chatEmitBytes += size;
@@ -223,7 +209,6 @@ class Client {
     }
   }
 
-  /** まだ送り出せていないバイト数（通話の映像の間引きに使う）。Rust 経路の chat_emit のバイト数（S5） */
   get sendBuffered(): number {
     return this.chatEmitBytes;
   }
@@ -240,23 +225,19 @@ class Client {
     return this.users[id]?.display_name ?? viewTexts.unknownUser;
   }
 
-  /** 通知のもとのメッセージを送った人の見た目（読み込まれていなければ null） */
+  /** メッセージが読み込まれていなければ null */
   senderOf(messageId: string | null): ToastAvatar | null {
     const m = messageId ? this.findMessage(messageId) : undefined;
     if (!m) return null;
     return { author: authorOf(m, this.users), user: this.users[m.author_id], id: m.author_id };
   }
 
-  /** 読み込まれているメッセージを探す */
+  /** 読み込まれているものだけ */
   findMessage(id: string): Message | undefined {
     return this.main.find(id);
   }
 
-  // ---- 操作 ----
-
-  /**
-   * メッセージを送る（仮表示を出して、送信する）。添付は入力欄で先に上げて本文に埋め込んであり、その ID も送る。
-   */
+  /** 仮表示を出して送信する。添付は、アップロード済みで本文に埋め込んである前提（ID も送る） */
   sendMessage(opts: { body: string; replyTo?: Message | null; silent?: boolean; attachmentIds?: string[] }): void {
     const me = this.me;
     if (!me) return;
@@ -294,12 +275,10 @@ class Client {
     });
   }
 
-  /** 送信できなかったものを、もう一度送る */
   retry(clientId: string): void {
     this.outbox.sendAgain(clientId);
   }
 
-  /** 「取り消す」を押した */
   discard(clientId: string): void {
     void this.outbox.discard(clientId);
   }
@@ -346,7 +325,6 @@ class Client {
     this.users[u.id] = u;
   }
 
-  /** 自分のアバターを画像にする */
   async setAvatar(file: File): Promise<void> {
     const u = await api.setAvatar(file, file.name);
     this.me = u;
@@ -359,8 +337,6 @@ class Client {
     this.me = u;
     this.users[u.id] = u;
   }
-
-  // ---- チャットの Rust 経路（ステップ4 段4a・4b） ----
 
   private async startChat(): Promise<void> {
     const chat = this.chat;
@@ -377,7 +353,7 @@ class Client {
   }
 
   /**
-   * 接続できない（終端の失敗を含む）。CHAT_RETRY_MS ごとに再試行する。原因の表示は stores/outage。
+   * 接続できない（終端の失敗を含む）。CHAT_RETRY_MS ごとに再試行する。
    * 例外の文は、画面に出さず、診断の記録に残す（setLink）
    */
   private chatFailed(e: unknown): void {
@@ -398,7 +374,6 @@ class Client {
     this.inCall = fn;
   }
 
-  /** 画面の表示が変わった（Android）。隠れたら時刻を覚え、表示に戻ったら resumeReconnect で作り直すか決める */
   private onVisibilityChanged(): void {
     if (document.visibilityState !== 'visible') {
       this.hiddenAt ??= Date.now();
@@ -409,7 +384,6 @@ class Client {
     if (resumeReconnect({ hiddenMs, started: this.chatState === 'started', down: this.chatDown, inCall: this.inCall() })) this.restartChat();
   }
 
-  /** 接続を作り直す（Android の復帰・ネットワーク変化）。starting のあいだは何もしない */
   private restartChat(): void {
     if (!this.chat || this.chatState === 'starting') return;
     this.clearChatRetry();
@@ -449,7 +423,6 @@ class Client {
         break;
       case 'event': {
         if (item.generation < this.chatGeneration) return;
-        // Rust のストリームには通話・プラグインなども届くので、チャット系と error だけ使う
         if (item.event.type !== 'error' && !CHAT_EVENT_TYPES.has(item.event.type)) return;
         this.dispatch(item.event);
         break;
@@ -472,7 +445,7 @@ class Client {
     }
   }
 
-  /** plugin などの生の message.send。仮表示は作らず、結果が失敗なら error として購読者へ流す */
+  /** 生の message.send。仮表示は作らず、失敗は error として購読者へ流す */
   private async sendRawChat(ev: ChatSendEvent): Promise<void> {
     const chat = this.chat;
     if (!chat) return;
@@ -489,12 +462,6 @@ class Client {
     this.dispatch({ type: 'error', client_id: null, code, message });
   }
 
-  // ---- イベント処理 ----
-
-  /**
-   * 添付の名前・削除は、本文の表示（サーバーが次に返すときの今の名前）と添付の一覧に出る。
-   * 名前の変更では message.updated が届かないので、添付やリンクを持つ最新のページを読み直す（短い間にまとめる）。
-   */
   /**
    * 本文に添付のリンクがあれば、添付の一覧（attachments/ のキャッシュ）を捨てる。投稿の確定（未投稿だった添付が投稿済みになる）は
    * files.changed を出さないので、ここで読み直させる（投稿済みの添付だけが一覧に出る）
@@ -503,6 +470,10 @@ class Client {
     if (body.includes('attachments/')) sharedIndex.invalidate('attachments');
   }
 
+  /**
+   * 添付の名前・削除は、本文の表示（サーバーが次に返すときの今の名前）と添付の一覧に出る。
+   * 名前の変更では message.updated が届かないので、添付やリンクを持つ最新のページを読み直す（短い間にまとめる）。
+   */
   private scheduleAttachmentRefresh(): void {
     if (this.attachmentTimer !== null) return;
     this.attachmentTimer = setTimeout(() => {
@@ -552,7 +523,6 @@ class Client {
         const m = ev.message;
         this.dropAttachmentListing(m.body);
         this.main.upsert(m, ev.client_id);
-        // 自分のものは数えない。見ている場所なら、MessageList がすぐに既読にする
         unread.onMessage(m);
         break;
       }

@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 画面共有の押すボタン（通話のバー・通話の画面）と、見るための入口。押すとエンジンの操作を呼ぶ（見た目は確かめない）
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount, type Component } from 'svelte';
 import ScreenShareControls from './ScreenShareControls.svelte';

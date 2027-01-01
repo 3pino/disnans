@@ -2,15 +2,12 @@ import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
 import { AppError } from './errors';
 import type { SaveResult, SharedStorage } from './sharedStorage';
 
-// 打ちかけの文章（下書き）。メインチャットのぶんを、ユーザーごとに localStorage へ残す。
-// 画面を切り替えても、アプリを再起動しても残る。送信したら消す
+// 打ちかけの文章（下書き）。ユーザーごとに、共有ストレージがある環境（Windows・Linux・Android）ではそこへ、無ければ localStorage へ残す。
 
 const PREFIX = 'disnans.draft.';
 
-/** 下書きの置き場所の名前（メインチャットは main。保存の形は従来どおり） */
 export const DRAFT_PLACE = 'main';
 
-/** 下書きを保存するキー（ユーザーごと） */
 export function draftKey(userId: string): string {
   return `${PREFIX}${userId}.${DRAFT_PLACE}`;
 }
@@ -46,12 +43,11 @@ function sharedDraftIdentity(location: DraftLocation): string {
   return JSON.stringify([location.serverUrl, location.userId, location.place]);
 }
 
-/** 保存してある下書き（なければ空文字） */
 export function loadDraft(key: string, store: DraftStore = localStore): string {
   return store.get(key) ?? '';
 }
 
-/** 下書きを保存する。空（空白だけ）になったら消す */
+/** 空白だけになったら消す */
 export function saveDraft(key: string, body: string, store: DraftStore = localStore): void {
   store.set(key, body.trim() === '' ? null : body);
 }
@@ -76,7 +72,7 @@ export async function loadDraftAt(location: DraftLocation, shared?: SharedStorag
   return result.value ?? '';
 }
 
-/** Shared saves expose their persistence result; local browser saves retain their old API. */
+/** Shared saves return their persistence result. */
 export async function saveDraftAt(
   location: DraftLocation,
   body: string,

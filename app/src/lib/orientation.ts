@@ -16,7 +16,7 @@ export const DEFAULT_ORIENTATION: OrientationMode = 'auto';
 /** ネイティブ（setScreenOrientation）へ渡す値。user=デバイスの設定に従う */
 export type NativeOrientation = 'portrait' | 'user' | 'sensor';
 
-/** 設定と全画面かどうかから、ネイティブの向きを決める（純粋関数）。知らない値は既定と同じ */
+/** 知らない値は既定と同じ */
 export function nativeOrientation(mode: OrientationMode, mediaFullscreen: boolean): NativeOrientation {
   if (mode === 'sensor') return 'sensor';
   if (mode === 'portrait') return 'portrait';

@@ -1,12 +1,12 @@
 // 短い振動（操作の合図）。仕組みは土台（@3pino/app-kit-web/core/haptics）と、tauri-kit の haptics プラグイン。
 // ここで決めるのは、設定（Android の「操作時の振動」）との結び付けだけ。
-// 設定は Android にだけある。Android 以外では、設定が何であっても振動の呼び出しを妨げない（従来どおり）。
+// 設定は Android にだけある。Android 以外では、設定が何であっても振動の呼び出しを妨げない。
 import { createHaptics } from '@3pino/app-kit-web/core/haptics';
 import { setHaptics } from '@3pino/ui-kit-web/haptics';
 import { isAndroid } from './platform';
 import { deviceSettings } from './stores/deviceSettings.svelte';
 
-/** Android のネイティブ振動のコマンド（tauri-kit の haptics プラグイン。引数は { ms }） */
+/** 引数は { ms } */
 export const VIBRATE_COMMAND = 'plugin:haptics|vibrate';
 export const SET_HAPTICS_COMMAND = 'plugin:haptics|set_enabled';
 

@@ -13,15 +13,13 @@ const VIDEO_EXT = /\.(mp4|m4v|webm|mov|mkv|ogv)$/i;
 const VIDEO_MIME = /^video\/(mp4|x-m4v|webm|quicktime|x-matroska|matroska|ogg)$/i;
 
 /**
- * 画像か。mime が画像ならそれで決める。mime が無い・汎用（application/octet-stream）のときは拡張子で見る。
- * 送信側が種類を付けられなかった添付（古い行や、サーバーの既定の値）は拡張子で見る。新しい添付はサーバーが拡張子から種類を決める
+ * mime が無い・汎用（application/octet-stream）のときは拡張子で見る（古い添付は、種類がサーバーの既定の値のことがある）
  */
 export function isImage(name: string, mime?: string | null): boolean {
   if (mime && mime !== 'application/octet-stream') return mime.startsWith('image/');
   return IMAGE_EXT.test(name);
 }
 
-/** その場で再生する動画か（mime が無い・汎用のときは拡張子で見る） */
 export function isVideo(name: string, mime?: string | null): boolean {
   if (mime && mime !== 'application/octet-stream') return VIDEO_MIME.test(mime);
   return VIDEO_EXT.test(name);
@@ -32,7 +30,6 @@ export function attachmentThumbKey(id: string, size: number): string {
   return `file:${id}:${size}`;
 }
 
-/** PDF か（mime が無い・汎用のときは拡張子で見る） */
 export function isPdf(name: string, mime?: string | null): boolean {
   if (mime && mime !== 'application/octet-stream') return mime === 'application/pdf';
   return /\.pdf$/i.test(name);
@@ -62,7 +59,6 @@ export type FileLinkView =
   | { kind: 'link'; href: string; name: string; text: string }
   /** 画像のリンク（クリックで拡大表示） */
   | { kind: 'image'; src: string; alt: string; text: string }
-  /** 埋め込みの画像 */
   | { kind: 'embedImage'; src: string; alt: string }
   /** 動画のリンク（クリックで拡大表示して再生）。name はプレイヤーと保存に使うファイル名 */
   | { kind: 'video'; src: string; name: string; text: string }
@@ -171,7 +167,7 @@ export function bodyAttachmentNames(body: string): Set<string> {
 }
 
 /**
- * 返信先の要約などに使う、添付のリンクの文字。埋め込みの画像は「画像」、その他は別名か名前にする（リンクの書き方は消す）。
+ * 添付のリンクを文字にする。埋め込みの画像は「画像」、その他は別名か名前。
  * `![[disnans:file/…]]`（送信の途中の書き方）は「添付」
  */
 export function attachmentsToText(body: string): string {

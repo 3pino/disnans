@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 拡大表示の動画: 開いたら読み込んで再生する・移る／閉じると手放す・ウィンドウを閉じたら拡大表示も閉じる・開いた元のボタンからフォーカスを外す。
 // jsdom は再生できないので、load・play・pause を差し替えて確認する（実際の再生は、ここでは未検証）
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';

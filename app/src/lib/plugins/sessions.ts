@@ -11,7 +11,7 @@ export { VersionConflictError };
 
 type EventListener = (payload: unknown, from: Disnans.User) => void;
 
-/** session.event の from に使う（いないユーザー） */
+/** 一覧にいないユーザー */
 function unknownUser(id: string): Disnans.User {
   return { id, login_name: '', display_name: viewTexts.unknownUser, avatar_url: null };
 }
@@ -79,7 +79,7 @@ export class SessionImpl implements Disnans.Session<unknown> {
     return [...this.viewerIds];
   }
 
-  /** session.presence を受け取ったとき。変わったときだけ onViewers を呼ぶ */
+  /** 変わったときだけ onViewers を呼ぶ */
   applyViewers(ids: readonly string[]): void {
     if (this.disposed) return;
     const next = uniqueViewers(ids);
@@ -99,7 +99,6 @@ export class SessionImpl implements Disnans.Session<unknown> {
     return () => this.viewerListeners.delete(cb);
   }
 
-  /** session.event を受け取ったとき */
   dispatchEvent(name: string, payload: unknown, fromId: string): void {
     if (this.disposed) return;
     const set = this.eventListeners.get(name);
@@ -166,7 +165,6 @@ export class SessionImpl implements Disnans.Session<unknown> {
   }
 }
 
-/** プラグイン1つ分の this.sessions */
 export class SessionsImpl implements Disnans.Sessions {
   private cache = new Map<string, SessionImpl>();
   /** 読み込み中の get（同じ id を同時に読んでも1つにまとめる） */
@@ -214,17 +212,15 @@ export class SessionsImpl implements Disnans.Sessions {
     return this.cache.get(id);
   }
 
-  /** session.updated */
   applyUpdate(data: SessionData): void {
     this.cache.get(data.id)?.apply(data);
   }
 
-  /** session.presence（読み込んでいるセッションだけ。開いていないものは持たない） */
+  /** 読み込んでいるセッションだけ */
   applyPresence(sessionId: string, viewers: readonly string[]): void {
     this.cache.get(sessionId)?.applyViewers(viewers);
   }
 
-  /** session.event */
   dispatchEvent(sessionId: string, name: string, payload: unknown, from: string): void {
     this.cache.get(sessionId)?.dispatchEvent(name, payload, from);
   }

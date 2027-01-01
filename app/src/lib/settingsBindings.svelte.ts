@@ -1,6 +1,5 @@
 // 設定の木（lib/uiTree.ts）の Field と、GUI のストアをつなぐ。木は値を持たないので、ここで読み書きの先を決める。
 // key は view::ui の Field.key（DEFINITIONS のキー・`enterKeys.enter` のようなオブジェクトの中の項目・派生の項目）と同じ。
-// TUI は同じ key を prefs の JSON から直接読み書きする（crates/cli/src/tui/settings.rs）
 
 import { isAndroid, isTauri } from './platform';
 import { ENTER_COMBOS, enterComboLabel, type EnterAction, type EnterCombo } from './enterKeys';
@@ -22,7 +21,7 @@ export type FieldBinding = {
   preview?(value: unknown): void;
 };
 
-/** いまの GUI の環境（木の Show の判断に使う） */
+/** 木の Show の判断に使う */
 export function guiEnv(): GuiEnv {
   return { tauri: isTauri(), android: isAndroid() };
 }

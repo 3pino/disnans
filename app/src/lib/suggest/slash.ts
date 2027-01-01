@@ -55,7 +55,7 @@ export function slashProvider(commands: () => SlashCommandDef[]): SuggestProvide
   };
 }
 
-/** 入力が `/コマンド名 ` で始まるとき、そのコマンド（引数の書き方のヒントに使う） */
+/** 入力が `/コマンド名 ` で始まるとき、そのコマンド */
 export function commandHint(text: string, commands: SlashCommandDef[]): SlashCommandDef | null {
   const head = HEAD_RE.exec(text);
   if (!head) return null;

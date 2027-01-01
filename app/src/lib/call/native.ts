@@ -16,7 +16,7 @@ export type NativeSettings = {
 
 export type NativeError = { code: string; message: string; by?: string };
 
-/** ネイティブの状態（snapshot と state イベントの中身。JSON の形そのまま） */
+/** snapshot と state イベントの中身（JSON の形そのまま） */
 export type NativeSnapshot = {
   session: string | null;
   /** このデバイスの中で単調に増える世代（再起動をまたいでも増える） */
@@ -71,7 +71,7 @@ export type NativeRelay = {
 
 export type NativeEvent = { kind: 'state'; snapshot: NativeSnapshot } | ({ kind: 'relay' } & NativeRelay);
 
-/** ネイティブへの橋（本番は nativePort.ts。テストでは偽物）。すべて論理セッションの token で守る */
+/** すべて論理セッションの token で守る */
 export interface NativeCallPort {
   /** 受け付けた snapshot を返す（参加の完了は待たない。参加は state イベントで確認する） */
   start(args: NativeStartArgs): Promise<NativeSnapshot>;
@@ -85,7 +85,7 @@ export interface NativeCallPort {
   listen(cb: (ev: NativeEvent) => void): Promise<() => void>;
 }
 
-/** 論理セッションの token（参加を頼む前に JS で作る。ASCII・48 文字以内） */
+/** 論理セッションの token（ASCII・48 文字以内） */
 export function newSessionToken(): string {
   const c = (globalThis as { crypto?: Crypto }).crypto;
   if (c && typeof c.randomUUID === 'function') return c.randomUUID();
@@ -121,12 +121,12 @@ export class NativeGate {
   }
 }
 
-/** 参加の途中・参加中・回復中か（画面を「参加している」と見せる状態） */
+/** 画面を「参加している」と見せる状態 */
 export function isLive(phase: NativePhase): boolean {
   return phase === 'joining' || phase === 'joined' || phase === 'recovering';
 }
 
-/** snapshot を、画面の状態（CallStore の項目）へ写す。判断は持たない（不変条件はネイティブが守る） */
+/** snapshot を、画面の状態へ写す。判断は持たない（不変条件はネイティブが守る） */
 export function mirrorOf(s: NativeSnapshot): {
   joined: boolean;
   joining: boolean;

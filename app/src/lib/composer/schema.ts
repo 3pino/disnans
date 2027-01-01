@@ -90,12 +90,11 @@ const marks: Record<string, MarkSpec> = {
     toDOM: (mark) => ['a', { href: mark.attrs.href, class: 'composer-link', rel: 'noopener noreferrer' }, 0],
   },
   // Bold, italic, underline, strike, highlight and inline code are not marks: the document keeps their symbols (`**x**`) as text,
-  // and lib/composer/live.ts draws them (the symbols stay in the text, so typing never depends on the keyboard's input events)
+  // and lib/composer/live.ts draws them
   sub: { excludes: 'sup', parseDOM: [{ tag: 'sub' }], toDOM: () => ['sub', 0] },
   sup: { excludes: 'sub', parseDOM: [{ tag: 'sup' }], toDOM: () => ['sup', 0] },
 };
 
-/** The name a file link shows: its alias, or the last part of its path */
 export function fileLabel(path: string, alias: string | null): string {
   if (alias) return alias;
   const parts = path.split(/[\\/]/);

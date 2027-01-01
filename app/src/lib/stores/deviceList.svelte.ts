@@ -13,7 +13,6 @@ import { HttpError } from '../transport/httpError';
 // - 接続先（サーバー・開発ユーザー）が変わったら、古い一覧の ID は使わない（一覧を消し、読み直すまで操作しない）。
 
 export type DeviceListDeps = {
-  /** Tauri のときだけ（ブラウザ版は一覧を持たない） */
   api: DeviceApi;
   /** 接続先の識別（サーバーの URL と開発ユーザー）。値は呼ぶたびに読む（動的に変わりうる） */
   scope: () => string;
@@ -25,7 +24,7 @@ export class DeviceList {
   /** このデバイスの ID（読み込みのときに取る。取れるまでは null） */
   selfId = $state<string | null>(null);
   loading = $state(false);
-  /** 直近の操作の失敗（画面に出す。成功・次の操作で消す） */
+  /** 直近の操作の失敗。成功・次の操作で消す */
   error = $state<string | null>(null);
   /** 削除の対象のデバイス ID（操作中のあいだ、他の操作は受けない） */
   busy = $state<string | null>(null);
@@ -40,14 +39,13 @@ export class DeviceList {
     return this.selfId !== null && id === this.selfId;
   }
 
-  /** 一覧と ID を消す（接続先が変わったとき） */
   private clear(): void {
     this.items = [];
     this.selfId = null;
     this.listedScope = null;
   }
 
-  /** 削除の前の確認。理由があれば文言を返す（null なら送ってよい） */
+  /** 削除を送れない理由（null なら送ってよい） */
   private refusal(): string | null {
     if (this.loading) return '一覧を読み込み中です。読み込みが終わってから操作してください';
     if (this.busy !== null) return '他の操作の完了後に、再度操作してください';
@@ -59,7 +57,6 @@ export class DeviceList {
     return null;
   }
 
-  /** 一覧を読む（設定は読まず、書かない）。古い読み込みの結果は捨てる。接続先が変わっていたら、結果を入れる前に古い一覧を消す */
   async load(): Promise<void> {
     const api = this.deps.api;
     if (this.busy !== null) return;
@@ -83,7 +80,7 @@ export class DeviceList {
     }
   }
 
-  /** デバイスとその設定を消す。このデバイス自身は消さない（拒否する）。確認は呼び出し側で済ませておく */
+  /** 利用者への確認は済んでいる前提 */
   async remove(id: string): Promise<boolean> {
     const api = this.deps.api;
     const why = this.refusal();

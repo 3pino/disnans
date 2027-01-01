@@ -9,9 +9,8 @@ export type SortOrder = 'asc' | 'desc';
 export type DirView = { view: ViewMode; sortKey: SortKey; sortOrder: SortOrder };
 export type DirViewMap = Record<string, DirView>;
 
-/** 覚えておくフォルダの数の上限 */
 export const EXPLORER_DIRS_MAX = 200;
-/** 保存の大きさの上限（UTF-8 のバイト数） */
+/** UTF-8 のバイト数 */
 export const EXPLORER_DIRS_MAX_BYTES = 24 * 1024;
 
 export const DEFAULT_DIR_VIEW: DirView = { view: 'details', sortKey: 'name', sortOrder: 'asc' };
@@ -19,7 +18,7 @@ const VIEWS: readonly string[] = ['details', 'grid'];
 const KEYS: readonly string[] = ['name', 'modified', 'size'];
 const ORDERS: readonly string[] = ['asc', 'desc'];
 
-/** 以前の localStorage の保存先（読むだけ） */
+/** 読むだけ */
 export const LEGACY_EXPLORER_KEYS = { dirs: 'disnans.explorer.dirs', view: 'disnans.explorer.view', sort: 'disnans.explorer.sort' } as const;
 
 /** 古い「一覧」（list）は詳細として読む */
@@ -62,7 +61,7 @@ function fitDirViewMap(entries: [string, DirView][]): DirViewMap {
   return out;
 }
 
-/** 以前の localStorage の保存先（読むだけ）。古い一覧（disnans.explorer.dirs）が読めればそれ。無ければデバイス全体の古い設定を、直下（ルート）の設定として引き継ぐ */
+/** 古い一覧（disnans.explorer.dirs）が読めればそれ。無ければデバイス全体の古い設定を、直下（ルート）の設定として引き継ぐ */
 export function legacyExplorerDirs(read: (key: string) => string | null): DirViewMap | null {
   const dirsRaw = read(LEGACY_EXPLORER_KEYS.dirs);
   if (dirsRaw !== null) {

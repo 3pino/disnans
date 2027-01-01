@@ -15,7 +15,6 @@ vi.mock('@tauri-apps/plugin-process', () => ({ relaunch: mocks.relaunch }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke, Channel: class { onmessage = null; } }));
 const { Updater } = await import('@3pino/app-kit-web/updater');
 const { tauriUpdateBackend } = await import('../updateBackend');
-// 旧い呼び方（引数なし）の代わり: Tauri の仕組みをつないだ Updater。supported は、この試験の isTauri の値
 
 function desktop(version: string) {
   return { version, body: null, close: vi.fn(async () => {}), downloadAndInstall: vi.fn(async () => {}) };

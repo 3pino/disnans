@@ -47,7 +47,7 @@
     onfiles?: (files: File[]) => void;
     onarrowupempty?: () => void;
     oninput?: (text: string) => void;
-    /** 先頭の `/` でコマンドを補完する（送る側の入力欄だけ。編集では出さない） */
+    /** 先頭の `/` でコマンドを補完する */
     commands?: boolean;
   } = $props();
 
@@ -82,7 +82,7 @@
   export function getBody(): string {
     return body().trim();
   }
-  /** 下書き用。送る形（メンションは <@id>）で、前後の空白も残す */
+  /** 送る形（メンションは <@id>）で、前後の空白も残す */
   export function getRawBody(): string {
     return body();
   }
@@ -97,7 +97,6 @@
     script = null;
     suggest = null;
   }
-  /** 本文の末尾に文章を足す（共有で受け取った本文など） */
   export function appendText(add: string): void {
     if (!add || !view) return;
     const added = docFromText(add).content;
@@ -144,7 +143,7 @@
   export function activeFormat(): ComposerFormat | null {
     return script;
   }
-  /** 本文（送る形）の中に、その文字があるか */
+  /** 送る形の本文で調べる */
   export function includesText(part: string): boolean {
     return body().includes(part);
   }
@@ -167,7 +166,6 @@
     return text ? [schema.text(text)] : [];
   }
 
-  /** Where a file embed or a text is in the document */
   function findInDoc(d: PMNode, text: string): { from: number; to: number } | null {
     const file = /^(!?)\[\[([^[\]|]+)(?:\|([^[\]]*))?\]\]$/.exec(text);
     let found: { from: number; to: number } | null = null;
@@ -192,7 +190,6 @@
     suggest = s && line ? { ...s, index: 0, base: line.base } : null;
   }
 
-  /** IME で変換中か */
   let composing = false;
   /** 候補の選択か書式ボタンのために、こちらからフォーカスを外している間 */
   let picking = false;
@@ -404,7 +401,6 @@
     margin: 0;
     min-height: 1lh;
   }
-  /* 空のときだけ、1 行目にプレースホルダーを出す */
   .message-input-rich-host :global(.message-input-rich-placeholder::before) {
     content: attr(data-placeholder);
     color: var(--text-muted);
