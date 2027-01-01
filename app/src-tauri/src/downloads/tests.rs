@@ -228,6 +228,26 @@ fn a_drag_file_is_checked_each_time_and_received_only_when_it_changed() {
 }
 
 #[test]
+fn a_drag_uses_the_file_it_has_only_when_the_server_is_not_reached() {
+    let (server, _requests) = serve(vec![
+        "HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nContent-Length: 3\r\nConnection: close\r\n\r\none",
+        "HTTP/1.1 410 Gone\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+    ]);
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("key");
+    let client = RestClient::new(ServerUrl::parse(&server).unwrap(), None).unwrap();
+    let fetch = |name: &str| run(fetch_drag(&client, "/api/files/a", &dir, name, None));
+
+    let first = fetch("a.txt").unwrap();
+    // The server answers that the file is gone
+    assert_eq!(fetch("a.txt").unwrap_err().status, Some(410));
+    // The fake server has stopped by now
+    assert_eq!(fetch("a.txt").unwrap(), first);
+    assert_eq!(fs::read_to_string(&first).unwrap(), "one");
+    assert!(fetch("b.txt").is_err());
+}
+
+#[test]
 fn l4_drag_file_names_truncate_to_utf8_byte_limit_preserving_ext() {
     let long_ja = format!("{}.txt", "あ".repeat(120));
     let out = truncate_utf8_bytes_keeping_ext(&long_ja, MAX_NAME_BYTES);

@@ -399,6 +399,7 @@ pub fn api_cancel_drag(cancels: State<'_, DragCancelRegistry>, cancel_id: String
 
 /// Puts the server file at `dir/name` for a drag. A file on the server can be overwritten, so this
 /// asks every time, and receives the body only when it differs from the file which is already there.
+/// Without an answer from the server, the file which is already there is used.
 #[cfg(any(target_os = "android", test))]
 async fn fetch_drag(
     client: &RestClient,
@@ -416,8 +417,12 @@ async fn fetch_drag(
         .and_then(|saved| saved.split_once('\n'))
         .filter(|(saved_name, _)| *saved_name == name && dest.is_file())
         .map(|(_, tag)| tag);
-    let Some(mut download) = client.download_unless(path, known).await? else {
-        return Ok(dest);
+    let mut download = match client.download_unless(path, known).await {
+        Ok(Some(download)) => download,
+        Ok(None) => return Ok(dest),
+        // No status: the server was not reached
+        Err(failure) if failure.status.is_none() && dest.is_file() => return Ok(dest),
+        Err(failure) => return Err(failure),
     };
     if cancelled.is_some_and(|c| c.load(Ordering::Relaxed)) {
         return Err(fail("aborted", "取り消しました"));
