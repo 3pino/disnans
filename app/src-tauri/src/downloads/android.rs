@@ -73,7 +73,7 @@ mod android_media {
         code: Option<String>,
     }
 
-    /// 保存の結果（uri と、MediaStore が付けた名前）。失敗は code
+    /// `name` は MediaStore が付けた名前
     pub struct Saved {
         pub uri: String,
         pub name: String,
@@ -111,7 +111,6 @@ mod android_media {
     }
 }
 
-/// Kotlin 側の失敗の code を、短い日本語にする
 #[cfg(target_os = "android")]
 fn save_failure(code: &str) -> ReadFailure {
     match code {

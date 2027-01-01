@@ -85,7 +85,6 @@ return '{SENTINEL}';
     )
 }
 
-/// What the wrapper submits.
 #[derive(Deserialize)]
 struct Answer {
     ok: bool,
@@ -111,7 +110,6 @@ fn to_response(answer: Value) -> DevResponse {
     }
 }
 
-/// The WebView's message about a script that did not parse, within the output cap.
 fn parse_error(mut message: String) -> DevResponse {
     let cut = message.char_indices().nth(MAX_OUTPUT_CHARS);
     if let Some((end, _)) = cut {
@@ -123,7 +121,7 @@ fn parse_error(mut message: String) -> DevResponse {
     }
 }
 
-/// Starts `script`. `Err` is a script that did not parse, so nothing of it ran.
+/// `Err` is a script that did not parse, so nothing of it ran.
 type Started = oneshot::Sender<Result<(), String>>;
 
 #[cfg(target_os = "linux")]

@@ -5,7 +5,6 @@ edition.workspace = true
 
 [dependencies]
 disnans-shared = { path = "../shared" }
-# ~/.3pino-works/ の場所・原子置換・移行・コメントを保つ JSONC（Tauri に依存しない）
 app-paths = { git = "https://github.com/3pino/tauri-kit", tag = "v0.25.3" }
 # 証明書は OS のストア（社内 CA 等）と webpki の両方を使う（どちらか一方で検証できれば通る）
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "rustls-tls-native-roots", "stream"] }
@@ -15,7 +14,6 @@ serde_json = "1"
 sha2 = "0.10"
 unicode-normalization = "0.1"
 url = "2"
-# WebSocket クライアント（チャット）。Tauri（Windows・Linux・Android）と CLI・TUI が使う。ブラウザの開発版だけは TypeScript の WebSocket
 fastrand = "2"
 futures-util = { version = "0.3", features = ["sink"] }
 tokio = { version = "1", features = ["net", "rt", "sync", "time", "macros", "io-util"] }

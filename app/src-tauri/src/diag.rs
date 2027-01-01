@@ -1,5 +1,4 @@
-//! Disnans's part of the shared diagnostic log (`tauri-plugin-diag`, which holds the screen's
-//! commands, the files in `~/.3pino-works/disnans/app/logs/` and the upload). Reports can be sent to the
+//! Disnans's part of the shared diagnostic log (`tauri-plugin-diag`). Reports can be sent to the
 //! server, so nothing recorded here may carry message text, drafts, attachment names or contents,
 //! search words, other people's names, tokens or what is said in a call.
 
@@ -35,7 +34,6 @@ pub fn remove_old_logs_at_start(app: &AppHandle) {
     std::thread::spawn(move || remove_old_files(logs_dir.as_deref(), cache_dir.as_deref()));
 }
 
-/// Where reports go: pinohub's server, else the server of the chat connection.
 fn server_url(ctx: &DiagHookContext<'_, Wry>) -> Option<String> {
     tauri_plugin_pinohub::get_server(ctx.app)
         .ok()

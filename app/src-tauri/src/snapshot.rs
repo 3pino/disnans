@@ -1,18 +1,15 @@
-//! 画面の静止画を 1 枚だけ撮る（プラグイン API v11 の `disnans.screenCapture.snapshot`。デスクトップ）。
+//! 画面の静止画を 1 枚だけ撮る（デスクトップ）。
 //! getDisplayMedia と違って、どの画面を共有するかの選択や許可のダイアログを出さない。
 //! - Windows: 主モニター全体（GDI の StretchBlt で縮小しながら写す）
 //! - Linux: X11 なら主モニター全体（ルートウィンドウ）。Wayland などで撮れなければ disnans 自身の画面（WebKitGTK のスナップショット）
-//! - それ以外の OS: 撮れない（エラー）
 //!
 //! 画像の符号化（JPEG）は WebView 側（canvas）で行う。Rust 側では縮小した RGBA の画素だけを返し、
 //! 画像のエンコーダの依存を増やさない。
 //! 返すバイナリ: 先頭 12 バイトが ヘッダー（幅 u32 LE・高さ u32 LE・元 u8（0 = 画面全体、1 = disnans 自身）・予備 3 バイト）、
 //! 続けて幅×高さ×4 バイトの RGBA（上の行から）
 
-/// 長辺をこれ以下に縮める
 const MAX_EDGE: u32 = 1920;
 
-/// 撮った 1 枚（縮小済みの RGBA）
 #[cfg(any(windows, target_os = "linux"))]
 struct Shot {
     width: u32,
@@ -42,7 +39,6 @@ impl Shot {
     }
 }
 
-/// 長辺が `MAX_EDGE` 以下になる大きさ（縦横比は保つ）
 #[cfg(any(windows, target_os = "linux"))]
 fn fit(w: u32, h: u32) -> (u32, u32) {
     let long = w.max(h);
@@ -53,7 +49,6 @@ fn fit(w: u32, h: u32) -> (u32, u32) {
     (((w as f64 * s).round() as u32).max(1), ((h as f64 * s).round() as u32).max(1))
 }
 
-/// 画面の静止画を 1 枚撮る。選択や許可のダイアログは出さない
 #[cfg(any(windows, target_os = "linux"))]
 #[tauri::command]
 pub async fn screen_snapshot(window: tauri::WebviewWindow) -> Result<tauri::ipc::Response, String> {
@@ -61,7 +56,6 @@ pub async fn screen_snapshot(window: tauri::WebviewWindow) -> Result<tauri::ipc:
     Ok(tauri::ipc::Response::new(shot.into_bytes()))
 }
 
-/// Windows・Linux 以外では、画面を撚れない（常にエラー）
 #[cfg(not(any(windows, target_os = "linux")))]
 #[tauri::command]
 pub async fn screen_snapshot(_window: tauri::WebviewWindow) -> Result<tauri::ipc::Response, String> {
@@ -94,7 +88,7 @@ mod linux {
     use tauri::async_runtime::Sender;
     use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt};
 
-    /// X11 なら主モニター全体、撮れなければ disnans 自身の画面。結果は `tx` に送る（メインスレッドで呼ぶ）
+    /// メインスレッドで呼ぶ
     pub fn capture(webview: webkit2gtk::WebView, tx: Sender<Result<Shot, String>>) {
         if let Some(shot) = capture_x11_monitor() {
             let _ = tx.try_send(Ok(shot));
@@ -110,7 +104,6 @@ mod linux {
         });
     }
 
-    /// X11 のルートウィンドウから主モニターの範囲を撮る。X11 でない・撮れない・真っ黒なら None
     fn capture_x11_monitor() -> Option<Shot> {
         // Wayland のセッションでは、XWayland 経由で X11 として動いていてもルートウィンドウに他のアプリは写らない
         if std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty()) {
@@ -140,7 +133,6 @@ mod linux {
         pixbuf_to_shot(&pixbuf, false)
     }
 
-    /// 縮小して、詰めた RGBA にする
     fn pixbuf_to_shot(src: &Pixbuf, screen: bool) -> Option<Shot> {
         let (sw, sh) = (src.width().max(0) as u32, src.height().max(0) as u32);
         if sw == 0 || sh == 0 {
@@ -183,7 +175,7 @@ mod windows_gdi {
     };
     use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
 
-    /// 主モニター全体を、縮小しながら写す（アプリは DPI 対応なので、物理ピクセルで撮れる）
+    /// アプリは DPI 対応なので、物理ピクセルで撮れる
     pub fn capture_primary() -> Result<Shot, String> {
         unsafe {
             let sw = GetSystemMetrics(SM_CXSCREEN);

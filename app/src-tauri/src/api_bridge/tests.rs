@@ -393,7 +393,6 @@ fn abort_before_start_cancels_the_next_start_of_that_id() {
     let registry = UploadRegistry::default();
     registry.abort("early");
     assert_eq!(registry.start("early").unwrap_err().code, "aborted");
-    // 一度だけ効く。次は普通に始まる
     assert!(registry.start("early").is_ok());
 }
 
@@ -411,7 +410,6 @@ async fn upload_sends_the_bytes_and_returns_the_attachment() {
     .unwrap();
     assert_eq!(value["id"], "f1");
     assert_eq!(task.await.unwrap(), "POST /api/files HTTP/1.1");
-    // 終わったので同じ ID を再び使える
     assert!(registry.start("u-ok").is_ok());
 }
 
@@ -450,7 +448,7 @@ async fn invalid_server_releases_nothing_and_registers_nothing() {
 async fn abort_during_upload_ends_it_and_frees_the_id() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    // 本体を読んで、応答せずに待つ
+    // 応答しないことで、送信中のままにする
     tokio::spawn(async move {
         let (mut socket, _) = listener.accept().await.unwrap();
         let mut buf = vec![0; 65536];

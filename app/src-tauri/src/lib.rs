@@ -1,46 +1,35 @@
 use tauri_kit::BuilderExt;
 
-// デバイスの事実（OS の種類と、このデバイスでの方針）。WebView へ入れるのは tauri-kit の with_platform
 mod platform;
 
 #[cfg(desktop)]
 mod dev_plugins;
 
-// 添付パネルの「最近の画像」（ピクチャのフォルダ）
 #[cfg(desktop)]
 mod recent_images;
 
-// Desktop shared server settings and drafts; browser/Android keep their existing storage.
-// 共有の設定と下書き（デスクトップは既定の場所、Android はアプリのデータの中）
 #[cfg(any(desktop, target_os = "android"))]
 mod client_storage;
 
 #[cfg(all(test, desktop))]
 mod client_storage_tests;
 
-// 読取・書込み・アップロード REST の Rust 経路（段1・段3）。契約は .pi/step4-ipc-contract.md。
-// REST（読取・書込み・アップロード）の Rust 経路（段1・段3）。Android も同じ
 #[cfg(any(desktop, target_os = "android"))]
 mod api_bridge;
 
-// チャット WebSocket の Rust 経路（段4）。契約は .pi/step4-ipc-contract.md §8。
-// デスクトップは ws 依存と同じ OS だけ。Android も使う（段4）
+// デスクトップは ws 依存と同じ OS だけ
 #[cfg(any(all(desktop, any(windows, target_os = "linux")), target_os = "android"))]
 mod chat_bridge;
 
-// 画面の静止画（プラグイン API v11 の screenCapture.snapshot。ダイアログを出さない）
 #[cfg(desktop)]
 mod snapshot;
 
-// The shared diagnostic log: where reports go, old logs and panics
 #[cfg(any(all(desktop, any(windows, target_os = "linux")), target_os = "android"))]
 mod diag;
 
-// デスクトップの通知（Windows・Linux は押したらウィンドウを前面に出す）
 #[cfg(desktop)]
 mod desktop_notify;
 
-// The developer CLI (`disnans dev`)
 #[cfg(desktop)]
 mod dev_cli;
 #[cfg(desktop)]
@@ -49,7 +38,6 @@ mod dev_eval;
 mod dev_screenshot;
 mod downloads;
 
-// OS からのドロップ（ドロップされたファイル・フォルダだけを読む。任意のパスは読まない）
 #[cfg(desktop)]
 mod os_drop;
 #[cfg(desktop)]
@@ -57,11 +45,9 @@ mod os_drop_sessions;
 #[cfg(desktop)]
 mod os_drop_walk;
 
-// Tells the page whether the window can be seen (hidden to the tray or minimized)
 #[cfg(desktop)]
 mod window_shown;
 
-// Linux の画面共有: portal / PipeWire。静止画のプレビューとは別の取得経路
 #[cfg(target_os = "linux")]
 mod linux_capture;
 
@@ -125,7 +111,7 @@ fn enable_webrtc(app: &tauri::App) {
     });
 }
 
-/// Starts in the tray, without showing the window (Pinohub opens a new version like this when the old one was there)
+/// Starts in the tray, without showing the window
 #[cfg(desktop)]
 const HIDDEN_ARG: &str = "--hidden";
 
@@ -145,7 +131,6 @@ fn shows_window_at_start<S: AsRef<std::ffi::OsStr>>(
     !placed && !args.into_iter().any(|a| a.as_ref() == HIDDEN_ARG)
 }
 
-/// メインウィンドウを出して前面に持ってくる（トレイから）
 #[cfg(desktop)]
 fn show_main_window(app: &tauri::AppHandle) {
     use tauri::Manager;
@@ -157,8 +142,7 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
-/// システムトレイ（通知領域）のアイコン。左クリックでウィンドウを出し、右クリックのメニューに「開く」「終了」。
-/// ウィンドウを閉じても隠すだけなので、アプリを終えるのはここの「終了」だけ。
+/// ウィンドウを閉じても隠すだけなので、アプリを終えるのはトレイの「終了」だけ。
 /// Linux（libayatana-appindicator）はアイコンのクリックを受け取れず、クリックでメニューが開く
 #[cfg(desktop)]
 fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
@@ -230,7 +214,6 @@ fn disable_webkit_gl_video_sink() {
     unsafe { std::env::set_var("WEBKIT_GST_DISABLE_GL_SINK", "1") };
 }
 
-/// 全 OS で同じ command の一覧（api_*・chat_*・client_storage_*・downloads）。
 /// OS ごとの追加は先頭に渡す（各項目の後ろにカンマを付ける）。
 macro_rules! shared_handler {
     ($($extra:tt)*) => {
@@ -281,12 +264,10 @@ macro_rules! shared_handler {
     };
 }
 
-/// デスクトップ（Windows・Linux）の command。共通の一覧に、デスクトップだけの追加を足す
 #[cfg(desktop)]
 macro_rules! desktop_handler {
     ($($extra:tt)*) => {
         shared_handler!(
-            // 開発者ツールを開く（フロントエンドの Ctrl+Shift+I から呼ぶ。配布版でも使える）
             tauri_kit::commands::open_devtools,
             desktop_notify::desktop_notify,
             recent_images::recent_images,
@@ -329,8 +310,7 @@ pub fn run() {
     #[allow(unused_mut)]
     let mut builder = tauri::Builder::default();
 
-    // 単一インスタンス（デスクトップ）: 2つ目の起動は新しく立ち上げず、既存のウィンドウを出して前面に持ってくる。
-    // 他のプラグインより先に登録する（先に登録しないと、2つ目のプロセスが立ち上がってしまうため）
+    // 他のプラグインより先に登録する（先に登録しないと、2つ目のプロセスが立ち上がってしまう）
     #[cfg(desktop)]
     {
         builder = builder.with_single_instance_args(|app, args| {
@@ -354,14 +334,10 @@ pub fn run() {
         builder = builder.plugin(tauri_plugin_diag::init(diag::config()));
         // The server's address, from pinohub (the app has no server setting of its own)
         builder = builder.plugin(tauri_plugin_pinohub::init());
-        // The theme shared by the apps (on Android, pinohub has the files)
         builder = builder.plugin(tauri_plugin_theme::init("disnans"));
     }
-    // 添付・共有フォルダのファイルの直接保存（downloads.rs）。この実行で保存したものだけを開く
     builder = builder.manage(downloads::DownloadRegistry::default());
 
-    // アップデート: デスクトップは公式の updater、Android は自前のプラグイン
-    // 通知: デスクトップは公式の notification、Android は Pinohub から受け取る自前のプラグイン
     // dialog: 開発用フォルダを選ぶ（デスクトップだけ）
     // fs / clipboard-manager: Linux でのファイルのドロップ（capabilities/linux.json）、クリップボードの画像とピクチャのフォルダの読み込み（capabilities/desktop.json）
     #[cfg(desktop)]
@@ -394,7 +370,6 @@ pub fn run() {
                 ));
         }
     }
-    // Android: システムバーのアイコンの明暗をアプリのテーマに合わせる
     #[cfg(target_os = "android")]
     {
         builder = builder
@@ -426,12 +401,11 @@ pub fn run() {
             .plugin(tauri_plugin_notifier::init());
     }
 
-    // Saves and restores across an update; registered after the single-instance and window-state plugins
+    // Register after the single-instance and window-state plugins
     builder = builder.plugin(tauri_plugin_update_restart::init("disnans"));
 
-    // 通話（getUserMedia / getDisplayMedia）: マイクと画面の取得を許可する。カメラなどは既定のまま
-    // （画面の取得は、どの画面を共有するかを OS / WebView の選択画面で利用者が選ぶので、アプリ側の確認は省く）
-    // （Windows は WebView2 の確認を省き、Linux は WebKitGTK の許可の要求に答え、Android は OS の許可へ進める）
+    // 画面の取得は、どの画面を共有するかを OS / WebView の選択画面で利用者が選ぶので、アプリ側の確認は省く。
+    // Allow は、Windows では WebView2 の確認を省き、Linux では WebKitGTK の要求に答え、Android では OS の許可へ進める
     builder = builder.on_permission_request(|_webview, kind| match kind {
         tauri::webview::PermissionKind::Microphone | tauri::webview::PermissionKind::DisplayCapture => {
             tauri::webview::PermissionResponse::Allow
@@ -439,8 +413,7 @@ pub fn run() {
         _ => tauri::webview::PermissionResponse::Default,
     });
 
-    // デスクトップ: ウィンドウを閉じても隠すだけにして、バックグラウンドで動き続ける（WebSocket と通知の受信）。
-    // 終了はトレイのメニューから。トレイのアイコンも setup で作る
+    // ウィンドウを閉じても隠すだけにして、WebSocket と通知の受信のために動き続ける
     #[cfg(desktop)]
     {
         builder = builder.manage(os_drop::OsDropState::default());
@@ -459,7 +432,6 @@ pub fn run() {
                 use tauri::Manager;
                 window_shown::update(window.app_handle());
             }
-            // Linux のネイティブのドロップ（dragDropEnabled）。ドロップされたパスを覚え、JS へ根のみを伝える
             tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop {
                 paths, position, ..
             }) => {
@@ -511,7 +483,6 @@ pub fn run() {
             // async runtime と portal の接続が生きている間に、画面共有の資源を外す
             _app.state::<linux_capture::LinuxScreenState>().shutdown();
         }
-        // チャット接続を中止する。待たない（準備中の接続も止める）。保留中の送信は unknown になり、再送はしない
         #[cfg(any(all(desktop, any(windows, target_os = "linux")), target_os = "android"))]
         if matches!(_event, tauri::RunEvent::Exit) {
             use tauri::Manager;

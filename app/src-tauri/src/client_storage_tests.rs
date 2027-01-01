@@ -197,7 +197,6 @@ fn isolated_bridge_child() {
             StoredValue::Cleared
         );
 
-        // Import a legacy draft, then verify the core store reads the same data.
         assert_eq!(
             client_storage_import(ImportArgs {
                 key: draft_key(),
@@ -242,7 +241,6 @@ fn isolated_bridge_child() {
             StoredValue::Cleared
         );
 
-        // Value writes are visible through the core API, not just through the bridge readback.
         assert_eq!(
             client_storage_write(WriteArgs {
                 key: draft_key(),

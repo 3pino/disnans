@@ -1,4 +1,4 @@
-//! Desktop IPC bridge for the shared client config and draft files.
+//! IPC bridge for the shared client config and draft files.
 //!
 //! Filesystem I/O is blocking and is always run on Tauri's blocking pool. This module accepts
 //! logical keys only; callers cannot provide arbitrary filesystem paths.
@@ -10,7 +10,6 @@ use disnans_client_core::{
     DraftKey, DraftPlace, LocalStore, ServerUrl, StoreError, StoredValue, Surface,
 };
 
-/// Android のデータの置き場（アプリのデータの中）。起動時に 1 回だけ決める。デスクトップは使わない（既定の場所を使う）
 #[cfg(target_os = "android")]
 static APP_DATA_ROOT: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
@@ -36,7 +35,7 @@ fn open_store() -> Result<LocalStore, StoreError> {
     Ok(store)
 }
 
-/// デスクトップ: ウィンドウの状態の保存先（`local/window-state.json`。旧ファイルが新しく書かれていれば写す）。
+/// ウィンドウの状態の保存先（`local/window-state.json`。旧ファイルが新しく書かれていれば写す）。
 /// `None` はプラグインの既定の場所のまま。プラグインを組み込む前（起動の最初）に呼ぶ
 #[cfg(desktop)]
 pub fn window_state_path(identifier: &str) -> Option<std::path::PathBuf> {
@@ -256,7 +255,6 @@ mod tests {
         ))
         .unwrap();
         assert!(ulid.validate().is_ok());
-        // 旧スレッドの下書き（thread:…）は受け付けない
         let thread: StorageKey = serde_json::from_str(
             r#"{"kind":"draft","serverUrl":"https://host/base","userId":"u1","place":"thread:m1"}"#,
         )

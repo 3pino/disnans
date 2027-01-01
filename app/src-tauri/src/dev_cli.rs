@@ -39,7 +39,6 @@ struct PendingRequest {
     tx: oneshot::Sender<Value>,
 }
 
-/// Requests waiting for the WebView's answer.
 #[derive(Default)]
 pub struct Pending(Mutex<HashMap<String, PendingRequest>>);
 
@@ -128,7 +127,6 @@ fn dom_response(answer: Value) -> DevResponse {
     }
 }
 
-/// An event to the WebView, with the secrets of its answer.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Event<T> {
@@ -220,7 +218,6 @@ pub async fn dispatch<T: Send + 'static>(
         .map_err(|_| internal("the UI queue did not answer"))?
 }
 
-/// Sends a request to the WebView and waits for its answer.
 async fn ask<T: Serialize + Clone + Send + 'static>(
     app: &AppHandle,
     name: &'static str,
@@ -301,7 +298,6 @@ async fn handle(app: AppHandle, request: DevRequest) -> DevResponse {
 }
 
 impl DevCliState {
-    /// Listens until `shutdown`.
     async fn listen<F>(&self, endpoint: Endpoint, handler: F) -> Result<(), DevError>
     where
         F: Fn(DevRequest) -> HandlerFuture + Send + Sync + 'static,
@@ -317,7 +313,6 @@ impl DevCliState {
     }
 }
 
-/// Returns whether the current Windows process token is elevated.
 #[cfg(windows)]
 fn is_process_elevated() -> Result<bool, windows::core::Error> {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
@@ -356,13 +351,14 @@ fn is_process_elevated() -> Result<bool, windows::core::Error> {
     }
 }
 
-/// Only listen when elevation is known to be false (fail closed when elevated or unknown).
+/// Only listen when elevation is known to be false (fail closed when elevated or unknown): otherwise a program of
+/// the same user which is not elevated could connect and run commands as administrator through `eval`.
 #[cfg(windows)]
 fn should_start_for_elevation(elevation: &Result<bool, impl std::fmt::Display>) -> bool {
     matches!(elevation, Ok(false))
 }
 
-/// Called from `setup`: starts listening. A failure is only logged.
+/// A failure to listen is only logged.
 pub fn init(app: &AppHandle) {
     #[cfg(windows)]
     {

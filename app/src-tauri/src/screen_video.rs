@@ -60,7 +60,6 @@ pub struct EncoderConfig {
     pub speed: i32,
 }
 
-/// One encoded frame
 pub struct Packet {
     pub data: Vec<u8>,
     pub key: bool,

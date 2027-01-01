@@ -1,12 +1,12 @@
-//! チャット WebSocket の Rust 経路（段4）。契約は `.pi/step4-ipc-contract.md` の §8。
+//! チャット WebSocket の Rust 経路。
 //!
 //! 本体の [`ChatHub`] は Tauri に依存しない（項目の送信先は [`ItemSink`] で受ける）。
 //! Tauri の `Channel` は `ItemSink` を実装して渡す。接続は1本だけ持ち、`start` で置き換える。
 //!
 //! - 受信: 背景タスク（pump）が `ChatSession::next()` を順に読み、`ItemSink` へ同じ順序で渡す。
-//! - 送信: `SessionSender::send_request` の結果をそのまま返す。ここでは再送しない（再送するのは画面側で、`resend` を付ける）。
+//! - 送信: `SessionSender::send_request` の結果をそのまま返す。ここでは再送しない（送り直すときは `resend` を付ける）。
 //! - 停止: 制御チャンネルを閉じると pump が `ChatSession::close()` を呼び、終わるまで待つ。
-//!   `start` の二重呼び出しは先のセッションを止めてから始める。終了時は [`ChatHub::stop`] を呼ぶ。
+//!   `start` の二重呼び出しは先のセッションを止めてから始める。
 
 use std::future::{Future, poll_fn};
 use std::pin::pin;
@@ -26,12 +26,11 @@ use tauri::async_runtime::{self, JoinHandle, Mutex, Receiver, Sender};
 use tauri::ipc::{Channel, JavaScriptChannelId};
 use tauri::{State, Webview};
 
-/// 送信の確認を待つ上限（CLI の `send` と同じ 15 秒）。TS からは指定しない。
+/// 送信の確認を待つ上限（CLI の `send` と同じ 15 秒）
 pub const ACK_TIMEOUT: Duration = Duration::from_secs(15);
 
 const NOT_CONNECTED: &str = "未接続のため送信できませんでした";
 
-/// 項目の送信先。Tauri では `Channel<ChatItem>` を包んで実装する。
 /// 送れなかった（相手が閉じた）ときは `false` を返す。
 pub trait ItemSink: Send + 'static {
     fn deliver(&self, item: ChatItem) -> bool;
@@ -43,7 +42,6 @@ impl ItemSink for Channel<ChatItem> {
     }
 }
 
-/// `chat_start` の Channel で流す項目（契約 §8.4）。
 // 中身は wire の型そのもの（Message / ServerEvent）なので、サイズの差は受け入れる（core と同じ）
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Serialize)]
@@ -77,8 +75,7 @@ pub enum ChatItem {
     },
 }
 
-/// イベントの JSON。`message` を持つイベントは、本文の構文木を `message.markdown` に足す（GUI の描画用。V3）。
-/// 中身の型（`ServerEvent`）は変えない。
+/// `message` を持つイベントの JSON に、本文の構文木 `message.markdown` を足す（型 `ServerEvent` は変えない）。
 fn serialize_event<S: serde::Serializer>(event: &ServerEvent, s: S) -> Result<S::Ok, S::Error> {
     use serde::ser::Error;
     let mut value = serde_json::to_value(event).map_err(S::Error::custom)?;
@@ -88,7 +85,6 @@ fn serialize_event<S: serde::Serializer>(event: &ServerEvent, s: S) -> Result<S:
     value.serialize(s)
 }
 
-/// メッセージを JSON にして、本文の構文木 `markdown` を足す（`serialize_event` と同じ。GUI の描画用）。
 fn serialize_message_with_tree<S: serde::Serializer>(
     message: &Message,
     s: S,
@@ -127,7 +123,6 @@ impl From<WatchItem> for ChatItem {
     }
 }
 
-/// `chat_send` の引数（契約 §8.5）。
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MessageDraft {
@@ -169,7 +164,6 @@ impl MessageDraft {
     }
 }
 
-/// `chat_send` の戻り値（契約 §8.5）。
 // 中身は wire の型そのもの（Message / ServerEvent）なので、サイズの差は受け入れる（core と同じ）
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Serialize)]
@@ -247,7 +241,6 @@ impl From<UnknownReason> for UnknownDto {
     }
 }
 
-/// `chat_emit` の reject 値（契約 §8.6）。`status` は無い。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ChatCommandError {
     pub code: &'static str,
@@ -266,7 +259,7 @@ impl ChatCommandError {
         Self::new("invalid_request", message)
     }
 
-    /// 書込みが混んでいて捨てた（書いていない）。音声の取りこぼしとして扱う。
+    /// 書込みが混んでいて捨てた（書いていない）
     fn busy() -> Self {
         Self::new(
             "busy",
@@ -286,7 +279,6 @@ pub const MAX_CALL_EVENTS_IN_FLIGHT: usize = 128;
 
 const AUDIO_EVENT: &str = "audio";
 
-/// 書込みの枠。書き終える（戻る）まで持つ。Drop で枠を返す。
 struct Slot(Arc<std::sync::atomic::AtomicUsize>);
 
 impl Drop for Slot {
@@ -295,7 +287,6 @@ impl Drop for Slot {
     }
 }
 
-/// 枠を取る。上限に達していれば `None`（書かない）。
 fn take_slot(in_flight: &Arc<std::sync::atomic::AtomicUsize>, limit: usize) -> Option<Slot> {
     use std::sync::atomic::Ordering::SeqCst;
     if in_flight.fetch_add(1, SeqCst) >= limit {
@@ -320,8 +311,8 @@ impl From<EmitError> for ChatCommandError {
     }
 }
 
-/// `chat_emit` で送ってよい（ack の無い）種類か（契約 §8.6）。`message.send` は別（`send_not_allowed`）。
-/// 通話の音声（`call.emit`）は同じ接続から送る（S3）。`ping` は core が扱うので送らない。
+/// `chat_emit` で送ってよい（ack の無い）種類か。`message.send` は別（`send_not_allowed`）。
+/// `ping` は core が扱うので送らない。
 fn check_emit_kind(event: &ClientEvent) -> Result<(), ChatCommandError> {
     match event {
         ClientEvent::MessageEdit { .. }
@@ -356,7 +347,7 @@ fn check_emit_kind(event: &ClientEvent) -> Result<(), ChatCommandError> {
     }
 }
 
-/// 接続の失敗を `ApiBridgeError` の形にする（契約 §5）。接続前なので投稿の有無は関係ない。
+/// 接続前なので、投稿の有無は関係ない
 fn connect_failure(err: WsError) -> ReadFailure {
     match err {
         WsError::InvalidUrl(_) => ReadFailure::invalid_request("サーバー URL が不正です"),
@@ -400,8 +391,6 @@ fn check_dev_user(user: Option<&str>) -> Result<(), ReadFailure> {
     }
 }
 
-// 中身は wire の型そのもの（Message / ServerEvent）なので、サイズの差は受け入れる（core と同じ）
-/// 背景タスクの停止・再接続の要求（制御チャンネル）。
 enum Step {
     /// `Some(())` は再接続、`None` は停止（送信側がいなくなった）。
     Control(Option<()>),
@@ -409,7 +398,6 @@ enum Step {
     Item(Box<WatchItem>),
 }
 
-/// 受信を順に `sink` へ流す。停止・送信先の消滅・終端（`Failed`）で `close()` して終わる。
 /// 終わるときは、自分が起動中のセッションなら `active` を片付ける（古い状態を残さない）。
 async fn pump<S: ItemSink>(
     mut session: ChatSession,
@@ -448,7 +436,6 @@ async fn pump<S: ItemSink>(
     }
 }
 
-/// 起動中のセッション（1 つだけ）。
 struct Active {
     id: u64,
     sender: SessionSender,
@@ -457,14 +444,13 @@ struct Active {
     pump: JoinHandle<()>,
 }
 
-/// `ChatHub` の共有状態。pump も終わるときに `active` を片付けるため参照する。
+/// pump も終わるときに `active` を片付けるため、この状態を参照する
 #[derive(Default)]
 struct HubState {
     /// 終了中（Exit）。以後の `start` は接続しない。
     closing: bool,
     /// 接続の準備中に、それを中止する手段（準備中だけ入る）。
     connecting: Option<Box<dyn FnOnce() + Send>>,
-    /// 起動中のセッション。
     active: Option<Active>,
     /// `Active` に振る番号（pump が自分のセッションかを確認する）。
     next_id: u64,
@@ -472,7 +458,6 @@ struct HubState {
     server: Option<String>,
 }
 
-/// 接続の途中で止められた（停止・終了）。接続は確立していない。
 fn cancelled() -> ReadFailure {
     ReadFailure {
         status: None,
@@ -481,23 +466,20 @@ fn cancelled() -> ReadFailure {
     }
 }
 
-/// チャット接続の持ち主。Tauri の state として 1 つだけ置く。
 #[derive(Default)]
 pub struct ChatHub {
     /// 開始と停止を直列にする（接続の待ち時間の間も保持する）。
     lifecycle: Mutex<()>,
     /// 送信・再接続・pump が参照する。短時間だけ保持し、await をまたがない。
     state: Arc<StdMutex<HubState>>,
-    /// 書込み中の音声の `call.emit` の数（上限 `MAX_AUDIO_IN_FLIGHT`）。
     audio_in_flight: Arc<std::sync::atomic::AtomicUsize>,
-    /// Other `call.emit` waiting (at most `MAX_CALL_EVENTS_IN_FLIGHT`)
     events_in_flight: Arc<std::sync::atomic::AtomicUsize>,
     /// Those are written one at a time, in the order they came, so that audio gets in between
     event_turn: Arc<Mutex<()>>,
 }
 
 impl ChatHub {
-    /// 接続を始める。最初の接続が成功するまで返らない。既存のセッションは先に止める。
+    /// 最初の接続が成功するまで返らない。
     /// 失敗・中止したときはセッションが残らない（以後の送信は `notSent`）。
     pub async fn start<S: ItemSink>(
         &self,
@@ -549,8 +531,7 @@ impl ChatHub {
         Ok(())
     }
 
-    /// 送信する。セッションが無い・止まっているときは `notSent`（書き込まない）。
-    /// 引数が不正なときだけ `Err`。自動で再送しない。
+    /// セッションが無い・止まっているときは `notSent`（書き込まない）。引数が不正なときだけ `Err`。
     pub async fn send(&self, draft: MessageDraft) -> Result<SendResult, ReadFailure> {
         let (client_id, request) = draft.into_request()?;
         let sender = self
@@ -570,8 +551,7 @@ impl ChatHub {
         Ok(outcome.into())
     }
 
-    /// ack の無いイベントを送る（契約 §8.6）。種類を確認してから、セッションの有無を見て書く。
-    /// 自動では再送しない。戻り値 `Ok` は書込んだ、の意味（結果はストリームで届く）。
+    /// 戻り値 `Ok` は書込んだ、の意味（結果はストリームで届く）
     pub async fn emit(&self, event: ClientEvent) -> Result<(), ChatCommandError> {
         check_emit_kind(&event)?;
         let sender = self
@@ -610,7 +590,6 @@ impl ChatHub {
         sender.emit(event).await.map_err(ChatCommandError::from)
     }
 
-    /// `chat_emit` の引数（JSON）を読んでから送る。読めなければ書込まない。
     pub async fn emit_json(&self, event: Value) -> Result<(), ChatCommandError> {
         let event: ClientEvent = serde_json::from_value(event)
             .map_err(|_| ChatCommandError::invalid("イベントの形が正しくありません"))?;
@@ -636,13 +615,12 @@ impl ChatHub {
         self.stop_locked().await;
     }
 
-    /// The server of the current or last connection attempt.
     pub fn server_url(&self) -> Option<String> {
         self.state.lock().unwrap().server.clone()
     }
 
-    /// 終了時に使う。待たずに、準備中の接続とセッションを中止する。
-    /// 以後の `start` は接続しない。プロセス終了で接続は閉じられる（終了の close フレームは送らない）。
+    /// 待たずに、準備中の接続とセッションを中止する（プロセスの終了のように、待てないとき用）。
+    /// 以後の `start` は接続しない。close フレームは送らない（接続はプロセスの終了で閉じる）。
     pub fn shutdown_now(&self) {
         let (connecting, active) = {
             let mut state = self.state.lock().unwrap();
@@ -683,7 +661,6 @@ impl ChatHub {
     }
 }
 
-/// `start` の引数（契約 §8.3）。`onItem` は Tauri の Channel。
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StartArgs {
@@ -712,7 +689,7 @@ pub async fn chat_send(
     hub.send(draft).await
 }
 
-/// `chat_emit`。`event` は wire の JSON。読めない形は `invalid_request`（書込まない）。
+/// 読めない形の `event` は `invalid_request`（書込まない）
 #[tauri::command]
 pub async fn chat_emit(event: Value, hub: State<'_, ChatHub>) -> Result<(), ChatCommandError> {
     hub.emit_json(event).await
@@ -954,7 +931,6 @@ mod tests {
             v["event"]["message"]["markdown"],
             disnans_client_core::view::markdown::blocks_value("**hi**")
         );
-        // 元の値（ServerEvent）は変わらない
         assert!(matches!(
             &created,
             ChatItem::Event { event: ServerEvent::MessageCreated { message: m, .. }, .. } if m.id == message.id && m.body == message.body
