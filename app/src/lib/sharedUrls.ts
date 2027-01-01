@@ -4,7 +4,7 @@ import { PDF_THUMB_MAX_BYTES } from '@3pino/viewer-kit-web/viewers/pdfThumb';
 import type { SharedEntry } from './protocol/SharedEntry';
 
 export function href(e: SharedEntry): string {
-  return sharedFileUrl(e.path);
+  return sharedFileUrl(e.path, e);
 }
 
 /**
@@ -12,8 +12,8 @@ export function href(e: SharedEntry): string {
  * いつも共有フォルダのパスで読む（.trash の中身は読める）。ふつうの添付は ID の URL（縮小版は thumb）。他は共有フォルダのパス
  */
 export function readUrl(e: SharedEntry, thumb = false): string {
-  if (!e.trash && e.file_id) return fileUrl(e.file_id, thumb);
-  return sharedFileUrl(e.path);
+  if (!e.trash && e.file_id) return fileUrl(e.file_id, e.size, thumb);
+  return sharedFileUrl(e.path, e);
 }
 
 /** 添付は縮小版（WebP）、共有フォルダの画像は原本。画像でなければ無し */

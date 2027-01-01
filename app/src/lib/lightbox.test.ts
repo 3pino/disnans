@@ -68,8 +68,8 @@ describe('チャットの画像と動画の一覧（順序・本文と添付・�
       ]),
     ];
     expect(chatMediaItems(messages, bodyImage)).toEqual([
-      { src: fileUrl('v1'), alt: 'v.mp4', downloadUrl: fileUrl('v1'), kind: 'video' },
-      { src: fileUrl('i1'), alt: 'p.png', downloadUrl: fileUrl('i1') },
+      { src: fileUrl('v1', 1), alt: 'v.mp4', downloadUrl: fileUrl('v1', 1), kind: 'video' },
+      { src: fileUrl('i1', 1), alt: 'p.png', downloadUrl: fileUrl('i1', 1) },
     ]);
   });
 
@@ -91,7 +91,12 @@ describe('チャットの画像と動画の一覧（順序・本文と添付・�
 
   it('添付の画像の src は、ファイルの URL（fileUrl）と同じ', () => {
     const messages = [msg('m1', '', [{ id: 'file-9', file_name: 'p.png' }])];
-    expect(chatMediaItems(messages, bodyImage)[0]).toEqual({ src: fileUrl('file-9'), alt: 'p.png', downloadUrl: fileUrl('file-9') });
+    expect(chatMediaItems(messages, bodyImage)[0]).toEqual({ src: fileUrl('file-9', 1), alt: 'p.png', downloadUrl: fileUrl('file-9', 1) });
+  });
+
+  it('中身が上書きされて大きさが変われば、URL も変わる（表示中の画像を読み直す）', () => {
+    const src = (size: number) => chatMediaItems([msg('m1', '', [{ id: 'file-9', size }])], bodyImage)[0].src;
+    expect(src(2)).not.toBe(src(1));
   });
 
   it('本文の参照の解析は attachmentRefs の結果（埋め込みとリンクの両方、出現順）', () => {

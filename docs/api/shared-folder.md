@@ -1,6 +1,6 @@
 # Disnans API: 共有フォルダ（REST と WebDAV）
 
-最終更新: v0.2.96
+最終更新: v0.2.108
 
 全員で共有する 1 つのフォルダ（`data/shared/`）。REST（`/api/shared`）と WebDAV（`/dav/`）は同じ中身で、規則も同じ。ユーザー別の領域や所有者ごとの制限、容量上限は設けない。`attachments/` は仮想フォルダで、実体は `data/files/` に ID 名で保存する（二重にコピーしない）。
 接続のしかた・認証ヘッダー・Tailscale Serve・バックアップは [server README](https://github.com/3pino/pino-works-server/blob/master/crates/disnans/README.md)。認証とエラーの形は [rest.md](rest.md)。プラグインからは [plugins/runtime.md](../plugins/runtime.md) の `files`。
@@ -28,7 +28,7 @@
 | メソッド | パス | 内容 |
 |---|---|---|
 | GET | `/api/shared` | 直下の一覧（`SharedListing`） |
-| GET | `/api/shared/{パス}` | フォルダなら一覧、ファイルなら中身（`Range` 可、ファイルの種類は拡張子で決まる）。`?thumb=1` を付けると、PDF の 1 ページ目のサムネイル（WebP。初めて頼まれたときに作り、ファイルが変わると作り直す。PDF でない・作れないなら `404`） |
+| GET | `/api/shared/{パス}` | フォルダなら一覧、ファイルなら中身（`Range` 可。`ETag` を返し、`If-None-Match` が同じなら `304`。ファイルの種類は拡張子で決まる）。`?thumb=1` を付けると、PDF の 1 ページ目のサムネイル（WebP。初めて頼まれたときに作り、ファイルが変わると作り直す。PDF でない・作れないなら `404`） |
 | PUT | `/api/shared/{パス}` | 本文をそのパスのファイルにする（作成・上書き。本文は任意の大きさ）。親のフォルダがなければ `409 parent_missing`。結果は `SharedEntry` |
 | DELETE | `/api/shared/{パス}` | 削除（フォルダは中身ごと）。`204` |
 | POST | `/api/shared` | フォルダの作成・移動・コピー。body は `SharedOp`: `{ op: "mkdir", path }` / `{ op: "move", from, to, overwrite? }` / `{ op: "copy", from, to, overwrite? }`（`overwrite` は省略で `false`）。結果は `SharedEntry` |
@@ -85,6 +85,7 @@
 ## WebDAV（`/dav/`）
 
 - 許可するメソッド: OPTIONS, PROPFIND, GET, HEAD, PUT, MKCOL, DELETE, MOVE, COPY, LOCK, UNLOCK。PROPPATCH は 405
+- `MOVE`・`COPY` は、`Overwrite: F` でなければ、宛先のファイルと添付を置き換える。宛先のフォルダは置き換えない（失敗する）。`/dav/` と `/dav/attachments` は宛先にできない（`403`）
 - `attachments/` フォルダそのものの削除・改名は 403（中のファイルの操作はできる）。ルートの削除も拒否する
 - 中身の差し替え・名前の変更・削除ができる（`attachments/` と共有フォルダの間の移動は不可、コピーは可）。添付の別名は、アップロードのときに決まり、同名は `名前 (2).拡張子`。名前に `[` `]` `|` は使えない。実体は `data/files/<ID>` で、別名は DB に保存する
 - 書き込みは一時ファイル（`.disnans-tmp-*`）に書いてから rename する。上書きでも既存の実体の中身は書き換えない（バックアップのハードリンクを守るため）

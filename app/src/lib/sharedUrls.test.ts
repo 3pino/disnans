@@ -11,9 +11,9 @@ afterEach(() => {
 describe('サーバーが作る PDF のサムネイルの URL', () => {
   it('添付は /thumb、共有フォルダのファイルは ?thumb=1', () => {
     applyServerUrl('http://100.83.29.24:8100/disnans');
-    expect(serverPdfThumbUrl(fileUrl('abc'))).toBe('http://100.83.29.24:8100/disnans/api/files/abc/thumb');
-    expect(serverPdfThumbUrl(sharedFileUrl('卒1/問題.pdf'))).toBe(
-      'http://100.83.29.24:8100/disnans/api/shared/%E5%8D%921/%E5%95%8F%E9%A1%8C.pdf?thumb=1',
+    expect(serverPdfThumbUrl(fileUrl('abc', 3))).toBe('http://100.83.29.24:8100/disnans/api/files/abc/thumb?v=3');
+    expect(serverPdfThumbUrl(sharedFileUrl('卒1/問題.pdf', { size: 3, modified: 7 }))).toBe(
+      'http://100.83.29.24:8100/disnans/api/shared/%E5%8D%921/%E5%95%8F%E9%A1%8C.pdf?v=7-3&thumb=1',
     );
   });
 
@@ -37,7 +37,7 @@ describe('サーバーが作る PDF のサムネイルの URL', () => {
 
   it('サーバーを指定しない（同じ場所から配る）ときも、相対のまま使える', () => {
     applyServerUrl(null);
-    const out = serverPdfThumbUrl(fileUrl('abc'));
-    expect(out).toBe(`${location.origin}/api/files/abc/thumb`);
+    const out = serverPdfThumbUrl(fileUrl('abc', 3));
+    expect(out).toBe(`${location.origin}/api/files/abc/thumb?v=3`);
   });
 });

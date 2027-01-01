@@ -177,11 +177,74 @@ fn io_errors_map_to_fixed_codes() {
     );
 }
 
+/// A fake server which answers one connection for each response, and returns the requests it got.
+fn serve(responses: Vec<&'static str>) -> (String, std::sync::mpsc::Receiver<String>) {
+    use std::io::{Read, Write as _};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (seen, requests) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for response in responses {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut buf = [0u8; 4096];
+            let read = stream.read(&mut buf).unwrap_or(0);
+            let _ = seen.send(String::from_utf8_lossy(&buf[..read]).to_lowercase());
+            let _ = stream.write_all(response.as_bytes());
+        }
+    });
+    (format!("http://{addr}"), requests)
+}
+
 #[test]
-fn d1_only_immutable_api_files_reuse_drag_cache() {
-    assert!(should_reuse_drag_cache("/api/files/01HX"));
-    assert!(!should_reuse_drag_cache("/api/shared/docs/a.docx"));
-    assert!(!should_reuse_drag_cache("/api/shared/photo.png"));
+fn a_drag_file_is_checked_each_time_and_received_only_when_it_changed() {
+    let (server, requests) = serve(vec![
+        "HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nContent-Length: 3\r\nConnection: close\r\n\r\none",
+        "HTTP/1.1 304 Not Modified\r\nETag: \"v1\"\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nETag: \"v2\"\r\nContent-Length: 3\r\nConnection: close\r\n\r\ntwo",
+        "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nnew",
+    ]);
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("key");
+    let client = RestClient::new(ServerUrl::parse(&server).unwrap(), None).unwrap();
+    let fetch = |name: &str| {
+        let path = run(fetch_drag(&client, "/api/files/a", &dir, name, None)).unwrap();
+        (fs::read_to_string(path).unwrap(), requests.recv().unwrap())
+    };
+
+    let (content, request) = fetch("a.txt");
+    assert_eq!(content, "one");
+    assert!(!request.contains("if-none-match"), "{request}");
+    let (content, request) = fetch("a.txt");
+    assert_eq!(content, "one");
+    assert!(request.contains("if-none-match: \"v1\""), "{request}");
+    let (content, _) = fetch("a.txt");
+    assert_eq!(content, "two");
+    // The saved version belongs to the file of the other name
+    let (content, request) = fetch("b.txt");
+    assert_eq!(content, "new");
+    assert!(!request.contains("if-none-match"), "{request}");
+}
+
+#[test]
+fn a_drag_uses_the_file_it_has_only_when_the_server_is_not_reached() {
+    let (server, _requests) = serve(vec![
+        "HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nContent-Length: 3\r\nConnection: close\r\n\r\none",
+        "HTTP/1.1 410 Gone\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+    ]);
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("key");
+    let client = RestClient::new(ServerUrl::parse(&server).unwrap(), None).unwrap();
+    let fetch = |name: &str| run(fetch_drag(&client, "/api/files/a", &dir, name, None));
+
+    let first = fetch("a.txt").unwrap();
+    // The server answers that the file is gone
+    assert_eq!(fetch("a.txt").unwrap_err().status, Some(410));
+    // The fake server has stopped by now
+    assert_eq!(fetch("a.txt").unwrap(), first);
+    assert_eq!(fs::read_to_string(&first).unwrap(), "one");
+    assert!(fetch("b.txt").is_err());
 }
 
 #[test]
