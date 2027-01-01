@@ -12,13 +12,14 @@ import dev.disnans.systembars.SystemBarsPlugin
 
 class MainActivity : TauriActivity() {
   private lateinit var fileChooser: NotifierFileChooser
-  /** Android is restoring an activity, whose intent was handled before */
-  private var restored = false
+  /** The intent this activity was created with was not delivered before */
+  private var newLaunch = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
+    // Before super: the plugins read the intent when they load
+    newLaunch = NotifierPlugin.isNewLaunch(intent, savedInstanceState != null)
     super.onCreate(savedInstanceState)
-    restored = savedInstanceState != null
     // Before the activity starts: a result that waited for a recreated activity is delivered then
     fileChooser = NotifierFileChooser(this)
     applySavedOrientation()
@@ -32,11 +33,15 @@ class MainActivity : TauriActivity() {
     attachPlugins(webView)
   }
 
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    // A restored activity gets a new intent before Tauri has loaded its plugins: they read it here when they load
+    setIntent(intent)
+  }
+
   /** Tauri makes its plugins once in a process and does not load them again for a later activity */
   private fun attachPlugins(webView: WebView) {
-    // An activity opened from the recent apps has the intent which was handled the first time
-    val newIntent = !restored && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
-    NotifierPlugin.attach(this, webView, newIntent)
+    NotifierPlugin.attach(this, webView, newLaunch)
     ScreenPlugin.attach(this, webView)
     SystemBarsPlugin.attach(this)
   }

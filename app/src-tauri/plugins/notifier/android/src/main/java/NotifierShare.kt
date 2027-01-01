@@ -111,6 +111,11 @@ internal class NotifierShare(private val bridge: NotifierBridge) {
 
   companion object {
     private const val EXTRA_SHARE_HANDLED = "dev.disnans.notifier.SHARE_HANDLED"
+
+    /** [handle] takes nothing from [intent] after this */
+    fun markTaken(intent: Intent) {
+      intent.putExtra(EXTRA_SHARE_HANDLED, true)
+    }
   }
 }
 
