@@ -18,6 +18,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
     }
+
+    // The plugin is tested with mocked framework objects: a call which is not mocked answers with nothing
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 kotlin {
@@ -45,4 +50,7 @@ dependencies {
     implementation(project(":tauri-plugin-update-restart"))
     testImplementation("junit:junit:${versions.getProperty("junit")}")
     testImplementation("com.squareup.okhttp3:mockwebserver:${versions.getProperty("okhttp")}")
+    testImplementation("org.mockito:mockito-core:${versions.getProperty("mockito")}")
+    // android.jar has only stubs of org.json, which Tauri's JSObject is built on
+    testImplementation("org.json:json:${versions.getProperty("json")}")
 }

@@ -29,7 +29,18 @@ class ImmersiveArgs {
 }
 
 @TauriPlugin
-class SystemBarsPlugin(private val activity: Activity) : Plugin(activity) {
+class SystemBarsPlugin(private var activity: Activity) : Plugin(activity) {
+  init {
+    instance = this
+  }
+
+  /** A later activity: Tauri keeps this instance, which must not go on with the window of the first one */
+  private fun reopen(activity: Activity) {
+    this.activity = activity
+    // The page which asked for full screen is gone
+    immersive = false
+  }
+
   /** バーの色や edge-to-edge はそのままに、アイコンの明暗だけを変える */
   @Command
   fun setStyle(invoke: Invoke) {
@@ -119,6 +130,15 @@ class SystemBarsPlugin(private val activity: Activity) : Plugin(activity) {
       controller.hide(WindowInsetsCompat.Type.navigationBars())
     } else {
       controller.show(WindowInsetsCompat.Type.navigationBars())
+    }
+  }
+
+  companion object {
+    private var instance: SystemBarsPlugin? = null
+
+    /** MainActivity calls this for each WebView it gets */
+    fun attach(activity: Activity) {
+      instance?.reopen(activity)
     }
   }
 }

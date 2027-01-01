@@ -28,6 +28,7 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import dev.disnans.notifier.PageListeners
 
 @InvokeArg
 class StartCaptureArgs {
@@ -84,8 +85,9 @@ private const val SNAPSHOT_TIMEOUT_MS = 8000L
  * フレームは `capture_frame`、終わったことは `capture_end`、小窓の出入りは `pip_change` のイベントで JS に渡す。
  */
 @TauriPlugin
-class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
+class ScreenPlugin(private var activity: Activity) : Plugin(activity) {
   private var webView: WebView? = null
+  private val pageListeners = PageListeners(this)
 
 
   /** いま小窓になっている */
@@ -117,6 +119,18 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   override fun load(webView: WebView) {
+    instance = this
+    openPage(webView)
+  }
+
+  /** The WebView of a later activity: Tauri keeps this instance and does not call [load] again */
+  private fun reopen(activity: Activity, webView: WebView) {
+    this.activity = activity
+    pageListeners.forget()
+    openPage(webView)
+  }
+
+  private fun openPage(webView: WebView) {
     this.webView = webView
     CaptureService.frameSink = { frame -> deliverFrame(frame) }
     CaptureService.endSink = { id, reason -> onCaptureEnded(id, reason) }
@@ -127,6 +141,9 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   override fun onDestroy() {
+    // Tauri reports every activity. One which ends after the next was created must leave the new page alone
+    if (!activity.isDestroyed) return
+    pageListeners.forget()
     webView = null
     CaptureService.frameSink = null
     CaptureService.endSink = null
@@ -654,6 +671,21 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
       } catch (ex: Exception) {
         invoke.reject(ex.message)
       }
+    }
+  }
+
+  @Command
+  override fun registerListener(invoke: Invoke) {
+    pageListeners.note(invoke)
+    super.registerListener(invoke)
+  }
+
+  companion object {
+    private var instance: ScreenPlugin? = null
+
+    /** MainActivity calls this for each WebView it gets. Does nothing before [load] */
+    fun attach(activity: Activity, webView: WebView) {
+      instance?.reopen(activity, webView)
     }
   }
 }

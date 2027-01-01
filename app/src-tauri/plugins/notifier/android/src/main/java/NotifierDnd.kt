@@ -116,7 +116,7 @@ internal class NotifierDnd(
   private val share: NotifierShare,
 ) {
   private val activity get() = bridge.activity
-  private val executor = Executors.newFixedThreadPool(2)
+  private var executor = Executors.newFixedThreadPool(2)
   private val dragGate = DndRules.DragEventGate()
   private val nextDropId = AtomicLong(1L)
   private var activeOwnDrag: DndRules.OwnDragToken? = null
@@ -589,6 +589,8 @@ internal class NotifierDnd(
     DndContentProvider.registry.failAll("アプリが終了しました")
     cancelActiveShadowAnimation()
     executor.shutdown()
+    // For the next activity. It has no thread until it is used
+    executor = Executors.newFixedThreadPool(2)
   }
 
   private fun currentDisplayRotation(view: View): Int? =
