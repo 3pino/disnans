@@ -160,8 +160,9 @@ impl Unified {
         let note = match app_paths::migrate::active_side(&unified.app, SETTINGS_ID) {
             Ok(ActiveSide::New) => None,
             Ok(ActiveSide::Legacy) => unified.move_in()?,
-            // A record that cannot be read: once the new settings are there, the old data is not taken up again
-            Err(e) if unified.app.settings_jsonc().is_file() => {
+            // A record that cannot be read: once the new settings are there, or the old folders are retired (a new
+            // install has no settings), the old data is not taken up again
+            Err(e) if unified.app.settings_jsonc().is_file() || unified.retired() => {
                 Some(format!("the record of the move cannot be read: {e}"))
             }
             Err(e) => return Err(e.into()),
