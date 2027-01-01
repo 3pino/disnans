@@ -109,12 +109,15 @@ export function isCustomAvatar(url: string | null | undefined): boolean {
   return !!url && url.startsWith('/api/avatars/');
 }
 
+// 添付も共有フォルダのファイルも、同じ ID・パスのまま中身が上書きされる。`v`（中身の大きさなど）を URL に入れると、表示中の画像も
+// 読み直され、以前のサーバーが「1 年間使い続けてよい」と返した応答も使われない（ので、`v` の無い URL は作らない）
+
 /** 共有フォルダのファイルの URL（<a> や <img> で使う。`/api/shared/<パス>`。dev_user は付く） */
-export function sharedFileUrl(path: string): string {
-  return withDevQuery(apiUrl(sharedPath(path)));
+export function sharedFileUrl(path: string, entry: { size: number; modified: number }): string {
+  return withDevQuery(apiUrl(`${sharedPath(path)}?v=${entry.modified}-${entry.size}`));
 }
 
-/** <img> などヘッダーを付けられない場所で使う URL */
-export function fileUrl(id: string, thumb = false): string {
-  return withDevQuery(apiUrl(`/api/files/${encodeURIComponent(id)}${thumb ? '/thumb' : ''}`));
+/** <img> などヘッダーを付けられない場所で使う URL。`size` は添付の今の大きさ */
+export function fileUrl(id: string, size: number, thumb = false): string {
+  return withDevQuery(apiUrl(`/api/files/${encodeURIComponent(id)}${thumb ? '/thumb' : ''}?v=${size}`));
 }

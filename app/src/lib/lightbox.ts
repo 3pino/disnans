@@ -25,7 +25,7 @@ export function chatMediaItems(messages: readonly Message[], bodyMedia: (ref: At
     const linked = bodyAttachmentNames(m.body);
     for (const a of m.attachments) {
       if (a.deleted || linked.has(a.file_name.toLowerCase())) continue;
-      const src = fileUrl(a.id);
+      const src = fileUrl(a.id, a.size);
       if (isImage(a.file_name, a.mime)) out.push({ src, alt: a.file_name, downloadUrl: src });
       else if (isVideo(a.file_name, a.mime)) out.push(videoLightboxItem(a.file_name, src));
     }

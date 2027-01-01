@@ -44,6 +44,7 @@ describe('downloadPath: 保存できる API のパスだけを取る', () => {
     expect(downloadPath(FILE, SERVER)).toBe('/api/files/01HXABC');
     expect(downloadPath(SHARED, SERVER)).toBe('/api/shared/docs/a%20b.pdf');
     expect(downloadPath(`${FILE}?dev_user=alice`, SERVER)).toBe('/api/files/01HXABC');
+    expect(downloadPath(`${FILE}?v=12&dev_user=alice`, SERVER)).toBe('/api/files/01HXABC');
   });
 
   it('別のサーバー・別の経路・余分なクエリ・フラグメントは取らない', () => {

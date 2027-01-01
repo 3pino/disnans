@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State, Wry};
 
 pub const MAX_DOWNLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 pub const MAX_DRAG_BYTES: u64 = 100 * 1024 * 1024;
 /// Upper bound on drag cache file name length in UTF-8 bytes (Android filesystem limit).
 #[cfg(any(target_os = "android", test))]
@@ -152,13 +152,6 @@ fn reserve(dir: &Path, name: &str) -> Result<(PathBuf, File), ReadFailure> {
         }
     }
     Err(fail("io", "保存先の名前が決まりませんでした"))
-}
-
-/// Only immutable `/api/files/` entries may reuse the drag cache across drags.
-/// Shared folder files (`/api/shared/...`) can be updated in place and must be re-fetched.
-#[cfg(any(target_os = "android", test))]
-pub fn should_reuse_drag_cache(path: &str) -> bool {
-    path.starts_with("/api/files/")
 }
 
 #[cfg(any(target_os = "android", test))]
@@ -404,6 +397,61 @@ pub fn api_cancel_drag(cancels: State<'_, DragCancelRegistry>, cancel_id: String
     cancels.cancel(&cancel_id)
 }
 
+/// Puts the server file at `dir/name` for a drag. A file on the server can be overwritten, so this
+/// asks every time, and receives the body only when it differs from the file which is already there.
+#[cfg(any(target_os = "android", test))]
+async fn fetch_drag(
+    client: &RestClient,
+    path: &str,
+    dir: &Path,
+    name: &str,
+    cancelled: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<PathBuf, ReadFailure> {
+    let dest = dir.join(name);
+    // The name and the version of the file at `dest`. Beside the folder, so no file name collides
+    let tag_file = dir.with_extension("etag");
+    let saved = fs::read_to_string(&tag_file).ok();
+    let known = saved
+        .as_deref()
+        .and_then(|saved| saved.split_once('\n'))
+        .filter(|(saved_name, _)| *saved_name == name && dest.is_file())
+        .map(|(_, tag)| tag);
+    let Some(mut download) = client.download_unless(path, known).await? else {
+        return Ok(dest);
+    };
+    if cancelled.is_some_and(|c| c.load(Ordering::Relaxed)) {
+        return Err(fail("aborted", "取り消しました"));
+    }
+    if download.len().is_some_and(|len| len > MAX_DRAG_BYTES) {
+        return Err(fail("too_large", "大きすぎるためドラッグできません"));
+    }
+    fs::create_dir_all(dir).map_err(|err| io_failure(&err))?;
+    let (tmp, mut file) = reserve(dir, "drag.part")?;
+    let streamed = stream_to_bounded_cancellable(
+        &mut download,
+        &mut file,
+        MAX_DRAG_BYTES,
+        "大きすぎるためドラッグできません",
+        cancelled,
+    )
+    .await;
+    drop(file);
+    if let Err(err) = streamed {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    // The saved version must never stand for a content which the file does not hold
+    let _ = fs::remove_file(&tag_file);
+    if let Err(err) = fs::rename(&tmp, &dest) {
+        let _ = fs::remove_file(&tmp);
+        return Err(io_failure(&err));
+    }
+    if let Some(tag) = download.etag() {
+        let _ = fs::write(&tag_file, format!("{name}\n{tag}"));
+    }
+    Ok(dest)
+}
+
 /// Download a server file into `app_cache_dir/dnd-out/` for Android cross-app drag-and-drop.
 #[cfg(target_os = "android")]
 #[tauri::command]
@@ -424,14 +472,6 @@ pub async fn api_prepare_drag(
         .map_err(|_| fail("io", "保存できませんでした"))?
         .join("dnd-out")
         .join(drag_cache_key(&args.server, &args.path));
-    let dest = dir.join(&name);
-    if should_reuse_drag_cache(&args.path) && dest.is_file() {
-        return Ok(PreparedDrag {
-            path: dest.to_string_lossy().into_owned(),
-            name,
-            mime,
-        });
-    }
     let cancel_entry = args.cancel_id.as_deref().filter(|s| !s.is_empty()).map(|id| {
         let flag = cancels.register(id);
         let guard = DragCancelGuard {
@@ -442,34 +482,8 @@ pub async fn api_prepare_drag(
     });
     let cancel_flag = cancel_entry.as_ref().map(|(f, _)| f.as_ref());
 
-    let mut download = client(&args.server, args.dev_user.as_deref())?
-        .download(&args.path)
-        .await?;
-    if cancel_flag.is_some_and(|c| c.load(Ordering::Relaxed)) {
-        return Err(fail("aborted", "取り消しました"));
-    }
-    if download.len().is_some_and(|len| len > MAX_DRAG_BYTES) {
-        return Err(fail("too_large", "大きすぎるためドラッグできません"));
-    }
-    fs::create_dir_all(&dir).map_err(|err| io_failure(&err))?;
-    let (tmp, mut file) = reserve(&dir, "drag.part")?;
-    let streamed = stream_to_bounded_cancellable(
-        &mut download,
-        &mut file,
-        MAX_DRAG_BYTES,
-        "大きすぎるためドラッグできません",
-        cancel_flag,
-    )
-    .await;
-    drop(file);
-    if let Err(err) = streamed {
-        let _ = fs::remove_file(&tmp);
-        return Err(err);
-    }
-    if let Err(err) = fs::rename(&tmp, &dest) {
-        let _ = fs::remove_file(&tmp);
-        return Err(io_failure(&err));
-    }
+    let client = client(&args.server, args.dev_user.as_deref())?;
+    let dest = fetch_drag(&client, &args.path, &dir, &name, cancel_flag).await?;
     Ok(PreparedDrag {
         path: dest.to_string_lossy().into_owned(),
         name,

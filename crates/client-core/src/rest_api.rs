@@ -279,6 +279,15 @@ impl SharedDownload {
         self.response.content_length()
     }
 
+    /// この中身の版のタグ（[`RestClient::download_unless`] に渡す）
+    pub fn etag(&self) -> Option<&str> {
+        self.response
+            .headers()
+            .get(reqwest::header::ETAG)?
+            .to_str()
+            .ok()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.len() == Some(0)
     }
@@ -334,8 +343,27 @@ impl RestClient {
 
     /// 全体の時間制限は無い。`path` は符号化済みの API のパス（`/api/files/{id}`、`/api/shared/...`）。
     pub async fn download(&self, path: &str) -> Result<SharedDownload, ReadFailure> {
-        let response = self
-            .upload_request(reqwest::Method::GET, path)
+        Self::receive(self.upload_request(reqwest::Method::GET, path)).await
+    }
+
+    /// [`RestClient::download`] と同じ。ただし、中身が `etag` の版のままなら、本文を受け取らずに `None`。
+    pub async fn download_unless(
+        &self,
+        path: &str,
+        etag: Option<&str>,
+    ) -> Result<Option<SharedDownload>, ReadFailure> {
+        let mut request = self.upload_request(reqwest::Method::GET, path);
+        if let Some(etag) = etag {
+            request = request.header(reqwest::header::IF_NONE_MATCH, etag);
+        }
+        match Self::receive(request).await {
+            Err(failure) if etag.is_some() && failure.status == Some(304) => Ok(None),
+            other => other.map(Some),
+        }
+    }
+
+    async fn receive(request: reqwest::RequestBuilder) -> Result<SharedDownload, ReadFailure> {
+        let response = request
             .send()
             .await
             .map_err(|err| transport_failure(&err, None))?;

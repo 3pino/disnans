@@ -34,7 +34,7 @@ import {
   readyAndroidDrag,
   resetAndroidDragCache,
   routeAndroidDrop,
-  SHARED_FRESH_TTL_MS,
+  DRAG_FRESH_TTL_MS,
   startAndroidDeferredDrag,
   startAndroidDrag,
   startAndroidDragMany,
@@ -51,7 +51,7 @@ describe('androidDnd', () => {
     mocks.getServerUrl.mockReturnValue('http://server.test');
   });
 
-  it('caches immutable /api/files/ items across drags', async () => {
+  it('asks Rust again for an attachment too, after the one immediate reuse', async () => {
     const file = { path: '/cache/dnd-out/k/photo.png', name: 'photo.png', mime: 'image/png' };
     mocks.invoke.mockResolvedValueOnce(file);
 
@@ -64,9 +64,12 @@ describe('androidDnd', () => {
       args: { server: 'http://server.test', devUser: 'u1', path: '/api/files/01HX', name: 'photo.png' },
     });
 
-    // Cached immutable result does not re-invoke Rust.
+    // Reused once for an immediate retry, then the content is checked again.
     expect(await prepareAndroidDrag(url, 'photo.png')).toEqual({ ok: true, file });
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
+    mocks.invoke.mockResolvedValueOnce(file);
+    expect(await prepareAndroidDrag(url, 'photo.png')).toEqual({ ok: true, file });
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
   });
 
   it('D1: reuses /api/shared/ once right after preparation, then re-fetches', async () => {
@@ -97,7 +100,7 @@ describe('androidDnd', () => {
       nowSpy.mockReturnValue(1_000);
       mocks.invoke.mockResolvedValueOnce(v3);
       expect(await prepareAndroidDrag(url, 'a.docx')).toEqual({ ok: true, file: v3 });
-      nowSpy.mockReturnValue(1_000 + SHARED_FRESH_TTL_MS + 1);
+      nowSpy.mockReturnValue(1_000 + DRAG_FRESH_TTL_MS + 1);
       mocks.invoke.mockResolvedValueOnce(v3);
       expect(await prepareAndroidDrag(url, 'a.docx')).toEqual({ ok: true, file: v3 });
     } finally {
@@ -363,9 +366,11 @@ describe('androidDnd', () => {
     expect(onDownloadEnd).toHaveBeenCalledTimes(1);
     expect(onDownloadError).not.toHaveBeenCalled();
 
-    // N1: ok: false clears cached immutable entry and reports error.
+    // N1: ok: false clears the prepared entry and reports error.
     expect(readyAndroidDrag('http://server.test/api/files/01PDF')).not.toBeNull();
-    mocks.invoke.mockResolvedValueOnce({ ok: false });
+    mocks.invoke
+      .mockResolvedValueOnce({ path: '/cache/dnd-out/k/a.pdf', name: 'a.pdf', mime: 'application/pdf' })
+      .mockResolvedValueOnce({ ok: false });
     emitOpen({ token: 'tok-evicted', key: startArgs.items[0].key });
     await vi.waitFor(() => expect(onDownloadError).toHaveBeenCalledTimes(1));
     expect(readyAndroidDrag('http://server.test/api/files/01PDF')).toBeNull();
@@ -422,7 +427,7 @@ describe('androidDnd', () => {
     expect(freshInvoke).not.toHaveBeenCalled();
   });
 
-  it('re-fetches /api/shared/ on every dnd_open_request even within 60s while reusing /api/files/', async () => {
+  it('asks Rust again on every dnd_open_request, even within 60s, for both kinds of files', async () => {
     vi.resetModules();
     let emitOpen!: (p: { token: string; key: string }) => void;
     const freshInvoke = vi.fn();
@@ -484,7 +489,7 @@ describe('androidDnd', () => {
         path: '/cache/dnd-out/s/live-v2.txt',
       });
 
-      // Immutable attachment (/api/files/) is still fetched once and reused.
+      // An attachment (/api/files/) can be overwritten too.
       freshInvoke
         .mockResolvedValueOnce({ path: '/cache/dnd-out/f/static.txt', name: 'static.txt', mime: 'text/plain' })
         .mockResolvedValueOnce({ ok: true });
@@ -496,7 +501,9 @@ describe('androidDnd', () => {
         }),
       );
 
-      freshInvoke.mockResolvedValueOnce({ ok: true });
+      freshInvoke
+        .mockResolvedValueOnce({ path: '/cache/dnd-out/f/static.txt', name: 'static.txt', mime: 'text/plain' })
+        .mockResolvedValueOnce({ ok: true });
       emitOpen({ token: 'open-f2', key: fileKey });
       await vi.waitFor(() =>
         expect(freshInvoke).toHaveBeenCalledWith('plugin:notifier|provide_dnd_file', {
@@ -505,7 +512,7 @@ describe('androidDnd', () => {
         }),
       );
       const totalPrepareCalls = freshInvoke.mock.calls.filter((c) => c[0] === 'api_prepare_drag');
-      expect(totalPrepareCalls).toHaveLength(3);
+      expect(totalPrepareCalls).toHaveLength(4);
     } finally {
       nowSpy.mockRestore();
     }

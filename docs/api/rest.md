@@ -1,6 +1,6 @@
 # Disnans API: REST
 
-最終更新: v0.2.98
+最終更新: v0.2.108
 
 型の定義は `crates/shared/src/lib.rs`（TypeScript 版は `app/src/lib/protocol/`、自動生成）。
 すべてのパスは `/api` から始まる（サーバーの URL の後ろにつなぐ。本番の URL は `http://<サーバー>:8100/disnans` のようにパスを含む）。JSON のフィールド名は snake_case。
@@ -154,6 +154,7 @@
 - クライアントの Markdown 描画と本文検索の制限は残っている（ファイル名では本文検索できない）
 - 削除された添付: `attachments/` から消されると、投稿されていた添付は本体が消え、そのリンクのあるメッセージの `Attachment` に `deleted: true` が付く（`file_name` は消される直前の別名。`size` などは残る）。`GET /api/files/{id}` は `410`（code `deleted`）
 - 投稿されていない直接の添付（`attachments/` の中に作ったもの）は、消されるまで残る（24時間の掃除の対象外）。だれでもメッセージに付けられる
+- 添付の中身は、同じ ID のまま上書きされる。`GET /api/files/{id}` と `/thumb` は `Cache-Control: private, no-cache` と `ETag` を返し、`If-None-Match` が同じなら `304`
 
 ### プラグイン・テーマ
 - ファイルは `<data_dir>/plugins/<id>/` に置く。みんなのものは誰でも配布・更新・削除できる

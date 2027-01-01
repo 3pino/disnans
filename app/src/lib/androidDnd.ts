@@ -30,7 +30,7 @@ export type DeferredDragOpts = {
   onDownloadError?: (name: string, error: string) => void;
 };
 
-export const SHARED_FRESH_TTL_MS = 60_000;
+export const DRAG_FRESH_TTL_MS = 60_000;
 export const MAX_ANDROID_DRAG_BYTES = 100 * 1024 * 1024;
 
 type PreparedEntry = { file: PreparedDrag; freshOnce: boolean; fetchedAtMs: number };
@@ -43,10 +43,6 @@ function keyFor(url: string): { server: string; path: string; key: string } | nu
   const path = downloadPath(url, server);
   if (!path) return null;
   return { server, path, key: `${server}\0${path}` };
-}
-
-function isImmutableDragPath(path: string): boolean {
-  return path.startsWith('/api/files/');
 }
 
 function errorMessageOf(err: unknown): string {
@@ -65,7 +61,7 @@ export function readyAndroidDrag(url: string): PreparedDrag | null {
 }
 
 /**
- * Drop a prepared drag entry from memory (e.g. after a mutable shared file drag or start failure).
+ * Drop a prepared drag entry from memory (e.g. after a start failure).
  */
 export function clearPreparedAndroidDrag(url: string): void {
   const info = keyFor(url);
@@ -76,9 +72,9 @@ export function clearPreparedAndroidDrag(url: string): void {
 /**
  * Download an attachment or shared folder file into cacheDir/dnd-out/ so a subsequent
  * Android drag can start with a FileProvider content:// URI.
- * Immutable `/api/files/` items are reused across drags.
- * Mutable `/api/shared/` items allow one immediate reuse right after preparation completes
- * (so retrying after moving too early works), then re-fetch on subsequent drags (D1).
+ * The content behind a URL can be overwritten, so a prepared file allows only one immediate reuse
+ * right after preparation completes (so retrying after moving too early works). Later drags ask Rust
+ * again, which receives the body only if it has changed.
  */
 export async function prepareAndroidDrag(
   url: string,
@@ -88,23 +84,19 @@ export async function prepareAndroidDrag(
   if (!isTauri() || !isAndroid()) return { ok: false, error: 'この環境ではドラッグできません' };
   const info = keyFor(url);
   if (!info) return { ok: false, error: 'このファイルはドラッグできません' };
-  const immutable = isImmutableDragPath(info.path);
   if (!opts?.cancelId) {
     const running = inflight.get(info.key);
     if (running) return running;
   }
   if (!opts?.force) {
     const existing = prepared.get(info.key);
-    if (existing) {
-      if (immutable) return { ok: true, file: existing.file };
-      if (existing.freshOnce && Date.now() - existing.fetchedAtMs < SHARED_FRESH_TTL_MS) {
-        // Consume the one-time reuse; startAndroidDrag deletes it after the drag completes.
-        existing.freshOnce = false;
-        return { ok: true, file: existing.file };
-      }
+    if (existing?.freshOnce && Date.now() - existing.fetchedAtMs < DRAG_FRESH_TTL_MS) {
+      // Consume the one-time reuse; startAndroidDrag deletes it after the drag completes.
+      existing.freshOnce = false;
+      return { ok: true, file: existing.file };
     }
   }
-  if (!immutable) prepared.delete(info.key);
+  prepared.delete(info.key);
 
   let promise!: Promise<PrepareDragResult>;
   promise = (async (): Promise<PrepareDragResult> => {
@@ -146,7 +138,7 @@ export async function cancelAndroidDrag(cancelId: string): Promise<void> {
 
 /**
  * Trigger View.startDragAndDrop with DRAG_FLAG_GLOBAL | DRAG_FLAG_GLOBAL_URI_READ.
- * Clears cached entry on failure (e.g. OS evicted cache) or when the source URL is mutable.
+ * Drops the prepared entry, so that the next drag checks the content again.
  */
 export async function startAndroidDrag(file: PreparedDrag, url?: string, dragId?: string, cardMetrics?: DragCardMetricsInput): Promise<StartDragResult> {
   if (!isTauri() || !isAndroid()) return { ok: false, error: 'この環境ではドラッグできません' };
@@ -161,7 +153,7 @@ export async function startAndroidDrag(file: PreparedDrag, url?: string, dragId?
       ...(dragId ? { dragId } : {}),
       ...(shadowStyle ? { shadowStyle } : {}),
     });
-    if (info && !isImmutableDragPath(info.path)) prepared.delete(info.key);
+    if (info) prepared.delete(info.key);
     return { ok: true };
   } catch (err) {
     if (info) prepared.delete(info.key);
@@ -189,7 +181,7 @@ export async function startAndroidDragMany(
     });
     for (const { url } of items) {
       const info = keyFor(url);
-      if (info && !isImmutableDragPath(info.path)) prepared.delete(info.key);
+      if (info) prepared.delete(info.key);
     }
     return { ok: true };
   } catch (err) {
@@ -362,9 +354,7 @@ function ensureDeferredOpenListener(): Promise<void> {
         };
         activeDeferredCancels.set(token, cancel);
         item.onDownloadStart?.(item.name, () => cancel('取り消しました'));
-        const info = keyFor(item.url);
-        const force = info !== null && !isImmutableDragPath(info.path);
-        void prepareAndroidDrag(item.url, item.name, { force, cancelId, isCancelled: () => cancelled }).then(async (res) => {
+        void prepareAndroidDrag(item.url, item.name, { force: true, cancelId, isCancelled: () => cancelled }).then(async (res) => {
           activeDeferredCancels.delete(token);
           item.onDownloadEnd?.(item.name);
           if (cancelled) return;
