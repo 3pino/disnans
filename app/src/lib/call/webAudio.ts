@@ -2,10 +2,11 @@ import type { CallMember } from '../protocol/CallMember';
 import type { CallStatus } from '../protocol/CallStatus';
 import type { ClientEvent } from '../protocol/ClientEvent';
 import { startCapture, type Capture } from './capture';
+import { LinuxMic } from './linuxMic';
 import { AppError } from '../errors';
 import { LATENCY_REPORT_MS, callLatency, clockText, type ClockPoint } from './latency';
 import { AudioDiag, describeTrack, type DiagState } from './audioDiag';
-import { isAndroid } from '../platform';
+import { isAndroid, isLinuxDesktop } from '../platform';
 import {
   EV_AUDIO,
   Framer,
@@ -85,6 +86,29 @@ export function makeCallContext(): AudioContext {
   }
 }
 
+/** running のままの AudioContext の時計が、どれだけの間進んでいないか */
+class StallWatch {
+  private ctxTime = -1;
+  private since: number | null = null;
+
+  /** 止まっている時間（ms）。動いている・見始めたばかりなら 0 */
+  check(ctx: AudioContext | null | undefined, now: number): number {
+    if (!ctx || ctx.state !== 'running') {
+      this.since = null;
+      return 0;
+    }
+    if (this.since === null || ctx.currentTime !== this.ctxTime) {
+      this.ctxTime = ctx.currentTime;
+      this.since = now;
+    }
+    return now - this.since;
+  }
+
+  reset(): void {
+    this.since = null;
+  }
+}
+
 export class WebAudio {
   entries = new Map<string, Entry>();
   localStream: MediaStream | null = null;
@@ -94,6 +118,8 @@ export class WebAudio {
   diag = new AudioDiag();
   private micGain: GainNode | null = null;
   private captureSrc: AudioNode | null = null;
+  /** Linux のみ。あるときは、マイクの音はこちらの AudioContext を通る */
+  private linuxMic: LinuxMic | null = null;
   /** 診断: マイクを開いた時刻と、最初にデータ・大きい音が見えた時刻（開いてからの ms） */
   micOpenAt: number | null = null;
   private micFirstData: number | null = null;
@@ -107,6 +133,8 @@ export class WebAudio {
   private framer = new Framer();
   private relaySeq = 0;
   private relayLoudAt = 0;
+  /** 無音で送信を止めている */
+  private relayPaused = true;
   /** マイクの track に付けたリスナ（解除のため） */
   private micWatch: { track: MediaStreamTrack; type: 'mute' | 'unmute' | 'ended'; fn: () => void }[] = [];
   /** 通話中、画面が戻ったときに AudioContext を動かし直す（別のアプリを開いたあとに止まっていることがある） */
@@ -122,8 +150,8 @@ export class WebAudio {
 
   constructor(private readonly h: CallHost, private readonly send: (ev: ClientEvent) => void) {}
 
-  private stallCtxTime = -1;
-  private stallSince: number | null = null;
+  private readonly outputStall = new StallWatch();
+  private readonly micStall = new StallWatch();
   private lastRebuildAt = Number.NEGATIVE_INFINITY;
 
   /**
@@ -131,20 +159,12 @@ export class WebAudio {
    * suspended なら onContextState / keepContextRunning が動かすので、ここでは running のときだけ見る。
    */
   private checkOutputStall(now: number): void {
-    const ctx = this.ctx;
-    if (!ctx || ctx.state !== 'running') {
-      this.stallSince = null;
-      return;
-    }
-    if (this.stallSince === null || ctx.currentTime !== this.stallCtxTime) {
-      this.stallCtxTime = ctx.currentTime;
-      this.stallSince = now;
-      return;
-    }
-    if (now - this.stallSince < STALL_MS || now - this.lastRebuildAt < REBUILD_MIN_MS) return;
-    const held = Math.round(now - this.stallSince);
+    const stalled = Math.max(this.outputStall.check(this.ctx, now), this.micStall.check(this.linuxMic?.way.ctx, now));
+    if (stalled < STALL_MS || now - this.lastRebuildAt < REBUILD_MIN_MS) return;
+    const held = Math.round(stalled);
     this.lastRebuildAt = now;
-    this.stallSince = null;
+    this.outputStall.reset();
+    this.micStall.reset();
     this.rebuildAudio(`出力の時計が ${held}ms 進んでいません（state=running）`);
   }
 
@@ -157,6 +177,7 @@ export class WebAudio {
     this.diag.add('rebuild');
     this.diagNow('音の再構築');
     this.stopCapture();
+    this.stopLinuxMic();
     this.captureSrc = null;
     this.micGain = null;
     this.limitBus = null;
@@ -310,6 +331,7 @@ export class WebAudio {
   private async setupSend(stream: MediaStream, ctx: AudioContext, meter: Meter): Promise<void> {
     this.micGain = null;
     this.captureSrc = null;
+    if (isLinuxDesktop() && (await this.setupLinuxMic(stream, ctx, meter))) return;
     try {
       await ctx.resume();
       if (ctx.state !== 'running' || !ctx.createGain) throw new AppError('AudioContext が動作していません');
@@ -325,6 +347,53 @@ export class WebAudio {
       src.connect(meter.analyser);
       this.captureSrc = src;
     }
+  }
+
+  /** false なら、他の OS と同じ経路を使う */
+  private async setupLinuxMic(stream: MediaStream, ctx: AudioContext, meter: Meter): Promise<boolean> {
+    let mic: LinuxMic | null = null;
+    try {
+      mic = new LinuxMic(stream.getAudioTracks()[0], {
+        makeContext: makeCallContext,
+        now: () => this.h.deps.now(),
+        volume: () => this.h.settings.micVolume,
+        onChunk: (chunk, at) => this.onCapture(chunk, at),
+        onWay: (way) => {
+          // 話しているかの状態は meter に残るので、替えても表示は途切れない
+          way.analyser.fftSize = meter.buf.length;
+          meter.analyser = way.analyser;
+          this.micGain = way.gain;
+          this.captureSrc = way.gain;
+          if (this.capture) this.startClock(way.ctx);
+        },
+      });
+      this.linuxMic = mic;
+      await mic.way.ctx.resume();
+      // 待つ間に退出した・作り直した
+      if (this.linuxMic !== mic) return true;
+      if (mic.way.ctx.state !== 'running') throw new AppError('AudioContext が動作していません');
+      return true;
+    } catch (e) {
+      console.warn('[call] could not open the microphone in its own AudioContext, so its delay may grow', errorForLog(e));
+      if (mic && this.linuxMic !== mic) return true;
+      // 待つ間に取り始めていたら、次の tick が代わりの経路で取り直せるようにする
+      this.stopCapture();
+      this.stopLinuxMic();
+      meter.analyser = makeMeter(ctx.createAnalyser()).analyser;
+      this.micGain = null;
+      this.captureSrc = null;
+      return false;
+    }
+  }
+
+  private stopLinuxMic(): void {
+    this.linuxMic?.stop();
+    this.linuxMic = null;
+  }
+
+  /** マイクの音が通る AudioContext */
+  private get captureCtx(): AudioContext | null {
+    return this.linuxMic?.way.ctx ?? this.ctx;
   }
 
   /** 遅れの原因の切り分け用。ブラウザが出さない値は ? */
@@ -348,6 +417,7 @@ export class WebAudio {
 
   applyMicVolume(): void {
     if (this.micGain) this.micGain.gain.value = this.h.settings.micVolume;
+    this.linuxMic?.setVolume(this.h.settings.micVolume);
   }
 
   applyOutVolume(): void {
@@ -362,6 +432,7 @@ export class WebAudio {
   applyMute(): void {
     // 送る音は onCapture でも止める。マイクそのものも止める
     this.localStream?.getAudioTracks().forEach((t) => (t.enabled = !this.h.muted));
+    this.linuxMic?.setEnabled(!this.h.muted);
   }
 
   /**
@@ -381,7 +452,7 @@ export class WebAudio {
   }
 
   private reportClock(now: number): void {
-    const ctx = this.ctx;
+    const ctx = this.captureCtx;
     if (!ctx || !this.clockStart || !this.capture || now < this.clockAt) return;
     this.clockAt = now + LATENCY_REPORT_MS;
     const ts = (ctx as { getOutputTimestamp?: () => { contextTime?: number } }).getOutputTimestamp?.();
@@ -413,13 +484,20 @@ export class WebAudio {
   }
 
   private ensureCapture(): void {
-    const ctx = this.ctx;
+    const ctx = this.captureCtx;
     const src = this.captureSrc;
     if (this.capture || !ctx || !src) return;
     this.resampler = new Resampler(ctx.sampleRate);
     this.framer = new Framer();
-    this.capture = startCapture(ctx, src, (chunk, at) => this.onCapture(chunk, at));
-    // 診断: 取り始めた時点の時計（ctx と壁と受けた音の数）。以後の差を見る
+    if (this.linuxMic) {
+      this.capture = { stop: () => this.stopLinuxMic() };
+      this.linuxMic.startCapture();
+    } else this.capture = startCapture(ctx, src, (chunk, at) => this.onCapture(chunk, at));
+    this.startClock(ctx);
+  }
+
+  /** 診断: 取り始めた時点の時計（ctx と壁と受けた音の数）。以後の差を見る */
+  private startClock(ctx: AudioContext): void {
     this.clockStart = { ctx: ctx.currentTime, wall: this.h.deps.now(), frames: 0 };
     this.captureFrames = 0;
   }
@@ -439,8 +517,9 @@ export class WebAudio {
     this.diag.add('capCb');
     this.diag.add('capSamples', chunk.length);
     // 診断: マイクの塊が取れた時刻（ctx の時計）から、ここ（メインスレッド）に来るまでの遅れ
-    if (at !== undefined && this.ctx) {
-      const lag = this.ctx.currentTime - at - chunk.length / this.ctx.sampleRate;
+    const ctx = this.captureCtx;
+    if (at !== undefined && ctx) {
+      const lag = ctx.currentTime - at - chunk.length / ctx.sampleRate;
       callLatency.add('取り出し後の待ち時間', Math.max(0, lag) * 1000);
     }
     // サーバーの一覧に自分が載るまで送らない（call.emit は制御のチェーンの外。先に着くと not_in_call になる）
@@ -463,8 +542,13 @@ export class WebAudio {
     if (rms(frame) > RELAY_SILENCE) this.relayLoudAt = now;
     else if (now - this.relayLoudAt > RELAY_HOLD_MS) {
       this.diag.add('sendSilent');
+      if (!this.relayPaused) {
+        this.relayPaused = true;
+        this.linuxMic?.refresh('pause');
+      }
       return;
     }
+    this.relayPaused = false;
     // 送ろうとした数（ネットワークへ届いたかは、ここでは分からない）
     this.diag.add('sendTry');
     this.send({ type: 'call.emit', name: EV_AUDIO, payload: { seq: this.relaySeq++, pcm: pcmToBase64(floatToInt16(frame)) } });
@@ -570,6 +654,7 @@ export class WebAudio {
     this.micGain = null;
     this.captureSrc = null;
     this.stopCapture();
+    this.stopLinuxMic();
     this.localMeter = null;
     this.ctxDetach?.();
     this.ctxDetach = null;
@@ -610,6 +695,7 @@ export class WebAudio {
   tick(now: number): boolean {
     let changed = false;
     if (this.entries.size > 0) this.ensureCapture();
+    this.linuxMic?.tick(now);
     if (this.diag.due(now)) console.info(this.diag.summary(now, this.diagState()));
     const report = callLatency.report(now);
     if (report) console.info(`[call] latency ${report}`);

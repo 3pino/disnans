@@ -956,8 +956,8 @@ describe('参加と音声', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const before = priv.ctx;
     // 時計が 3 秒以上止まっていた、と見せかける
-    priv.stallCtxTime = before.currentTime;
-    priv.stallSince = performance.now() - 4000;
+    priv.outputStall.ctxTime = before.currentTime;
+    priv.outputStall.since = performance.now() - 4000;
     priv.lastRebuildAt = Number.NEGATIVE_INFINITY;
     a.store.tick();
     expect(priv.ctx).not.toBe(before);
@@ -966,8 +966,8 @@ describe('参加と音声', () => {
 
     // 作り直しの直後は、また止まっていても 10 秒は作り直さない（間隔）
     const after = priv.ctx;
-    priv.stallCtxTime = after.currentTime;
-    priv.stallSince = performance.now() - 4000;
+    priv.outputStall.ctxTime = after.currentTime;
+    priv.outputStall.since = performance.now() - 4000;
     a.store.tick();
     expect(priv.ctx).toBe(after);
     warn.mockRestore();
@@ -979,7 +979,7 @@ describe('参加と音声', () => {
     await flush();
     const priv = internals(a.store);
     const before = priv.ctx;
-    priv.stallSince = performance.now() - 4000;
+    priv.outputStall.since = performance.now() - 4000;
     before.currentTime += 1;
     a.store.tick();
     expect(priv.ctx).toBe(before);
