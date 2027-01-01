@@ -1,5 +1,5 @@
 // notifier プラグインのコマンドが、Kotlin・build.rs・既定の権限（default.toml）で食い違わないことを確かめる。
-// 権限に無いコマンドは、実行時に「not allowed by ACL」で拒否される（Android の最近の画像で実際に起きた）
+// 権限に無いコマンドは、実行時に「not allowed by ACL」で拒否される
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

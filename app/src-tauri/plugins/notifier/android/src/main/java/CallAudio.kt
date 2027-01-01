@@ -14,7 +14,7 @@ import android.os.Build
 data class AudioOutput(val id: String, val label: String, val kind: String)
 
 /**
- * 通話の音の経路を使う主体。従来の CallService（WebView の通話）と、ネイティブの通話（NativeCallService）。
+ * 通話の音の経路を使う主体。CallService（WebView の通話）と、ネイティブの通話（NativeCallService）。
  * 両方が同時に使うことはないが、片方の終わりがもう片方の経路を壊さないように、主体ごとに数える。
  */
 enum class RouteOwner { LEGACY, NATIVE }

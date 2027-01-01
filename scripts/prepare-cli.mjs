@@ -6,8 +6,6 @@
 //   options: --target <triple>   省略時は環境変数 TAURI_ENV_TARGET_TRIPLE、無ければ rustc の host
 //
 // 注意: --stub の配置物は本物ではない（0 バイト）。インストーラに入れてはいけない。
-// tauri build / tauri dev は beforeBuildCommand / beforeDevCommand からこのスクリプトを本物モードで呼ぶので、
-// 本物で必ず上書きされる。リリースの検証（release.yml）でもサイズとバージョン表示で確かめる。
 
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -17,7 +15,6 @@ import { fileURLToPath } from 'node:url';
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const APP_BINARIES = join(REPO_ROOT, 'app', 'src-tauri', 'binaries');
 
-/** 引数を読む。不正な引数は例外。 */
 export function parseArgs(argv, env = {}) {
   let stub = false;
   let target = null;
@@ -41,7 +38,6 @@ export function parseArgs(argv, env = {}) {
   return { stub, target };
 }
 
-/** `rustc -vV` の出力から host のトリプルを取る。 */
 export function hostTripleFrom(rustcVerbose) {
   const line = rustcVerbose.split('\n').find((l) => l.startsWith('host: '));
   if (!line) {
@@ -50,7 +46,6 @@ export function hostTripleFrom(rustcVerbose) {
   return line.slice('host: '.length).trim();
 }
 
-/** Windows のトリプルか（拡張子 .exe が要るか）。 */
 export function isWindowsTriple(triple) {
   return triple.includes('windows');
 }
@@ -60,7 +55,6 @@ export function sidecarFileName(triple) {
   return `disnans-${triple}${isWindowsTriple(triple) ? '.exe' : ''}`;
 }
 
-/** cargo が作る CLI の実行ファイル名（--target を付けたビルドの出力先）。 */
 export function builtCliName(triple) {
   return `disnans${isWindowsTriple(triple) ? '.exe' : ''}`;
 }
@@ -81,7 +75,7 @@ export function cargoArgs(triple) {
 }
 
 /**
- * 配置の計画（副作用なし）。テストでは fs / 子プロセスを差し替えずに使える。
+ * 配置の計画（副作用なし）。
  * 戻り値: { mode, triple, dest, cargo?, source? }
  */
 export function plan({ stub, target, host, cargoTargetDir, appBinaries = APP_BINARIES, repoRoot = REPO_ROOT }) {
@@ -101,7 +95,6 @@ export function plan({ stub, target, host, cargoTargetDir, appBinaries = APP_BIN
 }
 
 /**
- * 計画を実行する。`io` は差し替え可能（テスト用）。
  * 本物モードでは cargo が出した実行ファイルが無ければ失敗する（古い配置物を残さない）。
  */
 export function run(argv, env, io = defaultIo()) {
@@ -141,7 +134,6 @@ function defaultIo() {
       return r.stdout;
     },
     cargo: (args) => {
-      // ビルドの出力はそのまま見せる
       const r = spawnSync('cargo', args, { cwd: REPO_ROOT, stdio: 'inherit' });
       return r.status ?? 1;
     },

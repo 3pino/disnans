@@ -17,7 +17,6 @@
  * - addCommand（icon・hotkey・slash・args・suggestArgs）... `/dice` と Ctrl+Shift+D
  * - addCommand（パレットだけ）........................ 「20面のサイコロを用意する」
  * - addComposerAction（Lucide のアイコン）........... 「＋」メニューの「サイコロ（2d6）」
- *   （addSlashCommand は addCommand の slash に置き換わったので使っていない。古いプラグインのために残っている）
  * - registerView / openView ........................ DiceView
  * - registerCardRenderer ........................... カードの見た目
  * - registerInterval / registerDomEvent ............ 演出のタイマー、裏に回ったときの後始末
@@ -28,8 +27,6 @@
  */
 
 const { Plugin, ui } = disnans;
-
-// ---- 定数と型 ----
 
 /** state の形が変わったら上げる（古いセッションを開いたときの見分けに使う） */
 const SCHEMA = 1;
@@ -80,7 +77,6 @@ const DEFAULT_SETTINGS = Object.freeze({
   animate: true,
 });
 
-/** 設定の「既定のサイコロ」に出す選択肢 */
 const DEFAULT_SPEC_OPTIONS = ['1d6', '2d6', '3d6', '1d20', '1d100'];
 
 /** `/dice` の補完に出す候補 */
@@ -95,8 +91,6 @@ const PRESETS = [
   { value: '1d20', description: '20面' },
   { value: '1d100', description: '100面' },
 ];
-
-// ---- プラグイン本体 ----
 
 export default class DicePlugin extends Plugin {
   /** @type {DiceSettings} */
@@ -171,7 +165,6 @@ export default class DicePlugin extends Plugin {
     // add* / register* で登録したものは自動で片付くので、ここでやることはない
   }
 
-  /** 演出のタイマーから呼ばれる */
   tick() {
     for (const view of this.openViews) view.tick();
   }
@@ -198,8 +191,6 @@ export default class DicePlugin extends Plugin {
     });
     this.openView('dice', session);
   }
-
-  // ---- 設定 ----
 
   /**
    * 保存した設定を読む。古い版で保存したものや壊れたものが混ざっていても、使える値だけを拾う。
@@ -307,8 +298,6 @@ export default class DicePlugin extends Plugin {
   }
 }
 
-// ---- パネルに出す画面（view） ----
-
 /**
  * セッション1つ分の画面。タブのバー（ui.navbar）で「結果」と「使い方」を切り替える。
  * @implements {Disnans.View}
@@ -414,8 +403,6 @@ class DiceView {
     this.panel = null;
   }
 
-  // ---- 描画 ----
-
   render() {
     const el = this.bodyEl;
     if (!el) return;
@@ -443,7 +430,6 @@ class DiceView {
     else this.panel?.setIcon('dices');
   }
 
-  /** 「結果」タブ */
   renderResult() {
     const { app } = this.plugin;
     const state = this.session.state;
@@ -480,7 +466,6 @@ class DiceView {
       if (state.count > 1) root.append(h('div', 'dice-total', `合計 ${sum(state.result)}`));
       root.append(h('p', 'dice-status muted', `${rollerName} が振りました`));
     } else if (state.roller === app.me.id) {
-      // アイコン付きのボタン
       const button = ui.button({
         text: this.rolling ? '振っています…' : '振る',
         icon: 'dices',
@@ -498,7 +483,6 @@ class DiceView {
     return root;
   }
 
-  /** 「使い方」タブ */
   renderHelp() {
     const root = h('div', 'dice-help');
     /** @type {[Disnans.IconName, string][]} */
@@ -528,8 +512,6 @@ class DiceView {
     return root;
   }
 
-  // ---- 演出 ----
-
   /** @returns {boolean} */
   isShaking() {
     return this.shakeUntil > Date.now();
@@ -552,7 +534,7 @@ class DiceView {
     this.render();
   }
 
-  /** 演出のタイマーから呼ばれる。揺れている間は目の数字だけを書き換える */
+  /** 揺れている間は目の数字だけを書き換える */
   tick() {
     if (this.shakeUntil === 0) return;
     if (!this.isShaking()) {
@@ -563,9 +545,6 @@ class DiceView {
     for (const face of this.faceEls) face.textContent = String(randomFace(sides));
   }
 
-  // ---- 振る ----
-
-  /** [振る] を押したとき */
   async roll() {
     if (this.rolling) return;
     const { settings, app } = this.plugin;
@@ -621,8 +600,6 @@ class DiceView {
   }
 }
 
-// ---- カード ----
-
 /**
  * チャットに流れるカードを描く（registerCardRenderer）。描けるのは title と text だけ。
  * el は本体のカードの枠の中で、呼ばれるたびに空になっている。
@@ -636,8 +613,6 @@ function renderCard(el, card) {
   const done = card.text.startsWith('🎲');
   el.replaceChildren(head, h('div', done ? 'dice-card-text dice-card-done' : 'dice-card-text', card.text));
 }
-
-// ---- 下回り ----
 
 /**
  * "2d6" / "d20" / "" を読む。
@@ -708,7 +683,6 @@ function resultText(name, spec, result) {
 }
 
 /**
- * 要素を作る小さな関数。
  * @template {keyof HTMLElementTagNameMap} K
  * @param {K} tag
  * @param {string} [className]
