@@ -55,6 +55,10 @@ pub async fn run(server: ServerUrl, dev_user: Option<String>) -> Result<(), CliE
     .await?;
 
     let (store, key, draft, draft_warning) = open_draft(&server, &me.id);
+    // 以前の版が古い場所に残したものを削除する（条件は `app_paths::old`）
+    if let Some(store) = store.clone() {
+        tokio::task::spawn_blocking(move || store.remove_old_at_start(None));
+    }
     let mut app = App::new(
         draft,
         Keymap::new(EnterKeys::default(), false),

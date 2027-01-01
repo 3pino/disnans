@@ -1,6 +1,6 @@
 # 設定の保存先
 
-最終更新: v0.2.104
+最終更新: v0.2.109
 
 方針は「設定は原則サーバーに保存」。デバイス ID のように接続前に必要な情報はローカルに置く。サーバーのアドレスは Pinohub が持ち、Disnans には接続先の設定が無い。以下は現行の保存先。
 
@@ -32,7 +32,7 @@ Windows・Linux では、下の表の `local/` と `logs/` は `app/` の下に�
 | `logs/` | 診断ログ（共通の `tauri-plugin-diag`。`app.log` は画面側、`native.log` は Android のサービス、`crash.log` は強制終了。それぞれ 1 世代前まで）。以前の版の `logs/diag/` はレポートに入れず、起動時に削除する |
 
 - 正本は新しい場所。初回に以前の場所（XDG・APPDATA の `disnans/`、Android は `dataDir` の `config/`・`data/`）から写す。写せなければ、その起動の間は以前の場所で動き、次の起動でやり直す。
-- 以前の場所にも同じ内容を書く（以前の版の GUI・TUI・CLI と Fixplor が読む）。以前の版が変えたものは、項目ごとに取り込む。規則は `crates/client-core/src/storage/unified.rs`。
+- 以前の場所には書かない。移した後の起動（GUI と TUI）で、以前の版が変えたものを項目ごとに取り込んでから、以前の場所のファイルと、以前のウィンドウの位置を削除する。削除を始めた後は取り込まない。削除の条件は tauri-kit の `app_paths::old`、取り込みの規則は `crates/client-core/src/storage/unified.rs`。
 - 以前の版の `disnans.diagLog` は起動のときに消す。
 - `DISNANS_CLIENT_CONFIG_DIR` か `DISNANS_CLIENT_DATA_DIR` を指定したときは、新しい場所を使わない。
 
