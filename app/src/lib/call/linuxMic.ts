@@ -94,7 +94,7 @@ export class LinuxMic {
   private capturing = false;
   private stopped = false;
   private enabled: boolean;
-  /** When the way in use was opened, or last found to be good enough */
+  /** When the way in use was last opened or compared with a new one */
   private checkedAt: number;
   private next: { way: Way; lag: MicLag; last: Float32Array | null; reason: string; openedAt: number; force: boolean } | null = null;
 
@@ -129,11 +129,22 @@ export class LinuxMic {
   private onUsed(chunk: Float32Array, at: number): void {
     const next = this.next;
     next?.lag.pushUsed(chunk);
-    if (!next?.last || !this.canMove(next.lag, chunk.length, next.force)) {
+    const skipped = next?.lag.samples ?? null;
+    if (!next?.last || skipped === null) {
       this.h.onChunk(chunk, at);
       return;
     }
-    const skipped = next.lag.samples ?? 0;
+    // With nothing to skip, the new way is no faster, and moving to it would send the same sound twice
+    const faster = skipped > 0;
+    const worthIt = (skipped / this.used.ctx.sampleRate) * 1000 >= FRAME_MS;
+    // In a noisy place the sound never stops, so the gaps between words are used too. Less than a frame is not worth a
+    // jump in the noise
+    const quiet = next.lag.quiet(UNSENT, chunk.length) || (worthIt && next.lag.quiet(NOT_SPEAKING, chunk.length));
+    if (!faster || !(quiet || next.force)) {
+      if (!worthIt) this.drop();
+      this.h.onChunk(chunk, at);
+      return;
+    }
     const old = this.used;
     this.used = next.way;
     this.next = null;
@@ -142,19 +153,6 @@ export class LinuxMic {
     console.info(`[call] microphone reopened (${next.reason}${next.force ? ', without a pause' : ''}): ${((skipped / this.used.ctx.sampleRate) * 1000).toFixed(0)}ms less delay`);
     this.h.onWay(this.used);
     this.h.onChunk(crossfade(chunk, next.last), this.used.ctx.currentTime);
-  }
-
-  /** `fade`: the samples before the skip that are faded out */
-  private canMove(lag: MicLag, fade: number, force: boolean): boolean {
-    // With nothing to skip, the new way is no faster, and moving to it would send the same sound twice
-    if ((lag.samples ?? 0) <= 0) return false;
-    if (force || lag.quiet(UNSENT, fade)) return true;
-    // In a noisy place the sound never stops. Less than a frame is not worth a jump in the noise
-    return this.worthIt(lag) && lag.quiet(NOT_SPEAKING, fade);
-  }
-
-  private worthIt(lag: MicLag): boolean {
-    return ((lag.samples ?? 0) / this.used.ctx.sampleRate) * 1000 >= FRAME_MS;
   }
 
   /** Opens a new way. The one in use goes on until the new one can take over */
@@ -182,12 +180,12 @@ export class LinuxMic {
       return;
     }
     if (now - next.openedAt < REFRESH_MS || next.force) return;
-    // No pause in all this time. The delay stays for the rest of the call, while the jump is heard once
-    if (this.worthIt(next.lag)) {
+    if (next.lag.samples !== null) {
+      // No pause in all this time. The delay stays for the rest of the call, while the jump is heard once
       next.force = true;
       return;
     }
-    if (next.lag.samples === null) console.warn('[call] could not compare the microphone with a new one');
+    console.warn('[call] could not compare the microphone with a new one');
     this.drop();
     this.checkedAt = now;
   }

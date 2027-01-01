@@ -103,6 +103,15 @@ describe('MicLag', () => {
     expect(lag.samples).toBe(fresh - 1500);
   });
 
+  it('tells when the new way is the later one', () => {
+    const lag = new MicLag([0.004]);
+    const all = Float32Array.from({ length: 2000 }, (_, i) => Math.sin(i * i));
+    for (let i = 0; i < 1280; i += 128) lag.pushUsed(all.slice(i, i + 128));
+    lag.pushFresh(new Float32Array(128));
+    lag.pushFresh(all.slice(900, 1028));
+    expect(lag.samples).toBe(1028 - 1280);
+  });
+
   it('does not take digital silence for a match', () => {
     const lag = new MicLag([0.004]);
     lag.pushFresh(new Float32Array(128));
@@ -142,15 +151,14 @@ describe('LinuxMic', () => {
     const { mic, play, contexts, h } = setup();
     mic.startCapture();
     play(400, FRAME - 2, () => VOICE);
-    expect(contexts[0].closed).toBe(false);
-    h.time = REFRESH_MS;
-    mic.tick(h.time);
     expect(contexts.map((c) => c.closed)).toEqual([false, true]);
     expect(live()).toBe(1);
-    // and looks again after the same time
-    mic.tick(h.time + REFRESH_MS - 1);
+    // and looks again later
+    h.time = REFRESH_MS - 1;
+    mic.tick(h.time);
     expect(contexts).toHaveLength(2);
-    mic.tick(h.time + REFRESH_MS);
+    h.time = REFRESH_MS;
+    mic.tick(h.time);
     expect(contexts).toHaveLength(3);
   });
 
@@ -184,9 +192,8 @@ describe('LinuxMic', () => {
     for (let i = 0; i < 50; i++) {
       used.push(sound(i * CHUNK, QUIET), 0);
       next.push(sound(i * CHUNK, QUIET), 0);
-      used.push(sound((i + 0.5) * CHUNK, QUIET), 0);
     }
-    expect(contexts[0].closed).toBe(false);
+    expect(contexts.map((c) => c.closed)).toEqual([false, true]);
   });
 
   it('opens one way at a time, and none while muted or after the device is gone', () => {

@@ -11,8 +11,12 @@ export class MicLag {
   private usedCount = 0;
   /** Where the key started in the way in use */
   private foundAt: number | null = null;
-  /** The end of the way in use, as the key can lie across two chunks */
-  private tail = new Float32Array(0);
+  /**
+   * What the way in use gave and the key was not yet looked for in. All of it is kept until there is a key, as the new way
+   * can be the later one of the two
+   */
+  private seen: Float32Array[] = [];
+  private seenLength = 0;
   private readonly loudEnd: number[];
 
   /** `levels`: the RMS above which a chunk is not quiet, for each meaning of quiet the caller has */
@@ -25,6 +29,7 @@ export class MicLag {
     if (!this.key && chunk.some((v) => v !== 0)) {
       this.key = chunk;
       this.keyAt = this.freshCount;
+      this.find(chunk);
     }
     this.freshCount += chunk.length;
     const level = rms(chunk);
@@ -34,23 +39,36 @@ export class MicLag {
   }
 
   pushUsed(chunk: Float32Array): void {
-    if (this.key && this.foundAt === null) this.find(this.key, chunk);
     this.usedCount += chunk.length;
+    if (this.foundAt !== null) return;
+    this.seen.push(chunk);
+    this.seenLength += chunk.length;
+    if (this.key) this.find(this.key);
   }
 
-  private find(key: Float32Array, chunk: Float32Array): void {
-    const seen = new Float32Array(this.tail.length + chunk.length);
-    seen.set(this.tail);
-    seen.set(chunk, this.tail.length);
+  private find(key: Float32Array): void {
+    const seen = new Float32Array(this.seenLength);
+    let end = 0;
+    for (const chunk of this.seen) {
+      seen.set(chunk, end);
+      end += chunk.length;
+    }
     for (let at = 0; at + key.length <= seen.length; at++) {
       let n = 0;
       while (n < key.length && seen[at + n] === key[n]) n++;
       if (n === key.length) {
-        this.foundAt = this.usedCount - this.tail.length + at;
+        this.foundAt = this.usedCount - seen.length + at;
+        this.keep([]);
         return;
       }
     }
-    this.tail = seen.slice(Math.max(0, seen.length - key.length + 1));
+    // The key can lie across the next chunk
+    this.keep([seen.slice(Math.max(0, seen.length - key.length + 1))]);
+  }
+
+  private keep(seen: Float32Array[]): void {
+    this.seen = seen;
+    this.seenLength = seen.reduce((n, c) => n + c.length, 0);
   }
 
   /** How many samples the way in use is behind, which is what moving to the other one now would skip. null: not known yet */
