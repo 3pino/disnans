@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const env = vi.hoisted(() => ({ desktop: true }));
+vi.mock('@3pino/app-kit-web/core/platform', () => ({ isDesktopWindowsOrLinuxTauri: () => env.desktop }));
+
 const load = () => import('./devLog');
 
 beforeEach(() => {
+  env.desktop = true;
   vi.resetModules();
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -51,5 +55,15 @@ describe('devLog', () => {
     expect(dropped).toBe(2);
     expect(entries).toHaveLength(200);
     expect(entries.at(-1)!.text).toBe('https://host/a?token=[REDACTED] {"n":1}');
+  });
+
+  it('cuts long lines, and keeps nothing where the developer CLI is not', async () => {
+    const { devLog, devLogs } = await load();
+    devLog('log', 'app', ['x'.repeat(3000)]);
+    expect(devLogs().entries[0]!.text).toBe(`${'x'.repeat(2000)}…`);
+
+    env.desktop = false;
+    devLog('error', 'app', ['elsewhere']);
+    expect(devLogs().entries).toHaveLength(1);
   });
 });
