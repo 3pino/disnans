@@ -8,8 +8,8 @@
  */
 export const IGNORED_IPC = {};
 
-/** ページへ差し込むスクリプト。未対応のコマンドは window.__ipcUnknown に溜めて null を返す */
 /**
+ * ページへ差し込むスクリプト。未対応のコマンドは window.__ipcUnknown に溜めて null を返す。
  * platform: 'linux'（デスクトップ。既定）か 'android'。同じ実機の状態だけを作る（linux で desktop:false のような、ありえない状態は作らない）。
  * 'android' の IPC は、確認で呼ばれるものを具体的な戻り値で足す（未知の IPC は無視しない）。
  */

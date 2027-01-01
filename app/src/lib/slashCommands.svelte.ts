@@ -1,22 +1,18 @@
 import type { IconRef } from './icons.svelte';
 
-/** コマンドの引数の候補 */
 export type SlashArgSuggestion = { value: string; label?: string; description?: string };
 
-/**
- * 入力欄の `/コマンド`。本体のものもプラグインのもの（addSlashCommand）もここに登録する。
- * `/コマンド 引数` で始まるメッセージは、送らずに run を呼ぶ
- */
+/** `/コマンド 引数` で始まるメッセージは、送らずに run を呼ぶ */
 export type SlashCommandDef = {
   /** 英小文字・数字・ハイフン */
   name: string;
   description: string;
-  /** 引数の書き方（`<本文>` など）。補完のヒントに出す */
+  /** `<本文>` のような、補完のヒント */
   args?: string;
   /** 打っている引数（コマンド名のあと）から候補を返す。選んだ候補の value で引数を置き換える */
   suggestArgs?: (input: string) => SlashArgSuggestion[];
   run(ctx: { args: string }): void | Promise<void>;
-  /** 補完に出すアイコン（Svelte の部品か、アイコンの名前）。省略するとアイコンなし */
+  /** 省略するとアイコンなし */
   icon?: IconRef;
   /** 補完に出す出どころ（プラグイン名など）。本体のコマンドは省略 */
   source?: string;
@@ -26,7 +22,7 @@ export const SLASH_NAME_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 let commands = $state.raw<SlashCommandDef[]>([]);
 
-/** 登録されているコマンド（リアクティブ） */
+/** リアクティブ */
 export const slashCommands = {
   get list(): SlashCommandDef[] {
     return commands;

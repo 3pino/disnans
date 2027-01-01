@@ -9,10 +9,8 @@ import { onServerChange } from '../config';
 export { affects };
 export type { DirState };
 
-/** 添付のフォルダ（`attachments/`） */
 const ATTACHMENTS_DIR = 'attachments';
 
-/** 本文のファイルリンク 1 つの状態 */
 export type FileState =
   | { kind: 'loading' }
   | { kind: 'found'; entry: SharedEntry }
@@ -21,8 +19,6 @@ export type FileState =
 
 /**
  * 共有フォルダの一覧の手元のキャッシュ。本文のファイルリンク（`attachments/<名前>` など）を、いま在るかと、どの項目かを引くために使う。
- * 一覧は必要になったフォルダだけ読み、files.changed で親（と中身）を読み直す（読み方・捨て方は共有の部品 DirIndex）。
- * ここで足すのは、ファイルリンクの引き方（file）と、投稿前の添付の扱い。
  */
 export class SharedIndex extends DirIndex {
   /** 自分が上げて、まだ投稿されていない添付（小文字のパス）。一覧にはまだ無いので、見つからないとは出さず読み込み中にする */
@@ -57,14 +53,14 @@ export class SharedIndex extends DirIndex {
     this.invalidate(dir);
   }
 
-  /** 共有フォルダのパスの、今の状態。読んでいなければ loading（呼ぶ側で ensure する） */
+  /** 一覧を読んでいなければ loading（ここでは読み始めない。ensure が要る） */
   file(path: string): FileState {
     const st = this.dirs.get(parentOf(path));
     if (!st || st.kind === 'loading') return { kind: 'loading' };
     if (st.kind === 'missing') return { kind: 'missing' };
     if (st.kind === 'error') return { kind: 'error', message: st.message };
     const name = baseName(path);
-    // 一覧の項目は sharedApi が作った SharedEntry（共有の部品の Entry は、置き場所の持つ欄を省ける形）
+    // 一覧の項目は sharedApi が作った SharedEntry
     const entries = st.entries as Map<string, SharedEntry>;
     const entry = entries.get(name) ?? findCaseless(entries, name);
     if (entry) return { kind: 'found', entry };

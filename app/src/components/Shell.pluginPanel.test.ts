@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-// 全画面の plugin view（registerView の layout: 'full'、API 20）は、チャット・設定・通話の代わりに主の場所をぜんぶ使う。
-// ナビバーは覆われず出たまま（狭い画面）。見出し（PluginPanel のヘッダー）は出さない。ほかの plugin view は従来どおりの枠。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 

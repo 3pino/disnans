@@ -54,13 +54,12 @@ import { PLUGIN_CONSOLE_LINE } from '../diagCapture';
 const DEV_POLL_MS = 1000;
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
-/** 配布するファイル1つ（中身は文字） */
 type DevFile = { name: string; text: string; type: string };
 
 /** サーバーがハッシュを計算するときの順（FILE_NAMES と同じ） */
 const PACKAGE_ORDER = ['manifest.json', 'main.js', 'styles.css', 'theme.css', 'icon.svg'];
 
-/** 開発中のプラグインを配布するときの中身（サーバーに送るのと同じ。読めていなければ例外。テーマは配布しない） */
+/** 配布する中身。読めていなければ例外（テーマは配布しない） */
 function devFiles(d: DevPlugin): DevFile[] {
   if (!d.manifest || d.manifestText === null || d.main === null) {
     throw new Error(d.error ?? 'manifest.json と main.js が必要です');
@@ -85,15 +84,11 @@ export type DevPlugin = {
   manifestText: string | null;
   main: string | null;
   styles: string | null;
-  /** theme.css（テーマのとき） */
   theme: string | null;
-  /** icon.svg（任意） */
   icon: string | null;
-  /** manifest が読めない、main.js（テーマなら theme.css）がない、など */
   error: string | null;
 };
 
-/** 設定の一覧に出す1件 */
 export type PluginEntry = {
   /** コアプラグイン（同梱。オン・オフはできない） */
   core: boolean;
@@ -106,13 +101,10 @@ export type PluginEntry = {
   dev: DevPlugin | null;
   /** このデバイスでオンか */
   enabled: boolean;
-  /** 今動いているか */
   loaded: boolean;
-  /** 読み込みの失敗など */
   error: string | null;
   /** 読み込んだうえでの警告（対象の版より新しい本体で削除・変更された API を使っている可能性） */
   warnings: string[];
-  /** 設定タブがあるか */
   hasSettings: boolean;
   /** プラグインのアイコンの名前（icon.svg → manifest.icon → puzzle） */
   icon: string;
@@ -123,10 +115,8 @@ export function pluginIconName(id: string): string {
   return `plugin:${id}`;
 }
 
-/** 既定のアイコン */
 const DEFAULT_PLUGIN_ICON = 'puzzle';
 
-/** 動いているプラグイン1つ */
 type Loaded = {
   runtime: PluginRuntime;
   /** 何を読み込んだか（変わったら読み込み直す） */
@@ -134,10 +124,8 @@ type Loaded = {
   style: HTMLStyleElement | null;
 };
 
-/** 読み込むべきもの */
 type Wanted = { sig: string; manifest: Manifest; load: () => Promise<{ main: string; styles: string | null; permissions: string[] }> };
 
-/** main.js（ES モジュール）を Blob URL から import する */
 async function importModule(id: string, code: string): Promise<{ default?: unknown }> {
   try {
     // Written on the first line, so that the plugin's line numbers stay
@@ -161,10 +149,6 @@ async function importParts(id: string, code: string[]): Promise<{ default?: unkn
   }
 }
 
-/**
- * プラグインのホスト。配布済み（サーバー）と開発中（開発用フォルダ）のプラグインを読み込み・外す。
- * デバイスごとのオンオフと、読み込みのエラーもここで持つ。
- */
 /** このデバイスの環境（disnans.app.platform。読むたびに、いまの値の新しい箱を返す） */
 export function hostPlatform(): { tauri: boolean; os: string; linuxDesktop: boolean } {
   return { tauri: isTauri(), os: osName(), linuxDesktop: isLinuxDesktop() };
@@ -177,18 +161,16 @@ export function legacyTakenKey(pluginId: string): string {
   return `disnans.plugin.${pluginId}.legacyTaken`;
 }
 
+/** 配布済み（サーバー）と開発中（開発用フォルダ）のプラグインを読み込み・外す */
 export class PluginHost {
   /** 配布済みのもの（サーバーの一覧） */
   server = $state<PluginInfo[]>([]);
   serverError = $state<string | null>(null);
-  /** 開発用フォルダのもの */
   dev = $state<DevPlugin[]>([]);
-  /** 開発用フォルダ（このデバイスの設定 deviceSettings.pluginsDevDir） */
   get devDir(): string {
     return deviceSettings.pluginsDevDir ?? '';
   }
   devError = $state<string | null>(null);
-  /** このデバイスでオフにしたもの（このデバイスの設定 deviceSettings.pluginsDisabled） */
   get disabled(): string[] {
     return deviceSettings.pluginsDisabled;
   }
@@ -223,7 +205,6 @@ export class PluginHost {
       get isMobile() {
         return ui.isMobile;
       },
-      /** このデバイスの環境（読み取りのみ。読むたびに、いまの値の新しい箱を返す） */
       get platform() {
         return hostPlatform();
       },
@@ -324,13 +305,13 @@ export class PluginHost {
   };
 
 
-  /** 古い保存先の値（API 19）。対象は組み込みのエクスプローラーだけ。プラグインが最初に saveData するまで（そのあとは null） */
+  /** 以前の組み込みのエクスプローラーが保存した値（API 19）。コアの「ファイル」（fixplor）にだけ、最初に saveData するまで渡す（そのあとは null） */
   private legacyDataFor(pluginId: string): unknown {
     if (pluginId !== EXPLORER_PLUGIN_ID || getItem(legacyTakenKey(pluginId)) === '1') return null;
     return legacyExplorerDirs((k) => getItem(k));
   }
 
-  /** 読み込み済みのプラグインの view を、セッションなしで開く（ナビの項目から使う） */
+  /** セッションなしで開く */
   openViewByType(type: string): boolean {
     for (const l of this.loaded.values()) {
       if (l.runtime.views.has(type)) {
@@ -341,7 +322,6 @@ export class PluginHost {
     return false;
   }
 
-  /** API 19 の ui の口（createUi に渡す。ナビの項目・拡大表示・検索・クリップボード・保存） */
   private apiV19Ui(): Pick<UiDeps, 'navItem' | 'openLightbox' | 'renderPdfThumb' | 'openSearch' | 'clipboard' | 'saveBlob' | 'pickSharedFiles' | 'download' | 'interceptDownload'> {
     return {
       // ナビの項目はコマンドとして登録する（lib/plugins/navItemCommand.ts）。自動では出さない
@@ -364,7 +344,7 @@ export class PluginHost {
       clipboard: {
         copyText: (text) => copyText(text),
         readText: () => readClipboardText(),
-        // 画像は、Linux の WebView で paste から取れないときの経路を先に試す（無ければ従来の読み方）
+        // 画像は、Linux の WebView で paste から取れないときの経路を先に試す（無ければブラウザの読み方）
         readImage: async () => (await readNativeClipboardImage()) ?? (await readClipboardImage()),
         peek: () => peekClipboard(),
         textName: () => clipboardTextName(),
@@ -372,7 +352,6 @@ export class PluginHost {
       download: (req) => downloadFile(req),
       interceptDownload: (ev, req) => interceptDownload(ev, req),
       saveBlob: async (blob, name) => {
-        // Tauri（デスクトップ・Android）の保存は、まだ本体に API が無い（段 5 の後段）
         if (isTauri()) throw new PluginError('unsupported', 'ui.saveBlob は、この環境ではまだ使えません（ブラウザのみ）');
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -386,9 +365,7 @@ export class PluginHost {
     };
   }
 
-  // ---- 開始 ----
-
-  /** 接続を始めたあとに1回呼ぶ。最初の hello を待ってから読み込む */
+  /** 最初の hello を待ってから読み込む */
   start(): void {
     if (this.started) return;
     this.started = true;
@@ -432,7 +409,6 @@ export class PluginHost {
     });
     (window as unknown as { disnans: Disnans.Host }).disnans = host;
 
-    // ホットキー（addCommand）は lib/commandHost.svelte.ts がまとめて受け付ける
     client.subscribe((ev) => this.onEvent(ev));
     // デバイスの設定（オフの一覧）と、テーマ（prefs）が変わったら、読み込みを合わせ直す（サーバーの値が後から届くため）
     deviceSettings.subscribe(() => void this.reconcile());
@@ -454,7 +430,6 @@ export class PluginHost {
     }
   }
 
-  /** 共有フォルダの変更を受け取る相手（プラグインごとの購読が、ここに入る） */
   private fileListeners = new Set<(path: string) => void>();
 
   private onEvent(ev: ServerEvent): void {
@@ -509,9 +484,7 @@ export class PluginHost {
     this.reconcile();
   }
 
-  // ---- 一覧 ----
-
-  /** 設定の一覧（配布済み・開発中をまとめたもの）。ID 順 */
+  /** 配布済みと開発中をまとめたもの。ID 順 */
   get entries(): PluginEntry[] {
     void this.rev;
     const map = new Map<string, PluginEntry>();
@@ -563,8 +536,6 @@ export class PluginHost {
     return [...map.values()].sort((a, b) => a.id.localeCompare(b.id));
   }
 
-  // ---- アイコン ----
-
   /** icon.svg を登録したもの（ID ごと）。key は何を読んだか（変わったら読み直す） */
   private icons = new Map<string, { key: string; off: (() => void) | null }>();
 
@@ -586,7 +557,7 @@ export class PluginHost {
     return this.iconOf(id, server ? manifestOf(server) : null);
   }
 
-  /** icon.svg を読み、アイコンとして登録する（一覧が変わるたびに呼ぶ）。開発中のものを優先する */
+  /** 開発中のものを優先する */
   private syncIcons(): void {
     const want = new Map<string, { key: string; get: () => Promise<string> }>();
     for (const p of this.server) {
@@ -631,7 +602,7 @@ export class PluginHost {
   }
 
   setEnabled(id: string, on: boolean): void {
-    // コアは、利用者の設定では切り替えない（一覧にも切り替えは出さない）
+    // コアは、利用者の設定では切り替えない
     if (isCorePlugin(id)) return;
     const disabled = on ? this.disabled.filter((x) => x !== id) : [...new Set([...this.disabled, id])];
     deviceSettings.set('pluginsDisabled', disabled);
@@ -640,9 +611,6 @@ export class PluginHost {
     this.reconcile();
   }
 
-  // ---- 読み込み・外す ----
-
-  /** 今あるべき状態に合わせて、読み込み・読み込み直し・外すを行う（順番に走らせる） */
   reconcile(): Promise<void> {
     if (!this.helloSeen) return this.queue;
     this.syncIcons();
@@ -786,8 +754,6 @@ export class PluginHost {
     this.rev++;
   }
 
-  // ---- カード・view ----
-
   /** カードをタップして開ける view（なければ null）。リアクティブ */
   cardView(pluginId: string): string | null {
     return this.runtime(pluginId)?.defaultViewType() ?? null;
@@ -810,16 +776,12 @@ export class PluginHost {
     return true;
   }
 
-  /** パネルに view を描く（PluginPanel から呼ぶ） */
   mountView(pluginId: string, view: string, sessionId: string, el: HTMLElement): Promise<ViewHandle> {
     const r = this.loaded.get(pluginId)?.runtime;
     if (!r) return Promise.reject(new Error('プラグインが読み込まれていません'));
     return r.mountView(view, sessionId, el);
   }
 
-  // ---- 配布・削除 ----
-
-  /** 開発中のもの（プラグイン・テーマ）を配布する。visibility は「みんな」か「自分だけ」 */
   async publishDev(d: DevPlugin, visibility: PluginVisibility): Promise<PluginInfo> {
     const files = devFiles(d).map((f) => ({ name: f.name, data: new Blob([f.text], { type: f.type }) }));
     return this.publish(files, visibility);
@@ -875,8 +837,6 @@ export class PluginHost {
     await api.deletePlugin(id);
     this.onEvent({ type: 'plugin.removed', plugin_id: id });
   }
-
-  // ---- 開発用フォルダ ----
 
   /** 開発用フォルダを1回は読み終えたか（テーマの取り込みは、読み終えてから） */
   private devScanned = false;

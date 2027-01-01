@@ -1,7 +1,6 @@
 <script lang="ts">
   import { pluginHost } from '../lib/plugins/host.svelte';
 
-  /** プラグインが addStatusBarItem で作った要素を、そのまま枠に入れる */
   function mount(node: HTMLElement, el: HTMLElement) {
     node.append(el);
     return {

@@ -1,13 +1,13 @@
 // Android の通話（ネイティブ所有）の、JS 側の制御層。論理セッションの token で、古い開始・停止・出来事を区別する。
-// 画面（CallStore）へは、受け付けた snapshot と中継のイベントだけを渡す。マイクや接続は持たない。
+// 画面へは、受け付けた snapshot と中継のイベントだけを渡す。マイクや接続は持たない。
 // 停止は、ネイティブの停止の完了（ack）で初めて終わったことにする。失敗したら状態を読み直し、生きていれば表示を残す。
 
 import { isLive, newSessionToken, NativeGate, type NativeCallPort, type NativeControlPatch, type NativeRelay, type NativeSettings, type NativeSnapshot, type NativeStartArgs } from './native';
 
 export type NativeSessionHooks = {
-  /** ネイティブの状態（世代と通し番号で新しいと判定されたもの） */
+  /** 世代と通し番号で新しいと判定されたもの */
   onSnapshot(s: NativeSnapshot): void;
-  /** いまの論理セッションの、非音声の中継 */
+  /** いまの論理セッションのものだけ */
   onRelay(r: NativeRelay): void;
   /** 参加を頼んだが、確認した結果ネイティブは参加していない（コードは固定の短い文字列） */
   onStartFailed(code: string): void;
@@ -19,7 +19,7 @@ export type NativeSessionHooks = {
   onStopFailed(): void;
 };
 
-/** 開始の引数のうち、token と JS が持つ値以外（session は内部で付ける） */
+/** session は内部で付ける */
 export type NativeStartInput = Omit<NativeStartArgs, 'session'>;
 
 /** 停止した論理セッションの記録の上限（古いものから捨てる） */
@@ -31,7 +31,6 @@ export function errorCode(e: unknown): string {
   return typeof c === 'string' && /^[a-z_]{1,32}$/.test(c) ? c : 'unknown';
 }
 
-/** JS の中だけで使う、コードつきの失敗 */
 function coded(code: string): Error {
   return Object.assign(new Error(code), { code });
 }
@@ -63,7 +62,6 @@ export class NativeCallSession {
     private readonly hooks: NativeSessionHooks,
   ) {}
 
-  /** 論理セッションの token（無ければ null） */
   get session(): string | null {
     return this.token;
   }
@@ -76,12 +74,11 @@ export class NativeCallSession {
     return this.token !== null;
   }
 
-  /** 停止を頼んで、まだ完了していない */
   get stopping(): boolean {
     return this.stopToken !== null;
   }
 
-  /** 採用・開始した論理セッションの、接続先（比べるために使う。不明なら null） */
+  /** 採用・開始した論理セッションの接続先（不明なら null） */
   get serverUrl(): string | null {
     return this.token === null ? null : this.captured;
   }
@@ -105,7 +102,7 @@ export class NativeCallSession {
     return this.attaching;
   }
 
-  /** 起動のとき1回。読むだけ（ネイティブのサービスを始めない）。回復中・参加中なら採用する */
+  /** 読むだけ（ネイティブのサービスを始めない）。回復中・参加中なら採用する */
   async adopt(): Promise<void> {
     await this.ensureBootstrap();
   }
@@ -187,11 +184,8 @@ export class NativeCallSession {
   }
 
   /**
-   * 止める。ネイティブへ停止を伝えていないなら、何も送らず直ちに画面を空にする。
-   * 伝えていたら、ネイティブの完了（ack）を待つ。失敗したら状態を読み直し、生きていれば残す。
-   */
-  /**
-   * 止める。受け付けられた（ネイティブへ伝えなくてよい・ack があった）なら true。失敗・止めている最中なら false。
+   * ネイティブへ停止を伝えていないなら、何も送らず直ちに画面を空にする。伝えていたら、完了（ack）を待つ。
+   * 失敗したら状態を読み直し、生きていれば残す。受け付けられたら true、失敗・止めている最中なら false
    */
   async stop(reason: string): Promise<boolean> {
     const t = this.token;
@@ -250,7 +244,7 @@ export class NativeCallSession {
     await this.port.emit(t, name, payload).catch(() => console.warn('[call] ネイティブへ送れませんでした'));
   }
 
-  /** 破棄（購読を外す）。遅れて届く購読も、外す・捨てる。ネイティブの通話は止めない */
+  /** 遅れて届く購読も外す。ネイティブの通話は止めない */
   dispose(): void {
     this.disposed = true;
     this.unlisten?.();
@@ -271,7 +265,7 @@ export class NativeCallSession {
     if (this.settingsNext !== null) void this.pumpSettings();
   }
 
-  /** 読み込み（一度だけ。失敗したら次の開始・採用で読み直す） */
+  /** 一度だけ。失敗したら次の開始・採用で読み直す */
   private ensureBootstrap(): Promise<boolean> {
     if (this.bootOk) return Promise.resolve(true);
     this.bootstrap ??= this.runBootstrap().finally(() => {
@@ -296,7 +290,7 @@ export class NativeCallSession {
     }
   }
 
-  /** 停止を頼んだあと、確認するために状態を読み直す（生きていれば残し、止まっていれば終える） */
+  /** 生きていれば残し、止まっていれば終える */
   private async reread(): Promise<void> {
     try {
       this.apply(await this.port.snapshot());
@@ -305,7 +299,6 @@ export class NativeCallSession {
     }
   }
 
-  /** ネイティブの状態。世代と通し番号で新しいものだけ見る。どの論理セッションに当たるかで扱いを決める */
   private apply(s: NativeSnapshot): void {
     if (!this.gate.accept(s)) return;
     const live = isLive(s.phase);
@@ -375,7 +368,6 @@ export class NativeCallSession {
     this.stopToken = null;
   }
 
-  /** ネイティブが止まったと確認した（状態として）。画面を空にする */
   private finish(s: NativeSnapshot): void {
     const t = this.token;
     if (t !== null) this.clearToken(t);

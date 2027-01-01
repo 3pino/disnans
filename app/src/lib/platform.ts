@@ -1,8 +1,7 @@
-// デバイスの判定（ステップ7）。OS の判定の土台は @3pino/app-kit-web/core/platform（汎用）。
+// デバイスの判定。OS の判定の土台は @3pino/app-kit-web/core/platform。
 // ここは disnans の方針（capabilities）だけを持つ。
 // Tauri では Rust が `window.__APP_PLATFORM__`（app/src-tauri/src/platform.rs）にデバイスの事実と方針を入れる。
-// 値が正しい形で有れば、それを使う（UA 文字列を見ない）。無い・壊れている項目は、従来どおり UA などから推測する（安全側）。
-// 呼び出し側は capabilities() か、個別の関数（isTauri など）を使う。
+// 値が正しい形で有れば、それを使う（UA 文字列を見ない）。無い・壊れている項目は UA などから推測する（安全側）。
 import './platformGlobal';
 import { injectedPlatform, isAndroid, isDesktopWindowsOrLinuxTauri, isLinuxDesktop, isTauri } from '@3pino/app-kit-web/core/platform';
 
@@ -12,13 +11,12 @@ export * from '@3pino/app-kit-web/core/platform';
 export type Capabilities = {
   /** 共有の設定と下書き（client_storage）を Rust で持つ（Windows・Linux の Tauri と、Android） */
   sharedStorage: boolean;
-  /** チャットの Rust 経路があるか（Windows・Linux・Android の Tauri。それ以外の OS は無し）。切り替えの設定は無い。Rust の注入値が優先 */
+  /** チャットの Rust 経路があるか（Windows・Linux・Android の Tauri。それ以外の OS は無し） */
   rustApi: boolean;
   /** 本体の渡し方（Android の WebView は base64） */
   bodyMode: 'raw' | 'base64';
   /** 通知の出し方（Android は Pinohub 経由でネイティブ側、デスクトップはネイティブ通知） */
   notifyBackend: 'android' | 'desktop';
-  /** アップデートの経路 */
   updater: 'desktop' | 'android';
   /** 通話の音声出力の切り替えを Kotlin で行う（Android） */
   nativeAudioOutput: boolean;
@@ -26,7 +24,6 @@ export type Capabilities = {
   backgroundService: boolean;
   /** 画面共有の経路（null は OS の画面共有を使わない） */
   nativeScreen: 'android' | 'linux' | null;
-  /** 開発用フォルダを使える */
   devFolder: boolean;
 };
 
@@ -46,7 +43,7 @@ const isBool = (v: unknown): boolean => typeof v === 'boolean';
 const oneOf = (...values: unknown[]) => (v: unknown): boolean => values.includes(v);
 
 /**
- * 従来の推測（Rust の値が無いとき）。P0 の特徴付けテストの表と同じ結果になる。
+ * Rust の値が無いときの推測。platform.characterization.test.ts の表と同じ結果になる。
  * ここでは capabilities() を使わない（循環を避ける）。
  */
 function inferred(): Capabilities {
@@ -54,7 +51,6 @@ function inferred(): Capabilities {
   const android = tauri && isAndroid();
   const shared = isSharedStorageOs();
   return {
-    // Android は設定と下書きも Rust に寄せた（step6 の (3)）
     sharedStorage: shared || android,
     rustApi: shared || android,
     bodyMode: android ? 'base64' : 'raw',

@@ -5,7 +5,7 @@ import type { Message } from '../protocol/Message';
 import type { Reaction } from '../protocol/Reaction';
 import type { Block } from '../markdown';
 
-/** 送信中（仮表示）のメッセージ */
+/** 仮表示のメッセージ */
 export type PendingMessage = Message & {
   client_id: string;
   /** サーバーに書き込んだ（届いているかもしれない） */
@@ -22,7 +22,6 @@ export type PendingMessage = Message & {
   cancel_asked?: boolean;
   /** The answer to that is awaited */
   cancelling?: boolean;
-  /** 通知を送らない */
   silent: boolean;
   /** 送信の途中（二重に動かさない） */
   busy: boolean;
@@ -42,7 +41,6 @@ export function needsFirstLoad(ready: boolean, t: { loaded: boolean; loading: bo
   return ready && !t.loaded && !t.loading && t.error === null;
 }
 
-/** メインチャットのメッセージ */
 export class Timeline {
   messages = $state<Message[]>([]);
   pending = $state<PendingMessage[]>([]);
@@ -128,7 +126,7 @@ export class Timeline {
       this.hasMore = page.length >= PAGE;
       return;
     }
-    // oldest より新しい範囲はサーバーの内容で置き換える（削除・編集を反映）
+    // 削除・編集が反映されるよう、oldest 以降はサーバーの内容で置き換える
     const keep = this.messages.filter((m) => m.id < oldest);
     this.messages = [...keep, ...page];
   }
@@ -155,7 +153,6 @@ export class Timeline {
     return this.messages.find((m) => m.id === id);
   }
 
-  /** 作成・更新。ID 順に挿入する */
   upsert(msg: Message, clientId?: string | null): void {
     if (clientId) this.discardPending(clientId);
     const idx = this.messages.findIndex((m) => m.id === msg.id);
@@ -225,7 +222,6 @@ export class Timeline {
     return p.failed ? 'failed' : 'unknown';
   }
 
-  /** 同じ client_id の仮表示の状態（仮表示がなければ null） */
   sendState(clientId: string): 'sending' | 'failed' | 'unknown' | null {
     const p = this.pending.find((x) => x.client_id === clientId);
     if (!p) return null;
@@ -256,7 +252,6 @@ export class Timeline {
     this.onPending();
   }
 
-  /** 取り消す（仮表示を外す） */
   discardPending(clientId: string): void {
     if (!this.pending.some((p) => p.client_id === clientId)) return;
     this.pending = this.pending.filter((p) => p.client_id !== clientId);

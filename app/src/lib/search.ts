@@ -5,7 +5,7 @@ export const SEARCH_PAGE = 30;
 /** 入力が止まってから検索を送るまでの時間（ms） */
 export const SEARCH_DEBOUNCE_MS = 250;
 
-/** 検索語を空白で区切る（サーバーと同じ） */
+/** サーバーと同じ区切り方 */
 export function searchTerms(query: string): string[] {
   return query.trim().split(/\s+/).filter(Boolean);
 }
@@ -40,7 +40,6 @@ export function chronological<T>(newestFirst: readonly T[]): T[] {
   return [...newestFirst].reverse();
 }
 
-/** 次のページ（さらに古いもの）を足す。すでにあるものは重ねない */
 export function appendOlder<T extends { id: string }>(hits: readonly T[], page: readonly T[]): T[] {
   const seen = new Set(hits.map((h) => h.id));
   return [...hits, ...page.filter((m) => !seen.has(m.id))];

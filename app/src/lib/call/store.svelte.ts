@@ -25,14 +25,12 @@ export type { BarButton, BarButtonDef, CallDataEvent, CallDeps, CallPanelDef, Ca
 // ここは状態（参加・ミュート・参加者・話している人）と、プラグイン・画面共有向けのインターフェースを持つ。
 // 音声とシグナリングはエンジンに任せる（CallEngine。デバイスごとに 1 つを、作るときに選ぶ）:
 //   Web: webEngine.ts（WebAudio と call.*）／ Android: nativeEngine.ts（ネイティブが所有。状態を写すだけ）。
-// 画面は participants などを読むだけで、画面に触れない。
 
-/** プラグインが使えるイベント名。audio は本体の音声が使う */
+/** プラグインが使えないイベント名。audio は本体の音声が使う */
 const RESERVED_EVENTS = new Set([EV_AUDIO]);
 
 export class CallStore implements CallHost {
-  // ---- 画面が読む状態（リアクティブ） ----
-  /** サーバーが知っている通話の参加者（自分を含む） */
+  /** サーバーの一覧（自分を含む） */
   members = $state.raw<CallMember[]>([]);
   joined = $state(false);
   /** 参加を送ったあと、サーバーの参加者一覧に自分が載ったか（載るまでは「参加中…」。自分のアイコンは出さない） */
@@ -45,9 +43,7 @@ export class CallStore implements CallHost {
   deafened = $state(false);
   /** スピーカーミュートを入れたときに、ミュートも一緒に入れた（外すときに一緒に外す）。自分で先に入れていたら false */
   muteByDeafen = false;
-  /** 選べる出力先 */
   outputs = $state.raw<Disnans.AudioOutput[]>([]);
-  /** 出力先を切り替えているあいだ true */
   switchingOutput = $state(false);
   /** 自分の接続の ID（参加していなければ空） */
   peerId = '';
@@ -75,9 +71,7 @@ export class CallStore implements CallHost {
     return this.output;
   }
 
-  // ---- 読み取り ----
-
-  /** ネイティブ所有の通話か（このデバイスでは、参加・音はネイティブが行う） */
+  /** true なら、参加・音はネイティブが行う */
   get nativeOwned(): boolean {
     return this.engine.nativeOwned;
   }
@@ -86,7 +80,6 @@ export class CallStore implements CallHost {
     return this.peerId;
   }
 
-  /** 自分以外の参加者 */
   get others(): CallMember[] {
     return this.members.filter((m) => m.peer !== this.peerId);
   }
@@ -104,17 +97,15 @@ export class CallStore implements CallHost {
     return this.extensions.panels;
   }
 
-  /** 通話のバーを出すか（参加中、またはだれかがいる） */
   get visible(): boolean {
     return this.joined || this.joining || this.others.length > 0;
   }
 
-  /** 参加を送ったが、まだサーバーの一覧に載っていない */
   get pending(): boolean {
     return this.joined && !this.listed;
   }
 
-  /** 参加者。参加中なら自分が先頭 */
+  /** 参加中なら自分が先頭 */
   get participants(): CallParticipant[] {
     const out: CallParticipant[] = [];
     // 自分は、サーバーの一覧に載ってから（入れていないのに自分を出さない）。接続中（joining）は出さない
@@ -148,26 +139,22 @@ export class CallStore implements CallHost {
     return out;
   }
 
-  /** WebSocket でまだ送り出せていないバイト数。映像を送るプラグインは、多いあいだ次のフレームを待つ */
+  /** WebSocket でまだ送り出せていないバイト数 */
   get bufferedAmount(): number {
     return this.engine.bufferedAmount;
   }
 
-  // ---- エンジンへの委譲 ----
-
-  /** 起動のとき1回。ネイティブの回復中・参加中の通話を、画面が採用する（読むだけ。参加も開始もしない） */
+  /** 読むだけ。参加も開始もしない */
   adoptNative(): Promise<void> {
     return this.engine.adopt();
   }
-  /** 接続先が変わった（設定の読み込み・変更）。ネイティブの通話だけが、必要なら止める */
+  /** ネイティブの通話だけが、必要なら止める */
   onServerChanged(): void {
     this.engine.onServerChanged();
   }
-  /** client.subscribe から受け取る */
   onServerEvent(ev: ServerEvent): void {
     this.engine.onServerEvent(ev);
   }
-  /** チャットの接続が切れた・戻った（client.subscribeLink） */
   onLink(up: boolean): void {
     this.engine.onLink(up);
   }
@@ -175,7 +162,7 @@ export class CallStore implements CallHost {
     if (!this.joined && !this.joining && this.deps.refuseJoin?.()) return Promise.resolve();
     return this.engine.join();
   }
-  /** 抜ける。sendLeave が false なのは、サーバーに外されたとき */
+  /** sendLeave が false なのは、サーバーに外されたとき */
   leave(sendLeave = true, reason = 'user'): void | Promise<unknown> {
     this.screen?.stop();
     return this.engine.leave(sendLeave, reason);
@@ -202,7 +189,7 @@ export class CallStore implements CallHost {
     this.engine.tick();
   }
 
-  /** 参加者を通話から外す（確認のあと、サーバーに頼む。外された人には call.kicked が届く） */
+  /** 確認してから頼む。外された人には call.kicked が届く */
   async kick(peer: string): Promise<void> {
     const m = this.others.find((x) => x.peer === peer);
     // 一覧に載る前は、サーバーは自分を参加者と見ていない（not_in_call になる）
@@ -224,8 +211,6 @@ export class CallStore implements CallHost {
     return true;
   }
 
-  // ---- 音の出力先 ----
-
   refreshOutputs(): Promise<void> {
     return this.output.refresh();
   }
@@ -235,8 +220,6 @@ export class CallStore implements CallHost {
   cycleOutput(): Promise<void> {
     return this.output.cycle();
   }
-
-  // ---- 拡張 API（プラグインから: disnans.call） ----
 
   /** 通話の参加者全員に、データを送る（サーバー経由。保存しない）。通話に参加していなければ例外 */
   emit(name: string, payload: unknown): void {
@@ -251,27 +234,21 @@ export class CallStore implements CallHost {
     this.engine.emit(name, payload);
   }
 
-  /** 参加者が emit したデータを受け取る。戻り値の関数で外す */
   onEvent(name: string, cb: (e: CallDataEvent) => void): Disnans.Cleanup {
     return this.extensions.onEvent(name, cb);
   }
   onChange(cb: () => void): Disnans.Cleanup {
     return this.extensions.onChange(cb);
   }
-  /** 通話のバーにボタンを足す。返り値で更新・削除 */
   addBarButton(def: BarButtonDef): { update(patch: Partial<BarButtonDef>): void; remove(): void } {
     return this.extensions.addBarButton(def);
   }
-  /** 通話の画面（全画面の通話タブ）に、プラグインの領域を足す */
   addPanel(def: CallPanelDef): Disnans.CallPanel {
     return this.extensions.addPanel(def);
   }
-  /** 通話の画面が、領域の要素を文書に入れた・外した（CallView から呼ぶ） */
   panelMounted(id: number, mounted: boolean): void {
     this.extensions.panelMounted(id, mounted);
   }
-
-  // ---- エンジンから（CallHost） ----
 
   flushEmits(): void {
     this.emitQueue.flush((name, payload) => this.engine.emit(name, payload));
@@ -287,7 +264,6 @@ export class CallStore implements CallHost {
     this.screen?.stop();
   }
 
-  /** 状態が変わった: 話している表示・通知・画面共有・購読者を更新する */
   refresh(): void {
     this.engine.syncView();
     this.engine.updateNotification();

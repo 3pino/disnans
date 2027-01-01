@@ -9,19 +9,15 @@
   /** 開いている人を並べる上限（残りは +n） */
   const VIEWERS_SHOWN = 5;
 
-  // プラグインのセッションのカード。タップすると、そのプラグインの view でセッションを開く。
   // プラグインがない・オフのときは、標準の見た目で最後の内容を出し、開けないことが分かるようにする
   let { card }: { card: MessageCard } = $props();
 
   const view = $derived(pluginHost.cardView(card.plugin));
   const custom = $derived(pluginHost.hasCardRenderer(card.plugin));
-  /** プラグインのアイコン（icon.svg → manifest.icon → puzzle）。オフでも、配布済みならそのアイコン */
   const icon = $derived(pluginHost.pluginIcon(card.plugin));
-  /** このセッションを開いている人（プレゼンス。自分を含む） */
   const viewers = $derived(presence.viewers(card.session_id));
   const viewersShown = $derived(viewers.slice(0, VIEWERS_SHOWN));
   const viewersTitle = $derived(viewers.map((id) => client.nameOf(id)).join('、'));
-  /** 開けないときの説明 */
   const unavailable = $derived.by(() => {
     if (view) return null;
     if (!pluginHost.isEnabled(card.plugin)) return 'このデバイスではオフになっているため開けません';
@@ -32,7 +28,6 @@
   let customEl: HTMLDivElement | undefined = $state();
   let customOk = $state(true);
 
-  // プラグインの描画（registerCardRenderer）。カードが書き換わるたびに描き直す
   $effect(() => {
     const el = customEl;
     const data = { sessionId: card.session_id, title: card.title, text: card.text };

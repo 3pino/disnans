@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 旧い保存先の取り込み（組み込みのエクスプローラーだけ。最初の saveData までの一度きり）
+// 旧い保存先の取り込み（対象はコアの「ファイル」だけ。最初の saveData までの一度きり）
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../call/instance.svelte', () => ({ callApi: {} }));

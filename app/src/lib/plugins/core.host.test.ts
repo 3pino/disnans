@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// コアプラグイン（同梱）と「ファイル」の切り替え: 読めれば内蔵の画面を使わず、読めなければ内蔵のまま。
+// コアプラグイン（同梱）の読み込み。
 // 同梱の中身は取得の stub（main.js の中身は試験用。本物の中身は scripts/fetch-core-plugins.mjs で確かめる）。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -33,7 +33,7 @@ vi.mock('./runtime', () => ({
 import { PluginHost } from './host.svelte';
 import { CORE_PLUGIN_IDS, coreSig } from './core';
 
-/** 同梱の「ファイル」（fixplor）の ID（コアの一覧の検査に使う） */
+/** 同梱の「ファイル」（fixplor）の ID */
 const CORE_FILES_PLUGIN = 'fixplor';
 
 const MAIN = 'export default class {}';
@@ -81,7 +81,6 @@ type Internal = {
 };
 const internal = (h: PluginHost) => h as unknown as Internal;
 
-/** 本体のホストを、サーバーの一覧なしで 1 回 reconcile する */
 async function reconcileWith(server: unknown[] = [], dev: unknown[] = []) {
   const host = new PluginHost();
   (host as unknown as { helloSeen: boolean }).helloSeen = true;

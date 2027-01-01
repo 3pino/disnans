@@ -19,7 +19,6 @@ export type Probe =
 /** デバイスの状態。`online` は VPN 以外のネットワークがあるか、`autoTime` は日時が自動で設定されるか */
 export type Facts = { online: boolean; autoTime: boolean };
 
-/** 利用者が押せる操作 */
 export type Fix = 'pinohub' | 'network' | 'time';
 
 export type Cause = {
@@ -134,7 +133,7 @@ export function causeOf({ server, probe, facts, android }: CauseInput): Cause {
   }
 }
 
-/** 通知などの 1 文: 何が起きたか。2 行目は、誰が直すか */
+/** title（何が起きたか）と detail（誰が直すか）を 1 文にする */
 export function causeText(view: ConnectionView): string {
   return view.detail ? `${view.title}。${view.detail}` : view.title;
 }

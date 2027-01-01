@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 通話の画面の下半分に並べる共有映像（正方形の舞台・順番・押すと全画面）。大きさ・配置は Chromium（app/scripts/feedback-ui-check.mjs）で確かめる
+// 大きさ・配置は Chromium（app/scripts/feedback-ui-check.mjs）で確認する
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import CallStreams from './CallStreams.svelte';

@@ -4,7 +4,7 @@ import { ui } from './stores/ui.svelte';
 
 /** 古いページを取りに行く回数の上限（かなり古い返信先でも、無限には探さない） */
 const MAX_PAGES = 20;
-/** メッセージへ移動するときに、スクロール箱へ送る事件（下への張り付きを外す） */
+/** メッセージへ移動するときに、スクロール箱へ送るイベント（下への張り付きを外す） */
 export const JUMP_EVENT = 'message-jump';
 /** 強調を残す時間（ms） */
 const FLASH_MS = 1800;

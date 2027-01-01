@@ -9,7 +9,7 @@ import type { CallEngine, CallHost, PeerView } from './types';
 /** プラグインが使えないイベント名。audio は本体の音声が使う */
 const RESERVED_EVENTS = new Set([EV_AUDIO]);
 
-/** 音量などを動かしている途中に、ネイティブへ送るまでの間隔（ms） */
+/** 音量などを動かしている途中に、ネイティブへ送る間隔（ms） */
 const SETTINGS_COALESCE_MS = 50;
 
 /** 接続先が同じか（末尾の / などの書き方の違いは同じとみなす） */
@@ -28,19 +28,16 @@ function safeCode(c: unknown): string {
   return typeof c === 'string' && /^[a-z_]{1,32}$/.test(c) ? c : 'unknown';
 }
 
-/**
- * Android: ネイティブが参加・音・kick・再接続を持つ。ここは頼む（start / control / kick / emit）と、
- * ネイティブの状態を画面へ写す（判断は持たない。不変条件はネイティブが守る）。
- */
+/** Android: 参加・音・kick・再接続はネイティブが持ち、ここは頼むのと、その状態を画面へ写すだけ（不変条件はネイティブが守る） */
 export class NativeCallEngine implements CallEngine {
   readonly nativeOwned = true;
   private readonly session: NativeCallSession;
-  /** サーバーの一覧（チャットの接続が見た room の状態。参加していないあいだの表示に使う） */
+  /** チャットの接続で受けたサーバーの一覧。参加していないあいだの表示に使う */
   private roomMembers: import('../protocol/CallMember').CallMember[] = [];
   private bytes = 0;
   private lastError = '';
   private settingsTimer: ReturnType<typeof setTimeout> | null = null;
-  /** 採用・参加の読み込み中か。読み込み中に来た接続先の通知を覚える */
+  /** 採用・参加の読み込み中か */
   private booting = false;
   private changedWhileBooting = false;
   /** ネイティブへ送っていて、まだ返事の来ていない操作（ミュート・スピーカーミュート） */
@@ -63,7 +60,7 @@ export class NativeCallEngine implements CallEngine {
     h.deps.settings.onChange?.((kind) => this.syncSettings(kind === 'save'));
   }
 
-  /** 起動のとき1回。ネイティブの回復中・参加中の通話を、画面が採用する（読むだけ。参加も開始もしない） */
+  /** 回復中・参加中の通話があれば採用する（読むだけ。参加も開始もしない） */
   async adopt(): Promise<void> {
     this.beginBoot();
     try {
@@ -135,7 +132,7 @@ export class NativeCallEngine implements CallEngine {
   /** ネイティブ所有の通話は、チャットの接続が切れても（再接続を含め）止めない。表示はネイティブの linkUp に従う */
   onLink(): void {}
 
-  /** ネイティブへ参加を頼む。画面は、ネイティブが受け付けた状態（joining）と、確認した参加（joined）に従う */
+  /** 画面は、ネイティブが受け付けた状態（joining）と、確認した参加（joined）に従う */
   async join(): Promise<void> {
     const h = this.h;
     const s = this.session;
@@ -195,7 +192,7 @@ export class NativeCallEngine implements CallEngine {
     });
   }
 
-  /** 変えるのはネイティブ（スピーカーミュートとの関係も、そこで決まる）。送っているあいだの押しは、送った値を基にする */
+  /** 変えるのはネイティブ（スピーカーミュートとの関係も、そこで決まる） */
   toggleMute(): void {
     const next = !this.intent('muted', this.h.muted);
     this.sendIntent('muted', next, { muted: next });
@@ -223,7 +220,7 @@ export class NativeCallEngine implements CallEngine {
     return this.bytes;
   }
 
-  /** ネイティブの通話を止めた（画面を空にする）。一覧は、チャットの接続が見たサーバーの状態に戻す */
+  /** 画面を空にする。一覧は、チャットの接続が見たサーバーの状態に戻す */
   private resetView(): void {
     const h = this.h;
     h.dropEmits();
@@ -242,7 +239,6 @@ export class NativeCallEngine implements CallEngine {
     h.refresh();
   }
 
-  /** ネイティブの状態を画面へ写す（判断は持たない。不変条件はネイティブが守る） */
   private apply(snap: NativeSnapshot): void {
     const h = this.h;
     const m = mirrorOf(snap);
@@ -295,7 +291,6 @@ export class NativeCallEngine implements CallEngine {
     this.h.deps.toast('通話に参加できませんでした', 'error');
   }
 
-  /** ネイティブから、非音声の中継（プラグインの emit）が届いた */
   private onRelay(r: NativeRelay): void {
     if (RESERVED_EVENTS.has(r.name)) return;
     this.h.dispatch(r.name, { peer: r.peer, userId: r.from, payload: r.payload });
@@ -313,10 +308,7 @@ export class NativeCallEngine implements CallEngine {
     };
   }
 
-  /**
-   * 音量・上限などが変わったら、ネイティブへ送る（参加中だけ）。保存したときはすぐ、動かしている途中は約 50ms まとめる。
-   * 送る値は、そのときの最新の設定（途中の値は捨てる）
-   */
+  /** 保存したときはすぐ送り、動かしている途中はまとめる。送るのは、そのときの最新の設定 */
   private syncSettings(immediate: boolean): void {
     if (this.settingsTimer !== null) {
       clearTimeout(this.settingsTimer);

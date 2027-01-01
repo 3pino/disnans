@@ -1,6 +1,6 @@
 // The rich composer's editing: keys, typing shortcuts (`- `, `> `, ```), and what Enter does.
 // Inline formats (`**x**`) are not typing shortcuts: their symbols stay in the text and lib/composer/live.ts draws them.
-// The component (components/RichInput.svelte) puts these on its view; they do not touch the DOM themselves.
+// Nothing here touches the DOM.
 import { baseKeymap, chainCommands, liftEmptyBlock, newlineInCode, splitBlock } from 'prosemirror-commands';
 import { history, redo, undo } from 'prosemirror-history';
 import { inputRules, textblockTypeInputRule, undoInputRule, wrappingInputRule } from 'prosemirror-inputrules';
@@ -62,7 +62,6 @@ const leaveCode: Command = (state, dispatch) => {
   return true;
 };
 
-/** A new line: in a code block, a list item, a quote or a plain line */
 export const newline: Command = chainCommands(
   leaveCode,
   fenceLine,
@@ -102,7 +101,6 @@ export function editorState(doc: PMNode, extra: Plugin[] = []): EditorState {
   return EditorState.create({ doc, plugins: [...extra, history(), typingRules(), livePreview(), ...keys()] });
 }
 
-/** True when the document has nothing in it (one empty line) */
 export function isEmptyDoc(doc: PMNode): boolean {
   return doc.childCount === 1 && doc.firstChild!.type === schema.nodes.paragraph && doc.firstChild!.content.size === 0;
 }
@@ -122,7 +120,6 @@ export function lineAtCursor(state: EditorState): { text: string; caret: number;
   return { text: before + after, caret: before.length, base: $from.start() - prefix.length };
 }
 
-/** Puts the cursor at pos (kept inside the document) */
 export function caretAt(doc: PMNode, pos: number): TextSelection {
   return TextSelection.create(doc, Math.max(0, Math.min(pos, doc.content.size)));
 }

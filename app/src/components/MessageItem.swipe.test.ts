@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // 左へのスワイプで返信する操作と、画像の横並びの行（横スクロール）の競合。
 // 行が右の端まで動くまでは行のスクロールに譲り、端に着いてからさらに左へ動いたときだけ返信にする。
-// 実際の指のスクロールは Chromium でも再現できないので、行の寸法（scrollLeft など）を決めて、タッチの事件を直接送る。
+// 実際の指のスクロールは Chromium でも再現できないので、行の寸法（scrollLeft など）を決めて、タッチイベントを直接送る。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import MessageItem from './MessageItem.svelte';

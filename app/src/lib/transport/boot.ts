@@ -8,7 +8,6 @@ import type { BridgeContext, ReadApi } from './types';
 
 const bridgeContext = (): BridgeContext => ({ server: () => getServerUrl(), devUser });
 
-/** 起動時に実行環境から読む値（呼び出しのたびに読む。経路の決定は呼び出し側が1回だけ行う）。方針は capabilities() から */
 export function currentBootEnv(): ApiEnv {
   return {
     bodyMode: capabilities().bodyMode,
@@ -17,17 +16,15 @@ export function currentBootEnv(): ApiEnv {
   };
 }
 
-/** api.ts の読み込み時に1回だけ呼ぶ */
 export function bootReadApi(env: ApiEnv = currentBootEnv()): ReadApi {
   return selectReadApi(env);
 }
 
-/** api.ts の読み込み時に1回だけ呼ぶ（書込と添付） */
 export function bootWriteApi(env: ApiEnv = currentBootEnv()): WriteApiChoice {
   return selectWriteApi(env);
 }
 
-/** チャットの起動の入力。enabled は Rust 経路を持つ環境か（方針の rustApi） */
+/** enabled: Rust 経路を持つ環境か（capabilities().rustApi） */
 export type ChatBootEnv = {
   enabled: boolean;
   invoke: typeof tauriInvoke;
@@ -44,10 +41,7 @@ export function currentChatBootEnv(): ChatBootEnv {
   };
 }
 
-/**
- * チャットの経路（契約 §8.1）。Rust 経路を持つ環境（Windows・Linux・Android の Tauri）だけ Rust のチャットを使う。
- * それ以外（対象外の OS）はチャットなし（null）。JS の WebSocket は使わない。client.start() で1回だけ呼ぶ。
- */
+/** Rust 経路を持つ環境（Windows・Linux・Android の Tauri）以外はチャットなし（null。JS の WebSocket は使わない） */
 export function bootChatTransport(env: ChatBootEnv = currentChatBootEnv()): ChatTransport | null {
   if (!env.enabled) {
     env.log?.('[disnans] chat transport: none');

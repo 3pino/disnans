@@ -13,20 +13,19 @@ import { facingOf, oppositeCamera, stopTracks, switchableCamera, type CameraFaci
 import { PresetStreamSource, selectScreenSource, WebScreenSource, type ScreenSourcePort, type VideoTarget } from './source';
 import { getItem, setItem } from '@3pino/app-kit-web/core/storage';
 
-/** 最後に使ったカメラの向き（デバイスごと。次に開くカメラは、この向き） */
+/** 最後に使ったカメラの向き（デバイスごと） */
 export const CAMERA_FACING_KEY = 'disnans.cameraFacing';
 function readFacing(): CameraFacing {
   try { return getItem(CAMERA_FACING_KEY) === 'user' ? 'user' : 'environment'; } catch { return 'environment'; }
 }
 
-/** 本体の通話が持つ共有。参加／退出の判断を別のプラグインへ複製しない。 */
 export class ScreenShareStore {
   sharing = $state(false);
   starting = $state(false);
   source = $state<ScreenSource>('screen');
   switching = $state(false);
   canSwitchCamera = $state(false);
-  /** 次に開くカメラの向き（既定は外カメラ。切り替えると、その向きを覚える） */
+  /** 次に開くカメラの向き */
   cameraFacing = $state<CameraFacing>(readFacing());
   localStream = $state.raw<MediaStream | null>(null);
   localFrame = $state.raw<ScreenFrame | null>(null);
@@ -112,7 +111,6 @@ export class ScreenShareStore {
     this.rememberFacing(facingOf(stream, this.cameraFacing));
     return this.toggle('camera', stream);
   }
-  /** 次に開くカメラの向きを覚える */
   rememberFacing(facing: CameraFacing): void {
     this.cameraFacing = facing;
     try { setItem(CAMERA_FACING_KEY, facing); } catch { /* 保存できなくても、この起動の間は覚えている */ }
@@ -299,9 +297,6 @@ export class ScreenShareStore {
     this.sender?.announce();
   }
 
-  // ---- 見ているかの合図（screen.watch） ----
-
-  /** 映像を表示している場所を登録する。表示をやめたら remove */
   showVideo(video: ScreenVideo): ScreenVideoHandle {
     const entry = { video };
     this.videos.add(entry);
@@ -312,7 +307,6 @@ export class ScreenShareStore {
     };
   }
 
-  /** 他の人の映像（remote）か、自分の映像（local）を、いま表示しているか */
   private shows(what: 'remote' | 'local'): boolean {
     // Android は、アプリの画面が表示されているかをネイティブが見る。デスクトップは、ページが表示中のまま窓が隠れることがある
     const hidden = !this.deps.capture.setWatching && (!this.windowShown || globalThis.document?.visibilityState === 'hidden');
@@ -329,7 +323,6 @@ export class ScreenShareStore {
     this.reportTimer = setTimeout(() => { this.reportTimer = null; this.report(); }, 0);
   }
 
-  /** 見ているかを伝え、自分の共有の送信と取得を、見ている人に合わせる */
   private report(): void {
     if (this.disposed || !this.deps.call.joined) return;
     this.reportWatching();
@@ -378,7 +371,7 @@ export class ScreenShareStore {
     if (this.signal.due(on, this.now(), codecs.join(','))) this.send(SCREEN_WATCH, codecs.length ? { on, codecs } : { on });
   }
 
-  /** 送信と取得を、見ている人に合わせる。送りを再開して 1 枚送ったら true */
+  /** 送りを再開して 1 枚送ったら true */
   private followAudience(): boolean {
     if (!this.sharing || !this.run) return false;
     const wanted = this.audienceState().wanted;
@@ -406,7 +399,6 @@ export class ScreenShareStore {
     if (started && !sent) this.sender?.announce();
   }
 
-  /** CallStore.refresh が、同じ通話の一時的な回復と実際の退出を区別した後に呼ぶ。 */
   onCallChange(): void {
     if (this.disposed) return;
     const call = this.deps.call;
@@ -486,7 +478,6 @@ export class ScreenShareStore {
     this.queryRetries = 0;
   }
 
-  /** 見られる映像か（相手の共有、または自分の共有 LOCAL_VIEW） */
   private hasView(peer: string | null): boolean {
     return peer === LOCAL_VIEW ? this.sharing : this.sharers.some((s) => s.peer === peer);
   }

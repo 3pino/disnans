@@ -1,4 +1,3 @@
-/** 本体の通話と画面共有が使う型。プラグインの実行環境には依存しない。 */
 import type { VideoCodec, VideoMatrix } from './video';
 import type { DecodeEnv } from './videoDecode';
 import type { EncodeEnv } from './videoEncode';

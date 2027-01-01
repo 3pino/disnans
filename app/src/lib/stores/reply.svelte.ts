@@ -16,7 +16,6 @@ class ReplyTarget {
     this.target = null;
   }
 
-  /** メッセージが削除されたら、それを返信先にしている入力欄から外す */
   drop(messageId: string): void {
     if (this.target?.id === messageId) this.target = null;
   }

@@ -1,4 +1,3 @@
-// アプリ自身のアップデートの状態（土台 @3pino/app-kit-web/updater の Updater を、Tauri の仕組みでつないだもの）
 import { Updater } from '@3pino/app-kit-web/updater';
 import { isTauri } from '../platform';
 import { tauriUpdateBackend } from '../updateBackend';

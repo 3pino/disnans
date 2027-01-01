@@ -6,10 +6,7 @@ import { toBridgeError } from './tauri';
 import type { BridgeContext, Invoke } from './types';
 import { encodeBody, type BodyMode } from './body';
 
-/**
- * 添付のアップロード（契約 .pi/step4-ipc-contract.md §10）。
- * ここでは再送しない（接続の失敗のあとに上げ直すのは、入力欄の添付 composerAttachments）。
- */
+/** ここでは再送しない */
 export type UploadHandle = { promise: Promise<Attachment>; abort: () => void };
 
 export interface UploadApi {
@@ -21,7 +18,7 @@ export interface UploadApi {
 export type UploadItem = { kind: 'progress'; loaded: number; total: number };
 
 /**
- * 添付の Tauri 実装（契約 §10.1）。バイト列は raw body、メタは x-disnans-args ヘッダー
+ * 添付の Tauri 実装。バイト列は raw body、メタは x-disnans-args ヘッダー
  * （args: server, devUser, uploadId, fileName, mime, clientId, onProgress = Channel の toJSON()）。
  * 中止は api_upload_abort({uploadId}) を送り、呼び出し側へは即 aborted を返す。
  */

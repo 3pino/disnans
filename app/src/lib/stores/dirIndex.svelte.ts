@@ -1,9 +1,6 @@
-// フォルダの一覧の手元のキャッシュ（必要になったフォルダだけ読み、変わったら捨てる）。
-// もとは共有の部品（@3pino/explorer-kit の DirIndex）。本体の共有フォルダのキャッシュ（sharedIndex）だけが使う。
 import { SvelteMap } from 'svelte/reactivity';
 import { parentOf } from '../sharedPath';
 
-/** 読めなかった一覧を読み直すまでの時間（ms） */
 const RETRY_MS = 5_000;
 
 export type DirState<E> =
@@ -19,15 +16,14 @@ export function affects(dir: string, changed: string): boolean {
 }
 
 export type DirIndexOptions<E> = {
-  /** フォルダの中身を読む */
   list(dir: string): Promise<E[]>;
   /** 失敗が「そのフォルダが無い」か（無ければ、どの失敗も error） */
   isMissing?(e: unknown): boolean;
 };
 
 /**
- * フォルダの一覧の手元のキャッシュ。必要になったフォルダだけ読み、変わったら（invalidate）そのキャッシュを捨てる。
- * 見ている側は、描画の中で state() を読み、無ければ ensure() で読み始める。
+ * フォルダの一覧の手元のキャッシュ。必要になったフォルダだけ読む。
+ * 描画の中で state() を読み、無ければ ensure() で読み始める使い方。
  * 読めなかったものは、次に必要になったとき（ensure）もう一度読む。
  */
 export class DirIndex<E extends { name: string } = { name: string }> {
@@ -37,12 +33,11 @@ export class DirIndex<E extends { name: string } = { name: string }> {
 
   constructor(private readonly options: DirIndexOptions<E>) {}
 
-  /** フォルダの一覧の今の状態（なければ undefined。描画の中で読むと、捨てられたときに見ている側が気付く） */
+  /** 描画の中で読むと、捨てられたときに見ている側が気付く */
   state(dir: string): DirState<E> | undefined {
     return this.dirs.get(dir);
   }
 
-  /** フォルダの一覧が手元になければ読む（読み込み中は何もしない） */
   ensure(dir: string): void {
     const st = this.dirs.get(dir);
     // 読めなかったものは RETRY_MS のあと読み直す（一時的な失敗が、再読み込みまで続かないように）
@@ -75,7 +70,7 @@ export class DirIndex<E extends { name: string } = { name: string }> {
     );
   }
 
-  /** 一覧を読み終えたとき（継いだ側が、読めた中身を使う） */
+  /** 一覧を読み終えたときの、サブクラス向けのフック */
   protected loaded(_dir: string, _entries: Map<string, E>): void {}
 
   /** 手元のキャッシュをすべて捨てる（接続先が変わったとき）。読んでいる途中の結果も、世代を進めて捨てる */
@@ -92,7 +87,7 @@ export class DirIndex<E extends { name: string } = { name: string }> {
     }
   }
 
-  /** 全部を読み直す（再接続のあと。読めていた中身は読み終わるまで見せたままにする） */
+  /** 読めていた中身は読み終わるまで見せたままにする */
   refresh(): void {
     for (const dir of [...this.dirs.keys()]) this.reread(dir);
   }

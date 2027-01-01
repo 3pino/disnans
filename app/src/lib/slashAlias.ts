@@ -6,7 +6,7 @@ import { SLASH_NAME_RE } from './slashCommands.svelte';
 
 export type SlashAliases = Record<string, string>;
 
-/** 別名を付ける（null で消す）。他のコマンドの別名は変えない */
+/** null で消す */
 export function setSlashAlias(aliases: SlashAliases, commandId: string, alias: string | null): SlashAliases {
   const next = { ...aliases };
   if (alias === null) delete next[commandId];

@@ -18,7 +18,6 @@ function isPending(ctx: MessageActionContext): boolean {
   return 'client_id' in ctx.message;
 }
 
-/** 自分の発言でカードでもボットでもない（本文を編集できる） */
 function canEdit({ message }: MessageActionContext): boolean {
   return isOwnMessage(message, client.me?.id) && !message.card && !authorOf(message, client.users).isBot;
 }
@@ -37,7 +36,7 @@ export async function removeMessage(message: MessageActionContext['message']): P
 
 let done = false;
 
-/** 本体の項目を登録する（何度呼んでもよい） */
+/** 何度呼んでもよい */
 export function registerCoreMessageActions(): void {
   if (done) return;
   done = true;

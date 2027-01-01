@@ -8,19 +8,13 @@ import { viewTexts } from './viewTexts';
 
 export type AuthorView = {
   name: string;
-  /** アイコンの URL。なければ（呼び出し側がイニシャルなどで描く）null */
   avatarUrl: string | null;
   isBot: boolean;
-  /** ボットなら、投稿したプラグインの ID */
   botPlugin?: string;
 };
 
 type MessageLike = Pick<Message, 'author_id' | 'bot'>;
 
-/**
- * 投稿者の表示用の情報。ボットなら名前はボットの名前、アイコンは `pluginIconUrl(プラグイン ID)`
- * （渡さない・null を返すなら null）。人なら表示名とアバター。
- */
 export function authorOf(
   message: MessageLike,
   usersById: ReadonlyMap<string, User> | Record<string, User | undefined>,

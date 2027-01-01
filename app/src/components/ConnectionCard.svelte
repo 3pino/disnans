@@ -3,7 +3,6 @@
   import ConnectionState from '@3pino/app-kit-web/pinohub/ConnectionState.svelte';
   import { outage } from '../lib/stores/outage.svelte';
 
-  // 設定の「接続」: 切れている間の原因・経路と、利用者ができる操作か管理者への問い合わせ
 </script>
 
 {#if outage.stage === 'short' || outage.stage === 'long'}

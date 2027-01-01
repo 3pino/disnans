@@ -1,10 +1,10 @@
 // 画面の構造（GUI と TUI の共通の木）の型と、GUI での出し分け。
 // 木の正は crates/client-core/src/view/ui.rs で、ここへは uiTree.generated.ts として届く（説明は development/design/ui-tree.md）。
-// 値は木に入っていない。設定の値の読み書きは lib/settingsBindings.svelte.ts、描画は components/SettingsTree.svelte
+// 値は木に入っていない（読み書きは lib/settingsBindings.svelte.ts）。
 
 import { SETTINGS_PAGES } from './uiTree.generated';
 
-/** GUI で出す条件（view::ui::Gui） */
+/** view::ui::Gui */
 export type UiGui = 'always' | 'never' | 'android' | 'notAndroid' | 'tauri';
 export type UiShow = { gui: UiGui; tui: boolean };
 
@@ -27,13 +27,11 @@ export type UiPage = { id: string; title: string; sections: UiSection[]; show: U
 
 export type UiNavItem = { id: string; label: string | null; name: string; tui: boolean };
 
-/** 設定のトップのページ（view::ui::SETTINGS_TOP） */
+/** view::ui::SETTINGS_TOP */
 export const SETTINGS_TOP = 'top';
 
-/** GUI の環境（Tauri か・Android の Tauri か） */
 export type GuiEnv = { tauri: boolean; android: boolean };
 
-/** この環境の GUI に出すか */
 export function shownOnGui(show: UiShow, env: GuiEnv): boolean {
   switch (show.gui) {
     case 'always':
@@ -49,12 +47,11 @@ export function shownOnGui(show: UiShow, env: GuiEnv): boolean {
   }
 }
 
-/** ページを ID で探す */
 export function settingsPage(id: string): UiPage | undefined {
   return SETTINGS_PAGES.find((p) => p.id === id);
 }
 
-/** GUI に出す節と項目だけにしたページ（項目が 1 つも残らない節は出さない） */
+/** 項目が 1 つも残らない節は出さない */
 export function guiSections(page: UiPage, env: GuiEnv): UiSection[] {
   return page.sections
     .filter((s) => shownOnGui(s.show, env))

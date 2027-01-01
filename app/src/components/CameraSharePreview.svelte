@@ -10,8 +10,7 @@
   import type { ScreenShareView } from '../lib/call/screen/view';
   import { errorForLog } from '../lib/logSafe';
 
-  // カメラの共有を始める前のプレビュー。映像を見て、向きを選んでから「共有を開始」で始める（開いた映像をそのまま共有に渡す）。
-  // 向きは前回の向き（無ければ外カメラ）。切り替えは、カメラが 2 つ以上あるときだけ出す。閉じたら、渡していない映像は止める
+  // 開いた映像はそのまま共有に渡す。渡していない映像は、閉じるときに止める
   let { screen, onclose }: { screen: ScreenShareView; onclose: () => void } = $props();
 
   let video: HTMLVideoElement | undefined = $state();

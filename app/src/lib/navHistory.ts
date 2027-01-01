@@ -13,15 +13,13 @@ export type Panel =
   | { kind: 'plugin'; plugin: string; view: string; sessionId: string | null; full?: boolean }
   | null;
 
-/** 主の場所をぜんぶ使うパネルか（全画面の plugin view）。チャット・設定・通話は隠れ、ナビバーは出し続ける */
 export function isFullPanel(p: Panel): boolean {
   return p?.kind === 'plugin' && p.full === true;
 }
 
-/** 設定の中のサブページ（一覧の代わりに出す）。入力欄のキー・ホットキー・ナビゲーションバー・＋メニュー・通話・テーマ */
+/** 設定の一覧の代わりに出す */
 export type SettingsSubpage = 'enterKeys' | 'hotkeys' | 'navBar' | 'composerMenu' | 'call' | 'devices' | 'diag' | 'theme';
 
-/** ナビゲーションバーのタブ（チャット・設定・通話） */
 export type NavTab = 'chat' | 'settings' | 'call';
 
 /** 履歴に積む画面の状態。画像の全画面とプラグインの層（ui.onBack）は、履歴とは別に一番上で扱う */
@@ -45,7 +43,7 @@ export type NavMode = 'push' | 'replace' | 'reset';
 /** チャットのトップ（何も開いていない） */
 export const HOME: NavState = { tab: 'chat', settingsSub: null, pluginSettings: null, panel: null, searchOpen: false };
 
-/** 履歴の上限（古いものから捨てる） */
+/** 古いものから捨てる */
 export const NAV_LIMIT = 50;
 
 /** 設定のタブの外では、設定のサブページとプラグインの設定画面は持たない。プラグインの設定画面とサブページは同時に開かない */
@@ -80,7 +78,6 @@ export function sameNav(a: NavState, b: NavState): boolean {
 export function navigate(stack: readonly NavState[], from: NavState, to: NavState, mode: NavMode = 'push'): NavState[] {
   if (mode === 'reset') return normalizeNav(to).tab === 'chat' ? [] : [HOME];
   if (sameNav(from, to)) return [...stack];
-  // 行き先がすでに履歴にあれば、そこまで戻ったことにする
   for (let i = stack.length - 1; i >= 0; i--) if (sameNav(stack[i], to)) return stack.slice(0, i);
   if (mode === 'replace') return [...stack];
   return [...stack, normalizeNav(from)].slice(-NAV_LIMIT);
@@ -123,7 +120,7 @@ export function navBackDepth(stack: readonly NavState[], cur: NavState): number 
   return n;
 }
 
-/** 消えたパネル（削除されたスレッド・閉じたタイムラインなど）を履歴から外す。外したあとに続けて同じになった状態は1つにまとめる */
+/** 消えたパネル（閉じたタイムラインなど）を履歴から外す。外したあとに続けて同じになった状態は1つにまとめる */
 export function forgetPanelIn(stack: readonly NavState[], match: (p: NonNullable<Panel>) => boolean): NavState[] {
   const out: NavState[] = [];
   for (const e of stack) {

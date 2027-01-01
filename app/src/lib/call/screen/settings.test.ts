@@ -48,8 +48,6 @@ describe('ScreenShareSettings（変更）', () => {
   });
 });
 
-// ---- デバイスの設定（DeviceSettings）と一緒に動く ----
-
 function memory(init: Record<string, string> = {}) {
   const m = new Map(Object.entries(init));
   return {

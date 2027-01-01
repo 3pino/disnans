@@ -68,12 +68,10 @@ export function toPluginError(e: unknown, fallback: LocalErrorCode = 'failed'): 
     if (e.code === VERSION_CONFLICT) return new VersionConflictError(e.message);
     return new PluginError(e.code, e.message);
   }
-  // 届かなかった通信（応答がない・fetch の失敗）は disconnected
   if (e instanceof ConnectionError || e instanceof TypeError) return new PluginError('disconnected', errorMessage(e));
   return new PluginError(fallback, errorMessage(e));
 }
 
-/** 関数の失敗を PluginError にそろえる（サーバーを呼ぶ本体の API に使う） */
 export function plainPluginErrors<A extends unknown[], R>(fn: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
   return (...args: A) => fn(...args).catch((e: unknown) => {
     throw toPluginError(e);

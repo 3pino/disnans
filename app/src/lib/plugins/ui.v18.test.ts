@@ -349,7 +349,7 @@ describe('プラグインを外すとき', () => {
   });
 
   it('PluginHost が外す（unload）と、開いたままのものが閉じる', async () => {
-    // ホストの実物の ui（lib/plugins/ui.ts の createUi）ではなく、同じモジュールの closePluginOverlays を、unload が呼ぶことを見る
+    // 開いているものは ui のモジュールが覚えるので、resetModules のあとの同じモジュールから PluginHost と createUi を取る
     vi.resetModules();
     vi.doMock('../call/instance.svelte', () => ({ callApi: {} }));
     const { PluginHost } = await import('./host.svelte');

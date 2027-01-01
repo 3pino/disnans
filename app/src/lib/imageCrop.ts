@@ -1,15 +1,14 @@
 /**
  * 送る前の画像の切り抜き（トリミング）。
  *
- * 切り抜く範囲（CropRect）は元の画像の画素で持つ。ダイアログの表示との変換・範囲の計算は純粋関数
- * （imageCrop.test.ts で試す）。canvas を使うのは readImageInfo と prepareUpload だけ。切り抜きは送信するときに行う。
+ * 切り抜く範囲（CropRect）は元の画像の画素で持つ。切り抜きは送信するときに行う。
  * 切り抜いたものは WebP にする（送る画像の標準。WebView が WebP を作れなければ PNG か JPEG に戻る）。
  * 向きは createImageBitmap の imageOrientation: 'from-image' で直してから描く（EXIF の回転を反映する）。
  */
 
 import { AppError } from './errors';
 
-/** 切り抜く範囲（元の画像の画素。整数） */
+/** 元の画像の画素。整数 */
 export type CropRect = { x: number; y: number; w: number; h: number };
 
 export type ImageSize = { width: number; height: number };
@@ -17,17 +16,14 @@ export type ImageSize = { width: number; height: number };
 /** 切り抜きの一番小さい辺（元の画像の画素）。画像がこれより小さいときは画像の辺まで */
 export const MIN_CROP = 32;
 
-/** 画像全体の範囲 */
 export function fullRect(img: ImageSize): CropRect {
   return { x: 0, y: 0, w: img.width, h: img.height };
 }
 
-/** 切り抜きの最小の幅と高さ */
 export function minSize(img: ImageSize): { w: number; h: number } {
   return { w: Math.min(MIN_CROP, img.width), h: Math.min(MIN_CROP, img.height) };
 }
 
-/** 範囲が画像全体と同じか */
 export function isFullRect(r: CropRect, img: ImageSize): boolean {
   return r.x === 0 && r.y === 0 && r.w === img.width && r.h === img.height;
 }
@@ -49,7 +45,7 @@ export function clampRect(r: CropRect, img: ImageSize): CropRect {
   };
 }
 
-/** 範囲を、ドラッグの分だけ動かす（画像の外へは出さない）。start は動かし始めた範囲 */
+/** 画像の外へは出さない。start は動かし始めた範囲 */
 export function moveRect(start: CropRect, dx: number, dy: number, img: ImageSize): CropRect {
   return {
     x: clamp(Math.round(start.x + dx), 0, img.width - start.w),
@@ -59,7 +55,6 @@ export function moveRect(start: CropRect, dx: number, dy: number, img: ImageSize
   };
 }
 
-/** 四隅のハンドル。nw は左上、se は右下 */
 export type Corner = 'nw' | 'ne' | 'sw' | 'se';
 
 /**
@@ -74,7 +69,6 @@ export function resizeRect(start: CropRect, corner: Corner, dx: number, dy: numb
   const ay = south ? start.y : start.y + start.h;
   const px = clamp((east ? start.x + start.w : start.x) + dx, 0, img.width);
   const py = clamp((south ? start.y + start.h : start.y) + dy, 0, img.height);
-  // 固定の辺から画像の端までの、伸ばせる最大
   const maxW = east ? img.width - ax : ax;
   const maxH = south ? img.height - ay : ay;
   const m = minSize(img);
@@ -95,26 +89,21 @@ export function fitDisplay(img: ImageSize, box: ImageSize): { width: number; hei
   return { width: img.width * scale, height: img.height * scale, scale };
 }
 
-/** 表示の長さを、元の画像の画素の長さにする */
 export function displayToSource(v: number, scale: number): number {
   return v / scale;
 }
 
-/** 元の画像の画素の長さを、表示の長さにする */
 export function sourceToDisplay(v: number, scale: number): number {
   return v * scale;
 }
 
-/** 範囲を表示の座標（倍率をかけたもの）にする */
 export function rectToDisplay(r: CropRect, scale: number): CropRect {
   return { x: r.x * scale, y: r.y * scale, w: r.w * scale, h: r.h * scale };
 }
 
-// ---- 画像の情報（寸法・透過・アニメーション） ----
-
 /** 切り抜きの前に読んでおく画像の情報 */
 export type ImageInfo = ImageSize & {
-  /** 透過がある（切り抜いたあとを PNG にする） */
+  /** 透過がある（WebP が作れないとき、JPEG でなく PNG にする） */
   alpha: boolean;
   /** アニメーション（APNG / アニメーション WebP）。切り抜かない */
   animated: boolean;
@@ -125,7 +114,6 @@ export function canCropImage(info: ImageInfo | null | undefined): info is ImageI
   return !!info && !info.animated;
 }
 
-/** RGBA の並びに透過（α < 255）があるか */
 export function anyTransparent(rgba: ArrayLike<number>): boolean {
   for (let i = 3; i < rgba.length; i += 4) if (rgba[i] < 255) return true;
   return false;
@@ -186,14 +174,11 @@ export function outputMime(webp: boolean, alpha: boolean): 'image/webp' | 'image
   return alpha ? 'image/png' : 'image/jpeg';
 }
 
-/** 切り抜いたあとのファイル名（拡張子を形式に合わせる。名前の元の部分は残す） */
 export function outputName(name: string, mime: string): string {
   const stem = name.replace(/\.[^.]*$/, '') || 'image';
   const ext = mime === 'image/webp' ? '.webp' : mime === 'image/png' ? '.png' : '.jpg';
   return stem + ext;
 }
-
-// ---- ここから canvas を使う部分 ----
 
 /** 透過の判定に使う、縮小した見本の長辺 */
 const SAMPLE_EDGE = 256;
@@ -205,7 +190,6 @@ type Surface = {
   encode: (mime: string, quality: number) => Promise<Blob | null>;
 };
 
-/** OffscreenCanvas があればそれ、なければ canvas 要素 */
 function makeSurface(width: number, height: number): Surface {
   if (typeof OffscreenCanvas !== 'undefined') {
     const c = new OffscreenCanvas(width, height);
@@ -268,8 +252,7 @@ export async function readImageInfo(file: File): Promise<ImageInfo | null> {
 }
 
 /**
- * 送信のときに、添付するファイルを用意する。crop が null（全体）や、切り抜く必要がなければ元のファイルを返す。
- * 切り抜くときは WebP にする（WebP を作れない WebView では PNG か JPEG）。
+ * crop が null（全体）や、切り抜く必要がなければ元のファイルを返す。
  */
 export async function prepareUpload(file: File, crop: CropRect | null): Promise<File> {
   if (!crop) return file;
@@ -284,7 +267,6 @@ export async function prepareUpload(file: File, crop: CropRect | null): Promise<
     const alpha =
       (file.type === 'image/png' || file.type === 'image/webp') &&
       anyTransparent(s.ctx.getImageData(0, 0, r.w, r.h).data);
-    // WebP を作れなければ（blob の形式が違えば）、PNG か JPEG にする
     const webp = await encodeAs(s, 'image/webp');
     const blob = webp ?? (await s.encode(outputMime(false, alpha), QUALITY));
     if (!blob) throw new AppError('画像を切り抜きできませんでした');

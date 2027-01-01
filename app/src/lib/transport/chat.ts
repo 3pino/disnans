@@ -3,10 +3,7 @@ import type { Message } from '../protocol/Message';
 import type { ServerEvent } from '../protocol/ServerEvent';
 import type { User } from '../protocol/User';
 
-/**
- * チャット WS の Rust 経路（ステップ4 段4）。契約は .pi/step4-ipc-contract.md §8。
- * 実装は Tauri（tauriChat.ts）だけ。HTTP/JS 経路は従来の Socket のまま。
- */
+/** チャット WS の Rust 経路。実装は tauriChat.ts */
 
 /** Rust のチャット接続が JS へ流す項目（Tauri Channel。順序は保証される） */
 export type ChatItem =
@@ -42,9 +39,9 @@ export type MessageDraft = {
 };
 
 /**
- * Rust の chat_emit で送る書込（契約 §8.6）。サーバーは ack を返さない。
+ * Rust の chat_emit で送る書込。サーバーは ack を返さない。
  * 通話（参加・退出・状態・キック・音声）も含む: 通話の参加者はサーバーが「送った接続」で覚えるので、
- * 通話の送信はすべて同じ Rust 接続から出す（デスクトップでは JS Socket を作らない）。
+ * 通話の送信はすべて同じ Rust 接続から出す。
  */
 export type ChatEmitEvent = Extract<
   ClientEvent,
@@ -82,18 +79,17 @@ const CHAT_EMIT_TYPES: ReadonlySet<string> = new Set([
   'call.emit',
 ]);
 
-/** この書込がチャット（Rust）経路で送るものか */
 export function isChatEmit(ev: ClientEvent): ev is ChatEmitEvent {
   return CHAT_EMIT_TYPES.has(ev.type);
 }
 
-/** chat_emit の reject（契約 §8.6。ApiBridgeError と違い status は無い） */
+/** chat_emit の reject。ApiBridgeError と違い status は無い */
 export type ChatCommandError = {
   code: 'not_connected' | 'write_failed' | 'send_not_allowed' | 'invalid_request' | 'busy';
   message: string;
 };
 
-/** 通話の制御（join / leave / update / kick）。並行に投げると順序が保証されないので、直列にする（契約 §8.6） */
+/** 通話の制御（join / leave / update / kick）。並行に投げると順序が保証されないので、直列にする */
 export const CALL_CONTROL_TYPES: ReadonlySet<string> = new Set(['call.join', 'call.leave', 'call.update', 'call.kick']);
 
 export interface ChatTransport {
@@ -108,7 +104,7 @@ export interface ChatTransport {
   stop(): Promise<void>;
 }
 
-/** チャットのサーバーイベント（Rust のストリームが正。JS 接続からは捨てる。hello は別扱い） */
+/** Rust のストリームから受け取るイベント（error 以外で、ここにないものは捨てる。hello は別扱い） */
 export const CHAT_EVENT_TYPES: ReadonlySet<string> = new Set([
   'message.created',
   'message.updated',
@@ -117,7 +113,6 @@ export const CHAT_EVENT_TYPES: ReadonlySet<string> = new Set([
   'user.updated',
   'notify',
   'read.updated',
-  // セッション・プラグイン・設定（送信は chat_emit。受信は Rust の stream が正）
   'session.updated',
   'session.event',
   'plugin.updated',
@@ -130,5 +125,4 @@ export const CHAT_EVENT_TYPES: ReadonlySet<string> = new Set([
   'call.kicked',
 ]);
 
-/** plugin 送信 / 通話などの生の ClientEvent から、チャット系の送信だけを取り出す */
 export type ChatSendEvent = Extract<ClientEvent, { type: 'message.send' }>;

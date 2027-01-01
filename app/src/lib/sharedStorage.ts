@@ -27,7 +27,7 @@ export interface LegacyStoragePort {
 }
 
 export type SharedStorageOptions = {
-  /** false for browser development: use the existing localStorage only */
+  /** false: use the existing localStorage only */
   enabled: boolean;
   files: SharedFilePort;
   legacy?: LegacyStoragePort;
@@ -46,7 +46,7 @@ export type SharedReadResult = { value: string | null; status: 'shared' | 'legac
 export type SharedStorage = {
   /** Read/save one draft. place is `main`. */
   getDraft(serverUrl: string, userId: string, place: string): Promise<string | null>;
-  /** Optional for older injected ports; desktop adapters expose read failures separately from an empty draft. */
+  /** Tells a read failure apart from an empty draft. */
   getDraftWithStatus?(serverUrl: string, userId: string, place: string): Promise<SharedReadResult>;
   /** Whitespace-only bodies are saved as an explicit clear. */
   setDraft(serverUrl: string, userId: string, place: string, value: string | null): Promise<SaveResult>;

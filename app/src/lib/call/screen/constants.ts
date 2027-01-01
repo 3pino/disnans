@@ -1,4 +1,3 @@
-/** 本体の送信側・設定・プレビューで共有する、画像の選択肢。 */
 /** quality is of images (JPEG), bitrate (bits per second, the upper target) of video */
 /**
  * `bitrate` is for the encoder of the Linux capture (GStreamer). `webBitrate` is for WebCodecs (Windows, and the

@@ -6,8 +6,6 @@ import type { Mark, Node as PMNode } from 'prosemirror-model';
 import type { Block, Inline } from '../markdown';
 import { schema } from './schema';
 
-// ---- tree → document ----
-
 /** The document for a body's tree. nameOf gives a member's name for a mention */
 export function docFromTree(blocks: Block[], nameOf: (id: string) => string): PMNode {
   const content = blocksToNodes(blocks, nameOf);
@@ -109,9 +107,7 @@ function inlineToNodes(it: Inline, marks: readonly Mark[], nameOf: (id: string) 
   }
 }
 
-// ---- document → body ----
-
-/** The body to send for the document. Lines keep their spaces (the caller trims when it sends) */
+/** The body to send for the document. Lines keep their spaces (nothing is trimmed) */
 export function bodyFromDoc(doc: PMNode): string {
   return blockLines(doc).join('\n');
 }

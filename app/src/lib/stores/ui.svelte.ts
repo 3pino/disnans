@@ -30,16 +30,15 @@ const DARK_QUERY = '(prefers-color-scheme: dark)';
 const FORCE_MOBILE_KEY = 'disnans.forceMobile';
 
 /**
- * 本体の画面の状態。土台（トースト・確認・拡大表示・戻る操作の層）は `shell`（lib/shell/）が持ち、
+ * 本体の画面の状態。土台（トースト・確認・拡大表示・戻る操作の層）は `shell` が持ち、
  * ここには Disnans のこと（タブ・パネル・通話・設定・検索・遷移の履歴）だけを置く。
- * 土台のメンバーは、呼び出し側の書き方を変えないよう、下で `shell` に委ねる。
  */
 class Ui {
-  /** テーマ（ユーザーごと。prefs の値） */
+  /** ユーザーごと */
   get theme(): ThemePref {
     return prefs.theme;
   }
-  /** Android のナビゲーションバーを隠す（そのデバイスだけ。deviceSettings の値） */
+  /** Android のナビゲーションバーを隠す。そのデバイスだけの設定 */
   get hideNavigationBar(): boolean {
     return deviceSettings.hideNavigationBar;
   }
@@ -49,7 +48,6 @@ class Ui {
   mobileForced = false;
   /** 幅がモバイルか。幅の判定はここだけ */
   private narrow = false;
-  /** ナビゲーションバーのタブ（狭い画面では下、広い画面では左に出る） */
   tab = $state<NavTab>('chat');
   panel = $state<Panel>(null);
   /** 設定で開いているプラグインの設定画面（プラグインの ID）。設定のタブでだけ使う */
@@ -67,7 +65,6 @@ class Ui {
   /** 相対時刻の表示を更新するための現在時刻 */
   now = $state(Date.now());
 
-  /** 土台の状態（トースト・確認・拡大表示・戻る操作の層）。チャットのことは知らない */
   readonly shell = new Shell<ToastAvatar, LightboxItem>();
 
   get toasts(): Toast[] {
@@ -82,14 +79,14 @@ class Ui {
   set confirmReq(v: ConfirmRequest | null) {
     this.shell.confirmReq = v;
   }
-  /** 拡大表示の画像（いま見ている 1 枚）。開くのは openLightbox で */
+  /** いま見ている 1 枚。開くのは openLightbox で */
   get lightbox(): LightboxItem | null {
     return this.shell.lightbox;
   }
   set lightbox(v: LightboxItem | null) {
     this.shell.lightbox = v;
   }
-  /** 拡大表示の前後をたどる一覧。ないときは前後に移れない */
+  /** null のときは前後に移れない */
   get lightboxGallery(): (() => LightboxItem[]) | null {
     return this.shell.lightboxGallery;
   }
@@ -116,7 +113,7 @@ class Ui {
     setInterval(() => (this.now = Date.now()), 30_000);
     // 「自動」のときはシステムの切り替えにも追従する
     window.matchMedia(DARK_QUERY).addEventListener('change', () => this.applyTheme());
-    // 設定の失敗は、トーストで表示する（stores 側は UI に依存しない）
+    // 設定の失敗はトーストで表示する（設定の側は UI に依存しない）
     setSettingsErrorHandler((text) => this.toast(text, 'error'));
     // テーマ・ナビバーを隠す（起動時のキャッシュの値から始め、サーバーの値が届いたら追う）
     $effect.root(() => {
@@ -147,7 +144,6 @@ class Ui {
     else delete el.dataset.devMobile;
   }
 
-  /** ナビゲーションバーを隠すかを、このデバイスに保存する（テーマは prefs.setTheme） */
   setHideNavigationBar(hidden: boolean): void {
     deviceSettings.set('hideNavigationBar', hidden);
   }
@@ -160,12 +156,9 @@ class Ui {
     syncSystemBars(dark);
   }
 
-  // ---- 画面の遷移（履歴は lib/navHistory.ts） ----
-
   /** 遷移の履歴（古い順）。開く操作で「開く前の状態」を積み、戻る操作（back）で取り出す */
   navStack = $state.raw<NavState[]>([]);
 
-  /** いまの画面の状態 */
   navState(): NavState {
     return normalizeNav({ tab: this.tab, settingsSub: this.settingsSub, pluginSettings: this.pluginSettings, panel: this.panel, searchOpen: this.searchOpen });
   }
@@ -197,12 +190,11 @@ class Ui {
     this.navigate({ panel, ...(!this.isMobile && this.tab === 'settings' ? { tab: 'chat' as const } : {}) });
   }
 
-  /** メッセージを起点にした返信のツリーを開く */
   openReplyTree(messageId: string): void {
     this.openPanel({ kind: 'replyTree', messageId });
   }
 
-  /** メッセージの集合のパネルを開く（中身は timelinePanels の id で引く） */
+  /** id は timelinePanels のもの */
   openTimeline(id: number): void {
     this.openPanel({ kind: 'timeline', id });
   }
@@ -212,13 +204,11 @@ class Ui {
     this.openPanel({ kind: 'plugin', plugin, view, sessionId, ...(full ? { full: true } : {}) });
   }
 
-  /** メッセージ検索を始める（メインチャットを見せる。モバイルでパネルが開いていれば閉じる） */
   openSearch(): void {
     this.navigate({ tab: 'chat', searchOpen: true, ...(this.isMobile ? { panel: null } : {}) });
     this.searchFocusTick++;
   }
 
-  /** 検索を終えて通常の入力欄・タイムラインに戻る */
   closeSearch(): void {
     this.navigate({ searchOpen: false }, 'replace');
   }
@@ -231,26 +221,26 @@ class Ui {
     this.navigate({ tab, settingsSub: null, pluginSettings: null, ...(closePanel ? { panel: null } : {}) }, 'reset');
   }
 
-  /** メインチャットを見せる（メッセージへの移動・共有の受け取りなど）。closePanel: パネルを閉じるか（mobile はモバイルのときだけ） */
+  /** closePanel の 'mobile' は、モバイルのときだけパネルを閉じる */
   showMain(closePanel: 'mobile' | 'always' | 'never' = 'mobile'): void {
     const close = closePanel === 'always' || (closePanel === 'mobile' && this.isMobile);
     this.navigate({ tab: 'chat', ...(close ? { panel: null } : {}) });
   }
 
-  /** 設定を開く（タブの切り替えと同じく履歴を捨てる）。設定を開いているときにもう一度押したら、サブページから一覧に戻る */
+  /** タブの切り替えと同じく履歴を捨てる。設定を開いているときにもう一度呼ぶと、サブページから一覧に戻る */
   openSettings(): void {
     this.navigate({ tab: 'settings', pluginSettings: null, settingsSub: null, ...(this.closesPanelOnTab() ? { panel: null } : {}) }, 'reset');
   }
 
   /**
-   * 通話の画面が、いま見えているか（通話のタブで、エクスプローラーに覆われていない）。
-   * タブが通話のままでも、エクスプローラーを開いていれば通話の画面は隠れる（Shell の shell-away）
+   * 通話の画面が、いま見えているか（通話のタブで、全画面の view に覆われていない）。
+   * タブが通話のままでも、全画面の view を開いていれば通話の画面は隠れる
    */
   get callScreenShown(): boolean {
     return this.tab === 'call' && !isFullPanel(this.panel);
   }
 
-  /** タブを開くとき、いまのパネルを閉じるか。広い画面の他のパネルは残す。エクスプローラーは通話・設定と場所を取り合うので閉じる */
+  /** タブを開くとき、いまのパネルを閉じるか。広い画面の他のパネルは残す。全画面の view は通話・設定と場所を取り合うので閉じる */
   private closesPanelOnTab(): boolean {
     return !this.isMobile || isFullPanel(this.panel);
   }
@@ -263,7 +253,6 @@ class Ui {
     this.navigate({ tab: 'call', ...(this.isMobile || isFullPanel(this.panel) ? { panel: null } : {}) }, mode);
   }
 
-  /** 設定の中で、プラグインの設定画面を開く */
   openPluginSettings(id: string): void {
     this.navigate({ tab: 'settings', settingsSub: null, pluginSettings: id });
   }
@@ -272,7 +261,7 @@ class Ui {
     this.navigate({ pluginSettings: null }, 'replace');
   }
 
-  /** 設定の中で、「操作」のサブページ（入力欄のキーなど）を開く。戻ると開いた元の画面（通話の画面など）へ */
+  /** 戻ると、開いた元の画面（通話の画面など）へ */
   openSettingsSub(page: SettingsSubpage): void {
     this.navigate({ tab: 'settings', pluginSettings: null, settingsSub: page });
   }
@@ -291,7 +280,7 @@ class Ui {
     this.navStack = forgetPanelIn(this.navStack, match);
   }
 
-  /** 拡大表示を開く。gallery を渡すと、前後の画像に移れる（一覧は移るたびに取り直す）。渡さなければ 1 枚だけ */
+  /** gallery を渡すと、前後の画像に移れる（一覧は移るたびに取り直す）。渡さなければ 1 枚だけ */
   openLightbox(item: LightboxItem, gallery: (() => LightboxItem[]) | null = null): void {
     this.shell.openLightbox(item, gallery);
   }
@@ -329,7 +318,7 @@ class Ui {
     });
   }
 
-  /** 通知を出して、その id を返す。ms が null なら自分では消えない（dismiss するまで。進行中の通知など） */
+  /** ms が null なら自分では消えない（dismiss するまで。進行中の通知など） */
   toast(text: string, kind: Toast['kind'] = 'info', action?: Toast['action'], ms: number | null = 5000, avatar?: ToastAvatar): number {
     return this.shell.toast(text, kind, action, ms, avatar);
   }

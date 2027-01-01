@@ -2,15 +2,12 @@ import { SvelteMap } from 'svelte/reactivity';
 import { client } from './client.svelte';
 import { uniqueViewers } from '../presence';
 
-/**
- * セッションを開いている人（session.presence）の一覧。カードに、開いている人のアイコンを出すのに使う。
- * 本体の表示用。プラグインには、同じ情報を session.viewers として渡す（lib/plugins）。
- */
+/** セッションを開いている人（session.presence）の一覧 */
 class Presence {
   private byId = new SvelteMap<string, string[]>();
   private started = false;
 
-  /** そのセッションを開いている人（自分を含む）。いなければ空 */
+  /** 自分を含む */
   viewers(sessionId: string): string[] {
     return this.byId.get(sessionId) ?? [];
   }
@@ -21,7 +18,6 @@ class Presence {
     else this.byId.set(sessionId, ids);
   }
 
-  /** 接続のイベントを受け始める（1回だけ） */
   start(): void {
     if (this.started) return;
     this.started = true;

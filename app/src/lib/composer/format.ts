@@ -1,9 +1,8 @@
-// What a press of a format button (components/FormatBar.svelte, on Android) does to the text being written.
+// What a press of a format button does to the text being written.
 // A press on a selection puts the format on it, or takes it off. A press at the cursor puts a pair of symbols
 // there to type between, and the next press leaves it. The symbols are the ones lib/composer/live.ts draws and
 // Rust's parser reads; where one of them would not be read, another way of writing the format is taken.
 // Superscript and subscript have no symbols: they are tags, and marks in the rich composer (lib/composer/schema.ts).
-// The rich composer uses applyFormat (a ProseMirror command), the plain one formatText.
 import type { MarkType, Node as PMNode, NodeType, ResolvedPos } from 'prosemirror-model';
 import { liftListItem, wrapInList } from 'prosemirror-schema-list';
 import { TextSelection, type Command, type EditorState, type Transaction } from 'prosemirror-state';
@@ -23,8 +22,6 @@ const isScript = (f: string): f is ScriptFormat => f === 'sup' || f === 'sub';
 const isInline = (f: ComposerFormat): f is InlineFormat =>
   f === 'bold' || f === 'italic' || f === 'strike' || f === 'highlight' || f === 'code' || isScript(f);
 const otherScript = (f: ScriptFormat): ScriptFormat => (f === 'sup' ? 'sub' : 'sup');
-
-// ---- inline formats in one line ----
 
 /** One replacement in a line or a text: [from, to) becomes insert */
 export type Change = { from: number; to: number; insert: string };
@@ -148,7 +145,6 @@ function textRange(line: string, spans: Span[], from: number, to: number): [numb
   return a === b ? [start, start] : [a, b];
 }
 
-/** Whether the selection of a line has the format already */
 export function isFormatted(line: string, from: number, to: number, format: InlineFormat): boolean {
   const spans = spansOf(line);
   const [a, b] = textRange(line, spans, from, to);
@@ -188,7 +184,6 @@ function swapScript(line: string, other: Span, a: number, b: number, format: Scr
   return { ...d.done(a, b), from: a, to: b };
 }
 
-/** The symbols (or tags) of a format taken off */
 function remove(line: string, spans: Span[], own: Pick<Span, 'open' | 'close'>, a: number, b: number): LineEdit {
   const d = draft(line);
   d.drop(own.open);
@@ -397,8 +392,6 @@ function atCursor(line: string, spans: Span[], at: number, format: InlineFormat)
   return d.done(at, at);
 }
 
-// ---- the plain input: the body as one text ----
-
 /** One replacement of a text, and the selection after it */
 export type TextEdit = Change & { selectionStart: number; selectionEnd: number };
 
@@ -542,9 +535,6 @@ function codeText(text: string, lines: string[], starts: number[], first: number
   return { from, to, insert, selectionStart: start + 4, selectionEnd: Math.min(end, to) + 4 };
 }
 
-// ---- the rich input: ProseMirror commands ----
-
-/** One press of a format button */
 export function applyFormat(format: ComposerFormat): Command {
   if (isScript(format)) return script(format);
   if (isInline(format)) return inline(format);
@@ -589,7 +579,7 @@ function inline(format: InlineFormat): Command {
   };
 }
 
-/** Superscript or subscript where the cursor or the whole selection is (what the next letters get), for the button to show */
+/** Superscript or subscript where the cursor or the whole selection is (what the next letters get) */
 export function scriptAt(state: EditorState): ScriptFormat | null {
   const { from, to, empty, $from } = state.selection;
   const names: ScriptFormat[] = ['sup', 'sub'];

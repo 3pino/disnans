@@ -40,7 +40,7 @@ export function rankByName<T>(list: T[], names: (it: T) => string[], query: stri
     .map((x) => x.it);
 }
 
-/** 最初に合った出どころの候補を返す。候補が無ければ null */
+/** 候補が 1 つ以上ある最初の出どころを使う */
 export function findSuggestion(providers: SuggestProvider[], text: string, caret: number): Suggestion | null {
   for (const p of providers) {
     const range = p.match(text, caret);
@@ -51,7 +51,6 @@ export function findSuggestion(providers: SuggestProvider[], text: string, caret
   return null;
 }
 
-/** 候補を選んだあとの文字列とキャレットの位置 */
 export function applySuggestion(text: string, range: { start: number; end: number }, insert: string): { text: string; caret: number } {
   return {
     text: text.slice(0, range.start) + insert + text.slice(range.end),

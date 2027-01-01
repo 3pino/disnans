@@ -11,8 +11,6 @@
   import { messageSearch as search } from '../lib/stores/search.svelte';
   import { ui } from '../lib/stores/ui.svelte';
 
-  // 検索中のメインのタイムライン。当たったメッセージだけを、チャットと同じ並び（古いものが上、下端から積み上がる）で出す。
-  // 上へスクロールするとさらに古い結果を読み込む。押すと検索を抜けて、そのメッセージへ移る
   const HIGHLIGHT = 'search-hit';
 
   let scroller: HTMLDivElement | undefined = $state();
@@ -84,7 +82,7 @@
     return () => ro.disconnect();
   });
 
-  // ---- ヒット箇所の強調（CSS Custom Highlight API。本文の描画には手を入れず、描画後の文字に重ねる） ----
+  // ヒット箇所は CSS Custom Highlight API で強調する（本文の描画には手を入れず、描画後の文字に重ねる）
 
   function paint() {
     if (!content || typeof CSS === 'undefined' || !CSS.highlights) return;
@@ -121,13 +119,10 @@
     };
   });
 
-  // 検索モードを抜けるとき（×・Esc・戻る・結果を選んだとき）に後片付けする
   onMount(() => () => {
     if (typeof CSS !== 'undefined' && CSS.highlights) CSS.highlights.delete(HIGHLIGHT);
     search.reset();
   });
-
-  // ---- 移動 ----
 
   /** 表示の切り替えのあと、要素やデータが出そろうまで少し待つ（3秒まで） */
   async function until<T>(get: () => T | null | undefined): Promise<T | null> {
@@ -140,7 +135,6 @@
     }
   }
 
-  /** 選んだメッセージへ移動する */
   async function pick(hit: Message): Promise<void> {
     ui.closeSearch();
     ui.showMain();
@@ -200,7 +194,6 @@
         </div>
       {/each}
 
-      <!-- 状態の表示は一番下（入力欄のすぐ上）に出す -->
       {#if !search.active}
         <!-- 入力が空のときは何も出さない -->
       {:else if search.hits.length === 0 && !search.error}

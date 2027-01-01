@@ -7,7 +7,7 @@ import { errorForLog } from './logSafe';
 /** Rust（window_shown.rs の EVENT）と同じ名前 */
 export const WINDOW_SHOWN_EVENT = 'disnans:window-shown';
 
-/** いまの値と、変わるたびに run を呼ぶ。戻り値の関数で外す。Android と Web では呼ばない */
+/** いまの値でも run を呼ぶ。Android と Web では呼ばない */
 export function onWindowShown(run: (shown: boolean) => void): () => void {
   if (!isTauri() || isAndroid()) return () => {};
   let off: (() => void) | undefined;

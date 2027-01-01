@@ -5,10 +5,7 @@ import type { Session } from '../protocol/Session';
 import type { User } from '../protocol/User';
 import type { PrefsResult } from '../settingsModel';
 
-/**
- * 読取 REST の経路（ステップ4 段1）。`api` の読取メソッドと同じ引数・戻り値。
- * 実装は HTTP（従来の fetch）と Tauri（Rust 経由）の2つ。どちらを使うかは起動時に1回だけ決める。
- */
+/** 読取 REST の経路。`api` の読取メソッドと同じ引数・戻り値 */
 export interface ReadApi {
   me(): Promise<User>;
   users(): Promise<User[]>;
@@ -20,7 +17,7 @@ export interface ReadApi {
   session(id: string): Promise<Session>;
 }
 
-/** Tauri コマンドが reject する値（契約: .pi/step4-ipc-contract.md §5） */
+/** Tauri コマンドが reject する値 */
 export type ApiBridgeError = { status?: number; code: string; message: string };
 
 /** IPC のヘッダー（raw body の付随情報。値は encodeURIComponent 済みの文字列にする） */

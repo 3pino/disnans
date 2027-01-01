@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 本文のファイルリンクの「開く」: プラグインが口を登録していれば、そちらへ。無ければ本体の既定（保存。文字のファイルは拡大表示）のまま
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import type { SharedEntry } from '../lib/protocol/SharedEntry';

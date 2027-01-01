@@ -112,12 +112,9 @@
     };
   });
 
-  // Starts the frame of the screen (app-kit-web's startAppShell): follows the visible height and forbids zoom, no
-  // context menu of the WebView, external links in the default browser, developer tools on Ctrl+Shift+I (desktop
-  // only), back on Alt+Left (PC), and back (Android's button) steps through the navigation history one at a time
-  // (a full-screen image, a plugin's layer, the screen before; lib/navHistory.ts). With nothing open on top of the
-  // chat, the history runs out and the app goes to the background. History is followed only on the mobile layout
-  // or on Android.
+  // Back (Android's button, Alt+Left on PC) steps through the navigation history one at a time (a full-screen image,
+  // a plugin's layer, the screen before; lib/navHistory.ts). With nothing open on top of the chat, the history runs
+  // out and the app goes to the background. History is followed only on the mobile layout or on Android.
   startAppShell({
     nav: { depth: () => ui.backDepth(), back: () => ui.back() },
     backLayer: (close) => ui.addPluginBack(close),
@@ -131,7 +128,6 @@
   // ファイルをどこに落としても、WebView がファイルへ移動しない（受け取りは ChatView が行う）
   onMount(() => startDropGuard());
 
-  // 設定のタブを離れたら、プラグインの設定画面と設定のサブページは閉じる
   $effect(() => {
     if (ui.tab === 'settings') return;
     if (ui.pluginSettings) ui.closePluginSettings();

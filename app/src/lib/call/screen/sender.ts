@@ -1,8 +1,4 @@
-/**
- * 画面（web の取り込み・ネイティブのフレーム）を、通話へ分割して送る（送信側）。
- * 状態（screen.state）・問い合わせ（screen.query）は送らない（エンジンが送る）。
- * 通話の対象の判定・停止の権限は持たない。ストリームのトラックも止めない（エンジンが持つ）。
- */
+// 画面（web の取り込み・ネイティブのフレーム）を、通話へ分割して送る。screen.state・screen.query は送らず、ストリームのトラックも止めない
 import { AppError } from '../../errors';
 import type { ScreenCallPort, ScreenFrame, ScreenSettingsPort, ScreenSource, ScreenVideoFrame } from './types';
 import { encodeFrame, fitSize } from './codec';
@@ -39,7 +35,6 @@ export const KEY_COOLDOWN_MS = 1000;
 /** Video frames encoded after the picture changed, to sharpen it */
 const SETTLE_FRAMES = 2;
 
-/** call.emit のイベント名（送信側が使う唯一のイベント） */
 export const EVENT_FRAME = 'screen.frame';
 
 /** 取り込みの 1 枚（<video> か ImageCapture の結果） */
@@ -171,10 +166,6 @@ export class ScreenSender {
     return this.#video;
   }
 
-  /**
-   * web の取り込みを始める。映像を置く要素を作り、送りの周期を始める。
-   * stream の停止はしない（エンジンが持つ）。
-   */
   startWeb(stream: MediaStream): HTMLVideoElement {
     this.#halt();
     const video = document.createElement('video');
@@ -200,7 +191,6 @@ export class ScreenSender {
     return video;
   }
 
-  /** ネイティブの取得の送りを始める（エンジンが、ネイティブで共有を始めたときに一度だけ呼ぶ） */
   startNative(): void {
     this.#halt();
     this.#mode = 'native';
@@ -208,7 +198,7 @@ export class ScreenSender {
     this.#resetTuning();
   }
 
-  /** ネイティブの取得のフレームを送る（予算の間隔で。送れない間に来た古いものは捨てる）。startNative のあいだだけ */
+  /** startNative のあいだだけ。予算の間隔で送り、送れない間に来た古いものは捨てる */
   offerNative(frame: ScreenFrame): void {
     if (this.#mode !== 'native' || !this.#active) return;
     // 取得側の生存確認の再送（同じ画像）は数えない。再送する間隔は、ここで決める
@@ -249,7 +239,6 @@ export class ScreenSender {
     if ((this.#call.bufferedAmount ?? 0) > BACKLOG_LIMIT) this.#holdCapture();
   }
 
-  /** A viewer asked for a key frame */
   requestKey(): void {
     if (!this.#active || !this.#target()) return;
     if (this.#mode === 'native') this.#askCaptureForKey();
@@ -280,7 +269,7 @@ export class ScreenSender {
     return this.#target() ? this.#sentSeq : null;
   }
 
-  /** 取得側を止めたので、覚えている画像は古くなる。再開したら、取得側の新しい 1 枚を送る */
+  /** 取得側を止めたら呼ぶ（覚えている画像は古くなるので、再開後は新しい 1 枚を送る） */
   dropNative(): void {
     if (this.#resendTimer !== null) clearTimeout(this.#resendTimer);
     this.#resendTimer = null;
@@ -288,7 +277,7 @@ export class ScreenSender {
     this.#lastNative = null;
   }
 
-  /** 見る人が増えた・問い合わせが来た: 共有中なら、画面をすぐに送り直す */
+  /** 共有中なら、画面をすぐに送り直す */
   announce(): void {
     if (!this.#active) return;
     if (this.#target()) {
@@ -304,17 +293,13 @@ export class ScreenSender {
     }
   }
 
-  /** 今の画質の調整（ネイティブの取得へ渡すのはエンジンの役目） */
   get tuned(): Readonly<TuneState> {
     return this.#tuned;
   }
 
-  /** 送りを止める（タイマー・取り込みの要素・保留のフレームを捨てる）。ストリームは止めない */
   stop(): void {
     this.#halt();
   }
-
-  // ---- 内部 ----
 
   #halt(): void {
     this.#epoch++;
@@ -438,7 +423,6 @@ export class ScreenSender {
     this.#timer = setTimeout(() => void this.#frameTick(), Math.max(0, delay));
   }
 
-  /** 1 フレームぶんの処理。次の呼び出しを自分で予約する */
   async #frameTick(): Promise<void> {
     this.#timer = null;
     if (!this.#active || this.#inFlight()) return;
@@ -483,7 +467,6 @@ export class ScreenSender {
     this.#lastGrabAt = 0;
   }
 
-  /** 画面を 1 枚取り込む。<video> に描けなければ ImageCapture（あれば）を使う。まだ映像が無ければ null */
   async #grab(): Promise<Grabbed | null> {
     if (this.#imageCapture) {
       const bmp = await this.#imageCapture.grabFrame();
@@ -536,7 +519,6 @@ export class ScreenSender {
     return this.#diffCanvas ?? (this.#diffCanvas = document.createElement('canvas'));
   }
 
-  /** 縮小して変化を見て、変わったときだけ符号化して送る */
   #encodeAndSend(g: Grabbed): number {
     const settings = this.#settings.value;
     const preset = QUALITY_PRESETS[settings.quality];
@@ -605,7 +587,6 @@ export class ScreenSender {
     this.#outgoing = null;
   }
 
-  /** Puts the picture into the encoder, if it changed, a viewer needs a key frame or it is still being sharpened */
   #encodeVideo(g: Grabbed, target: VideoTarget, thumb: Uint8ClampedArray, changed: boolean): void {
     const now = this.#now();
     const key = this.#broken || (this.#wantKey && now - this.#lastKeyAt >= KEY_COOLDOWN_MS);

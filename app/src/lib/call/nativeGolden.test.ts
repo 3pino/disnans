@@ -7,7 +7,7 @@ import * as P from './pure';
 
 const GOLDEN = new URL('../../../src-tauri/plugins/notifier/android/src/test/resources/native-call/golden-v1.json', import.meta.url);
 
-/** Kotlin の NativeCallPcmTest が照合する値（生成の道具）。項目の名前は Kotlin 側と合わせてある */
+/** 項目の名前は Kotlin の NativeCallPcmTest と合わせる */
 export function buildGolden(): Record<string, unknown> {
   const out: Record<string, unknown> = {};
 

@@ -22,25 +22,22 @@
   import { commandErrorForLog } from '../lib/logSafe';
   import LiveVideoViewer, { LIVE_VIDEO, type LiveVideoContext } from './LiveVideoViewer.svelte';
 
-  // 共有の全画面の表示（重ねて開く）。写真の拡大表示（Lightbox）と同じ部品（LightboxView）に、ライブの映像を載せる。
-  // 拡大・移動（ピンチ・ダブルタップ・ホイール・ドラッグ）と、上のバー・デバイスの安全域（ノッチ）は、写真の拡大表示と同じもの。
-  // 戻る（Android）と Esc で閉じる。小窓（Android は本体の PiP、デスクトップは canvas の映像）と全画面（Android は没入、他は Fullscreen API）。
-  // 共有者が止めた・いなくなったら閉じる。映像が無いあいだは「映像を待っています」
+  // 小窓は、Android が本体の PiP、デスクトップが canvas の映像。全画面は、Android が没入、他が Fullscreen API
 
   let { screen, nameOf, pip = null, myUserId = null }: { screen: ScreenShareView; nameOf: (userId: string) => string; pip?: ScreenPipPort | null; myUserId?: string | null } = $props();
 
-  // 見られる映像（自分のこのデバイス > 自分の別のデバイス > 他の人）。選ばれているもの（無ければ先頭の相手）を出す
+  // 選ばれているものが無ければ、先頭の相手を出す
   const views = $derived(orderViews(screen, myUserId));
   const current = $derived(views.find((v) => v.peer === screen.selectedPeer) ?? views.find((v) => !v.local) ?? null);
   const open = $derived(screen.viewerOpen && current !== null);
   const heading = $derived(current ? viewLabel(current, nameOf) : '');
   /** 自分のカメラ（動画の要素に直接入れる。静止画の拡大表示には載らない） */
   const localCamera = $derived(current?.local === true && screen.localStream !== null);
-  /** Android は、全画面ボタンではなく映像のタップで没入（バーを隠す）。それ以外は、従来の全画面ボタンとタップで閉じる */
+  /** Android は、全画面ボタンではなく映像のタップで没入（バーを隠す）。それ以外は、全画面ボタンとタップで閉じる */
   const android = isAndroid();
 
-  let root = $state<HTMLElement | null>(null);
   /** LightboxView の最上位の要素（全画面・フォーカス用） */
+  let root = $state<HTMLElement | null>(null);
   let fullscreen = $state(false);
   let webPipOn = $state(false);
   let pipNative = $state(false);
@@ -66,7 +63,6 @@
   const pictureSizeOf = (p: HTMLImageElement | HTMLCanvasElement): [number, number] =>
     p instanceof HTMLImageElement ? [p.naturalWidth, p.naturalHeight] : [p.width, p.height];
 
-  // 見る映像が無くなったら閉じる（他にあれば、他へ）
   $effect(() => {
     if (screen.viewerOpen && current === null) screen.closeViewer();
   });
@@ -83,7 +79,7 @@
     });
   });
 
-  // 開いたら表示にフォーカスを移し、閉じたら元の場所へ戻す。外から閉じられたときは、全画面・小窓も片付ける
+  // 外から閉じられたときも、全画面・小窓を片付ける
   $effect(() => {
     if (open) {
       returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -106,7 +102,6 @@
     return untrack(() => orientation.holdMediaView());
   });
 
-  // 開いているあいだだけ、戻る（Android）と Esc に応える
   $effect(() => {
     if (!open) return;
     // 登録と外すのは、この effect の依存にしない（ui の一覧を読んで書くと、effect が自分で回り続けてしまう）
@@ -123,14 +118,13 @@
     };
   });
 
-  // 小窓の状態（Android の本体の PiP）。外から閉じられたら反映する
+  // Android の小窓が外から閉じられたら反映する
   $effect(() => {
     if (!pip) return;
     pipNative = pip.active;
     return pip.onChange(() => (pipNative = pip.active));
   });
 
-  // デスクトップの全画面（Fullscreen API）の状態
   $effect(() => {
     const onChange = () => (fullscreen = document.fullscreenElement !== null && document.fullscreenElement === root);
     document.addEventListener('fullscreenchange', onChange);
@@ -167,8 +161,6 @@
     webPipOn = false;
     w?.close();
   }
-
-  // ---- 全画面・小窓 ----
 
   async function toggleFullscreen(): Promise<void> {
     if (isAndroid()) {
@@ -298,7 +290,6 @@
     {/snippet}
     {#snippet empty()}
       {#if localCamera && screen.localStream}
-        <!-- 自分のカメラ（動画）。映像を押すと、Android は没入、他は閉じる。映像の外を押すと閉じる -->
         <div class="screen-viewer-camera" role="presentation" onclick={onCameraTap}>
           <video class="screen-viewer-camera-video" use:videoStream={screen.localStream} muted playsinline aria-label="自分のカメラ"></video>
         </div>

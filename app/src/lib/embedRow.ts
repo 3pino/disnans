@@ -19,7 +19,7 @@ function isBlank(n: Inline): boolean {
 /**
  * 段落の行を、表示の区切りに分ける。
  * - 画像・動画の埋め込み（isMediaEmbed が真の fileLink）が 2 つ以上、間に空白だけの文字か改行 1 つだけをはさんで続くと、横一列（row）にする
- * - 間に文字や別の要素（カードなど）があれば、そこで切れる。1 つだけの埋め込みは今までどおり（nodes の中に残す）
+ * - 間に文字や別の要素（カードなど）があれば、そこで切れる。1 つだけの埋め込みは列にしない（nodes の中に残す）
  * - 行の区切りの改行は、横一列の前後では出さない（横一列は行の代わりになる）
  */
 export function embedRowSegments(lines: Inline[][], isMediaEmbed: (n: Inline) => boolean): EmbedRowSegment[] {
@@ -48,7 +48,6 @@ export function embedRowSegments(lines: Inline[][], isMediaEmbed: (n: Inline) =>
       i++;
       continue;
     }
-    // 埋め込みの続きを数える（間は空白 1 つか改行 1 つだけ）
     const items: Inline[] = [t.node];
     let last = i;
     for (;;) {
@@ -67,7 +66,6 @@ export function embedRowSegments(lines: Inline[][], isMediaEmbed: (n: Inline) =>
       i++;
       continue;
     }
-    // 横一列の前の空白・改行は捨てる
     while (out.length > 0) {
       const prev = out[out.length - 1];
       if (prev.kind === 'break' || (prev.kind === 'node' && isBlank(prev.node))) out.pop();

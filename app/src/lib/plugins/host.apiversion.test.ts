@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-// ホスト API の版（20）と、プラグインの minApiVersion の関係: 19 以下の古いプラグインは今までどおり読み込み、
-// 本体より新しい版（21）を求めるものは読み込まず、アプリの更新を促す
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../call/instance.svelte', () => ({ callApi: {} }));

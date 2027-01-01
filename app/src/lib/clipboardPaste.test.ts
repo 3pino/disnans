@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Tauri の API を明示的にモックする（Android は notifier の invoke、デスクトップは clipboard-manager）
 const h = vi.hoisted(() => ({
   invoke: vi.fn(),
   readText: vi.fn(),
@@ -11,12 +10,10 @@ vi.mock('@tauri-apps/plugin-clipboard-manager', () => ({ readText: h.readText, r
 
 import { clipboardTextName, peekClipboard, readClipboardText } from './clipboardPaste';
 
-/** Tauri の Android のふりをする */
 function asAndroid(): void {
   vi.stubGlobal('window', { __TAURI_INTERNALS__: {}, __APP_PLATFORM__: { os: 'android', desktop: false, android: true, capabilities: null } });
 }
 
-/** Tauri のデスクトップ（Windows・Linux）のふりをする */
 function asDesktop(): void {
   vi.stubGlobal('window', { __TAURI_INTERNALS__: {}, __APP_PLATFORM__: { os: 'windows', desktop: true, android: false, capabilities: null } });
 }

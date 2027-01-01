@@ -18,8 +18,7 @@
   import { attachTouchDragCard } from '../lib/dragCardImage';
   import { ui } from '../lib/stores/ui.svelte';
 
-  // プラグインの ui.pickSharedFiles の画面（共有フォルダの一覧から選ぶ）。選んだら ondone に項目を、取り消しは null を渡す。
-  // 一覧は共有フォルダの API（sharedApi.list）をそのまま使う。見た目は既存の部品と design のクラス
+  // ondone には、選んだ項目か、取り消しなら null を渡す
   let {
     multiple = false,
     folderOnly = false,
@@ -50,7 +49,6 @@
     }
   }
 
-  // 初めの一覧
   void load('');
 
   function isPicked(e: SharedEntry): boolean {
@@ -392,7 +390,7 @@
     };
   });
 
-  // D3: Svelte binds ontouchmove as passive, so register non-passive touchmove to block scroll during drag.
+  // Svelte binds ontouchmove as passive, so register non-passive touchmove to block scroll during drag.
   function nonPassiveTouchMove(node: HTMLElement) {
     node.addEventListener('touchmove', onRowTouchMove, { passive: false });
     return {

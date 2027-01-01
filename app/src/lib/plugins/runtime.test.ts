@@ -549,7 +549,6 @@ describe('parseManifest', () => {
     expect(() => parseManifest('{')).toThrow();
     expect(() => parseManifest('{"id":"Dice","name":"a","version":"1"}')).toThrow();
     expect(() => parseManifest('{"id":"dice","version":"1"}')).toThrow();
-    // icon は Lucide のアイコン名（任意）
     expect(parseManifest('{"id":"dice","name":"a","version":"1","icon":"dice-5"}').icon).toBe('dice-5');
     expect(() => parseManifest('{"id":"dice","name":"a","version":"1","icon":"<svg>"}')).toThrow();
   });

@@ -199,7 +199,7 @@ describe('Linux のネイティブ画面取得', () => {
 describe('通話へのネイティブ送信', () => {
   const relay = { frameEvent: 'screen.frame', stateEvent: 'screen.state', queryEvent: 'screen.query', state: { source: 'screen' } };
   const emitPlugin = (event: string, payload: unknown) => fake.pluginEvents.get(event)!(payload);
-  /** Android（この版の APK）。本体の命令は start / stop / update だけ（確かめの命令は無い） */
+  /** Android。本体の命令は start / stop / update だけ */
   function android() {
     fake.android = true;
     fake.linux = false;

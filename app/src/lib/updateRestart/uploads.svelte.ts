@@ -1,4 +1,4 @@
-// Uploads that plugins run (the bundled file explorer): plugins cannot register work for an update themselves
+// Uploads that plugins run: plugins cannot register work for an update themselves
 
 class Uploads {
   private count = $state(0);

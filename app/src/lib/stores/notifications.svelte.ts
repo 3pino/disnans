@@ -34,7 +34,6 @@ export type NotifyEvent = {
   from?: ToastAvatar | null;
 };
 
-/** 通知の出し方（方針の値。Rust の値が無いときは、Tauri かどうかと Android かどうかから推測する） */
 function detectBackend(): Backend {
   return capabilities().notifyBackend;
 }
@@ -45,15 +44,13 @@ function errorMessage(e: unknown): string {
 
 class Notifications {
   readonly backend: Backend = detectBackend();
-  /** システム通知の許可（desktop） */
+  /** desktop のシステム通知の許可 */
   permission = $state<Permission>('default');
-  /** Android の通知の状態 */
   android = $state<AndroidStatus | null>(null);
   sendingSample = $state(false);
 
   private started = false;
 
-  /** 接続を始めたあとに1回呼ぶ */
   async init(): Promise<void> {
     if (this.started) return;
     this.started = true;
@@ -88,7 +85,6 @@ class Notifications {
     ui.showMain('never');
   }
 
-  /** Android の通知の状態を読み直す */
   async refresh(): Promise<void> {
     if (this.backend !== 'android') return;
     try {
@@ -123,7 +119,6 @@ class Notifications {
     }
   }
 
-  /** サーバーの notify イベントを表示する */
   show(ev: NotifyEvent): void {
     const visible = document.visibilityState === 'visible';
     // 本文は残さない
@@ -145,7 +140,6 @@ class Notifications {
     if (visible) this.toast(ev);
   }
 
-  /** 通知の対象（チャット）をいま画面で見ているか */
   private isViewing(): boolean {
     if (document.visibilityState !== 'visible') return false;
     // デスクトップでは、ウィンドウが見えていても別のアプリを使っていれば見ていないとみなす

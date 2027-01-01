@@ -30,7 +30,7 @@
   });
 </script>
 
-<!-- 中身はプラグインが描く。入力欄の文字は選択できるようにする -->
+<!-- 入力欄の文字は選択できるようにする -->
 <div class="plugin-setting-tab" bind:this={el}></div>
 {#if error}<p class="plugin-setting-tab-error">{error}</p>{/if}
 

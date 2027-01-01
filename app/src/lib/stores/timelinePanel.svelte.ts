@@ -8,26 +8,23 @@ import { errorForLog } from '../logSafe';
 
 /**
  * 「メッセージの集合」を、本体のメッセージ表示のまま、パネル（デスクトップは右、モバイルは全画面）に出す。
- * プラグインの openTimeline が使う（本体の返信のツリーも同じ表示。こちらは id を持たず replyTreeSpec で中身を作る）。
  * 並びは entries が決める（呼び出しのたびに最新を返す。リアクティブな値を読めば、変わったときに描き直される）
  */
 export type TimelineEntry = TreeEntry;
 
 export type TimelineSpec = {
   title: string;
-  /** 題名の横のアイコン（省略するとメッセージのアイコン） */
+  /** 省略するとメッセージのアイコン */
   icon?: IconRef;
   entries: () => TimelineEntry[];
-  /** 空のときの文言 */
   empty?: string;
   /** パネルが閉じたとき（別のパネルに替わったときを含む）に1回だけ呼ぶ */
   onClose?: () => void;
 };
 
 export type TimelineHandle = {
-  /** 題名・アイコン・中身・空の文言を差し替える */
   update(patch: Partial<Omit<TimelineSpec, 'onClose'>>): void;
-  /** 閉じる（何度呼んでもよい） */
+  /** 何度呼んでもよい */
   close(): void;
 };
 
@@ -39,7 +36,6 @@ class TimelinePanels {
     return this.specs.get(id);
   }
 
-  /** パネルに開く */
   open(spec: TimelineSpec): TimelineHandle {
     const id = ++this.seq;
     this.specs.set(id, { ...spec });
@@ -83,7 +79,6 @@ class TimelinePanels {
     ui.openReplyTree(message.id);
   }
 
-  /** 返信のツリーの中身 */
   replyTreeSpec(messageId: string): TimelineSpec {
     return {
       title: '返信のツリー',

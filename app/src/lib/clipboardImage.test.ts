@@ -6,17 +6,14 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: (cmd: string, args?: unknown) =
 const plugin = vi.hoisted(() => ({ readImage: vi.fn() }));
 vi.mock('@tauri-apps/plugin-clipboard-manager', () => ({ readImage: () => plugin.readImage() }));
 
-/** Tauri のデスクトップ（Windows・Linux）のふりをする */
 function asDesktop(): void {
   vi.stubGlobal('window', { __TAURI_INTERNALS__: {}, __APP_PLATFORM__: { os: 'linux', desktop: true, android: false, capabilities: null } });
 }
 
-/** Tauri の Android のふりをする（notifier の clipboard_image が先に読まれる） */
 function asAndroid(): void {
   vi.stubGlobal('window', { __TAURI_INTERNALS__: {}, __APP_PLATFORM__: { os: 'android', desktop: false, android: true, capabilities: null } });
 }
 
-/** navigator.clipboard を差し替える（テストの中だけ） */
 function setClipboard(value: unknown): void {
   Object.defineProperty(navigator, 'clipboard', { value, configurable: true });
 }
@@ -28,7 +25,6 @@ afterEach(() => {
   plugin.readImage.mockReset();
 });
 
-/** types と getType だけを持つ ClipboardItem の代わり */
 function item(types: Record<string, string>) {
   return {
     types: Object.keys(types),

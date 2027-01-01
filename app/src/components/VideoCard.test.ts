@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// チャットの動画の枠: サムネイル、枠の形、0.2 秒でのアイコン、押すと再生
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import type { Thumb, VideoSize } from '../lib/videoThumbStore';

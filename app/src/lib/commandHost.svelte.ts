@@ -30,37 +30,33 @@ import { callCommands } from './call/commands';
 import { startCall } from './call/instance.svelte';
 import { jumpToFirstUnread, jumpToNextUnread } from './unreadNav';
 
-/** コマンドパレットを開くコマンド（設定の説明にも使う） */
 export const PALETTE_COMMAND_ID = `${APP_COMMAND_PREFIX}command-palette`;
 
-/** コマンドパレット・ホットキーの記録の状態 */
 class CommandHost {
-  /** コマンドパレットを開いているか */
   paletteOpen = $state(false);
   /** 設定でホットキーを記録している間は、ホットキーを効かせない */
   recording = $state(false);
   private started = false;
 
-  /** ホットキーを使えるか（Android では使わない。コマンドパレットは Android でも開ける） */
+  /** コマンドパレットは Android でも開けるが、ホットキーは使わない */
   get hotkeysAvailable(): boolean {
     return !isAndroid();
   }
 
-  /** 接続を始めたあとに1回呼ぶ。設定の読み込み・本体のコマンドの登録・ホットキーの受け付けを始める */
+  /** 接続を始めたあとに1回呼ぶ */
   start(): void {
     if (this.started) return;
     this.started = true;
     prefs.start();
-    // スラッシュコマンドの別名は設定から引く（コマンドの登録より前に決めておく）
+    // コマンドの登録より前に決めておく
     setSlashAliasSource(() => prefs.slashNames);
     for (const c of builtinCommands(this)) registerCommand(c);
-    // 通話: サーバーのイベントを受け始め、コマンドと「＋」メニューの項目を登録する
     startCall();
     for (const c of callCommands()) registerCommand(c);
     window.addEventListener('keydown', (e) => this.onKeydown(e));
   }
 
-  /** コマンドを実行する。失敗はトーストで表示する */
+  /** 失敗はトーストで表示する */
   async run(cmd: AppCommand, via: Exclude<CommandVia, 'slash'>): Promise<void> {
     try {
       await runCommand(cmd, { args: '', via });
@@ -78,7 +74,6 @@ class CommandHost {
   }
 }
 
-/** 文字を打てる場所にフォーカスがあるか */
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
@@ -87,7 +82,6 @@ function isTyping(target: EventTarget | null): boolean {
   return false;
 }
 
-/** メインチャットを出す（設定やモバイルのスレッドの一覧から戻る） */
 async function showChat(): Promise<void> {
   ui.showMain();
   await tick();
@@ -101,9 +95,7 @@ function builtinCommands(host: CommandHost): AppCommand[] {
       id: PALETTE_COMMAND_ID,
       name: 'コマンドパレットを開く',
       icon: Command,
-      // Ctrl+P に加えて F2 でも開ける
       defaultHotkey: ['Mod+P', 'F2'],
-      // Android でも開ける（ナビゲーションバーの「コマンドパレットを開く」から）
       run: () => {
         host.paletteOpen = !host.paletteOpen;
       },
@@ -138,7 +130,6 @@ function builtinCommands(host: CommandHost): AppCommand[] {
       id: id('search'),
       name: 'メッセージを検索',
       icon: Search,
-      // Ctrl+F。入力欄にいても開ける
       defaultHotkey: 'Mod+F',
       run: () => ui.openSearch(),
     },

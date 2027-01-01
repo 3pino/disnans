@@ -13,13 +13,12 @@ export type DeviceApi = {
   id(): Promise<string>;
   /** デバイスの登録（初回は作る）。名前は Rust が Pinohub のものを入れる */
   register(id: string): Promise<void>;
-  /** デバイスの設定を読む（未登録・設定なしは saved: false と既定値） */
+  /** 未登録・設定なしは saved: false と既定値 */
   read(id: string): Promise<DeviceView>;
-  /** デバイスの設定をまるごと書く（Rust で正規化したものが返る） */
+  /** まるごと書く。Rust で正規化したものが返る */
   write(id: string, body: Record<string, unknown>): Promise<DeviceView>;
   /** 自分のデバイスの一覧（設定は読まない） */
   list(): Promise<DeviceInfo[]>;
-  /** デバイスとその設定を消す（このデバイス自身を消すかは呼び出し側が決める） */
   remove(id: string): Promise<void>;
 };
 

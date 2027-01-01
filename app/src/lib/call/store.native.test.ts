@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// Android のネイティブ所有の通話（CallStore の native 経路）。JS がマイク・音・チャットの call.join を持たないことを確かめる
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClientEvent } from '../protocol/ClientEvent';
 import type { ServerEvent } from '../protocol/ServerEvent';

@@ -103,13 +103,10 @@ try {
   await S('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 0, left: 0, right: 0 } }).catch(() => {});
   await S('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await S('Page.navigate', { url: APP + '/' });
-  // 起動（チャットの画面が出て、ナビバーがある）
   await waitFor(`document.querySelector('#nav-bar')`, 15000, 'ナビバー');
-  // コアの「ファイル」の項目（ナビの「共有フォルダを開く」の一つ。内蔵は隠れる）が出るまで
   await waitFor(`[...document.querySelectorAll('#nav-bar button')].some((b) => b.textContent.includes('ファイル'))`, 20000, 'ナビの「ファイル」');
   await sleep(300);
 
-  // 画面の幾何（DOM だけ）
   const geo = () => evaluate(`(() => {
     const r = (el) => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, h: b.height, w: b.width }; };
     const nav = document.querySelector('#nav-bar');

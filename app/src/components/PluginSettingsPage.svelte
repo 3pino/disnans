@@ -5,14 +5,11 @@
   import PluginManageSection from './PluginManageSection.svelte';
   import { pluginHost } from '../lib/plugins/host.svelte';
 
-  // 設定 > プラグイン の歯車から開く、1つのプラグインの設定画面。設定の一覧の代わりに出す（デスクトップは右側、モバイルは全体）。
-  // 上は戻るボタン・プラグインのアイコン・名前、下はプラグインが描く設定タブ（addSettingTab）
   let { id }: { id: string } = $props();
 
   const entry = $derived(pluginHost.entries.find((e) => e.id === id));
   const name = $derived(entry?.manifest?.name ?? id);
   const tabs = $derived(entry?.hasSettings ? pluginHost.settingTabs(id) : []);
-  /** 開発中（配布）か配布済み（削除）のときは、下に「配布と削除」を出す */
   const manageable = $derived(!!entry && (!!entry.dev || !!entry.server));
 </script>
 

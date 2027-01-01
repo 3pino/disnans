@@ -3,11 +3,10 @@ import type { Message } from '../protocol/Message';
 import { SEARCH_DEBOUNCE_MS, SEARCH_PAGE, appendOlder, chronological } from '../search';
 
 /**
- * メッセージ検索の状態（入力欄が検索モードのあいだ、メインのタイムラインを結果に絞り込む）。
+ * メッセージ検索の状態。
  * 入力が止まってから検索し、語が変わったら前の応答は捨てる。結果は古い順（チャットと同じ並び）で読む
  */
 class MessageSearch {
-  /** 入力中の語 */
   query = $state('');
   /** hits を検索した語（入力中でも、結果が来るまでは前の語のまま） */
   shown = $state('');
@@ -22,15 +21,12 @@ class MessageSearch {
   private seq = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
-  /** 古いものが上の並び */
   readonly hits = $derived(chronological(this.raw));
 
-  /** 検索を始めるか、まだ語がない */
   get active(): boolean {
     return this.query.trim() !== '';
   }
 
-  /** 語を変える。止まってから検索する */
   setQuery(value: string): void {
     this.query = value;
     clearTimeout(this.timer);
@@ -69,7 +65,6 @@ class MessageSearch {
     }
   }
 
-  /** 失敗したときのやり直し */
   retry(): void {
     const q = this.query.trim();
     if (q) void this.run(q);
@@ -82,7 +77,6 @@ class MessageSearch {
     this.hasMore = true;
   }
 
-  /** さらに古い結果を足す */
   async loadOlder(): Promise<void> {
     const oldest = this.raw.at(-1);
     if (!oldest || !this.hasMore || this.loading || this.loadingOlder || !this.shown) return;
@@ -104,7 +98,6 @@ class MessageSearch {
     }
   }
 
-  /** 検索モードを抜けるとき */
   reset(): void {
     clearTimeout(this.timer);
     this.seq++;

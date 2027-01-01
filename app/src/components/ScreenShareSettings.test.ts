@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 設定の「通話」の画面共有の行: FPS・画質（次に共有を始めたときから）と、プレビュー（押したときだけ撮り、今の設定で符号化して見せる）
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount, type Component } from 'svelte';
 import ScreenShareSettings from './ScreenShareSettings.svelte';

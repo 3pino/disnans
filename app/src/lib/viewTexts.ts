@@ -5,5 +5,4 @@
  */
 export const VIEW_TEXT_DEFAULTS = { unknownUser: '不明なユーザー' } as const;
 
-/** 表示に使う文言。名前が分からない人の表示 */
 export const viewTexts: { unknownUser: string } = { ...VIEW_TEXT_DEFAULTS };

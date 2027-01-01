@@ -1,4 +1,4 @@
-// コアプラグインの取得（fetch-core-plugins.mjs）の試験。ネットワークは使わない（ローカルの仮の GitHub）
+// ネットワークは使わない（ローカルの仮の GitHub）
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';

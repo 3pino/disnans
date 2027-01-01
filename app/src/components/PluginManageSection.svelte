@@ -7,11 +7,8 @@
   import { ui } from '../lib/stores/ui.svelte';
   import type { PluginVisibility } from '../lib/protocol/PluginVisibility';
 
-  // プラグインの設定画面の下の「配布と削除」。開発中のものは配布（みんな・自分だけ）、配布済みのものは配布しないか削除できる。
-  // アップデートの配布は、設定の一覧の行（PluginSettings）から行う（同じ処理は lib/plugins/deliver.ts）
   let { entry }: { entry: PluginEntry } = $props();
 
-  /** 配布・削除の最中か */
   let busy = $state(false);
 
   function nameOf(e: PluginEntry): string {
@@ -39,7 +36,7 @@
     }
   }
 
-  /** 配布を取り消す（サーバーから外す。手元のフォルダはそのまま） */
+  /** 手元のフォルダはそのままにする */
   async function unpublish(e: PluginEntry) {
     const priv = e.server?.visibility === 'private';
     const ok = await ui.confirm({
@@ -73,7 +70,6 @@
     try {
       await pluginHost.remove(e.id);
       ui.toast(`「${nameOf(e)}」を削除しました`);
-      // 削除したので、設定画面から一覧に戻る
       ui.closePluginSettings();
     } catch (err) {
       ui.toast(`削除できませんでした: ${message(err)}`, 'error');

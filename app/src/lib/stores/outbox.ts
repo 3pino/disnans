@@ -154,9 +154,6 @@ export class Outbox {
     return this.dedupesNow;
   }
 
-  // ---- messages ----
-
-  /** 「再送」 */
   sendAgain(clientId: string): void {
     const p = this.find(clientId);
     // One whose result is unknown could be posted twice
@@ -318,7 +315,6 @@ export class Outbox {
     this.post(clientId);
   }
 
-  /** Takes up what waits */
   async resume(): Promise<void> {
     const { timeline } = this.deps;
     for (const p of timeline.pending) {
@@ -494,8 +490,6 @@ export class Outbox {
   private async flush(): Promise<void> {
     await Promise.all([this.pump(), this.replay()]);
   }
-
-  // ---- edits, deletes and reactions ----
 
   /** To be called before the new body is shown: `msg` still has the old one */
   edit(msg: Message, body: string): void {

@@ -13,7 +13,7 @@ import { sharedPath } from '../sharedPath';
 
 /**
  * 共有フォルダ（`/api/shared`）の HTTP API。Rust の経路は無く、どの環境も fetch で呼ぶ
- * （プラグインのファイルと同じ。Tauri でも WebView から直接サーバーへ行く）。
+ * （Tauri でも WebView から直接サーバーへ行く）。
  * パスは共有フォルダからの相対（`docs/a.txt`）。区切りごとに URL の形にする。
  */
 export function sharedUrl(path: string): string {
@@ -21,34 +21,32 @@ export function sharedUrl(path: string): string {
 }
 
 export interface SharedApi {
-  /** フォルダの中身（path が空なら直下） */
+  /** path が空なら直下 */
   list(path: string): Promise<SharedEntry[]>;
-  /** ファイルの中身（フォルダを指すと、一覧の JSON が返る。呼ぶ側でフォルダかを確認してから） */
+  /** フォルダを指すと、一覧の JSON が返る */
   read(path: string): Promise<Blob>;
   /** 作成・上書き（親のフォルダがなければ 409 parent_missing） */
   write(path: string, body: Blob | ArrayBuffer | string): Promise<SharedEntry>;
   mkdir(path: string): Promise<SharedEntry>;
-  /** 永久に削除する（既存の API。エクスプローラーはゴミ箱を使う） */
+  /** 永久に削除する（ゴミ箱に入れない） */
   remove(path: string): Promise<void>;
-  /** ゴミ箱へ入れる（フォルダ・ファイル・添付）。入った項目を返す */
+  /** ゴミ箱へ入れる（フォルダ・ファイル・添付） */
   trash(path: string): Promise<SharedTrashEntry>;
-  /** ゴミ箱の一覧（新しい順はサーバーの決め。呼ぶ側で並べ替えてよい） */
+  /** 並び（新しい順）はサーバーが決める */
   trashList(): Promise<SharedTrashEntry[]>;
-  /** ゴミ箱から元の場所へ戻す。同名があれば 409 exists、親が無ければ 409 parent_missing（上書きはしない）。戻った項目を返す */
+  /** ゴミ箱から元の場所へ戻す。同名があれば 409 exists、親が無ければ 409 parent_missing（上書きはしない） */
   restore(id: string): Promise<SharedEntry>;
-  /** ゴミ箱の項目を完全に消す */
   purge(id: string): Promise<void>;
-  /** 大きさ（size・配下のファイル数 files・フォルダ数 dirs）。path が空ならルート（添付を 1 回だけ数える） */
+  /** path が空ならルート（添付は 1 回だけ数える） */
   size(path: string): Promise<SharedSize>;
   /** 移動・名前の変更。overwrite が真なら同名のファイルを上書きする（既定は同名があれば exists） */
   move(from: string, to: string, overwrite?: boolean): Promise<SharedEntry>;
-  /** コピー。overwrite の仕様は move と同じ */
+  /** overwrite は move と同じ */
   copy(from: string, to: string, overwrite?: boolean): Promise<SharedEntry>;
-  /** 送る（API 19。files.upload。進みは送った量と全体。signal で中止すると AbortError 相当の HttpError('aborted') で失敗する） */
+  /** 進みは送った量と全体。中止すると HttpError('aborted') で失敗する */
   upload(path: string, file: Blob, onProgress?: (sent: number, total: number) => void, signal?: AbortSignal): Promise<SharedEntry>;
 }
 
-/** move / copy の本体（overwrite は helper-1 の REST 変更で入る。生成型が追いつくまで、ここで形を持つ） */
 type MoveCopyOp = { op: 'move' | 'copy'; from: string; to: string; overwrite?: boolean };
 
 export const sharedApi: SharedApi = {
@@ -94,14 +92,13 @@ function op(body: SharedOp | MoveCopyOp): Promise<SharedEntry> {
   return request<SharedEntry>('POST', '/api/shared', body);
 }
 
-/** 大きさの URL。空は `/api/shared-size`（ルート）。区切りごとに URL の形にする（sharedPath と同じ規則） */
 export function sharedSizePath(path: string): string {
   return path === '' ? '/api/shared-size' : `/api/shared-size/${path.split('/').map((s) => encodeURIComponent(s)).join('/')}`;
 }
 
 /**
  * ファイルを共有フォルダへ送る（作成・上書き）。進みを出すため XHR で送る（fetch は送信の進みが取れない）。
- * onProgress は 0〜1。中止できる（呼ぶ側へは aborted を返す）。同名は黙って上書きするので、呼ぶ前に確認する（sharedOps.planUpload）
+ * onProgress は 0〜1。中止すると aborted で失敗する。同名は黙って上書きする
  */
 export function uploadShared(
   path: string,

@@ -5,7 +5,6 @@ import { fileUrl } from './config';
 import { attachmentRefs, bodyAttachmentNames, isImage, isVideo, type AttachmentRef } from './fileLink';
 import { videoLightboxItem } from './viewers';
 
-// 拡大表示の型と前後の移動の仕様は @3pino/viewer-kit-web/viewers（types）。ここは disnans のチャットの一覧だけ
 export type { LightboxItem, LightboxGallery } from '@3pino/viewer-kit-web/viewers/types';
 export { adjacentItem } from '@3pino/viewer-kit-web/viewers/types';
 import type { LightboxItem } from '@3pino/viewer-kit-web/viewers/types';

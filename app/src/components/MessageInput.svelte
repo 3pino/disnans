@@ -19,7 +19,7 @@
     onfiles?: (files: File[]) => void;
     onarrowupempty?: () => void;
     oninput?: (text: string) => void;
-    /** 先頭の `/` でコマンドを補完する（送る側の入力欄だけ。編集では出さない） */
+    /** 先頭の `/` でコマンドを補完する */
     commands?: boolean;
   } = $props();
 
@@ -49,7 +49,7 @@
   export function getBody(): string {
     return inner ? inner.getBody() : initial.trim();
   }
-  /** 下書き用。送る形（メンションは <@id>）で、前後の空白も残す */
+  /** 送る形（メンションは <@id>）で、前後の空白も残す */
   export function getRawBody(): string {
     return inner ? inner.getRawBody() : initial;
   }
@@ -66,7 +66,6 @@
   export function clear(): void {
     inner?.clear();
   }
-  /** 本文の末尾に文章を足す（共有で受け取った本文など） */
   export function appendText(add: string): void {
     inner?.appendText(add);
   }
@@ -78,7 +77,6 @@
   export function replaceText(from: string, to: string): boolean {
     return inner?.replaceText(from, to) ?? false;
   }
-  /** 選択した文字かキャレットの位置に、書式を付け外しする */
   export function format(kind: ComposerFormat): void {
     inner?.format(kind);
   }
@@ -86,7 +84,6 @@
   export function activeFormat(): ComposerFormat | null {
     return inner && 'activeFormat' in inner ? inner.activeFormat() : null;
   }
-  /** 本文の中に、その文字があるか */
   export function includesText(part: string): boolean {
     return inner ? inner.includesText(part) : initial.includes(part);
   }

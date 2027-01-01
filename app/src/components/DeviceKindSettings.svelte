@@ -7,8 +7,7 @@
   import Menu from '@3pino/ui-kit-web/Menu.svelte';
   import { DEVICE_KIND_LABELS, DEVICE_KINDS, deviceKind, type DeviceKind } from '../lib/deviceKind.svelte';
 
-  // プロフィールのカードの右に置く「このデバイスの種類」。このデバイスだけの設定（サーバーのデバイスの設定に保存）。
-  // 今の種類のアイコンを押すと、種類のアイコンが並んだポップアップが開き、選ぶと閉じる（リアクションの絵文字と同じ形式）
+  // このデバイスだけの設定（サーバーのデバイスの設定に保存）
   const icons: Record<DeviceKind, typeof Smartphone> = { smartphone: Smartphone, tablet: Tablet, laptop: Laptop, monitor: Monitor };
 
   let open = $state(false);

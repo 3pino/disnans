@@ -30,7 +30,6 @@ import {
 } from './pure';
 import { describeDevices } from '../plugins/audio';
 
-/** 既定の通話の設定に、渡した項目を重ねる（limiterStrength の入力用） */
 const withDefaults = (p: Partial<CallSettingsData>): CallSettingsData => ({ ...DEFAULT_CALL_SETTINGS, ...p });
 
 describe('音量と出力先', () => {

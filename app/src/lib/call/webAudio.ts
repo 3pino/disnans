@@ -68,15 +68,12 @@ const KEEPALIVE_HZ = 20;
 /**
  * keep-alive の既定の大きさ（dBFS）。Chromium は「音が出ている」ページを凍結しない。その判定の無音のしきい値は約 -72 dBFS。
  * Android では -60 dBFS（振幅 1e-3）の 20 Hz の正弦にする。スマホのスピーカーではほぼ鳴らず、人にはまず聞こえない。
- * デスクトップなど他の環境は、これまでどおり -80 dBFS（ほぼ無音）のまま。
+ * デスクトップなど他の環境は -80 dBFS（ほぼ無音）。
  */
 const KEEPALIVE_DB_ANDROID = -60;
 const KEEPALIVE_DB_OTHER = -80;
 
-/**
- * 通話用の AudioContext。周波数は 48000 を既定にする（Linux の既定の 44100 とマイクのずれを避けるため）。
- * 周波数の指定が通らなければ既定で作る
- */
+/** Linux の既定の 44100 とマイクのずれを避けるため */
 const CTX_RATE_DEFAULT = 48000;
 export function makeCallContext(): AudioContext {
   const rate = CTX_RATE_DEFAULT;
@@ -93,7 +90,7 @@ export class WebAudio {
   localStream: MediaStream | null = null;
   ctx: AudioContext | null = null;
   localMeter: Meter | null = null;
-  /** 音声経路の診断（数の集計）。参加ごとに数え直す */
+  /** 参加ごとに数え直す */
   diag = new AudioDiag();
   private micGain: GainNode | null = null;
   private captureSrc: AudioNode | null = null;
@@ -125,7 +122,6 @@ export class WebAudio {
 
   constructor(private readonly h: CallHost, private readonly send: (ev: ClientEvent) => void) {}
 
-  /** 出力の時計（ctx.currentTime）の監視。進まないまま止まっているかを見る */
   private stallCtxTime = -1;
   private stallSince: number | null = null;
   private lastRebuildAt = Number.NEGATIVE_INFINITY;
@@ -153,10 +149,7 @@ export class WebAudio {
   }
 
 
-  /**
-   * 音の経路（AudioContext・マイクの接続・受け取りの音）を作り直す。通話の参加者は変えない。
-   * 作り直したあとは、マイクの送りと受け取りが次のフレームから新しい経路で動く。
-   */
+  /** 通話の参加者は変えない。マイクの送りと受け取りは、次のフレームから新しい経路で動く */
   private rebuildAudio(reason: string): void {
     const stream = this.localStream;
     if (!this.h.joined || !stream) return;
@@ -210,12 +203,10 @@ export class WebAudio {
     }
   }
 
-  /** 通話中に AudioContext が止まっていたら動かし直す */
   private keepContextRunning(): void {
     if (this.h.joined && this.ctx?.state === 'suspended') void this.ctx.resume().catch(() => {});
   }
 
-  /** 診断（console.info。Android では WebView のログとして出る）。状態と、時計が進んでいるかを残す */
   private logAudio(reason: string): void {
     const ctx = this.ctx;
     if (!this.h.joined || !ctx) return;
@@ -245,7 +236,7 @@ export class WebAudio {
     this.keepContextRunning();
   }
 
-  /** マイクの状態変化（mute / unmute / ended）を 1 回ずつ記録する。ended は途中で止まった（OS や他のアプリに取られた）ことで、stop() では発火しない */
+  /** ended は途中で止まった（OS や他のアプリに取られた）ことで、stop() では発火しない */
   private watchMicTracks(stream: MediaStream): void {
     this.detachMicWatch();
     for (const track of stream.getAudioTracks()) {
@@ -270,7 +261,6 @@ export class WebAudio {
     this.micWatch = [];
   }
 
-  /** 診断: 参加中の状態を即時に 1 行（参加・背景・表示・退出・音の再構築）。参加していなければ何もしない */
   diagNow(label: string): void {
     if (!this.h.joined) return;
     console.info(this.diag.immediate(this.h.deps.now(), label, this.diagState()));
@@ -300,7 +290,7 @@ export class WebAudio {
     };
   }
 
-  /** マイクを開く。選んだ機器が使えなければ、既定の機器を開く */
+  /** 選んだ機器が使えなければ、既定の機器を開く */
   private async openMic(): Promise<MediaStream> {
 
     const base = micConstraints();
@@ -337,7 +327,7 @@ export class WebAudio {
     }
   }
 
-  /** 診断: 音の経路の設定（遅れの原因の切り分け用）。ブラウザが出さない値は ? */
+  /** 遅れの原因の切り分け用。ブラウザが出さない値は ? */
   private logAudioSetup(stream: MediaStream, ctx: AudioContext): void {
     const track = stream.getAudioTracks?.()?.[0];
     const set = (track?.getSettings?.() ?? {}) as Record<string, unknown>;
@@ -364,7 +354,6 @@ export class WebAudio {
     for (const e of this.entries.values()) this.applyEntryAudio(e);
   }
 
-  /** 相手1人分の音（GainNode）に、音量・消音を反映する */
   private applyEntryAudio(e: Entry): void {
     const silent = e.localMuted || this.h.deafened;
     if (e.relay) e.relay.gain.gain.value = silent ? 0 : this.h.settings.outVolume;
@@ -376,8 +365,8 @@ export class WebAudio {
   }
 
   /**
-   * スピーカーミュートを入れる／外す。入れるときはミュートも入れ、外すときは、スピーカーミュートが入れたミュートだけ外す。
-   * 送信・通知の更新は呼び出し側（toggleMute / toggleDeafen）が行う
+   * 入れるときはミュートも入れ、外すときは、スピーカーミュートが入れたミュートだけ外す。
+   * 送信・通知は更新しない
    */
   setDeafened(on: boolean): void {
     if (on && !this.h.deafened) {
@@ -391,7 +380,6 @@ export class WebAudio {
     for (const e of this.entries.values()) this.applyEntryAudio(e);
   }
 
-  /** 診断: 取り始めからの時計のずれ（5 秒ごと）。ctx が壁より遅れる・受けた音が ctx より少ない、を見る */
   private reportClock(now: number): void {
     const ctx = this.ctx;
     if (!ctx || !this.clockStart || !this.capture || now < this.clockAt) return;
@@ -402,7 +390,6 @@ export class WebAudio {
     console.info(`[call] 時計: ${text}${out}`);
   }
 
-  /** 診断: マイクを開いてから、最初にデータが来た時刻と、最初に大きい音が見えた時刻を 1 回ずつ出す */
   private noteMic(m: Meter, now: number): void {
     if (this.micOpenAt === null) return;
     const since = Math.round(now - this.micOpenAt);
@@ -424,8 +411,6 @@ export class WebAudio {
     }
     return updateSpeaking(m, level, now, silent);
   }
-
-  // ---- 音声（サーバーの call.emit を通す。相手がいる間だけ送る） ----
 
   private ensureCapture(): void {
     const ctx = this.ctx;
@@ -449,7 +434,6 @@ export class WebAudio {
     this.resampler = null;
   }
 
-  /** マイクの音（AudioContext の周波数）を 16kHz に直して送る */
   private onCapture(chunk: Float32Array, at?: number): void {
     this.captureFrames += chunk.length;
     this.diag.add('capCb');
@@ -468,7 +452,6 @@ export class WebAudio {
     for (const frame of this.framer.push(out)) this.sendFrame(frame);
   }
 
-  /** 1 フレーム（16kHz・800 サンプル）を送る。ミュート・音量・無音の抑え方は、経路によらずここで揃える */
   private sendFrame(frame: Float32Array): void {
     if (this.h.muted) {
       this.diag.add('sendMuted');
@@ -487,12 +470,10 @@ export class WebAudio {
     this.send({ type: 'call.emit', name: EV_AUDIO, payload: { seq: this.relaySeq++, pcm: pcmToBase64(floatToInt16(frame)) } });
   }
 
-  /** 上限の設定（オフなら null） */
   private limitDb(): number | null {
     return this.h.settings.limiter ? clampLimitDb(this.h.settings.limitDb) : null;
   }
 
-  /** 受信音声の出力先。合計を抑える段があれば、いまの上限に合わせて返す（無ければ出力先に直接） */
   private receiveOut(ctx: AudioContext, db: number | null): AudioNode {
     if (typeof ctx.createWaveShaper !== 'function') return ctx.destination;
     if (!this.limitBus) {
@@ -561,9 +542,6 @@ export class WebAudio {
     this.diag.add(`recvDrop.${reason}`);
   }
 
-  // ---- 開始・終了 ----
-
-  /** 開いたマイクを覚え、AudioContext とマイクの接続を作って、出力の監視を始める（参加の途中。失敗したら例外） */
   async start(stream: MediaStream): Promise<void> {
     this.localStream = stream;
     this.ctx = makeCallContext();
@@ -580,7 +558,6 @@ export class WebAudio {
     callLatency.reset(this.h.deps.now());
   }
 
-  /** 音の経路をすべて閉じる（マイクも止める） */
   stop(): void {
     this.micOpenAt = null;
     this.clockStart = null;
@@ -603,7 +580,6 @@ export class WebAudio {
     this.limitKey = '';
   }
 
-  /** マイクを開く（開いた時刻を診断に覚える） */
   async open(): Promise<MediaStream> {
     const stream = await this.openMic();
     this.micOpenAt = this.h.deps.now();
@@ -612,7 +588,7 @@ export class WebAudio {
     return stream;
   }
 
-  /** 通話の音の経路の、画面用の表示（話している人）を写す */
+  /** 変わらなければ peerView をそのまま返す */
   syncView(peerView: Record<string, import('./types').PeerView>): Record<string, import('./types').PeerView> {
     const view: Record<string, import('./types').PeerView> = {};
     for (const e of this.entries.values()) {
@@ -621,7 +597,7 @@ export class WebAudio {
     return JSON.stringify(view) !== JSON.stringify(peerView) ? view : peerView;
   }
 
-  /** 相手1人を、自分の側だけで消音する／戻す。変えたら true */
+  /** 変えたら true */
   toggleLocalMute(peer: string): boolean {
     const e = this.entries.get(peer);
     if (!e) return false;
@@ -630,7 +606,7 @@ export class WebAudio {
     return true;
   }
 
-  /** LEVEL_MS ごと（声の取り出し・診断・メーター）。表示が変わったら true */
+  /** 表示が変わったら true */
   tick(now: number): boolean {
     let changed = false;
     if (this.entries.size > 0) this.ensureCapture();
@@ -647,7 +623,6 @@ export class WebAudio {
     return changed;
   }
 
-  /** 出力の時計を見張る（Web の tick から） */
   watchOutput(now: number): void {
     this.checkOutputStall(now);
   }

@@ -1,16 +1,15 @@
 // 添付・共有フォルダのファイルの保存。
 // - Tauri（Windows・Linux・Android）: 外部のブラウザを経由せず、Rust（api_download）が直接保存する。終わったら
 //   「ダウンロードしました: 名前」と「開く」ボタンのトーストを出す（開くのは api_download_open。保存したものだけ開く）。
-// - それ以外（ブラウザでの開発）: 従来どおり <a download>。
+// - それ以外（ブラウザでの開発）: <a download>。
 // 押す場所は <a href download> のままにしてある（右クリックや中クリックは、ブラウザの既定の動きが残る）。
-// 同じファイルを続けて押したときは、取得が終わるまで 2 回目を受けない。
 
 import { devUser, getServerUrl } from './config';
 import { isTauri } from './platform';
 import { ui } from './stores/ui.svelte';
 
 export type DownloadRequest = {
-  /** 保存する URL（API の絶対 URL。dev_user のクエリが付くこともある） */
+  /** API の絶対 URL（dev_user のクエリが付くこともある） */
   url: string;
   /** 保存名の元（Rust 側で、使えない文字を直して番号を付ける） */
   name: string;
@@ -54,7 +53,7 @@ async function invokeTauri<T>(command: string, args: unknown): Promise<T> {
   return invoke<T>(command, args as Record<string, unknown>);
 }
 
-/** 失敗の code を、短い日本語にする（Rust の ReadFailure。メッセージは固定の文で、パスは含まない） */
+/** Rust の ReadFailure。メッセージは固定の文で、パスは含まない */
 export function downloadFailureText(err: unknown): string {
   const failure = err as { code?: unknown; status?: unknown; message?: unknown } | null;
   const code = typeof failure?.code === 'string' ? failure.code : '';
@@ -85,14 +84,12 @@ export function downloadFailureText(err: unknown): string {
   return reason ? `ダウンロードできませんでした: ${reason}` : 'ダウンロードできませんでした';
 }
 
-/** 開けなかったときの文 */
 export function openFailureText(err: unknown): string {
   const code = (err as { code?: unknown } | null)?.code;
   if (code === 'not_found') return 'ファイルが見つかりません';
   return 'ファイルを開けませんでした';
 }
 
-/** ブラウザの既定の保存（<a download>） */
 function browserDownload(url: string, name: string): void {
   const a = document.createElement('a');
   a.href = url;
@@ -104,7 +101,7 @@ function browserDownload(url: string, name: string): void {
   a.remove();
 }
 
-/** 保存したものを開く（ハンドルは、この実行で保存したものだけを指す） */
+/** ハンドルは、この実行で保存したものだけを指す */
 export async function openDownload(handle: string): Promise<void> {
   try {
     await invokeTauri('api_download_open', { args: { handle } });
@@ -113,10 +110,6 @@ export async function openDownload(handle: string): Promise<void> {
   }
 }
 
-/**
- * ファイルを保存する。Tauri では直接保存して、トーストで表示する。それ以外はブラウザの既定の保存。
- * 同じパスの取得中は、2 回目を受けない。
- */
 export async function downloadFile(req: DownloadRequest): Promise<void> {
   const server = getServerUrl();
   const path = isTauri() ? downloadPath(req.url, server) : null;
