@@ -4,6 +4,7 @@
   import Video from '@lucide/svelte/icons/video';
   import VideoOff from '@lucide/svelte/icons/video-off';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
   import type { ScreenShareView } from '../lib/call/screen/view';
   import CameraSharePreview from './CameraSharePreview.svelte';
 
@@ -26,7 +27,7 @@
     <IconButton
       class={sharingScreen ? 'call-active' : ''}
       label={sharingScreen ? '画面の共有を停止' : '画面を共有'}
-      title={sharingScreen ? '画面の共有を停止' : '画面を共有'}
+      {@attach tooltip(sharingScreen ? '画面の共有を停止' : '画面を共有')}
       icon={sharingScreen ? MonitorOff : Monitor}
       iconSize={22}
       disabled={busy}
@@ -38,7 +39,7 @@
     <IconButton
       class={sharingCamera ? 'call-active' : ''}
       label={sharingCamera ? 'カメラの共有を停止' : 'カメラを共有'}
-      title={sharingCamera ? 'カメラの共有を停止' : 'カメラを共有'}
+      {@attach tooltip(sharingCamera ? 'カメラの共有を停止' : 'カメラを共有')}
       icon={sharingCamera ? VideoOff : Video}
       iconSize={22}
       disabled={busy}

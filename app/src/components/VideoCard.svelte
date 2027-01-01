@@ -2,6 +2,7 @@
   import { flushSync } from 'svelte';
   import Film from '@lucide/svelte/icons/film';
   import FilePlay from '@lucide/svelte/icons/file-play';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
   import { formatSize } from '../lib/format';
   import { keepPlace, scrollerOf } from '../lib/keepPlace';
   import { videoThumbs } from '../lib/videoThumb';
@@ -114,7 +115,7 @@
   download={name}
   target="_blank"
   rel="noopener"
-  title={name}
+  {@attach tooltip(name, { truncatedOnly: !picture && !!icon })}
   aria-label="{name} を開く"
   data-drag-url={href}
   data-drag-name={name}

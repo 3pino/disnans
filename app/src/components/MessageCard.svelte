@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '@3pino/ui-kit-web/Icon.svelte';
   import Avatar from './Avatar.svelte';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
   import type { MessageCard } from '../lib/protocol/MessageCard';
   import { pluginHost } from '../lib/plugins/host.svelte';
   import { client } from '../lib/stores/client.svelte';
@@ -70,7 +71,7 @@
     {#if card.text}<div class="message-card-text selectable">{card.text}</div>{/if}
   {/if}
   {#if viewers.length > 0}
-    <div class="message-card-viewers" title="開いている人: {viewersTitle}">
+    <div class="message-card-viewers" {@attach tooltip(`開いている人: ${viewersTitle}`)}>
       {#each viewersShown as id (id)}
         <Avatar user={client.user(id)} {id} size={18} />
       {/each}

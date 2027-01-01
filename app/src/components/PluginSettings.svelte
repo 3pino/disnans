@@ -7,6 +7,7 @@
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import Button from '@3pino/ui-kit-web/Button.svelte';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
   import SettingRow from '@3pino/ui-kit-web/SettingRow.svelte';
   import StatusLine from '@3pino/ui-kit-web/StatusLine.svelte';
   import TextInput from '@3pino/ui-kit-web/TextInput.svelte';
@@ -111,7 +112,7 @@
             <IconButton
               class="plugin-settings-update"
               label="{nameOf(e)} のアップデートを配布"
-              title="アップデートを配布: {pluginUpdateText(e)}"
+              {@attach tooltip(`アップデートを配布: ${pluginUpdateText(e)}`)}
               disabled={busy !== null || !!e.dev?.error}
               onclick={() => doUpdate(e)}
             >
@@ -128,7 +129,7 @@
               variant="ghost"
               icon={Settings}
               label="{nameOf(e)} の設定"
-              title="設定"
+              {@attach tooltip('設定')}
               class="plugin-settings-open"
               onclick={(ev) => openSettings(e, ev)}
             />

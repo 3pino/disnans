@@ -2,6 +2,7 @@
   import CornerUpLeft from '@lucide/svelte/icons/corner-up-left';
   import X from '@lucide/svelte/icons/x';
   import AuthorAvatar from './AuthorAvatar.svelte';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
   import { client } from '../lib/stores/client.svelte';
   import { reply } from '../lib/stores/reply.svelte';
@@ -23,7 +24,7 @@
 {#if target && author}
   <div class="reply-bar">
     <CornerUpLeft size={14} />
-    <span class="reply-bar-avatar" title={author.name}>
+    <span class="reply-bar-avatar" {@attach tooltip(author.name)}>
       <AuthorAvatar {author} user={client.user(target.author_id)} id={target.author_id} size={18} />
     </span>
     <span class="reply-bar-text">{text}</span>

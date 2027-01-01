@@ -1,6 +1,7 @@
 <script lang="ts">
   import CornerUpLeft from '@lucide/svelte/icons/corner-up-left';
   import AuthorAvatar from './AuthorAvatar.svelte';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
   import type { Message } from '../lib/protocol/Message';
   import { client } from '../lib/stores/client.svelte';
   import { authorOf } from '../lib/author';
@@ -23,7 +24,7 @@
 </script>
 
 {#if preview && author}
-  <button type="button" class="reply-quote" title="元のメッセージへ移動" onclick={open}>
+  <button type="button" class="reply-quote" {@attach tooltip('元のメッセージへ移動')} onclick={open}>
     <CornerUpLeft size={12} class="reply-quote-mark" />
     <!-- 返信先の名前は出さない -->
     <AuthorAvatar {author} user={client.user(preview.author_id)} id={preview.author_id} size={16} />

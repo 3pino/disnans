@@ -11,6 +11,7 @@
   import Avatar from './Avatar.svelte';
   import Button from '@3pino/ui-kit-web/Button.svelte';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
   import Loader from '@3pino/ui-kit-web/Loader.svelte';
   import Menu from '@3pino/ui-kit-web/Menu.svelte';
   import MenuItem from '@3pino/ui-kit-web/MenuItem.svelte';
@@ -192,7 +193,7 @@
             class="settings-profile-avatar"
             class:settings-profile-avatar-busy={avatarBusy}
             aria-label="アバターを変更"
-            title="アバターを変更"
+            {@attach tooltip('アバターを変更')}
             aria-busy={avatarBusy}
             onclick={onAvatarClick}
           >
@@ -226,7 +227,7 @@
             </form>
             {#if error}<p class="settings-display-name-error">{error}</p>{/if}
           {:else}
-            <button type="button" id="settings-profile-display-name" class="settings-profile-display-name" title="表示名を変更" onclick={() => void startEditName()}>
+            <button type="button" id="settings-profile-display-name" class="settings-profile-display-name" {@attach tooltip('表示名を変更')} onclick={() => void startEditName()}>
               <span class="settings-profile-display-name-text">{client.me.display_name}</span>
               <Pencil size={13} class="settings-profile-display-name-icon" />
             </button>

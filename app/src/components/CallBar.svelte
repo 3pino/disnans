@@ -17,6 +17,7 @@
   import Avatar from './Avatar.svelte';
   import Button from '@3pino/ui-kit-web/Button.svelte';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
   import { call } from '../lib/call/instance.svelte';
   import { longPress } from '../lib/call/longPress';
   import { normalizeDevice, statusBadges, type StatusBadge } from '../lib/call/pure';
@@ -65,7 +66,7 @@
         class:call-person-muted={p.muted}
         class:call-person-connecting={!p.connected}
         data-peer={p.peer}
-        title={title(p)}
+        {@attach tooltip(title(p))}
         aria-label={title(p)}
         onclick={() => press(p)}
         use:longPress={{ onLongPress: () => (!p.self && call.joined ? void call.kick(p.peer) : undefined) }}
@@ -88,12 +89,12 @@
 
   {#if call.joined}
     <div class="call-controls">
-      <IconButton label="通話を全画面で開く" title="通話を全画面で開く" icon={Maximize} onclick={() => ui.openCall()} />
+      <IconButton label="通話を全画面で開く" {@attach tooltip('通話を全画面で開く')} icon={Maximize} onclick={() => ui.openCall()} />
       {#each call.topBarButtons as b (b.id)}
         <IconButton
           class={b.active ? 'call-active' : ''}
           label={b.label}
-          title={b.label}
+          {@attach tooltip(b.label)}
           icon={b.icon}
           disabled={b.disabled}
           onclick={(e) => {
@@ -106,16 +107,16 @@
       <IconButton
         class={call.deafened ? 'call-active' : ''}
         label={call.deafened ? 'スピーカーミュートを解除' : 'スピーカーミュート'}
-        title={call.deafened ? 'スピーカーミュートを解除' : 'スピーカーミュート'}
+        {@attach tooltip(call.deafened ? 'スピーカーミュートを解除' : 'スピーカーミュート')}
         icon={call.deafened ? HeadphoneOff : HeadphonesIcon}
         onclick={() => call.toggleDeafen()}
       />
-      <IconButton label="通話の設定" title="通話の設定" icon={Settings} onclick={() => ui.openSettingsSub('call')} />
-      <IconButton class="call-leave" label="通話から退出" title="通話から退出" icon={PhoneOff} onclick={() => call.leave()} />
+      <IconButton label="通話の設定" {@attach tooltip('通話の設定')} icon={Settings} onclick={() => ui.openSettingsSub('call')} />
+      <IconButton class="call-leave" label="通話から退出" {@attach tooltip('通話から退出')} icon={PhoneOff} onclick={() => call.leave()} />
     </div>
   {:else if !call.joining}
     <div class="call-controls">
-      <IconButton label="通話を全画面で開く" title="通話を全画面で開く" icon={Maximize} onclick={() => ui.openCall()} />
+      <IconButton label="通話を全画面で開く" {@attach tooltip('通話を全画面で開く')} icon={Maximize} onclick={() => ui.openCall()} />
       <Button variant="primary" icon={Phone} onclick={() => void call.join()}>参加</Button>
     </div>
   {/if}

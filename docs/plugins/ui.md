@@ -1,6 +1,6 @@
 # プラグインの UI 部品（disnans.ui）とアイコン
 
-最終更新: v0.2.96
+最終更新: v0.2.109
 
 `disnans.ui` は、本体と**同じ見た目**の部品を DOM 要素として作る関数の集まりです。
 見た目の正は本体のグローバルの CSS クラス（`@3pino/design-system`（`components.css`））です。
@@ -438,7 +438,7 @@ ui.setImmersive(on: boolean): Promise<boolean>
 
 ## CSS クラス
 
-`disnans.ui` を使わずに、同じクラスを付けた要素を自分で作っても同じ見た目になります。
+`disnans.ui` を使わずに、同じクラスを付けた要素を自分で作っても同じ見た目になります。要素の `title` 属性は、Disnans のツールチップで表示します。
 クラス名の規則は、部品が `.part`、部品の中が `.part-child`、状態が `.part-state` です。
 
 | クラス | 内容 | 作る関数 |

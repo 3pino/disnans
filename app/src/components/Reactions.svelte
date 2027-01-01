@@ -2,6 +2,7 @@
   import SmilePlus from '@lucide/svelte/icons/smile-plus';
   import type { Message } from '../lib/protocol/Message';
   import { client } from '../lib/stores/client.svelte';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
 
   let { message, onaddclick }: { message: Message; onaddclick: (rect: DOMRect) => void } = $props();
   const meId = $derived(client.me?.id);
@@ -15,7 +16,7 @@
           type="button"
           class="reaction-pill"
           class:reaction-pill-mine={meId !== undefined && r.user_ids.includes(meId)}
-          title={r.user_ids.map((id) => client.nameOf(id)).join('、')}
+          {@attach tooltip(r.user_ids.map((id) => client.nameOf(id)).join('、'))}
           onclick={() => client.toggleReaction(message, r.emoji)}
         >
           <span class="reaction-pill-emoji">{r.emoji}</span>

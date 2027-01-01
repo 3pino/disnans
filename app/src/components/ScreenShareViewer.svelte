@@ -5,6 +5,7 @@
   import PictureInPicture from '@lucide/svelte/icons/picture-in-picture';
   import SwitchCamera from '@lucide/svelte/icons/switch-camera';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
   import Loader from '@3pino/ui-kit-web/Loader.svelte';
   import LightboxView from '@3pino/viewer-kit-web/viewers/LightboxView.svelte';
   import { defaultViewers } from '@3pino/viewer-kit-web/viewers';
@@ -273,16 +274,16 @@
     {/snippet}
     {#snippet actions()}
       {#if pipAvailable}
-        <IconButton label="小窓で見る" title="小窓で見る" icon={PictureInPicture} active={webPipOn} onclick={() => void togglePip()} disabled={!(current.dataUrl || current.video) || localCamera} />
+        <IconButton label="小窓で見る" {@attach tooltip('小窓で見る')} icon={PictureInPicture} active={webPipOn} onclick={() => void togglePip()} disabled={!(current.dataUrl || current.video) || localCamera} />
       {/if}
       {#if current.local && screen.source === 'camera' && screen.canSwitchCamera}
-        <IconButton label="カメラを切り替え" title="前と後ろのカメラを切り替える" icon={SwitchCamera} disabled={screen.switching} onclick={() => void screen.switchCamera()} />
+        <IconButton label="カメラを切り替え" {@attach tooltip('前と後ろのカメラを切り替える')} icon={SwitchCamera} disabled={screen.switching} onclick={() => void screen.switchCamera()} />
       {/if}
       <!-- Android は、映像を押して没入する（バーも隠す）ので、全画面のボタンは出さない -->
       {#if !android}
         <IconButton
           label={fullscreen ? '全画面を解く' : '全画面'}
-          title={fullscreen ? '全画面を解く' : '全画面'}
+          {@attach tooltip(fullscreen ? '全画面を解く' : '全画面')}
           icon={fullscreen ? Minimize : Maximize}
           onclick={() => void toggleFullscreen()}
         />
