@@ -17,13 +17,13 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "icons": "npx --yes -p github:3pino/works#v0.29.6 make-app-icons --hue 248 --notification src-tauri/plugins/notifier/android/src/main/res/drawable/disnans_notification.xml && tauri icon src-tauri/icons/icon-manifest.json"
+    "icons": "npx --yes -p github:3pino/works#v0.29.9 make-app-icons --hue 248 --notification src-tauri/plugins/notifier/android/src/main/res/drawable/disnans_notification.xml && tauri icon src-tauri/icons/icon-manifest.json"
   },
   "dependencies": {
-    "@3pino/app-kit-web": "github:3pino/app-kit-web#v0.30.1",
-    "@3pino/design-system": "github:3pino/design-system#v0.12.0",
-    "@3pino/ui-kit-web": "github:3pino/ui-kit-web#v0.8.7",
-    "@3pino/viewer-kit-web": "github:3pino/viewer-kit-web#v0.2.13",
+    "@3pino/app-kit-web": "github:3pino/app-kit-web#v0.30.4",
+    "@3pino/design-system": "github:3pino/design-system#v0.12.2",
+    "@3pino/ui-kit-web": "github:3pino/ui-kit-web#v0.8.9",
+    "@3pino/viewer-kit-web": "github:3pino/viewer-kit-web#v0.2.16",
     "@lucide/svelte": "^1.94.0",
     "@tauri-apps/api": "^2.12.2",
     "@tauri-apps/plugin-clipboard-manager": "^2.4.1",
