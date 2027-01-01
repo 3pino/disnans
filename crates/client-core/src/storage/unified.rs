@@ -175,8 +175,6 @@ impl Unified {
         FileLock::acquire(&local.join("store.lock"))
     }
 
-    // ---- The move ----
-
     fn move_in(&self) -> Result<Option<String>, StoreError> {
         let local = self.app.local_dir();
         app_paths::fs::ensure_dir(&self.drafts_dir())?;
@@ -271,8 +269,6 @@ impl Unified {
         Ok((!kept.is_empty())
             .then(|| format!("files already there were kept as {}", kept.join(", "))))
     }
-
-    // ---- The server URL ----
 
     fn read_settings(&self) -> Result<Settings, StoreError> {
         let path = self.app.settings_jsonc();
@@ -402,8 +398,6 @@ impl Unified {
         write_json(&self.app.state_json(), state)
     }
 
-    // ---- Drafts ----
-
     /// Take over what an older version wrote to this draft, or copy what it does not have yet. The newer of the two
     /// files wins; a cleared draft is a file too, so a clear is not undone by an older copy. The caller holds the lock.
     fn sync_draft(&self, name: &str) -> Result<(), StoreError> {
@@ -485,8 +479,6 @@ impl Unified {
         self.put_draft(name, Some(body))?;
         Ok(true)
     }
-
-    // ---- The device ----
 
     fn read_device(&self) -> Result<Option<DeviceFile>, StoreError> {
         let Some(bytes) = read_optional(&self.app.device_json())? else {
@@ -601,8 +593,6 @@ impl Unified {
         Ok(name)
     }
 
-    // ---- The window state ----
-
     /// `local/window-state.json`, after copying `old` there when an older version has written it since the last time.
     pub(super) fn window_state_path(&self, old: &Path) -> Result<PathBuf, StoreError> {
         let new = self.app.window_state_json();
@@ -656,13 +646,11 @@ fn is_draft(bytes: &[u8]) -> bool {
     serde_json::from_slice::<DraftFile>(bytes).is_ok_and(|d| d.schema_version == STORAGE_SCHEMA)
 }
 
-/// Whether `a` was written after `b`
 fn newer(a: &Path, b: &Path) -> bool {
     let modified = |path: &Path| fs::metadata(path).and_then(|m| m.modified()).ok();
     modified(a) > modified(b)
 }
 
-/// The draft files of the old folder (`<64 hex digits>.json`)
 fn draft_names(dir: &Path) -> Result<Vec<String>, StoreError> {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,

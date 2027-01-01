@@ -1,4 +1,4 @@
-//! ユーザー共通の設定（prefs）の読み方を、fixture で確かめる（V5）。
+//! ユーザー共通の設定（prefs）の読み方を、fixture で確かめる。
 //! 同じ fixture を `app/src/lib/prefsFixtures.test.ts`（TS の normalize*）も読む。両方が通れば、読み方は揃っている。
 
 use disnans_client_core::view::settings::{find_definition, normalize_value};
@@ -19,7 +19,7 @@ fn load_named(name: &str) -> Value {
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
-/// 通話の設定（機器・ユーザー共通）の読み方。expected は削除前の TS の parseCallSettings の出力
+/// expected は、削除前の TS の parseCallSettings の出力
 #[test]
 fn call_settings_read_like_the_old_gui_parser() {
     let file = load_named("call_settings.json");
@@ -73,7 +73,6 @@ fn user_pref_definitions_are_user_scoped() {
     }
 }
 
-/// 画面共有の設定（デバイスごと）の読み方。null は未設定、オブジェクトは外れた項目だけ既定に直す
 #[test]
 fn screen_share_reads_like_the_fixture() {
     use disnans_client_core::view::settings::normalize_device_prefs;

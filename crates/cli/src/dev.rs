@@ -118,7 +118,6 @@ fn report_error(error: &Error, json: bool, stderr: &mut impl Write) -> u8 {
     error.exit_code()
 }
 
-/// Where the app listens, and where the CLI puts files.
 struct Context<'a> {
     endpoint: &'a Endpoint,
     cwd: &'a Path,

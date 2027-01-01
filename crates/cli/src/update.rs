@@ -23,7 +23,6 @@ use crate::args::UpdateArgs;
 const LATEST_URL: &str = "https://github.com/3pino/disnans/releases/latest/download/latest.json";
 const RELEASE_BASE: &str = "https://github.com/3pino/disnans/releases/download";
 const TRUSTED_PREFIX: &str = "https://github.com/3pino/disnans/";
-/// 取得する本体の大きさの上限。
 const MAX_DOWNLOAD: u64 = 400 << 20;
 const MAX_LATEST_JSON: usize = 1 << 20;
 
@@ -43,11 +42,10 @@ struct Platform {
 enum Method {
     Deb,
     WindowsSetup,
-    /// 自動では入れられない。理由と案内。
+    /// 自動では入れられない
     Manual(String),
 }
 
-/// 実行ファイルの場所と OS から、入れ方を決める。
 fn detect_method(exe: &Path, os: &str, arch: &str) -> Method {
     if arch != "x86_64" {
         return Method::Manual(format!("there is no release for {arch}"));

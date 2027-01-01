@@ -52,7 +52,6 @@ use crate::ServerUrl;
 
 /// Largest WebSocket message and frame this client accepts. Server events are far smaller.
 const MAX_MESSAGE_BYTES: usize = 8 << 20;
-/// Header carrying the development identity; the server reads it before the query string.
 const DEV_USER_HEADER: &str = "X-Dev-User";
 /// Server error codes that are returned before the message is committed. Any other error after a
 /// send is reported as [`UnknownReason::ServerError`] because the outcome is not known.
@@ -64,9 +63,7 @@ const REJECTED_CODES: [&str; 6] = [
     "invalid_attachment",
     "invalid_link",
 ];
-/// `reason` of the gap emitted when the queue overflows.
 const LAGGED: &str = "lagged";
-/// Queue depth for commands waiting for the session task.
 const COMMAND_QUEUE: usize = 64;
 /// Upper bound on a single frame write. A write that takes longer means the socket is stuck.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -104,7 +101,6 @@ impl Default for ConnectOptions {
     }
 }
 
-/// Failure to establish a connection. Connection attempts are never retried by this error path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WsError {
     InvalidUrl(String),
@@ -137,7 +133,7 @@ impl fmt::Display for WsError {
 
 impl std::error::Error for WsError {}
 
-/// The connection ended. The caller decides whether to reconnect.
+/// The connection ended. It does not reconnect by itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Disconnected {
     pub reason: String,
@@ -151,7 +147,6 @@ impl fmt::Display for Disconnected {
 
 impl std::error::Error for Disconnected {}
 
-/// Result of [`ChatConnection::send_message`].
 // The payloads are the wire types themselves, so the size gap is accepted rather than boxed.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone)]
@@ -177,7 +172,6 @@ pub enum SendOutcome {
 }
 
 impl SendOutcome {
-    /// The request itself is refused.
     fn invalid(reason: String) -> Self {
         Self::NotSent {
             reason,
@@ -185,7 +179,6 @@ impl SendOutcome {
         }
     }
 
-    /// There is no connection to write it to.
     fn offline(reason: &str) -> Self {
         Self::NotSent {
             reason: reason.to_owned(),
@@ -194,7 +187,6 @@ impl SendOutcome {
     }
 }
 
-/// Result of [`ChatConnection::react`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReactOutcome {
     /// The server broadcast the reaction state we asked for.
@@ -208,14 +200,11 @@ pub enum ReactOutcome {
     NotSent { reason: String },
 }
 
-/// Why the outcome of a send is unknown.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UnknownReason {
-    /// The connection ended before the acknowledgement arrived.
     Disconnected,
-    /// No acknowledgement arrived within the timeout.
     Timeout,
-    /// Writing the frame failed. The frame may have been partially written.
+    /// The frame may have been partially written.
     WriteFailed,
     /// The server sent an error that does not prove the message was refused.
     ServerError { code: String, message: String },
@@ -227,7 +216,6 @@ pub fn new_client_id() -> String {
     ulid::Ulid::new().to_string()
 }
 
-/// One WebSocket connection to the chat server.
 pub struct ChatConnection {
     socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
     me: User,
@@ -273,12 +261,10 @@ impl ChatConnection {
         })
     }
 
-    /// The signed-in user, from `hello`.
     pub fn me(&self) -> &User {
         &self.me
     }
 
-    /// All users, from `hello`.
     pub fn users(&self) -> &[User] {
         &self.users
     }
@@ -581,7 +567,6 @@ impl ChatConnection {
         Disconnected { reason }
     }
 
-    /// Send a close frame and drop the connection. The close frame is sent with a short timeout.
     pub async fn close(mut self) {
         let _ = timeout(Duration::from_secs(2), self.socket.close(None)).await;
     }
@@ -607,7 +592,6 @@ fn validate_send(client_id: &str, request: &SendRequest) -> Result<(), String> {
     Ok(())
 }
 
-/// The `message.send` frame for a main-chat message.
 fn send_frame(client_id: &str, request: &SendRequest) -> Result<String, serde_json::Error> {
     serde_json::to_string(&ClientEvent::MessageSend {
         client_id: client_id.to_owned(),
@@ -789,7 +773,7 @@ impl ChatWatch {
 /// - Sends may run concurrently. Each `client_id` is independent; a `client_id` that is already
 ///   waiting for its acknowledgement is refused with `NotSent`.
 /// - Every server event is delivered through `next()`, including the confirmations of this
-///   session's own sends (the UI removes duplicates by ID).
+///   session's own sends (message IDs identify the duplicates).
 pub struct ChatSession {
     shared: Arc<Shared>,
     commands: mpsc::Sender<Command>,
@@ -835,7 +819,6 @@ impl ChatSession {
         })
     }
 
-    /// A cloneable handle for sending over this session.
     pub fn sender(&self) -> SessionSender {
         SessionSender {
             commands: self.commands.clone(),
@@ -1015,7 +998,6 @@ struct Link {
     shutdown: oneshot::Receiver<()>,
 }
 
-/// A request from a [`SessionSender`] to the session task.
 enum Command {
     Send(Outgoing),
     Emit {
@@ -1055,7 +1037,6 @@ fn connected(generation: u64, conn: &ChatConnection) -> WatchItem {
     }
 }
 
-/// Session task: runs connections one after another, reconnecting with backoff.
 async fn run_session(mut link: Link, first: ChatConnection) {
     let mut generation = 1;
     let mut conn = first;
@@ -1327,12 +1308,10 @@ fn settle_with(pending: &mut Pending, client_id: &str, outcome: SendOutcome) {
     }
 }
 
-/// Refuses a send for want of a connection that can take it now.
 fn refuse_send(outgoing: Outgoing, reason: &str) {
     let _ = outgoing.reply.send(SendOutcome::offline(reason));
 }
 
-/// Refuse a command without writing anything.
 fn refuse_command(command: Command, reason: &str) {
     match command {
         Command::Send(outgoing) => refuse_send(outgoing, reason),
@@ -1415,7 +1394,6 @@ async fn reconnect(link: &mut Link, failures: &mut u32, generation: u64) -> Opti
 struct Tuning {
     backoff_min: Duration,
     backoff_max: Duration,
-    /// A connection that lived at least this long resets the backoff.
     stable_after: Duration,
     queue_capacity: usize,
     /// How long a connection that left a send unanswered has to show that it is alive

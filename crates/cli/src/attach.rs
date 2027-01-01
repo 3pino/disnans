@@ -44,13 +44,13 @@ pub fn linked_names(body: &str) -> Vec<String> {
     out
 }
 
-/// 添付が本文のリンクで示されているか（名前は大文字小文字を区別しない）。
+/// 名前は大文字小文字を区別しない
 pub fn is_linked(linked: &[String], file_name: &str) -> bool {
     let name = file_name.to_lowercase();
     linked.contains(&name)
 }
 
-/// 返信先の要約など、短く切られた本文の表示用。埋め込み（`![[…]]`、途中で切れたものも）を `[添付: 名前]` にする。
+/// 短く切られた本文の表示用。埋め込み（`![[…]]`、途中で切れたものも）を `[添付: 名前]` にする。
 pub fn plain_excerpt(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;

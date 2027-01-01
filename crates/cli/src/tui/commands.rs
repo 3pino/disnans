@@ -1,27 +1,20 @@
 //! TUI の操作（コマンド）の ID。キーとの対応はここ 1 か所に置く。
-//!
-//! ID は文字列（`message.react` など）。後で client-core の commands（V5）へ寄せるときも、この文字列を使う。
 
 use super::input::Action;
 
-/// 画面の操作モード。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// 入力欄（通常）。
     Input,
-    /// メッセージを上下で選んでいる。
     Select,
     /// 検索（語の入力・結果の選択）。
     Search,
     /// 下の画面切替バー（Chat / Settings）にフォーカスがある。
     Nav,
-    /// 設定の全画面の一覧。
     Settings,
 }
 
 pub const CHAT_SEND: &str = "chat.send";
 pub const CHAT_SEND_SILENT: &str = "chat.send.silent";
-/// 選択モードに入る。
 pub const MESSAGE_SELECT: &str = "message.select";
 pub const MESSAGE_SELECT_PREV: &str = "message.select.prev";
 pub const MESSAGE_SELECT_NEXT: &str = "message.select.next";
@@ -34,13 +27,9 @@ pub const MESSAGE_IMAGES_PREV: &str = "message.images.prev";
 pub const MESSAGE_IMAGES_NEXT: &str = "message.images.next";
 /// 検索を開く（入力欄・選択モードの Ctrl+F、選択モードの `/`）。
 pub const SEARCH_OPEN: &str = "search.open";
-/// 検索を閉じて入力欄へ戻る。
 pub const SEARCH_CLOSE: &str = "search.close";
-/// 絵文字の入力を始める。
 pub const MESSAGE_REACT: &str = "message.react";
 pub const MESSAGE_REACT_APPLY: &str = "message.react.apply";
-/// 選んだメッセージの操作メニューを開く。
-/// 設定画面を開く。
 /// 入力欄の最下行から、画面切替バーへ移る。
 pub const NAV_FOCUS: &str = "nav.focus";
 pub const NAV_PREV: &str = "nav.prev";
@@ -237,7 +226,6 @@ impl Bindings {
         warnings
     }
 
-    /// コマンドに割り当てたキー（ヒントの表示用）。
     pub fn keys_for(&self, mode: Mode, command: &str) -> Vec<&Action> {
         self.0
             .iter()

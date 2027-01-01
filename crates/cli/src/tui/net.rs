@@ -62,7 +62,6 @@ pub async fn run(server: ServerUrl, dev_user: Option<String>) -> Result<(), CliE
         Box::new(new_client_id),
     );
     app.notice = draft_warning;
-    // 通知の方針は共通の表（client-core の platform）から読む。
     app.bell = disnans_client_core::terminal_info(disnans_client_core::Surface::Tui)
         .capabilities
         .notify_backend

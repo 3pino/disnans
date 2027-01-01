@@ -7,8 +7,4 @@ export type DeviceInfo = { device_id: string, name: string, created_at: number,
 /**
  * 最後に設定を読み書きした時刻。
  */
-last_seen_at: number, 
-/**
- * デバイスの設定が保存されているか。
- */
-has_prefs: boolean, };
+last_seen_at: number, has_prefs: boolean, };

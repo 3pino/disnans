@@ -20,7 +20,6 @@ const REG_EXPAND_SZ: u32 = 2;
 const MAX_UNITS: usize = 32_767;
 const SEPARATOR: u16 = b';' as u16;
 
-/// A registry value as stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RawValue {
     pub kind: u32,
@@ -538,7 +537,6 @@ mod tests {
         }
     }
 
-    /// A PATH of exactly `len` characters.
     fn long(len: usize) -> String {
         r"C:\tools\bin;".chars().cycle().take(len).collect()
     }

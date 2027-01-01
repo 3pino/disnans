@@ -9,16 +9,13 @@ use super::textbuf::TextBuf;
 
 /// 1 回に取る件数。これだけ返ってきたら、さらに古い結果があるとみなす。
 pub const LIMIT: u32 = 50;
-/// 検索語の上限（サーバーは 200 文字を超えると 400）。
+/// サーバーはこれを超えると 400
 pub const QUERY_MAX: usize = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
-    /// 語を入力している。
     Editing,
-    /// 結果を待っている。
     Loading,
-    /// 結果から選んでいる。
     Browsing,
     /// 選んだ結果の本文を読み取り専用で見ている（履歴には混ぜない）。
     Detail,
@@ -33,14 +30,12 @@ pub struct Search {
     pub cursor: usize,
     /// さらに古い結果がありそう。
     pub more: bool,
-    /// 続きを読んでいる最中。
     pub loading_more: bool,
     /// 直近に検索した語（続きの取得に使う。入力欄を編集しても変わらない）。
     pub last_query: String,
     pub error: Option<String>,
     /// いまの要求の番号。
     pub seq: u64,
-    /// 詳細表示の先頭行。
     pub detail_scroll: usize,
 }
 
@@ -62,7 +57,7 @@ impl Default for Search {
 }
 
 impl Search {
-    /// 入力から検索語を取り出す。空・長すぎは理由を返す。
+    /// 空・長すぎは理由を返す
     pub fn checked_query(&self) -> Result<String, String> {
         let text = self.query.as_str().trim().to_owned();
         if text.is_empty() {

@@ -64,7 +64,6 @@ pub enum SendResult {
 
 #[derive(Debug, Clone)]
 pub enum NetEvent {
-    /// 画像の取得・変換の結果。
     Image {
         key: String,
         result: Result<Box<Prepared>, String>,
@@ -101,7 +100,6 @@ pub enum NetEvent {
         result: Result<Vec<Message>, String>,
     },
     Prefs(EnterKeys),
-    /// 設定（ユーザー共通・デバイス）の読み込み結果。
     Settings(Result<Box<Loaded>, String>),
     /// 1 つの設定を保存した結果（保存後のオブジェクト全体、または名前）。
     PrefSaved(Result<SavedPrefs, String>),
@@ -115,7 +113,6 @@ pub enum NetEvent {
         client_id: String,
         result: SendResult,
     },
-    /// 下書きを保存できなかった。
     DraftError(String),
     /// 画面に出す通知（サーバーのエラーなど）。
     Notice(String),
@@ -146,9 +143,7 @@ pub enum Effect {
     Send {
         client_id: String,
         body: String,
-        /// 返信先のメッセージ ID。
         reply_to: Option<String>,
-        /// 通知を送らない。
         silent: bool,
     },
     /// リアクションを付ける（`add`）か外す。結果は `reaction.updated` で届く。
@@ -172,7 +167,6 @@ pub enum Effect {
         device_id: String,
         save: Save,
     },
-    /// ターミナルのベルを鳴らす（通知）。
     Bell,
     /// 入力の変化。呼び出し側がまとめて（遅らせて）保存してよい。
     SaveDraft(Option<String>),
@@ -199,7 +193,6 @@ pub enum SendState {
 
 type IdSource = Box<dyn FnMut() -> String + Send>;
 
-/// 画像の取得状態。
 pub enum ImageState {
     Loading,
     Ready(Box<Prepared>),
@@ -213,7 +206,7 @@ pub enum Screen {
     Settings,
 }
 
-/// 設定画面の状態（ページ・選択行）。行の中身は `settings.rs` が現在の値から作る。
+/// 行の中身は `settings.rs` が現在の値から作る
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SettingsView {
     pub page: Page,
@@ -257,9 +250,7 @@ pub struct App {
     /// 表示済みの通知のメッセージ ID（再接続での再送を二重に出さない）。
     seen_notify: Vec<String>,
     pub should_quit: bool,
-    /// 操作モード（入力・メッセージ選択・リアクション入力）。
     pub mode: Mode,
-    /// 選択モードで選んでいるメッセージの ID。
     pub selected: Option<String>,
     /// キーとコマンドの対応（後から設定で差し替えられる）。
     pub bindings: Bindings,
@@ -283,7 +274,6 @@ pub struct App {
     pub send_button: Option<(u16, u16, u16, u16)>,
     /// 最上位のモーダルを描いた領域（x, y, 幅, 高さ）と、Dialog のメッセージの行数。マウスの当たり判定に使う。
     pub modal_area: Option<(u16, u16, u16, u16, u16)>,
-    /// 検索の状態。
     pub search: Search,
     /// 返信先のメッセージ ID（次の送信に付く）。
     pub reply_to: Option<String>,
@@ -374,7 +364,6 @@ impl App {
         }
     }
 
-    /// 履歴の表示領域を更新し、スクロール位置を収める。
     pub fn set_viewport(&mut self, width: usize, height: usize) {
         if self.viewport != (width, height) {
             self.viewport = (width, height);
@@ -853,7 +842,6 @@ impl App {
         }
     }
 
-    /// コマンド ID を実行する（キーとの対応は `commands::from_key`）。
     fn run_command(&mut self, id: &str, effects: &mut Vec<Effect>) {
         match id {
             commands::CHAT_SEND => self.send_pressed(false, effects),
@@ -1119,7 +1107,6 @@ impl App {
             .unwrap_or(0);
     }
 
-    /// 今のページの行（木から作る）。
     pub fn settings_rows(&self) -> Vec<settings::Row> {
         self.settings.as_ref().map_or_else(Vec::new, |l| {
             settings::rows(
@@ -1242,7 +1229,6 @@ impl App {
         tui_nav_items(self.settings.as_ref().map_or(&empty, |l| &l.user))
     }
 
-    /// 今の画面にあたるバーの項目の番号。
     pub fn current_nav(&self) -> usize {
         let current = if self.screen == Screen::Settings {
             NAV_SETTINGS_ID
@@ -1315,7 +1301,6 @@ impl App {
         self.reveal_selected();
     }
 
-    /// 選択中のメッセージが画面に入るようにスクロールする。
     fn reveal_selected(&mut self) {
         let Some(id) = self.selected.clone() else {
             return;

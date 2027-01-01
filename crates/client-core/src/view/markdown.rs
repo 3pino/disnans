@@ -1,15 +1,14 @@
-//! Markdown サブセットの構文木（ステップ8・V3）。
+//! Markdown サブセットの構文木。
 //!
 //! `app/src/lib/markdown.ts` と同じ規則・同じ木の形（JSON も同じ）。GUI と core が同じ fixture
 //! （`crates/client-core/tests/fixtures/view/markdown.json`）を通すことで揃える。
-//! 文字の幅・描画には依存しない。HTML の文字列は作らない（木だけを返す）。
+//! HTML の文字列は作らない（木だけを返す）。
 //!
 //! 既知の差（未検証）: JS の `\p{L}` と `char::is_alphanumeric` は、結合記号などで一致しないことがある。
 //! また JS は UTF-16 の 1 文字単位で見るので、サロゲートペアの文字の隣の `_` の判定が違うことがある。
 
 use serde::{Deserialize, Serialize};
 
-/// 行の中の 1 つの部品（TS の Inline と同じ）
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
@@ -35,11 +34,9 @@ pub enum Inline {
     Highlight {
         children: Vec<Inline>,
     },
-    /// 下付き文字（`<sub>…</sub>`）
     Sub {
         children: Vec<Inline>,
     },
-    /// 上付き文字（`<sup>…</sup>`）
     Sup {
         children: Vec<Inline>,
     },
@@ -71,7 +68,6 @@ pub struct ListItem {
     pub children: Vec<Block>,
 }
 
-/// ブロック（TS の Block と同じ）
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
@@ -96,13 +92,10 @@ pub enum Block {
     },
 }
 
-// ---- 文字の判定（JS の \s・trim・\p{N} と同じ範囲） ----
-
 use disnans_shared::markdown_lines::{
     cols_of, indent_of, is_fence_close, is_js_space, js_trim, quote_inner, strip_indent,
 };
 
-/// 開きのフェンスの言語（空なら空文字）。共有の判定の所有版
 fn fence_lang(line: &str) -> Option<String> {
     disnans_shared::markdown_lines::fence_lang(line).map(str::to_owned)
 }
@@ -125,9 +118,6 @@ fn char_before(s: &str, i: usize) -> Option<char> {
     s.get(..i).and_then(|t| t.chars().next_back())
 }
 
-// ---- ブロックの行の判定（共有: disnans_shared::markdown_lines） ----
-
-/// リストの行の分け方（`[1]` インデント・`[2]` 記号・`[3]` 記号の後の空白・`[4]` 中身）
 struct ListMatch {
     indent: String,
     marker: String,
@@ -191,9 +181,6 @@ fn leading_number(marker: &str) -> u64 {
         .fold(0, |n, b| n * 10 + u64::from(b - b'0'))
 }
 
-// ---- ブロック ----
-
-/// 本文（改行で区切った文字列）を構文木にする
 pub fn parse(src: &str) -> Vec<Block> {
     let normalized = src.replace("\r\n", "\n").replace('\r', "\n");
     let lines: Vec<String> = normalized.split('\n').map(str::to_owned).collect();
@@ -345,11 +332,9 @@ fn parse_list(lines: &[String], start: usize, first: ListMatch) -> (Block, usize
     }
 }
 
-// ---- 行の中（インライン） ----
-
 const URL_PREFIX_LEN: usize = 7; // "http://"
 
-/// `https?://` で始まるか（大文字小文字は問わない）。長さ（バイト）を返す
+/// `https?://`（大文字小文字は問わない）の長さ（バイト）
 fn scheme_len(s: &str) -> Option<usize> {
     let lower = s.get(..8).map(str::to_ascii_lowercase);
     if lower.as_deref().is_some_and(|p| p.starts_with("https://")) {
@@ -458,7 +443,7 @@ impl Atom {
     }
 }
 
-/// 書式のタグ（属性なし・小文字と大文字を区別しない）の種類
+/// 属性なし・大文字と小文字を区別しない
 #[derive(Clone, Copy)]
 enum Html {
     Bold,
@@ -647,7 +632,7 @@ fn atom_at(s: &str, i: usize, depth: usize) -> Option<Atom> {
     }
 }
 
-/// `[` で始まるリンク・ファイルの記法を、位置 i（`[`）で読む。長さ（`[` から）と中身を返す
+/// `[` で始まるリンク・ファイルの記法を、位置 i（`[`）で読む。長さは `[` から
 fn bracket_at(s: &str, i: usize, embed: bool) -> Option<(usize, Inline)> {
     if s.as_bytes().get(i + 1) == Some(&b'[') {
         wiki_at(s, i, embed)
@@ -775,7 +760,6 @@ fn is_http_href(href: &str) -> bool {
     })
 }
 
-/// 閉じ記号として使えるか（直前が空白でない、単語の途中でない、など）
 fn close_ok(s: &str, k: usize, delim: &str) -> bool {
     let before = char_before(s, k);
     if before.is_none_or(is_js_space) {
@@ -793,7 +777,6 @@ fn close_ok(s: &str, k: usize, delim: &str) -> bool {
     true
 }
 
-/// 強調の閉じを探す。見つからなければ None
 fn find_close(s: &str, from: usize, delim: &str, depth: usize) -> Option<usize> {
     let mut k = from;
     while k < s.len() {
@@ -809,7 +792,6 @@ fn find_close(s: &str, from: usize, delim: &str, depth: usize) -> Option<usize> 
     None
 }
 
-/// 2 文字の記号で囲む強調の種類
 #[derive(Clone, Copy)]
 enum Wrap {
     Bold,
@@ -827,7 +809,7 @@ fn wrap(kind: Wrap, children: Vec<Inline>) -> Inline {
     }
 }
 
-/// 2 文字の記号で囲む強調。順に試す（`__` は `_` より先）
+/// 順に試す（`__` は `_` より先）
 const DOUBLE: [(&str, Wrap); 4] = [
     ("**", Wrap::Bold),
     ("~~", Wrap::Strike),
@@ -835,7 +817,6 @@ const DOUBLE: [(&str, Wrap); 4] = [
     ("==", Wrap::Highlight),
 ];
 
-/// 1 行の中身（強調・コード・リンク・メンション・URL）を構文木にする
 pub fn parse_inline(s: &str, depth: usize) -> Vec<Inline> {
     let mut out: Vec<Inline> = Vec::new();
     let mut buf = String::new();
@@ -913,7 +894,6 @@ pub fn parse_inline(s: &str, depth: usize) -> Vec<Inline> {
     out
 }
 
-/// 通知などのプレーンテキスト用: メンションを `@名前` に置き換える
 pub fn mentions_to_text(body: &str, name_of: impl Fn(&str) -> String) -> String {
     let mut out = String::new();
     let mut i = 0;
@@ -931,7 +911,7 @@ pub fn mentions_to_text(body: &str, name_of: impl Fn(&str) -> String) -> String 
     out
 }
 
-/// 本文に含まれるメンションの ID（出現順）
+/// 出現順（同じ ID も繰り返す）
 pub fn extract_mentions(body: &str) -> Vec<String> {
     let mut ids = Vec::new();
     let mut i = 0;
@@ -946,14 +926,13 @@ pub fn extract_mentions(body: &str) -> Vec<String> {
     ids
 }
 
-/// 本文の構文木を JSON の値にする（TS の `parse(body)` と同じ形）
+/// TS の `parse(body)` と同じ形
 pub fn blocks_value(body: &str) -> serde_json::Value {
     // 木は文字列と配列だけで、シリアライズは失敗しない
     serde_json::to_value(parse(body)).unwrap_or(serde_json::Value::Null)
 }
 
-/// メッセージの JSON（`body` を持つオブジェクト）に、本文の構文木を `markdown` として足す。
-/// `body` が無い・文字列でないときは何もしない。GUI は `markdown` があればそれを描き、無ければ従来どおり TS で parse する。
+/// `body` を持つメッセージの JSON に、本文の構文木を `markdown` として足す。
 pub fn add_to_message(message: &mut serde_json::Value) {
     let Some(body) = message.get("body").and_then(|b| b.as_str()) else {
         return;
@@ -964,7 +943,6 @@ pub fn add_to_message(message: &mut serde_json::Value) {
     }
 }
 
-/// メッセージの配列（履歴・検索の結果）の各要素に `markdown` を足す
 pub fn add_to_messages(messages: &mut serde_json::Value) {
     if let Some(items) = messages.as_array_mut() {
         for item in items {

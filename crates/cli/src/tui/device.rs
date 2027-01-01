@@ -13,7 +13,6 @@ use serde_json::{Map, Value};
 
 use crate::server::Told;
 
-/// 読み込んだ設定とデバイスの情報。
 #[derive(Debug, Clone, PartialEq)]
 pub struct Loaded {
     pub device_id: String,
@@ -22,7 +21,7 @@ pub struct Loaded {
     pub device: Value,
 }
 
-/// Pinohub に聞けないときの、このデバイスの名前。
+/// Pinohub に聞けないときの名前
 pub fn default_name() -> String {
     let os = match host_os() {
         "windows" => "Windows",
@@ -36,7 +35,7 @@ fn failure(e: ReadFailure) -> String {
     e.message
 }
 
-/// 登録と設定の読み込み。ID が取れなければ設定は読まない。
+/// ID が取れなければ設定は読まない
 pub async fn load(
     store: &LocalStore,
     rest: &RestClient,
@@ -81,7 +80,7 @@ pub async fn load(
     })
 }
 
-/// 1 項目を保存し、保存後のオブジェクト全体を返す。
+/// 保存後のオブジェクト全体を返す
 pub async fn save(
     rest: &RestClient,
     device_id: &str,

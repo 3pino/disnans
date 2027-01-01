@@ -1,4 +1,4 @@
-//! 補完の規則の fixture（`tests/fixtures/suggest/*.json`）を、core の `view::suggest` が通すことを確かめる（batch 7）。
+//! 補完の規則の fixture（`tests/fixtures/suggest/*.json`）を、core の `view::suggest` が通すことを確かめる。
 //! 同じ fixture を `app/src/lib/suggest/fixtures.test.ts`（GUI）も読む。両方が通れば、GUI と core（TUI）の規則は揃っている。
 
 use disnans_client_core::view::suggest::{Kind, detect};

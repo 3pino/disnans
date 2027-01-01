@@ -28,7 +28,6 @@ pub struct User {
     pub created_at: Timestamp,
 }
 
-/// 共有フォルダの項目の種類。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
@@ -87,7 +86,6 @@ pub struct SharedListing {
 #[serde(tag = "op", rename_all = "lowercase")]
 #[ts(export)]
 pub enum SharedOp {
-    /// フォルダを作る。
     Mkdir { path: String },
     /// 移動（名前の変更も）。共有と添付の間は移動不可。添付の中では名前を変更できる。
     /// `overwrite` が false（既定）で同名があれば 409 `exists`。同名フォルダは常に拒否する。
@@ -235,8 +233,6 @@ pub struct PluginPostMessage {
     pub notify: bool,
 }
 
-// ---- プラグイン ----
-
 /// パッケージの種類（manifest の `type`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -248,7 +244,6 @@ pub enum PluginKind {
     Theme,
 }
 
-/// 配布の範囲。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
@@ -290,7 +285,6 @@ pub struct PluginInfo {
     pub updated_at: Timestamp,
 }
 
-/// カードに表示する内容。
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Card {
@@ -379,7 +373,6 @@ pub struct DeviceInfo {
     pub created_at: Timestamp,
     /// 最後に設定を読み書きした時刻。
     pub last_seen_at: Timestamp,
-    /// デバイスの設定が保存されているか。
     pub has_prefs: bool,
 }
 
@@ -438,7 +431,6 @@ pub struct ApiError {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CallStatus {
-    /// マイクをミュートしている。
     pub muted: bool,
     /// スピーカーミュート（相手の声を消している）。
     pub deafened: bool,
@@ -516,7 +508,6 @@ pub enum ClientEvent {
     /// 20 秒届かない参加者はサーバーが通話から外す。
     #[serde(rename = "call.alive")]
     CallAlive,
-    /// 通話での自分の状態（ミュートなど）を更新する。
     #[serde(rename = "call.update")]
     CallUpdate { status: CallStatus },
     /// 通話の参加者を通話から外す（`peer` は外す接続の ID）。外された接続には `call.kicked` が届く。

@@ -1,4 +1,4 @@
-//! 画面の構造（GUI と TUI が共通に使う宣言的な木）。いまは設定画面とナビゲーションバー。
+//! 画面の構造（GUI と TUI が共通に使う宣言的な木）。設定画面とナビゲーションバー。
 //!
 //! - ここは「どのページに、どの節を、どの部品で、どの順に出すか」だけを決める。値は持たない（値は各 UI が prefs から差し込む）。
 //! - GUI は Svelte の部品（`components/ui/`）で、TUI は ratatui で描く。部品の対応は development/design/tui.md の部品の対応のとおり。
@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use super::settings::{Def, find_definition};
 
-/// GUI で出す条件（Tauri か・Android か・開発ユーザーか。判断は GUI が行う）
+/// GUI で出す条件
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Gui {
@@ -27,7 +27,6 @@ pub enum Gui {
     Tauri,
 }
 
-/// どの UI に出すか
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Show {
     pub gui: Gui,
@@ -47,7 +46,7 @@ pub const TUI_ONLY: Show = Show {
     tui: true,
 };
 
-/// 選択肢 1 つ。`value` は保存する値、`label` は画面の文言、`icon` はアイコンの名前（Lucide など。TUI は使わない）
+/// `value` は保存する値、`label` は画面の文言、`icon` はアイコンの名前（Lucide など。TUI は使わない）
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Opt {
     pub value: &'static str,
@@ -63,7 +62,6 @@ const fn opt(value: &'static str, label: &'static str) -> Opt {
     }
 }
 
-/// 値を変える部品（GUI の部品 / TUI の部品）
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(
     tag = "type",
@@ -71,13 +69,10 @@ const fn opt(value: &'static str, label: &'static str) -> Opt {
     rename_all_fields = "camelCase"
 )]
 pub enum Control {
-    /// Toggle / Toggle
     Toggle,
-    /// SegmentedButton / Choice
     Segmented { options: &'static [Opt] },
-    /// select / Choice
     Select { options: &'static [Opt] },
-    /// Slider / Stepper（数の入力）。画面の値は「保存する値 × scale」（1.0 → 100%）
+    /// 画面の値は「保存する値 × scale」（1.0 → 100%）
     Slider {
         min: f64,
         max: f64,
@@ -87,7 +82,6 @@ pub enum Control {
     },
 }
 
-/// 節の中の 1 項目
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(
     tag = "type",
@@ -95,7 +89,6 @@ pub enum Control {
     rename_all_fields = "camelCase"
 )]
 pub enum Item {
-    /// 1 つの設定値を部品で変える行（SettingRow + 部品）。
     /// `key` は `DEFINITIONS` のキーか、オブジェクトの中の 1 項目（`enterKeys.enter`）か、[`DERIVED_KEYS`] のどれか
     Field {
         id: &'static str,
@@ -105,16 +98,13 @@ pub enum Item {
         control: Control,
         show: Show,
     },
-    /// サブページを開く行（行全体がボタン）
     Link {
         id: &'static str,
         label: &'static str,
         page: &'static str,
         show: Show,
     },
-    /// 各 UI が中身を描く場所。`id` で何を描くかを決める
     Slot { id: &'static str, show: Show },
-    /// 補足の文（控えめな色）
     Note {
         id: &'static str,
         text: &'static str,
@@ -142,7 +132,6 @@ impl Item {
     }
 }
 
-/// 見出しつきの節（Section / Section）
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Section {
     pub id: &'static str,
@@ -151,7 +140,6 @@ pub struct Section {
     pub show: Show,
 }
 
-/// 1 ページ（設定のトップと、そのサブページ）
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Page {
     pub id: &'static str,
@@ -164,7 +152,6 @@ pub struct Page {
 /// - `limiterStrength`: 大きい音を抑える強さ（`limiter` と `limitDb` から。`call/pure.ts` の `limiterStrength`）
 pub const DERIVED_KEYS: &[&str] = &["limiterStrength"];
 
-/// 設定のトップのページ
 pub const SETTINGS_TOP: &str = "top";
 
 const THEME_OPTIONS: &[Opt] = &[
@@ -199,7 +186,7 @@ const ENTER_OPTIONS: &[Opt] = &[
     opt("none", "なし"),
 ];
 
-/// 参加したときの状態（`settings::JOIN_MODE_OPTIONS` と同じ値）
+/// `settings::JOIN_MODE_OPTIONS` と同じ値
 const JOIN_MODE_OPTIONS: &[Opt] = &[
     opt("none", "ミュートなし"),
     opt("mic", "ミュート"),
@@ -521,7 +508,6 @@ pub const SETTINGS_PAGES: &[Page] = &[
                     },
                     show: GUI_ONLY,
                 },
-                // 機器の一覧は開いたときに取り、使えない環境では行ごと出さない
                 slot("callDevices", GUI_ONLY),
             ],
         }],
@@ -551,7 +537,6 @@ pub const SETTINGS_PAGES: &[Page] = &[
     },
 ];
 
-/// ページを ID で探す
 pub fn settings_page(id: &str) -> Option<&'static Page> {
     SETTINGS_PAGES.iter().find(|p| p.id == id)
 }
@@ -564,7 +549,7 @@ pub fn resolve_key(key: &str) -> Option<(&'static Def, Option<&str>)> {
     }
 }
 
-/// prefs（正規化したもの）から、`Field` の今の値を取り出す。無ければ定義の既定値
+/// `prefs` は正規化したもの。値が無ければ定義の既定値
 pub fn field_value(prefs: &Value, key: &str) -> Option<Value> {
     let (def, sub) = resolve_key(key)?;
     let whole = prefs
@@ -587,8 +572,6 @@ pub fn option_label(options: &[Opt], value: &str) -> String {
         .find(|o| o.value == value)
         .map_or_else(|| value.to_owned(), |o| o.label.to_owned())
 }
-
-// ---- ナビゲーションバー ----
 
 /// ナビゲーションバーに出せる本体の項目。`label` は既定の短い名前（無ければ `name`）、`name` はコマンドの名前（GUI のコマンドと同じ）。
 /// `tui` は TUI に画面があるか（無いものは TUI のバーに出さない）。プラグインのコマンドは TUI には出さない
@@ -647,7 +630,7 @@ pub fn nav_label(id: &str, command_name: Option<&str>, labels: &Value) -> String
     }
 }
 
-/// TUI のバーに出す項目（ID と表示名）。並びはユーザー共通の `navBarItems`（正規化したもの）、表示名は `navBarLabels`。
+/// (ID, 表示名) を返す。並びはユーザー共通の `navBarItems`（正規化したもの）、表示名は `navBarLabels`。
 /// TUI に画面のない項目（通話・共有フォルダ・プラグイン）は飛ばす。チャットと設定は必ず出す
 pub fn tui_nav_items(user_prefs: &Value) -> Vec<(&'static str, String)> {
     let labels = user_prefs

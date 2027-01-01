@@ -40,14 +40,9 @@ use tokio_tungstenite::{
 
 /// 子プロセス 1 件の上限。超えたら強制終了して試験を失敗させる。
 const PROCESS_TIMEOUT: Duration = Duration::from_secs(10);
-/// stream の 1 行を待つ上限。
 const LINE_TIMEOUT: Duration = Duration::from_secs(10);
 /// 送信の確認（ack）を短くする隠し環境変数。CLI 側の実装と合わせる。
 const ACK_TIMEOUT_ENV: &str = "DISNANS_CLI_ACK_TIMEOUT_MS";
-
-// ---------------------------------------------------------------------------
-// 実サーバー
-// ---------------------------------------------------------------------------
 
 /// 開発モードのサーバー（一時ディレクトリ）。`addr`・`state` は DevServer のもの。
 struct TestServer {
@@ -75,10 +70,6 @@ impl TestServer {
         self.dev.stop().await;
     }
 }
-
-// ---------------------------------------------------------------------------
-// fake サーバー（障害注入）
-// ---------------------------------------------------------------------------
 
 /// `message.send` のエラーに付ける client_id。
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -286,10 +277,6 @@ fn fake_message(id: &str, body: &str) -> Message {
         bot: None,
     }
 }
-
-// ---------------------------------------------------------------------------
-// 子プロセス
-// ---------------------------------------------------------------------------
 
 /// 試験が途中で失敗しても、起動した CLI を残さないための保護。
 struct ChildGuard(Option<Child>);
@@ -505,10 +492,6 @@ fn closed_port_url() -> String {
     drop(listener);
     format!("http://{address}")
 }
-
-// ---------------------------------------------------------------------------
-// A: 実サーバー
-// ---------------------------------------------------------------------------
 
 #[tokio::test(flavor = "multi_thread")]
 async fn send_prints_the_confirmed_id_and_history_shows_the_body() {
@@ -769,10 +752,6 @@ async fn watch_exits_zero_when_its_stdout_is_closed() {
 
     server.stop().await;
 }
-
-// ---------------------------------------------------------------------------
-// B: 障害注入（fake サーバー）
-// ---------------------------------------------------------------------------
 
 #[tokio::test(flavor = "multi_thread")]
 async fn close_after_send_is_unknown_and_never_resent() {

@@ -1,7 +1,7 @@
 //! Developer IPC of a running 3pino Works desktop app: the `disnans dev` subcommands.
 //!
-//! The module is app-agnostic (every entry point takes an `app_id`) so that it can move to a
-//! shared crate. One connection carries one request line and one response line (NDJSON).
+//! The module is app-agnostic: every entry point takes an `app_id`. One connection carries one
+//! request line and one response line (NDJSON).
 //!
 //! - Linux / macOS: a Unix domain socket `<runtime>/3pino-works/<app_id>/dev.sock`
 //!   (folder 0700, socket 0600, peers of the same user only)
@@ -146,7 +146,6 @@ impl DevRequest {
     }
 }
 
-/// The request line.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RequestLine {
     pub v: u32,
@@ -154,7 +153,7 @@ pub struct RequestLine {
     pub request: DevRequest,
 }
 
-/// One match of `dom`. `present` is false for a missing attribute.
+/// `present` is false for a missing attribute.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DomMatch {
     pub present: bool,
@@ -183,7 +182,6 @@ pub struct ScreenshotResult {
 pub struct MobileResult {
     /// `mobile on` is in effect, whatever the width.
     pub forced: bool,
-    /// The mobile layout is shown.
     pub is_mobile: bool,
 }
 
@@ -293,7 +291,6 @@ pub enum DevError {
 }
 
 impl DevError {
-    /// The error code of the protocol.
     pub fn code(&self) -> &str {
         match self {
             Self::InvalidAppId | Self::InvalidRequest(_) => "invalid_request",
@@ -477,7 +474,6 @@ mod transport {
     }
 
     impl DevServer {
-        /// Listens on the default endpoint of `app_id`.
         pub async fn bind<F>(app_id: &str, handler: F) -> Result<Self, DevError>
         where
             F: Fn(DevRequest) -> HandlerFuture + Send + Sync + 'static,
@@ -581,7 +577,6 @@ mod transport {
             .into_result()
     }
 
-    /// Sends one request to the running app of `app_id`.
     pub async fn request(
         app_id: &str,
         request: &DevRequest,

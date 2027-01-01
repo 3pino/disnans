@@ -1,13 +1,11 @@
-//! 表示データ（ステップ8・V2a）。GUI と TUI（ターミナル）が同じ意味の行を使えるように、描画に依存しない形で作る。
+//! 表示データ。GUI と TUI（ターミナル）が同じ意味の行を使えるように、描画に依存しない形で作る。
 //!
-//! 条件（cli-tui・chief の判断）:
-//! - 描画に依存しない。文字列の幅・折り返し・桁合わせは各 UI が行う。
+//! - 文字列の幅・折り返し・桁合わせは各 UI が行う。
 //! - サーバー由来の文字列は **生の値のまま**返す。表示用のエスケープ（制御文字・双方向制御）は各 UI が行う。
 //! - 時刻の日付（暦の日）はタイムゾーンを持つ `Calendar` が決める。文言（「今日」「昨日」など）は UI が作る。
 //! - 名前が分からないユーザーは `name: None`。その表示の文言は [`UNKNOWN_USER_NAME`]（GUI は同じ値を TS の定数に持ち、fixture で一致を確認する）。
-//! - スレッドはモデルに含めない（`thread`・`thread_id` は見ない）。
 //!
-//! 行の列（`timeline_rows`）は、TUI の transcript と同じ並びを表す:
+//! 行の列（`timeline_rows`）の並び:
 //! 日付の区切り → （同じ人の続きでなければ）先頭行に投稿者の頭（`head`）→ 本文の行 → メタ（bot・返信・カード・添付・リアクション・編集）。
 
 mod calendar;
@@ -27,7 +25,7 @@ pub use calendar::{Calendar, Day, UtcCalendar};
 /// この時間内の同じ人の発言は、まとめて 1 つの続きとみなす（web の GROUP_MS と同じ）
 pub const GROUP_MS: i64 = 5 * 60_000;
 
-/// 名前が分からないユーザーの表示（GUI・TUI が同じ文言を出す）。`fixtures/view/texts.json` と一致する
+/// `fixtures/view/texts.json` と一致させる
 pub const UNKNOWN_USER_NAME: &str = "不明なユーザー";
 
 /// 投稿者のアバター。`Own` はサーバーの相対パス（`/api/avatars/…`）、`External` は https の絶対 URL（Tailscale など）
@@ -45,7 +43,6 @@ pub enum AvatarKind {
     External,
 }
 
-/// ボットとして投稿したメッセージの名前と、投稿したプラグイン（アイコンは UI がプラグイン ID で引く）
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BotView {
@@ -58,7 +55,7 @@ pub struct BotView {
 #[serde(rename_all = "camelCase")]
 pub struct Head {
     pub author_id: String,
-    /// 表示名。分からないときは `None`（UI が [`UNKNOWN_USER_NAME`] を出す）。ボットなら、ボットの名前
+    /// 分からないときは `None`（表示は [`UNKNOWN_USER_NAME`]）。ボットなら、ボットの名前
     pub name: Option<String>,
     pub avatar: Option<Avatar>,
     pub bot: Option<BotView>,
@@ -79,7 +76,6 @@ pub enum Segment {
     },
     Mention {
         user_id: String,
-        /// 表示名。分からないときは `None`
         name: Option<String>,
         /// 自分へのメンションか
         me: bool,
@@ -108,11 +104,10 @@ pub struct Thumb {
 pub struct ReactionView {
     pub emoji: String,
     pub count: usize,
-    /// 自分が付けたか
     pub mine: bool,
 }
 
-/// 本文以外の行（メタ）。UI は種類ごとに表示を決める
+/// 本文以外の行
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
@@ -132,7 +127,6 @@ pub enum Meta {
     },
     /// 返信先が削除されている（`reply_to` だけが残っている）
     ReplyDeleted,
-    /// プラグインのセッションのカード
     Card {
         session_id: String,
         plugin: String,
@@ -154,11 +148,10 @@ pub enum Meta {
     Edited,
 }
 
-/// 1 行の中身
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Line {
-    /// 本文の 1 行（改行で分けたもの）。空の本文は空の部品の一覧
+    /// 空の行は空の部品の一覧
     Body {
         segments: Vec<Segment>,
     },
@@ -167,7 +160,6 @@ pub enum Line {
     },
 }
 
-/// 表示行。日付の区切りと、メッセージの行
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
@@ -186,7 +178,6 @@ pub enum Row {
     },
 }
 
-/// 表示データを作るときの前提（ユーザー・自分・暦）
 pub struct Context<'a> {
     users: Directory<'a>,
     me: Option<&'a str>,
@@ -224,7 +215,7 @@ impl<'a> Directory<'a> {
     }
 }
 
-/// 表示の行の並び（古い順に渡す）。TUI の一覧と GUI の一覧がこの並びを使う
+/// `messages` は古い順に渡す
 pub fn timeline_rows(messages: &[Message], ctx: &Context<'_>) -> Vec<Row> {
     let mut rows = Vec::new();
     let mut previous: Option<(&Message, Day)> = None;
@@ -244,8 +235,7 @@ pub fn timeline_rows(messages: &[Message], ctx: &Context<'_>) -> Vec<Row> {
     rows
 }
 
-/// `cur` が `prev` の続きか（同じ人・同じボット・5 分未満。日付の変わり目は含めない）。
-/// 呼び出し側が日付の区切りを判断する。スレッドの条件は持たない
+/// 日付の変わり目は見ない
 pub fn is_continuation(prev: &Message, cur: &Message) -> bool {
     let bot_of = |m: &Message| m.bot.as_ref().map(|b| (b.plugin.clone(), b.name.clone()));
     prev.author_id == cur.author_id
@@ -253,12 +243,11 @@ pub fn is_continuation(prev: &Message, cur: &Message) -> bool {
         && cur.created_at - prev.created_at < GROUP_MS
 }
 
-/// 1 件のメッセージの行（前の発言との続きは見ない。頭は必ず先頭行に付く）。一覧は `timeline_rows` を使う
+/// 前の発言との続きは見ない（頭は必ず先頭行に付く）
 pub fn message_rows(message: &Message, ctx: &Context<'_>) -> Vec<Row> {
     rows_of(message, false, ctx)
 }
 
-/// 1 件のメッセージの行。`continuation` なら先頭行にも頭（head）を付けない
 fn rows_of(message: &Message, continuation: bool, ctx: &Context<'_>) -> Vec<Row> {
     let head = head_of(message, ctx);
     let lines = message_lines(message, ctx);
@@ -300,7 +289,6 @@ fn head_of(message: &Message, ctx: &Context<'_>) -> Head {
     }
 }
 
-/// メッセージの行（TUI の transcript と同じ順: bot・返信・本文・カード・添付・リアクション・編集）
 fn message_lines(message: &Message, ctx: &Context<'_>) -> Vec<Line> {
     let mut lines = Vec::new();
     if let Some(bot) = &message.bot {
@@ -466,7 +454,6 @@ fn mention_at(line: &str, start: usize) -> Option<(&str, usize)> {
     Some((&rest[..len], start + 2 + len + 1))
 }
 
-/// アバターの URL を、自前（`/api/avatars/…`）か外部（https の絶対 URL）として分類する。どちらでもなければ `None`
 pub fn avatar_of(url: Option<&str>) -> Option<Avatar> {
     let url = url?;
     if let Some(rest) = url.strip_prefix("/api/avatars/") {
@@ -487,7 +474,6 @@ pub fn avatar_of(url: Option<&str>) -> Option<Avatar> {
     None
 }
 
-/// 外部のアバターとして受け入れる URL（https・ASCII・空白と制御文字なし・2048 文字以下）
 fn is_external_url(url: &str) -> bool {
     url.len() <= 2048
         && url.starts_with("https://")
@@ -495,7 +481,6 @@ fn is_external_url(url: &str) -> bool {
         && !url.bytes().any(|b| b.is_ascii_control() || b == b' ')
 }
 
-/// パスに入れてよい ID（英数字・`_`・`-` だけ。空は不可）
 fn is_safe_id(id: &str) -> bool {
     !id.is_empty()
         && id

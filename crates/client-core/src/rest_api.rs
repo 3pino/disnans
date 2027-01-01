@@ -1,4 +1,4 @@
-//! GUI の REST の Rust 移行（段1: 読取、段2: 書込、段3: 添付のアップロード）。契約は `.pi/step4-ipc-contract.md` §9・§10。
+//! REST の読取・書込・添付のアップロード。
 //!
 //! 成功は JSON の値をそのまま返す（型付き構造体へ変換して再シリアライズしない）。
 //! 失敗は `{ status?, code, message }` の [`ReadFailure`] にする。
@@ -12,9 +12,7 @@ use futures_util::{
     stream::{self, StreamExt},
 };
 
-/// アップロードの中止のハンドル（呼び出し側が持つ。`abort()` で中止する）。
 pub use futures_util::future::AbortHandle as UploadAbortHandle;
-/// アップロードに渡す中止の受信側（`RestClient::upload_file` の引数）。
 pub use futures_util::future::AbortRegistration as UploadAbortRegistration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -52,7 +50,6 @@ impl ReadFailure {
         Self::new(None, "invalid_request", message)
     }
 
-    /// 利用者がアップロードを中止した。
     pub fn aborted() -> Self {
         Self::new(None, "aborted", "中止しました")
     }
@@ -100,7 +97,6 @@ struct ApiErrorBody {
     message: String,
 }
 
-/// 非 2xx の応答を、契約どおりの失敗にする。
 fn http_failure(status: reqwest::StatusCode, body: &[u8]) -> ReadFailure {
     match serde_json::from_slice::<ApiErrorBody>(body) {
         Ok(error) => ReadFailure::new(Some(status.as_u16()), &error.code, error.message),
@@ -136,7 +132,6 @@ pub fn encode_path_segment(segment: &str) -> String {
     out
 }
 
-/// 値のあるものだけを、`key=value` の列（`application/x-www-form-urlencoded`）にする。
 fn query_string(pairs: &[(&str, Option<String>)]) -> String {
     let mut serializer = url::form_urlencoded::Serializer::new(String::new());
     for (key, value) in pairs {
@@ -178,14 +173,12 @@ pub fn search_path(query: &MessageSearchQuery) -> String {
     )
 }
 
-/// `GET /api/sessions/{id}`。
 pub fn session_path(id: &str) -> String {
     format!("/api/sessions/{}", encode_path_segment(id))
 }
 
 impl RestClient {
-    /// 任意の GET の JSON を、そのまま値として返す。読取専用（呼び出し側が固定のパスを渡す）。
-    /// パスは `messages_path` などの関数で作る。
+    /// 読取専用。`path` には固定のパス（`messages_path` などで作ったもの）を渡す。
     pub async fn get_value(&self, path: &str) -> Result<Value, ReadFailure> {
         let response = self
             .get_request(path)
@@ -209,7 +202,6 @@ impl RestClient {
         })
     }
 
-    /// 任意の GET の本文をバイト列で返す（アバター `/api/avatars/{id}`、サムネイル `/api/files/{id}/thumb` など）。
     /// `max_bytes` を超えたら、読み切らずに `too_large` で失敗する。パスは `encode_path_segment` 済みのものを渡す。
     pub async fn get_bytes(&self, path: &str, max_bytes: usize) -> Result<Vec<u8>, ReadFailure> {
         let mut response = self
@@ -250,8 +242,6 @@ impl RestClient {
         }
     }
 }
-
-// ---- 共有フォルダ（`/api/shared`） ----
 
 /// 共有フォルダのパス（`a/b.txt`）を整える。区切りは `/` だけ。先頭・末尾・連続の `/` と `.` は捨て、
 /// `..` や空の名前は拒否する（その他の検査はサーバーが行う）。空なら共有フォルダの直下。
@@ -337,13 +327,12 @@ impl RestClient {
         }
     }
 
-    /// ファイルを取得する（`GET /api/shared/{path}`）。全体の時間制限は無い。
+    /// 全体の時間制限は無い
     pub async fn shared_get(&self, path: &str) -> Result<SharedDownload, ReadFailure> {
         self.download(&shared_url_path(path)).await
     }
 
-    /// 任意の GET の本文を、断片で読めるように返す（時間制限なし・開発用ヘッダーあり）。
-    /// `path` は符号化済みの API のパス（`/api/files/{id}`、`/api/shared/...`）。保存は呼び出し側が行う。
+    /// 全体の時間制限は無い。`path` は符号化済みの API のパス（`/api/files/{id}`、`/api/shared/...`）。
     pub async fn download(&self, path: &str) -> Result<SharedDownload, ReadFailure> {
         let response = self
             .upload_request(reqwest::Method::GET, path)
@@ -376,7 +365,7 @@ impl RestClient {
         shared_entry(write_response(response).await?)
     }
 
-    /// 削除（フォルダは中身ごと）。
+    /// フォルダは中身ごと消す
     pub async fn shared_delete(&self, path: &str) -> Result<(), ReadFailure> {
         send_write(
             self.write_request(reqwest::Method::DELETE, &shared_url_path(path)),
@@ -386,7 +375,6 @@ impl RestClient {
         .map(|_| ())
     }
 
-    /// フォルダの作成・移動・コピー（`POST /api/shared`）。結果の項目を返す。
     pub async fn shared_op(
         &self,
         op: &disnans_shared::SharedOp,
@@ -400,8 +388,6 @@ impl RestClient {
         shared_entry(value)
     }
 }
-
-// ---- 書込（段2） ----
 
 /// 書込の送信失敗。非冪等（POST）は、送信後に応答が無ければ結果不明（`unknown_outcome`）にする。
 /// 接続前の失敗（`is_connect`）は送られていないので、通常の `network` / `timeout` のまま。
@@ -439,7 +425,6 @@ async fn write_response(response: reqwest::Response) -> Result<Value, ReadFailur
     })
 }
 
-/// 書込の送信（自動リトライはしない）。
 async fn send_write(
     request: reqwest::RequestBuilder,
     idempotent: bool,
@@ -451,7 +436,6 @@ async fn send_write(
     write_response(response).await
 }
 
-/// `id` をパスに入れた書込のパス（`/api/...{id}...`）。
 fn with_id(prefix: &str, id: &str, suffix: &str) -> String {
     format!("{prefix}{}{suffix}", encode_path_segment(id))
 }
@@ -482,7 +466,7 @@ impl Multipart {
     }
 }
 
-/// 添付のファイル 1 つ分（`field` は必ず `file`）。`data` の `range` を本体にする。
+/// `range` は、添付のバイト列全体の中の範囲
 pub(crate) struct FilePart<'a> {
     pub file_name: &'a str,
     pub mime: &'a str,
@@ -514,7 +498,7 @@ fn quote_file_name(name: &str) -> String {
         .replace('\n', "%0A")
 }
 
-/// 文字列のフィールドと添付の順に、multipart の本体を組み立てる。`file` フィールドを添付にする。
+/// 文字列のフィールドの後に添付を並べる（添付のフィールド名は `file`）
 pub(crate) fn build_multipart(
     boundary: &str,
     text_fields: &[(&str, &str)],
@@ -548,7 +532,6 @@ pub(crate) fn build_multipart(
     }
 }
 
-/// 断片を 1 つのバイト列にする（アバター・プラグインなど、進捗が要らない書込）。
 pub(crate) fn flatten(multipart: &Multipart, data: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(multipart.len() as usize);
     for segment in &multipart.segments {
@@ -560,10 +543,9 @@ pub(crate) fn flatten(multipart: &Multipart, data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// 送信時の進捗を取るための断片の分け方。大きい添付は 64 KiB ずつに分ける。
+/// 送信の進捗を取るために、添付はこの大きさに分けて送る
 pub(crate) const UPLOAD_CHUNK: usize = 64 * 1024;
 
-/// 送信する断片（`Bytes` は見出しなどの小さな部分、`Data` は添付の範囲を `UPLOAD_CHUNK` 以下に分けたもの）。
 pub(crate) fn upload_pieces(multipart: &Multipart) -> Vec<Segment> {
     let mut out = Vec::new();
     for segment in &multipart.segments {
@@ -582,7 +564,6 @@ pub(crate) fn upload_pieces(multipart: &Multipart) -> Vec<Segment> {
     out
 }
 
-/// `PUT /api/me/avatar` の multipart 本体（フィールド `file`）。
 pub(crate) fn avatar_multipart(
     data_len: usize,
     file_name: &str,
@@ -627,7 +608,6 @@ impl RestClient {
         .await
     }
 
-    /// 自分のデバイスの一覧（`GET /api/me/devices`）
     pub async fn list_devices(&self) -> Result<Value, ReadFailure> {
         self.get_value("/api/me/devices").await
     }
@@ -652,19 +632,18 @@ impl RestClient {
         .await
     }
 
-    /// デバイスとその設定を消す（`DELETE /api/me/devices/{id}`）
     pub async fn delete_device(&self, id: &str) -> Result<Value, ReadFailure> {
         let path = with_id("/api/me/devices/", id, "");
         send_write(self.write_request(reqwest::Method::DELETE, &path), true).await
     }
 
-    /// このデバイスの設定（`GET /api/me/devices/{id}/prefs`）。設定が無ければ 404
+    /// 設定が無ければ 404
     pub async fn get_device_prefs(&self, id: &str) -> Result<Value, ReadFailure> {
         self.get_value(&with_id("/api/me/devices/", id, "/prefs"))
             .await
     }
 
-    /// このデバイスの設定をまるごと置き換える（`PUT /api/me/devices/{id}/prefs`）。デバイスが未登録なら 404
+    /// デバイスが未登録なら 404
     pub async fn put_device_prefs(&self, id: &str, prefs: &Value) -> Result<Value, ReadFailure> {
         let path = with_id("/api/me/devices/", id, "/prefs");
         send_write(
@@ -733,7 +712,6 @@ impl RestClient {
         .await
     }
 
-    /// アバターを設定する（`PUT /api/me/avatar`、multipart のフィールド `file`）。
     pub async fn set_avatar(
         &self,
         data: &[u8],
@@ -751,8 +729,6 @@ impl RestClient {
         .await
     }
 
-    /// 添付をアップロードする（`POST /api/files`、multipart のフィールド `file`）。
-    ///
     /// 送信のたびに `progress(loaded, total)` を呼ぶ（`loaded` は送信ストリームに渡したバイト数）。
     /// `abort` が中止されると `aborted` で終わる。自動リトライはしない。全体の時間制限は無い。
     /// `client_id` names this upload: a server that knows it answers a repeat with the file it
@@ -814,7 +790,7 @@ impl RestClient {
         .await
     }
 
-    /// プラグインを配布・更新する（`POST /api/plugins`）。`files` は `data` の範囲を順に並べたもの。
+    /// `files` は `data` の範囲を順に並べたもの。
     pub async fn create_plugin(
         &self,
         visibility: &str,

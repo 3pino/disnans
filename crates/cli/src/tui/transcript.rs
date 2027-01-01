@@ -13,7 +13,6 @@ use super::sanitize;
 pub enum RowKind {
     Body,
     Meta,
-    /// 日付の区切り線。
     Separator,
 }
 
@@ -47,7 +46,6 @@ pub struct Strip {
     pub first: usize,
     /// 見えている最後の次の番号。
     pub end: usize,
-    /// 画像の数。
     pub total: usize,
 }
 
@@ -62,7 +60,7 @@ pub enum Embed {
     Failed,
 }
 
-/// 画像の状態と横スクロールの位置を引くもの（メッセージの行を作るときに渡す）。
+/// 画像の状態と横スクロールの位置を引くもの
 pub struct Media<'a> {
     /// 画像のキー → 状態。
     pub embed: &'a dyn Fn(&str) -> Embed,
@@ -95,7 +93,7 @@ pub fn embed_key(path: &str) -> String {
 /// 画像の予約領域の1行分。`row` 行目（0 始まり）/ 全 `rows` 行。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageSlot {
-    /// 取得先（`/api/files/{id}/thumb`）。
+    /// 取得先（サーバーのパスか、[`embed_key`] の値）
     pub key: String,
     pub row: u16,
     pub rows: u16,
@@ -157,7 +155,6 @@ pub fn separator_row(label: &str, width: usize) -> Row {
     }
 }
 
-/// 投稿者の名前が分からないときの表示（GUI と同じ文言。core が持つ）
 pub const UNKNOWN_USER: &str = view::UNKNOWN_USER_NAME;
 
 /// 日曜始まりの曜日の表示（`view::Day::weekday` の添字）
@@ -198,7 +195,7 @@ fn day_text(day: view::Day) -> String {
 }
 
 /// 一覧の全行（日付の区切りと、各メッセージの行）。日付はゾーンで決める。
-/// `messages` は古い順。続きの判定（名前を省くこと）はしない（TUI は従来どおり毎回出す）。
+/// `messages` は古い順。
 pub fn timeline_for(
     messages: &[Message],
     users: &[User],
@@ -499,8 +496,8 @@ fn message_rows_with(
         .collect()
 }
 
-/// 取得先に使ってよいパスか（サーバー由来の文字列をそのまま URL に入れない）。
-/// Tailscale のプロフィール画像など、サーバー外の https の絶対 URL（GUI と同じくそのまま取得する）。
+/// サーバー外の https の絶対 URL（Tailscale のプロフィール画像など）として取得してよいか。
+/// サーバー由来の文字列なので、形を確認してから使う。
 pub fn is_external_avatar(url: &str) -> bool {
     url.len() <= 2048
         && url.starts_with("https://")

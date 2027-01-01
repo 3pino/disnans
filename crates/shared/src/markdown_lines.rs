@@ -1,6 +1,5 @@
-//! Markdown の行の判定（サーバーのリンク書き換えとクライアントの木の作り方で同じ。JS の `\s` と trim の空白の範囲）。
-//! サーバー（`links.rs`）とクライアント（`view/markdown.rs`）は、これを使う。片方だけ直すと食い違うので、
-//! 1 か所に置く。挙動は、以前のクライアントの実装と同じ。
+//! Markdown の行の判定。サーバーのリンク書き換えとクライアントの木の作り方が食い違わないように、1 か所に置く。
+//! 空白の範囲は JS の `\s` と trim に合わせる。
 
 /// JS の `\s`（と trim）が扱う空白
 pub fn is_js_space(c: char) -> bool {
@@ -17,12 +16,11 @@ pub fn is_js_space(c: char) -> bool {
     )
 }
 
-/// JS の trim（上の空白を両端から外す）
 pub fn js_trim(s: &str) -> &str {
     s.trim_matches(is_js_space)
 }
 
-/// 行頭の空白（最大 3 つ）と ``` の後ろ（` ```` ` の後）を返す
+/// 行頭の空白（最大 3 つ）と ``` を除いた残り
 pub fn fence_rest(line: &str) -> Option<&str> {
     let spaces = line.bytes().take_while(|b| *b == b' ').count();
     if spaces > 3 {
@@ -70,7 +68,6 @@ pub fn cols_of(ws: &str) -> usize {
     ws.chars().map(|c| if c == '\t' { 4usize } else { 1 }).sum()
 }
 
-/// 行頭の空白（空白とタブ）
 pub fn indent_of(line: &str) -> &str {
     let len = line
         .bytes()

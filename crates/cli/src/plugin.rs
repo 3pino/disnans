@@ -12,7 +12,6 @@ use crate::args::{
 };
 use crate::{CliError, output};
 
-/// 配布できるファイル名（ここに無いものは送らない）。
 const FILES: [&str; 4] = ["manifest.json", "main.js", "styles.css", "icon.svg"];
 /// サーバーの合計上限。超えるものは送る前に断る。
 const MAX_TOTAL: usize = disnans_shared::limits::MAX_PLUGIN_PACKAGE_BYTES;
@@ -27,7 +26,7 @@ fn read_manifest(bytes: &[u8]) -> Result<Local, CliError> {
     parse_manifest(bytes).map_err(usage)
 }
 
-/// ディレクトリから配布するファイルを集める。戻り値は（結合したデータ, 名前と範囲, manifest）。
+/// 戻り値は（結合したデータ, 名前と範囲, manifest）
 #[allow(clippy::type_complexity)]
 fn collect(
     dir: &Path,
@@ -97,7 +96,7 @@ async fn resolve_dev_dir(client: &RestClient) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// GUI が名前を聞けないときのデバイス名（OS 名）。
+/// Pinohub が名前を言わず、前に聞いた名前も無いときのデバイス名
 fn default_device_name() -> &'static str {
     match host_os() {
         "windows" => "Windows",
@@ -240,7 +239,6 @@ async fn list(
         .join("\n"))
 }
 
-/// 既存の公開状態（なければ `public`）。
 async fn existing_visibility(client: &RestClient, id: &str) -> Result<Option<String>, ReadFailure> {
     let list = client.get_value("/api/plugins").await?;
     Ok(list.as_array().and_then(|items| {

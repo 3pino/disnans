@@ -1,8 +1,6 @@
-//! デバイスの事実（環境の種類・OS など）と、その環境での方針（capabilities）（ステップ8・V1）。
+//! デバイスの事実（環境の種類・OS など）と、その環境での方針（capabilities）。
 //!
-//! 方針は `capabilities_for` の 1 か所で決める。GUI（Tauri の WebView）と、TUI・CLI（ターミナル）が同じ表を使う。
-//! 環境（surface）は `tauri`・`tui`・`cli` の 3 つ。`tauri` の値は、従来の app/src-tauri/src/platform.rs の表と同じ。
-//! 描画や文字の幅には依存しない（ここは判断だけを返す）。
+//! 方針は `capabilities_for` の 1 か所で決め、GUI（Tauri の WebView）と TUI・CLI（ターミナル）が同じ表を使う。
 
 use serde::Serialize;
 
@@ -19,7 +17,6 @@ pub enum Surface {
 }
 
 /// デバイスの事実と方針。JSON の形は TS の InjectedPlatform と揃える（camelCase）。
-/// `surface` と `capabilities.tui` は TS が読まない項目（読んでも無視される）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlatformInfo {
@@ -30,7 +27,6 @@ pub struct PlatformInfo {
     pub desktop: bool,
     /// Android の Tauri か
     pub android: bool,
-    /// この環境での方針（TS の Capabilities と揃える）
     pub capabilities: Capabilities,
 }
 
@@ -56,11 +52,9 @@ pub struct Capabilities {
     pub native_screen: Option<&'static str>,
     /// 開発用フォルダ（プラグインとテーマ）を使える（Android 以外の Tauri）
     pub dev_folder: bool,
-    /// `disnans tui` の環境か（TUI だけ true）
     pub tui: bool,
 }
 
-/// 今のビルドの OS 名（`cfg!` で決まる。UA 文字列は使わない）
 pub fn host_os() -> &'static str {
     if cfg!(target_os = "android") {
         "android"
@@ -86,13 +80,10 @@ pub fn info_for(surface: Surface, os: &'static str, desktop: bool, android: bool
     }
 }
 
-/// `disnans tui` / `disnans` コマンドの環境（この OS のターミナル）
 pub fn terminal_info(surface: Surface) -> PlatformInfo {
     info_for(surface, host_os(), true, false)
 }
 
-/// デバイスの事実から方針を決める（この 1 か所だけ）。
-/// `Surface::Tauri` の行は、従来の app/src-tauri/src/platform.rs の表と同じ結果になる。
 pub fn capabilities_for(surface: Surface, os: &str, desktop: bool, android: bool) -> Capabilities {
     match surface {
         Surface::Tauri => tauri_capabilities(os, desktop, android),
@@ -102,7 +93,6 @@ pub fn capabilities_for(surface: Surface, os: &str, desktop: bool, android: bool
 }
 
 fn tauri_capabilities(os: &str, desktop: bool, android: bool) -> Capabilities {
-    // Android は S1 のあと、設定と下書きも Rust に寄せる（step6 の (3)。データは app_data_dir）
     let shared_storage = (desktop && matches!(os, "windows" | "linux")) || android;
     Capabilities {
         shared_storage,
@@ -124,7 +114,6 @@ fn tauri_capabilities(os: &str, desktop: bool, android: bool) -> Capabilities {
     }
 }
 
-/// ターミナル（TUI・CLI）の方針。どちらも LocalStore と Rust の REST・チャットを使う。違いは TUI の通知（ベル）と tui の印だけ
 fn terminal_capabilities(tui: bool) -> Capabilities {
     Capabilities {
         shared_storage: true,
@@ -183,7 +172,6 @@ mod tests {
         assert_eq!(serde_json::to_value(Surface::Cli).unwrap(), "cli");
     }
 
-    /// Tauri の行は、従来の app/src-tauri/src/platform.rs の表と同じ（V1 で値を変えないこと）
     #[test]
     fn tauri_rows_match_the_previous_table() {
         let win = capabilities_for(Surface::Tauri, "windows", true, false);
@@ -196,7 +184,6 @@ mod tests {
         assert!(linux.shared_storage && linux.rust_api);
         assert_eq!(linux.native_screen, Some("linux"));
 
-        // 対象外の OS（"other"）は、従来どおり共有の保存と Rust の API を使わない（JS Socket・フォルダの開発用は使える）
         let other = capabilities_for(Surface::Tauri, "other", true, false);
         assert!(!other.shared_storage && !other.rust_api);
         assert!(other.dev_folder);
@@ -210,7 +197,6 @@ mod tests {
         assert!(android.native_audio_output && android.background_service);
     }
 
-    /// TUI の行（ステップ8 の表）。どの OS でも同じ
     #[test]
     fn tui_row_is_the_terminal_policy_with_bell_and_cli_updates() {
         for os in ["windows", "linux", "other"] {
@@ -242,7 +228,6 @@ mod tests {
         assert_eq!(expected_tui, tui);
     }
 
-    /// この OS のデバイスの判定は、表と一致する（CI の各 OS で走る）
     #[test]
     fn this_host_terminal_reports_the_matching_row() {
         let info = terminal_info(Surface::Tui);

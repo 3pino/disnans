@@ -36,12 +36,10 @@ impl TextBuf {
         self.goal_column = None;
     }
 
-    /// カーソルより前の文字列。
     pub fn before_cursor(&self) -> &str {
         &self.text[..self.cursor]
     }
 
-    /// カーソル直前の `chars` 文字を `with` に置き換える。
     pub fn replace_before_cursor(&mut self, chars: usize, with: &str) {
         let start = self.text[..self.cursor]
             .char_indices()

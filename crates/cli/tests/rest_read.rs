@@ -78,8 +78,7 @@ fn json(bytes: &[u8]) -> Value {
     serde_json::from_slice(bytes).expect("JSON の応答")
 }
 
-/// 主チャットとスレッドに、既読・タグ・リアクション・プラグインを入れたデータ。
-/// 戻り値はスレッドの ID（起点のメッセージ）。
+/// メッセージ（返信を含む）・リアクション・プラグイン・設定を入れる。戻り値は返信先のメッセージの ID。
 async fn seed(server: &TestServer) -> String {
     let state = &server.state;
     let (alice, _) = users::get_or_create(&state.pool, DEV_USER, "Alice", None)
