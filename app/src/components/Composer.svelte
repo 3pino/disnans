@@ -14,6 +14,7 @@
   import { isAndroid } from '../lib/platform';
   import ReplyBar from './ReplyBar.svelte';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
   import Menu from '@3pino/ui-kit-web/Menu.svelte';
   import MenuItem from '@3pino/ui-kit-web/MenuItem.svelte';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
@@ -511,7 +512,7 @@
   {#if attach.items.length > 0 && !searching}
     <div class="composer-upload-tray scroll-x">
       {#each attach.items as s (s.key)}
-        <div class="composer-upload" class:composer-upload-failed={s.status === 'failed'} title={s.file.name}>
+        <div class="composer-upload" class:composer-upload-failed={s.status === 'failed'} {@attach tooltip(s.file.name, { truncatedOnly: true })}>
           {#if s.preview}
             {#if s.status === 'ready' && croppable(s)}
               <button type="button" class="composer-upload-thumb" aria-label="{s.file.name} を切り抜く" onclick={() => (cropping = s)}>
@@ -629,7 +630,7 @@
     {/if}
 
     {#if outage.stage === 'long' && client.ready}
-      <IconButton class="composer-offline" label="未接続" title="未接続" icon={WifiOff} iconSize={18} onclick={openConnectionSettings} />
+      <IconButton class="composer-offline" label="未接続" {@attach tooltip('未接続')} icon={WifiOff} iconSize={18} onclick={openConnectionSettings} />
     {/if}
 
     <button

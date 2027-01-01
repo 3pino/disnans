@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Inline } from '../lib/markdown';
   import { client } from '../lib/stores/client.svelte';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
   import InlineNodes from './InlineNodes.svelte';
   import FileLink from './FileLink.svelte';
 
@@ -24,7 +25,7 @@
     >{:else if n.type === 'fileLink'}<FileLink path={n.path} alias={n.alias} embed={n.embed} />{:else if n.type === 'mention'}<span
       class="inline-mention"
       class:inline-mention-me={client.me?.id === n.userId}
-      title={client.user(n.userId)?.login_name}>@{client.nameOf(n.userId)}</span
+      {@attach tooltip(client.user(n.userId)?.login_name)}>@{client.nameOf(n.userId)}</span
     >{/if}
 {/each}
 

@@ -67,7 +67,11 @@ const nodes: Record<string, NodeSpec> = {
     leafText: (node) => fileLabel(node.attrs.path as string, node.attrs.alias as string | null),
     toDOM: (node) => [
       'span',
-      { class: node.attrs.embed ? 'composer-file composer-file-embed' : 'composer-file', title: node.attrs.path },
+      {
+        class: node.attrs.embed ? 'composer-file composer-file-embed' : 'composer-file',
+        'data-tooltip': node.attrs.path,
+        'aria-description': node.attrs.path,
+      },
       fileLabel(node.attrs.path as string, node.attrs.alias as string | null),
     ],
   },

@@ -16,6 +16,7 @@
   import MessageCard from './MessageCard.svelte';
   import Button from '@3pino/ui-kit-web/Button.svelte';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
   import Icon from '@3pino/ui-kit-web/Icon.svelte';
   import type { Message } from '../lib/protocol/Message';
   import type { PendingMessage } from '../lib/stores/timeline.svelte';
@@ -575,11 +576,11 @@
 </script>
 
 {#snippet edited()}
-  <span class="message-edited" title={message.edited_at ? formatFull(message.edited_at) : undefined}>（編集済み）</span>
+  <span class="message-edited" {@attach tooltip(message.edited_at ? formatFull(message.edited_at) : undefined)}>（編集済み）</span>
 {/snippet}
 
 {#snippet repliedButton()}
-  <button type="button" class="message-replied" aria-label="返信のツリーを開く" title="返信のツリーを開く" onclick={openReplyTree}
+  <button type="button" class="message-replied" aria-label="返信のツリーを開く" {@attach tooltip('返信のツリーを開く')} onclick={openReplyTree}
     ><MessagesSquare size={13} /></button
   >
 {/snippet}
@@ -590,7 +591,7 @@
 {/snippet}
 
 {#snippet timeTag(cls: string, text: string)}
-  <time class={cls} datetime={new Date(message.created_at).toISOString()} title={formatFull(message.created_at)}>{text}</time>
+  <time class={cls} datetime={new Date(message.created_at).toISOString()} {@attach tooltip(formatFull(message.created_at))}>{text}</time>
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -750,7 +751,7 @@
         <IconButton
           class={a.danger ? 'message-toolbar-delete' : ''}
           label={a.label}
-          title={a.label}
+          {@attach tooltip(a.label)}
           onclick={(e) => runAction(a, e.currentTarget.getBoundingClientRect())}
         >
           <Icon icon={a.icon ?? 'puzzle'} size={17} />

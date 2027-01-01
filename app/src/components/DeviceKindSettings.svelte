@@ -4,6 +4,7 @@
   import Laptop from '@lucide/svelte/icons/laptop';
   import Monitor from '@lucide/svelte/icons/monitor';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
   import Menu from '@3pino/ui-kit-web/Menu.svelte';
   import { DEVICE_KIND_LABELS, DEVICE_KINDS, deviceKind, type DeviceKind } from '../lib/deviceKind.svelte';
 
@@ -34,7 +35,7 @@
   <IconButton
     class="device-kind-button"
     label="このデバイスの種類: {DEVICE_KIND_LABELS[deviceKind.value]}"
-    title="このデバイスの種類: {DEVICE_KIND_LABELS[deviceKind.value]}"
+    {@attach tooltip(`このデバイスの種類: ${DEVICE_KIND_LABELS[deviceKind.value]}`)}
     active={open}
     aria-expanded={open}
     onclick={() => (open = !open)}
@@ -52,7 +53,7 @@
           class:device-kind-option-selected={k === deviceKind.value}
           aria-checked={k === deviceKind.value}
           aria-label={DEVICE_KIND_LABELS[k]}
-          title={DEVICE_KIND_LABELS[k]}
+          {@attach tooltip(DEVICE_KIND_LABELS[k])}
           onclick={() => pick(k)}
         >
           <Icon size={20} />

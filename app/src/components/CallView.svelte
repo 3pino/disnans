@@ -20,6 +20,7 @@
   import Button from '@3pino/ui-kit-web/Button.svelte';
   import IconButton from '@3pino/ui-kit-web/IconButton.svelte';
   import Select from '@3pino/ui-kit-web/Select.svelte';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
   import ScreenShareControls from './ScreenShareControls.svelte';
   import CallStreams from './CallStreams.svelte';
   import { orderViews } from '../lib/call/screen/order';
@@ -115,7 +116,7 @@
               class:call-person-muted={p.muted}
               class:call-person-connecting={!p.connected}
               data-peer={p.peer}
-              title={title(p)}
+              {@attach tooltip(title(p))}
               aria-label={title(p)}
               onclick={() => press(p)}
               use:longPress={{ onLongPress: () => (!p.self && call.joined ? void call.kick(p.peer) : undefined) }}
@@ -153,18 +154,18 @@
     {#if call.joined}
       {#if call.screen}<ScreenShareControls screen={call.screen} />{/if}
       {#each call.barButtons as b (b.id)}
-        <IconButton class={b.active ? 'call-active' : ''} label={b.label} title={b.label} icon={b.icon} disabled={b.disabled} onclick={(e) => pressPluginButton(e, b.onClick)} />
+        <IconButton class={b.active ? 'call-active' : ''} label={b.label} {@attach tooltip(b.label)} icon={b.icon} disabled={b.disabled} onclick={(e) => pressPluginButton(e, b.onClick)} />
       {/each}
       <IconButton
         class={call.deafened ? 'call-active' : ''}
         label={call.deafened ? 'スピーカーミュートを解除' : 'スピーカーミュート'}
-        title={call.deafened ? 'スピーカーミュートを解除' : 'スピーカーミュート'}
+        {@attach tooltip(call.deafened ? 'スピーカーミュートを解除' : 'スピーカーミュート')}
         icon={call.deafened ? HeadphoneOff : HeadphonesIcon}
         iconSize={22}
         onclick={() => call.toggleDeafen()}
       />
       {#if call.outputs.length > 0}
-        <label class="call-view-output" title="音の出力先">
+        <label class="call-view-output" {@attach tooltip('音の出力先')}>
           <Speaker size={18} aria-hidden="true" />
           <Select
             class="call-view-output-select"
@@ -176,10 +177,10 @@
           />
         </label>
       {/if}
-      <IconButton label="通話の設定" title="通話の設定" icon={Settings} iconSize={22} onclick={() => ui.openSettingsSub('call')} />
-      <IconButton class="call-leave" label="通話から退出" title="通話から退出" icon={PhoneOff} iconSize={22} onclick={() => call.leave()} />
+      <IconButton label="通話の設定" {@attach tooltip('通話の設定')} icon={Settings} iconSize={22} onclick={() => ui.openSettingsSub('call')} />
+      <IconButton class="call-leave" label="通話から退出" {@attach tooltip('通話から退出')} icon={PhoneOff} iconSize={22} onclick={() => call.leave()} />
     {:else}
-      <IconButton label="通話の設定" title="通話の設定" icon={Settings} iconSize={22} onclick={() => ui.openSettingsSub('call')} />
+      <IconButton label="通話の設定" {@attach tooltip('通話の設定')} icon={Settings} iconSize={22} onclick={() => ui.openSettingsSub('call')} />
       <Button variant="primary" icon={Phone} busy={call.joining} onclick={() => void call.join()}>参加</Button>
     {/if}
   </div>

@@ -2,6 +2,7 @@
   import Copy from '@lucide/svelte/icons/copy';
   import Check from '@lucide/svelte/icons/check';
   import { copyText } from '@3pino/app-kit-web/core/clipboard';
+  import { tooltip } from '@3pino/ui-kit-web/tooltip';
   import { ui } from '../lib/stores/ui.svelte';
 
   let { text, lang }: { text: string; lang: string } = $props();
@@ -24,7 +25,7 @@
 
 <div class="code-block" class:code-block-copied={copied}>
   <pre class="scroll-x"><code data-lang={lang || undefined}>{text}</code></pre>
-  <button type="button" class="code-block-copy" aria-label={copied ? 'コピーしました' : 'コードをコピー'} title={copied ? 'コピーしました' : 'コピー'} onclick={copy}>
+  <button type="button" class="code-block-copy" aria-label={copied ? 'コピーしました' : 'コードをコピー'} {@attach tooltip(copied ? 'コピーしました' : 'コピー')} onclick={copy}>
     {#if copied}<Check size={14} />{:else}<Copy size={14} />{/if}
   </button>
   <span class="sr-only" aria-live="polite">{copied ? 'コピーしました' : ''}</span>
