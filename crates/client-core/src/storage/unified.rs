@@ -1,10 +1,11 @@
 //! The unified folder (`~/.3pino-works/disnans/`, on Android `filesDir/3pino-works/disnans/`).
 //!
-//! The new folder is the one in use. The old folders keep a copy, because the GUI, TUI and CLI are updated and run on
-//! their own, and because Fixplor reads the old `config.json`: what is written here is written there too, and what an
-//! older version changed there is taken over before the next read or write.
+//! The new folder is the one in use, and the only one written. What a version before changed in the old folders is
+//! taken over before it is read here, until a later start removes them ([`Unified::remove_old`]). From then on nothing
+//! is taken over: a version before which runs again starts anew there, and its first settings would replace the
+//! present ones.
 //!
-//! - `settings.jsonc`: the server URL. Which side changed it is told by what both held last (`local/state.json`).
+//! - `settings.jsonc`: the server URL. Whether the old file changed is told by what it held last (`local/state.json`).
 //! - `drafts/<sha256>.json`: one file per draft; the newer file wins (a cleared draft is a file too).
 //! - `local/device.json`: the device IDs (of both sides together, ours first) and the GUI's device name.
 //!
@@ -12,6 +13,7 @@
 
 use std::{
     collections::{BTreeMap, btree_map::Entry},
+    ffi::OsString,
     fs,
     path::{Path, PathBuf},
 };
@@ -20,6 +22,7 @@ use app_paths::{
     AppPaths,
     fs::WriteIfUnchanged,
     migrate::{ActiveSide, ItemOutcome, MigrateItem},
+    old::{Earlier, Item, Places, Refused, Removed},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -27,9 +30,8 @@ use sha2::{Digest, Sha256};
 
 use super::{
     CONFIG_FILE, ConfigFile, DEVICES_FILE, DevicesFile, DraftFile, FileLock, STORAGE_SCHEMA,
-    StoreError, StoredValue, atomic_replace, check_schema, create_private_dir, device_name_value,
-    is_valid_device_id, new_device_id, read_config_file, read_devices_file, read_draft_file,
-    write_config_file, write_draft_file,
+    StoreError, StoredValue, atomic_replace, check_schema, device_name_value, is_valid_device_id,
+    new_device_id, read_config_file, read_devices_file, read_draft_file, write_draft_file,
 };
 use crate::ServerUrl;
 
@@ -47,6 +49,19 @@ pub(super) struct Unified {
     app: AppPaths,
     old_config: PathBuf,
     old_data: PathBuf,
+    /// Whether the move was recorded before this run
+    pub(super) earlier: Earlier,
+}
+
+/// How taking over one old file went
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Taken {
+    /// The new folder holds what it had: it may go
+    Done,
+    /// It cannot be taken over: it stays
+    No,
+    /// It could not be looked at now: nothing is removed, and a later start tries again
+    Later,
 }
 
 /// What `settings.jsonc` says about the server
@@ -137,6 +152,7 @@ impl Unified {
         let app = AppPaths::from_root(root)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e.to_string()))?;
         let unified = Self {
+            earlier: earlier_move(&app),
             app,
             old_config: old_config.to_path_buf(),
             old_data: old_data.to_path_buf(),
@@ -144,8 +160,9 @@ impl Unified {
         let note = match app_paths::migrate::active_side(&unified.app, SETTINGS_ID) {
             Ok(ActiveSide::New) => None,
             Ok(ActiveSide::Legacy) => unified.move_in()?,
-            // A record that cannot be read: once the new settings are there, the old data is not taken up again
-            Err(e) if unified.app.settings_jsonc().is_file() => {
+            // A record that cannot be read: once the new settings are there, or the old folders are retired (a new
+            // install has no settings), the old data is not taken up again
+            Err(e) if unified.app.settings_jsonc().is_file() || unified.retired() => {
                 Some(format!("the record of the move cannot be read: {e}"))
             }
             Err(e) => return Err(e.into()),
@@ -163,10 +180,23 @@ impl Unified {
         self.app.root().join("drafts")
     }
 
-    /// The old drafts folder, when an older version made one
+    /// Whether the old folders are retired: nothing is taken over from them then
+    fn retired(&self) -> bool {
+        app_paths::old::retired(&self.app)
+    }
+
+    /// The old drafts folder, while there is one and what is in it is still taken over
     fn old_drafts_dir(&self) -> Option<PathBuf> {
         let dir = self.old_data.join("drafts");
-        dir.is_dir().then_some(dir)
+        (!self.retired() && dir.is_dir()).then_some(dir)
+    }
+
+    /// The lock older versions take in the old config folder; `None` when there is nothing to take over there
+    fn old_lock(&self, name: &str) -> Option<FileLock> {
+        if self.retired() || !self.old_config.is_dir() {
+            return None;
+        }
+        FileLock::acquire(&self.old_config.join(name)).ok()
     }
 
     fn lock(&self) -> Result<FileLock, StoreError> {
@@ -182,17 +212,19 @@ impl Unified {
         if app_paths::migrate::active_side(&self.app, SETTINGS_ID)? == ActiveSide::New {
             return Ok(None);
         }
-        // Opened as older versions open them: what is behind a link that leads nowhere (a disk that is not there)
-        // is not taken as missing, so nothing is recorded and no second device is made
-        create_private_dir(&self.old_config)?;
-        create_private_dir(&self.old_data)?;
-        // The old drafts folder is not made: it is only used when it is there
+        // What is behind a link that leads nowhere (a disk that is not there) is not taken as missing, so nothing is
+        // recorded and no second device is made. Nothing is made in the old folders
         let old_drafts = self.old_data.join("drafts");
-        if fs::symlink_metadata(&old_drafts).is_ok() {
-            create_private_dir(&old_drafts)?;
-        }
-        let _config = FileLock::acquire(&self.old_config.join("config.lock"))?;
-        let _devices = FileLock::acquire(&self.old_config.join("devices.lock"))?;
+        let has_config = old_folder(&self.old_config)?;
+        old_folder(&old_drafts)?;
+        let _locks = if has_config {
+            Some((
+                FileLock::acquire(&self.old_config.join("config.lock"))?,
+                FileLock::acquire(&self.old_config.join("devices.lock"))?,
+            ))
+        } else {
+            None
+        };
         let config = read_config_file(&self.old_config.join(CONFIG_FILE))?;
         let devices = read_devices_file(&self.old_config.join(DEVICES_FILE))?;
         // Drafts first: copies left by a run that fails later are harmless (the next one takes the newer file)
@@ -323,7 +355,8 @@ impl Unified {
             })
     }
 
-    /// Bring both sides to the same server URL and return it. The caller holds the locks, and writes `state`.
+    /// Take over what an older version changed in the old `config.json`, and return the server URL in use. The caller
+    /// holds the locks, and writes `state`. `old_usable`: the old file may be taken over.
     fn sync_server(
         &self,
         state: &mut State,
@@ -337,46 +370,37 @@ impl Unified {
             Settings::NoKey => StoredValue::Missing,
             Settings::Server(value) => value,
         };
-        let old_path = self.old_config.join(CONFIG_FILE);
-        // An old file that cannot be read says nothing, and is not written over
-        let Ok(old) = read_config_file(&old_path) else {
-            return Ok(new);
-        };
         if !old_usable {
             return Ok(new);
         }
-        let old = match old {
-            None => StoredValue::Missing,
-            Some(config) => config
-                .server_url
-                .map_or(StoredValue::Cleared, StoredValue::Value),
+        let old_path = self.old_config.join(CONFIG_FILE);
+        // One which is not there or cannot be read says nothing
+        let Ok(Some(config)) = read_config_file(&old_path) else {
+            return Ok(new);
         };
+        let old = config
+            .server_url
+            .map_or(StoredValue::Cleared, StoredValue::Value);
         let from_old = match (&new, &old) {
             (new, old) if new == old => false,
             (StoredValue::Missing, _) => true,
-            (_, StoredValue::Missing) => false,
-            // The side that changed since they last agreed; the newer file when both did (or it is not known)
+            // The side that changed since the old file was last looked at; the newer file when both did (or it is not
+            // known)
             _ if last.as_ref() == Some(&old) => false,
             _ if last.as_ref() == Some(&new) => true,
             _ => newer(&old_path, &self.app.settings_jsonc()),
         };
-        let agreed = if from_old {
-            self.write_settings(text(&old).as_deref())?;
-            old
-        } else {
-            if new != old && write_config_file(&old_path, text(&new)).is_err() {
-                // Not copied: what they agreed on stays, so that it is copied next time
-                return Ok(new);
-            }
-            new
-        };
-        state.server = Recorded::of(&agreed);
-        Ok(agreed)
+        state.server = Recorded::of(&old);
+        if !from_old {
+            return Ok(new);
+        }
+        self.write_settings(text(&old).as_deref())?;
+        Ok(old)
     }
 
     pub(super) fn server_setting(&self) -> Result<StoredValue<String>, StoreError> {
         let _lock = self.lock()?;
-        let old = old_lock(&self.old_config, "config.lock");
+        let old = self.old_lock("config.lock");
         let mut state = self.read_state();
         let before = state.clone();
         let value = self.sync_server(&mut state, old.is_some())?;
@@ -398,59 +422,48 @@ impl Unified {
         write_json(&self.app.state_json(), state)
     }
 
-    /// Take over what an older version wrote to this draft, or copy what it does not have yet. The newer of the two
-    /// files wins; a cleared draft is a file too, so a clear is not undone by an older copy. The caller holds the lock.
-    fn sync_draft(&self, name: &str) -> Result<(), StoreError> {
+    /// Take over what an older version wrote to this draft. The newer of the two files wins; a cleared draft is a file
+    /// too, so a clear is not undone by an older copy. The caller holds the lock.
+    fn sync_draft(&self, name: &str) -> Result<Taken, StoreError> {
         let Some(dir) = self.old_drafts_dir() else {
-            return Ok(());
+            return Ok(Taken::Done);
         };
         let old = dir.join(name);
         let Ok(_old_lock) = FileLock::acquire(&old.with_extension("lock")) else {
-            return Ok(());
+            return Ok(Taken::Later);
         };
         let new = self.drafts_dir().join(name);
         let ours = read_optional(&new)?;
         let Ok(theirs) = read_optional(&old) else {
-            return Ok(());
+            return Ok(Taken::Later);
         };
-        match (ours, theirs) {
-            (None, Some(theirs)) => atomic_replace(&new, &theirs)?,
-            (Some(ours), None) => {
-                let _ = atomic_replace(&old, &ours);
+        let whole = match (ours, theirs) {
+            (_, None) => true,
+            // Also a broken one, so that reading it reports that
+            (None, Some(theirs)) => {
+                atomic_replace(&new, &theirs)?;
+                is_draft(&theirs)
             }
-            (Some(ours), Some(theirs)) if ours != theirs => {
+            (Some(ours), Some(theirs)) if ours == theirs => is_draft(&ours),
+            (Some(ours), Some(theirs)) => {
                 // A broken file is left as it is (reading ours reports it)
-                if !is_draft(&ours) || !is_draft(&theirs) {
-                    return Ok(());
-                }
-                if newer(&old, &new) {
+                let whole = is_draft(&ours) && is_draft(&theirs);
+                if whole && newer(&old, &new) {
                     atomic_replace(&new, &theirs)?;
-                } else {
-                    let _ = atomic_replace(&old, &ours);
                 }
+                whole
             }
-            _ => {}
-        }
-        Ok(())
+        };
+        Ok(if whole { Taken::Done } else { Taken::No })
     }
 
-    /// Write both sides. The caller holds the lock.
+    /// The caller holds the lock.
     fn put_draft(&self, name: &str, body: Option<&str>) -> Result<(), StoreError> {
         let path = self.drafts_dir().join(name);
         // Do not silently replace corrupt or future-version data.
         let _ = read_draft_file(&path)?;
         let body = body.filter(|s| !s.trim().is_empty()).map(str::to_owned);
-        write_draft_file(&path, body.clone())?;
-        if let Some(dir) = self.old_drafts_dir() {
-            let old = dir.join(name);
-            if let Ok(_old_lock) = FileLock::acquire(&old.with_extension("lock"))
-                && read_draft_file(&old).is_ok()
-            {
-                // The new folder has it; a copy that fails is made on the next read
-                let _ = write_draft_file(&old, body);
-            }
-        }
-        Ok(())
+        write_draft_file(&path, body)
     }
 
     pub(super) fn load_draft_state(&self, name: &str) -> Result<StoredValue<String>, StoreError> {
@@ -494,21 +507,14 @@ impl Unified {
 
     pub(super) fn device_id(&self, surface: &str) -> Result<String, StoreError> {
         let _lock = self.lock()?;
-        let old_writable = old_lock(&self.old_config, "devices.lock");
-        let old_path = self.old_config.join(DEVICES_FILE);
-        let (old, old_error) = match read_devices_file(&old_path) {
-            Ok(old) => (Some(old), None),
+        let _old_lock = self.old_lock("devices.lock");
+        let (old, old_error) = match self.old_devices() {
+            Ok(old) => (old, None),
             Err(e) => (None, Some(e)),
         };
         let mut file = self.read_device()?.unwrap_or_default();
-        let mut changed = false;
         // IDs an older version made after the move
-        for (name, id) in old.iter().flatten().flat_map(|old| &old.ids) {
-            if let Entry::Vacant(entry) = file.ids.entry(name.clone()) {
-                entry.insert(id.clone());
-                changed = true;
-            }
-        }
+        let mut changed = add_ids(&mut file, old);
         let id = match file.ids.get(surface) {
             Some(id) => id.clone(),
             None => {
@@ -525,18 +531,15 @@ impl Unified {
         if changed {
             write_json(&self.app.device_json(), &file)?;
         }
-        // The copy, so that older versions use the same IDs
-        if old_writable.is_some()
-            && let Some(old) = old
-            && old.as_ref().map(|old| &old.ids) != Some(&file.ids)
-        {
-            let copy = DevicesFile {
-                schema_version: STORAGE_SCHEMA,
-                ids: file.ids,
-            };
-            let _ = atomic_replace(&old_path, &serde_json::to_vec(&copy)?);
-        }
         Ok(id)
+    }
+
+    /// The old `devices.json`, while it is still taken over
+    fn old_devices(&self) -> Result<Option<DevicesFile>, StoreError> {
+        if self.retired() {
+            return Ok(None);
+        }
+        read_devices_file(&self.old_config.join(DEVICES_FILE))
     }
 
     pub(super) fn existing_device_id(&self, surface: &str) -> Result<Option<String>, StoreError> {
@@ -546,8 +549,9 @@ impl Unified {
         {
             return Ok(Some(id));
         }
-        let old = read_devices_file(&self.old_config.join(DEVICES_FILE))?;
-        Ok(old.and_then(|f| f.ids.get(surface).cloned()))
+        Ok(self
+            .old_devices()?
+            .and_then(|f| f.ids.get(surface).cloned()))
     }
 
     pub(super) fn device_name(&self, webview: Option<&str>) -> Result<Option<String>, StoreError> {
@@ -597,6 +601,9 @@ impl Unified {
     pub(super) fn window_state_path(&self, old: &Path) -> Result<PathBuf, StoreError> {
         let new = self.app.window_state_json();
         let _lock = self.lock()?;
+        if self.retired() {
+            return Ok(new);
+        }
         let Some(bytes) = read_optional(old)? else {
             return Ok(new);
         };
@@ -609,12 +616,149 @@ impl Unified {
         }
         Ok(new)
     }
+
+    /// Take over the old `config.json`; [`Taken::Done`] when the new settings can stand in for it.
+    fn take_server(&self) -> Taken {
+        let _old_lock = self.old_lock("config.lock");
+        if !self.retired() {
+            match read_config_file(&self.old_config.join(CONFIG_FILE)) {
+                Err(StoreError::Io(_)) => return Taken::Later,
+                Err(_) => return Taken::No,
+                Ok(_) => {}
+            }
+            let mut state = self.read_state();
+            let synced = self.sync_server(&mut state, true);
+            if synced.is_err() || self.write_state(&state).is_err() {
+                return Taken::No;
+            }
+        }
+        match self.read_settings() {
+            Ok(Settings::NoFile) | Err(_) => Taken::No,
+            Ok(_) => Taken::Done,
+        }
+    }
+
+    /// Take over the old `devices.json`; [`Taken::Done`] when the new file can stand in for it.
+    fn take_devices(&self) -> Taken {
+        let _old_lock = self.old_lock("devices.lock");
+        let old = match self.old_devices() {
+            Ok(old) => old,
+            Err(StoreError::Io(_)) => return Taken::Later,
+            Err(_) => return Taken::No,
+        };
+        let (mut file, missing) = match self.read_device() {
+            Ok(Some(file)) => (file, false),
+            Ok(None) => (DeviceFile::default(), true),
+            Err(StoreError::Io(_)) => return Taken::Later,
+            Err(_) => return Taken::No,
+        };
+        if add_ids(&mut file, old) {
+            return match write_json(&self.app.device_json(), &file) {
+                Ok(()) => Taken::Done,
+                Err(_) => Taken::Later,
+            };
+        }
+        if missing { Taken::No } else { Taken::Done }
+    }
+
+    /// Removes what the versions before left in the old folders, after taking over what they changed there.
+    /// [`app_paths::old`] says when a file goes.
+    pub(super) fn remove_old(
+        &self,
+        home: &Path,
+        window_state: Option<&Path>,
+        env: &dyn Fn(&str) -> Option<OsString>,
+    ) -> Result<Removed, Refused> {
+        let Ok(_lock) = self.lock() else {
+            return Ok(Removed::default());
+        };
+        let config = &self.old_config;
+        let drafts = self.old_data.join("drafts");
+        let mut later = false;
+        let mut done = |taken: Taken| {
+            later |= taken == Taken::Later;
+            taken == Taken::Done
+        };
+        // From the first removal on nothing is taken over, so what is there now is taken over first
+        let server = done(self.take_server());
+        let devices = done(self.take_devices());
+        let mut items = vec![
+            Item::file(config, config.join(CONFIG_FILE), server),
+            Item::file(config, config.join(DEVICES_FILE), devices),
+            Item::file(config, config.join("config.lock"), true),
+            Item::file(config, config.join("devices.lock"), true),
+        ];
+        for name in file_names(&drafts) {
+            let path = drafts.join(&name);
+            let ready = if is_draft_name(&name, ".json") {
+                let taken = self.sync_draft(&name).unwrap_or(Taken::Later);
+                // Without a take-over, our copy has to be there and readable
+                done(taken)
+                    && read_draft_file(&self.drafts_dir().join(&name)).is_ok_and(|d| d.is_some())
+            } else if is_draft_name(&name, ".lock") || is_temp_name(&name) {
+                true
+            } else {
+                continue;
+            };
+            items.push(Item::file(&self.old_data, path, ready));
+        }
+        // Left by a write which was stopped
+        for name in file_names(config).into_iter().filter(|n| is_temp_name(n)) {
+            items.push(Item::file(config, config.join(name), true));
+        }
+        if later && !self.retired() {
+            return Ok(Removed::default());
+        }
+        // Only when empty: on Windows the data folder is the one the program is installed in
+        items.push(Item::empty_folder(&self.old_data, &drafts));
+        items.push(Item::empty_folder(&self.old_data, &self.old_data));
+        items.push(Item::empty_folder(config, config));
+        // A window position is no loss. Its folder stays: the window-state plugin makes it again
+        if let Some(file) = window_state
+            && let Some(folder) = file.parent()
+        {
+            items.push(Item::file(folder, file, true));
+        }
+        let places = Places {
+            app: &self.app,
+            earlier: self.earlier,
+            home,
+            overrides: &["DISNANS_CLIENT_CONFIG_DIR", "DISNANS_CLIENT_DATA_DIR"],
+            env,
+        };
+        app_paths::old::remove(&places, &items)
+    }
 }
 
-/// The lock older versions take in `dir`, making the folder; `None` when it cannot be used (nothing is copied then).
-fn old_lock(dir: &Path, name: &str) -> Option<FileLock> {
-    create_private_dir(dir).ok()?;
-    FileLock::acquire(&dir.join(name)).ok()
+/// [`Earlier`] for a run which begins now
+pub(super) fn earlier_move(app: &AppPaths) -> Earlier {
+    Earlier::read(app, STATE_ID)
+}
+
+/// Whether the old folder `dir` is there. An error when something on the way to it is no folder, such as a link to a
+/// disk which is not connected.
+fn old_folder(dir: &Path) -> Result<bool, StoreError> {
+    for path in dir.ancestors() {
+        match fs::symlink_metadata(path) {
+            Ok(_) if path.is_dir() => return Ok(path == dir),
+            Ok(_) => return Err(std::io::Error::other("storage path is not a directory").into()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(false)
+}
+
+/// Add the IDs of the surfaces `file` lacks; whether it changed.
+fn add_ids(file: &mut DeviceFile, old: Option<DevicesFile>) -> bool {
+    let mut changed = false;
+    for (name, id) in old.into_iter().flat_map(|old| old.ids) {
+        if let Entry::Vacant(entry) = file.ids.entry(name) {
+            entry.insert(id);
+            changed = true;
+        }
+    }
+    changed
 }
 
 fn initial_settings(server: Option<&str>) -> Vec<u8> {
@@ -661,14 +805,34 @@ fn draft_names(dir: &Path) -> Result<Vec<String>, StoreError> {
     for entry in entries {
         let name = entry?.file_name();
         if let Some(name) = name.to_str()
-            && name
-                .strip_suffix(".json")
-                .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+            && is_draft_name(name, ".json")
         {
             names.push(name.to_owned());
         }
     }
     Ok(names)
+}
+
+/// `<sha256>` and `suffix`: a draft (`.json`) or its lock (`.lock`)
+fn is_draft_name(name: &str, suffix: &str) -> bool {
+    name.strip_suffix(suffix)
+        .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// What [`atomic_replace`] writes into before the rename
+fn is_temp_name(name: &str) -> bool {
+    name.strip_prefix(".tmp")
+        .is_some_and(|rest| rest.len() == 6 && rest.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
+/// The names in `dir`; none when it cannot be read
+fn file_names(dir: &Path) -> Vec<String> {
+    let entries = fs::read_dir(dir).into_iter().flatten().flatten();
+    let mut names: Vec<String> = entries
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect();
+    names.sort();
+    names
 }
 
 fn remove_staging(local: &Path) {

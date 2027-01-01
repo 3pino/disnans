@@ -3,6 +3,8 @@
  * the developer of this device. Unlike the diagnostic log (diagCapture.ts), which can be sent to the server, it keeps
  * messages as they are.
  */
+// Not through ./platform, which tests of the code that logs replace with parts of it
+import { isDesktopWindowsOrLinuxTauri } from '@3pino/app-kit-web/core/platform';
 import { redactText } from './devDom';
 import { errorForLog, PLUGIN_URL } from './logSafe';
 
@@ -36,15 +38,23 @@ export function pluginOf(stack: string | undefined): string | null {
   return /disnans-plugin:\/\/([a-z0-9-]+)\//.exec(stack ?? '')?.[1] ?? null;
 }
 
+function cut(text: string): string {
+  if (text.length <= MAX_TEXT) return text;
+  // A copy: a slice can keep the whole of a large string in memory
+  return JSON.parse(JSON.stringify(`${text.slice(0, MAX_TEXT)}…`)) as string;
+}
+
 /** [source] is a plugin's id, `plugin` for one which cannot be told, or `app` */
 export function devLog(level: DevLogLevel, source: string, args: unknown[]): void {
+  // Only the developer CLI reads the list, and it is for desktops: elsewhere a plugin's output is not worth turning
+  // into text
+  if (!isDesktopWindowsOrLinuxTauri()) return;
   try {
-    const text = args.map(describe).join(' ');
     entries.push({
       time: new Date().toTimeString().slice(0, 8),
       level,
       source,
-      text: text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text,
+      text: cut(args.map(describe).join(' ')),
     });
     if (entries.length > MAX_ENTRIES) {
       entries.shift();

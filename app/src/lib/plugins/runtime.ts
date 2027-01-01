@@ -691,7 +691,6 @@ export class PluginRuntime {
     try {
       await view.onOpen(containerEl, panel);
     } catch (e) {
-      this.log('view onOpen failed', e);
       handle.close();
       throw e;
     }
