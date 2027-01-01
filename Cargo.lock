@@ -85,7 +85,7 @@ dependencies = [
 [[package]]
 name = "app-paths"
 version = "0.1.0"
-source = "git+https://github.com/3pino/tauri-kit?tag=v0.25.3#39a41de75be0d34f484e1d1f4081602741cb91e8"
+source = "git+https://github.com/3pino/tauri-kit?tag=v0.25.4#eaadecefef490437815eeab82475234c5e61e9eb"
 dependencies = [
  "serde",
  "serde_json",
@@ -2142,7 +2142,7 @@ checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 [[package]]
 name = "pinohub-link"
 version = "0.1.0"
-source = "git+https://github.com/3pino/tauri-kit?tag=v0.25.3#39a41de75be0d34f484e1d1f4081602741cb91e8"
+source = "git+https://github.com/3pino/tauri-kit?tag=v0.25.4#eaadecefef490437815eeab82475234c5e61e9eb"
 dependencies = [
  "app-paths",
  "dirs",

@@ -73,7 +73,10 @@ describe('最新版を確認し直してから更新する', () => {
     const u = new Updater(tauriUpdateBackend(), mocks.tauri);
     await u.check();
     await u.install();
-    expect(u.state).toEqual({ kind: 'error', message: 'offline' });
+    expect(u.state).toEqual({
+      kind: 'error',
+      message: 'アップデートを確認できませんでした。インターネット接続を確認して、しばらくしてからお試しください',
+    });
     expect(old.downloadAndInstall).not.toHaveBeenCalled();
   });
 
@@ -84,7 +87,10 @@ describe('最新版を確認し直してから更新する', () => {
     const u = new Updater(tauriUpdateBackend(), mocks.tauri);
     u.state = { kind: 'available', version: '0.2.1', notes: null };
     await u.install();
-    expect(u.state).toEqual({ kind: 'error', message: '404' });
+    expect(u.state).toEqual({
+      kind: 'error',
+      message: 'ダウンロードできませんでした。インターネット接続を確認して、しばらくしてからお試しください',
+    });
     expect(update.close).toHaveBeenCalledOnce();
     expect(update.downloadAndInstall).toHaveBeenCalledOnce();
     expect(mocks.check).toHaveBeenCalledOnce();
