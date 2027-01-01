@@ -1,6 +1,6 @@
 import { errorForLog } from '../logSafe';
-import { MicLag, crossfade } from './micLag';
-import { MicTap } from './micTap';
+import { crossfade, lagBetween, quiet } from './micLag';
+import { MicTap, QUANTUM } from './micTap';
 import { RELAY_FRAME, RELAY_RATE, RELAY_SILENCE, SPEAK_THRESHOLD } from './pure';
 
 // WebKitGTK passes a microphone to WebAudio through a queue without a limit (GstAdapter in
@@ -17,11 +17,6 @@ const FRAME_MS = (RELAY_FRAME / RELAY_RATE) * 1000;
 const GROWTH_MS_PER_S = 225 / 120;
 /** The time in which the delay grows by one frame at most (26.7 s), so that looking less often would let more build up */
 export const REFRESH_MS = (FRAME_MS / GROWTH_MS_PER_S) * 1000;
-
-/** The levels of MicLag: nothing of it would be sent / nobody is speaking */
-const LEVELS = [RELAY_SILENCE, SPEAK_THRESHOLD] as const;
-const UNSENT = 0;
-const NOT_SPEAKING = 1;
 
 export type MicWay = { readonly ctx: AudioContext; readonly gain: GainNode; readonly analyser: AnalyserNode };
 
@@ -76,8 +71,13 @@ class Way implements MicWay {
     this.tap ??= new MicTap(this.ctx, this.gain, onClock);
   }
 
-  read(): { chunks: Float32Array[]; lost: boolean } {
-    return this.tap?.read() ?? { chunks: [], lost: false };
+  read(): Float32Array[] {
+    return this.tap?.read() ?? [];
+  }
+
+  /** The last 683 ms up to the last read() */
+  get recent(): Float32Array {
+    return this.tap?.recent ?? new Float32Array(QUANTUM);
   }
 
   close(): void {
@@ -100,7 +100,7 @@ export class LinuxMic {
   private enabled: boolean;
   /** When the way in use was last opened or compared with a new one */
   private checkedAt: number;
-  private next: { way: Way; lag: MicLag; last: Float32Array | null; reason: string; openedAt: number; force: boolean } | null = null;
+  private next: { way: Way; lag: number | null; reason: string; openedAt: number; force: boolean } | null = null;
 
   constructor(private readonly source: MediaStreamTrack, private readonly h: LinuxMicHost) {
     this.enabled = source.enabled;
@@ -129,48 +129,54 @@ export class LinuxMic {
   private onClock(): void {
     const way = this.used;
     // Both are read at the same moment, as the time between two reads would look like a delay
-    const fresh = this.next?.way.read();
-    const { chunks, lost } = way.read();
-    // The positions in the two ways can no longer be told from how much came
-    if (lost || fresh?.lost) this.drop();
-    for (const chunk of fresh?.chunks ?? []) {
-      this.next?.lag.pushFresh(chunk);
-      if (this.next) this.next.last = chunk;
-    }
-    for (const chunk of chunks) {
-      // The rest of it comes before what the new way has already given
-      if (way !== this.used || this.stopped) return;
-      this.onUsed(chunk, way.ctx.currentTime);
-    }
+    const next = this.next;
+    next?.way.read();
+    const chunks = way.read();
+    // Microphones with a noise gate give digital silence in a pause, where the last known lag still holds
+    if (next) next.lag = lagBetween(way.recent, next.way.recent) ?? next.lag;
+    chunks.forEach((chunk, i) => {
+      // Sending a chunk can end the call
+      if (this.stopped) return;
+      if (i < chunks.length - 1) this.h.onChunk(chunk, way.ctx.currentTime);
+      else this.sendOrMove(chunk, way.ctx.currentTime);
+    });
   }
 
-  private onUsed(chunk: Float32Array, at: number): void {
+  /** `chunk`: the last one read from the way in use, so that only what it has not given yet counts as its delay */
+  private sendOrMove(chunk: Float32Array, at: number): void {
     const next = this.next;
-    next?.lag.pushUsed(chunk);
-    const skipped = next?.lag.samples ?? null;
-    if (!next?.last || skipped === null) {
+    if (!next || (next.lag === null && !next.force)) {
       this.h.onChunk(chunk, at);
       return;
     }
-    // With nothing to skip, the new way is no faster, and moving to it would send the same sound twice
-    const faster = skipped > 0;
-    const worthIt = (skipped / this.used.ctx.sampleRate) * 1000 >= FRAME_MS;
-    // In a noisy place the sound never stops, so the gaps between words are used too. Less than a frame is not worth a
-    // jump in the noise
-    const quiet = next.lag.quiet(UNSENT, chunk.length) || (worthIt && next.lag.quiet(NOT_SPEAKING, chunk.length));
-    if (!faster || !(quiet || next.force)) {
-      if (!worthIt) this.drop();
-      this.h.onChunk(chunk, at);
-      return;
+    const { lag } = next;
+    const fresh = next.way.recent;
+    if (lag !== null) {
+      const worthIt = this.ms(lag) >= FRAME_MS;
+      const skipsOnly = (limit: number) => quiet(fresh, lag + chunk.length, limit);
+      // In a noisy place the sound never stops, so the gaps between words are used too. Less than a frame is not worth a
+      // jump in the noise
+      const pause = skipsOnly(RELAY_SILENCE) || (worthIt && skipsOnly(SPEAK_THRESHOLD));
+      // With nothing to skip, the new way is no faster, and moving to it would send the same sound twice
+      if (lag <= 0 || !(pause || next.force)) {
+        if (!worthIt) this.drop();
+        this.h.onChunk(chunk, at);
+        return;
+      }
     }
     const old = this.used;
     this.used = next.way;
     this.next = null;
     this.checkedAt = this.h.now();
     old.close();
-    console.info(`[call] microphone reopened (${next.reason}${next.force ? ', without a pause' : ''}): ${((skipped / this.used.ctx.sampleRate) * 1000).toFixed(0)}ms less delay`);
+    const less = this.ms(lag ?? fresh.length).toFixed(0);
+    console.info(`[call] microphone reopened (${next.reason}${next.force ? ', without a pause' : ''}): ${lag === null ? 'over ' : ''}${less}ms less delay`);
     this.h.onWay(this.used);
-    this.h.onChunk(crossfade(chunk, next.last), this.used.ctx.currentTime);
+    this.h.onChunk(crossfade(chunk, fresh.slice(-chunk.length)), this.used.ctx.currentTime);
+  }
+
+  private ms(samples: number): number {
+    return (samples / this.used.ctx.sampleRate) * 1000;
   }
 
   /** Opens a new way. The one in use goes on until the new one can take over */
@@ -179,7 +185,7 @@ export class LinuxMic {
     this.checkedAt = this.h.now();
     try {
       const way = new Way(this.source, this.h, this.enabled);
-      this.next = { way, lag: new MicLag(LEVELS), last: null, reason, openedAt: this.checkedAt, force: false };
+      this.next = { way, lag: null, reason, openedAt: this.checkedAt, force: false };
       this.listen(way);
     } catch (e) {
       console.warn('[call] could not reopen the microphone, so the delay may grow', errorForLog(e));
@@ -198,7 +204,8 @@ export class LinuxMic {
       return;
     }
     if (now - next.openedAt < REFRESH_MS || next.force) return;
-    if (next.lag.samples !== null) {
+    // When both give sound and nothing of it was the same in all this time, the delay is longer than what is compared
+    if (next.lag !== null || [this.used, next.way].every((w) => w.recent.some((v) => v !== 0))) {
       // No pause in all this time. The delay stays for the rest of the call, while the jump is heard once
       next.force = true;
       return;

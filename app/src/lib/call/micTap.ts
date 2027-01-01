@@ -39,8 +39,13 @@ export class MicTap {
     return Math.round(this.ctx.currentTime * this.ctx.sampleRate);
   }
 
-  /** What came since the last time, in pieces of QUANTUM. `lost`: the page was busy for so long that some of it is gone */
-  read(): { chunks: Float32Array[]; lost: boolean } {
+  /** The last 683 ms up to the last read() */
+  get recent(): Float32Array {
+    return this.window;
+  }
+
+  /** What came since the last time, in pieces of QUANTUM. When the page was busy for longer than the history: what is left */
+  read(): Float32Array[] {
     // The audio thread goes on meanwhile, and writes the samples before it moves the time
     const from = this.frame();
     this.history.getFloatTimeDomainData(this.window);
@@ -48,12 +53,12 @@ export class MicTap {
     const taken = this.taken;
     if (taken === null) {
       this.takeUntil(from);
-      return { chunks: [], lost: false };
+      return [];
     }
     for (let end = from; end <= to; end += QUANTUM) {
-      if (end >= taken && this.follows(end - taken)) return { chunks: this.take(end, end - taken), lost: false };
+      if (end >= taken && this.follows(end - taken)) return this.take(end, end - taken);
     }
-    return { chunks: this.take(from, Math.min(Math.max(from - taken, 0), HISTORY)), lost: true };
+    return this.take(from, Math.min(Math.max(from - taken, 0), HISTORY));
   }
 
   /** Whether the last `n` samples come right after what was taken */

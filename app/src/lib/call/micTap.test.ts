@@ -36,10 +36,7 @@ function setup(sound: (i: number) => number = (i) => Math.fround(Math.sin(i * i)
     write(quanta);
     time = written;
   };
-  const read = () => {
-    const { chunks, lost } = tap.read();
-    return { got: chunks.flatMap((c) => [...c]), lost };
-  };
+  const read = () => tap.read().flatMap((c) => [...c]);
   const expected = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => sound(from + i));
   return { tap, src, clock, onClock, hooks, run, write, read, expected, at: () => written };
 }
@@ -48,13 +45,11 @@ describe('MicTap', () => {
   it('gives every sample once, however late it is read', () => {
     const { run, read, expected } = setup();
     run(300);
-    expect(read()).toEqual({ got: [], lost: false });
+    expect(read()).toEqual([]);
     const got: number[] = [];
     for (const n of [8, 1, 0, 30, 200, 8]) {
       run(n);
-      const r = read();
-      expect(r.lost).toBe(false);
-      got.push(...r.got);
+      got.push(...read());
     }
     expect(got).toEqual(expected(300 * QUANTUM, 547 * QUANTUM));
   });
@@ -67,15 +62,15 @@ describe('MicTap', () => {
     // The samples are there, and the time has not moved yet
     run(8);
     write(1);
-    got.push(...read().got);
+    got.push(...read());
     // The time moves on after the samples were taken
     hooks.read = () => {
       hooks.read = () => {};
       run(3);
     };
-    got.push(...read().got);
+    got.push(...read());
     run(5);
-    got.push(...read().got);
+    got.push(...read());
     expect(got).toEqual(expected(300 * QUANTUM, at()));
   });
 
@@ -85,22 +80,21 @@ describe('MicTap', () => {
     run(300);
     read();
     run(20);
-    expect(read()).toEqual({ got: new Array(20 * QUANTUM).fill(0), lost: false });
+    expect(read()).toEqual(new Array(20 * QUANTUM).fill(0));
     run(30);
-    const { got, lost } = read();
-    expect(lost).toBe(false);
+    const got = read();
     expect(got).toHaveLength(30 * QUANTUM);
     expect(got.findIndex((v) => v !== 0)).toBe(20 * QUANTUM + [...Array(99)].findIndex((_, i) => Math.fround(Math.sin((start + i) ** 2)) !== 0));
   });
 
-  it('tells when the page was busy for longer than the history, and gives what is left', () => {
+  it('gives what is left when the page was busy for longer than the history', () => {
     const { run, read, expected, at } = setup();
     run(300);
     read();
     run(1000);
-    expect(read()).toEqual({ got: expected(at() - HISTORY, at()), lost: true });
+    expect(read()).toEqual(expected(at() - HISTORY, at()));
     run(4);
-    expect(read()).toEqual({ got: expected(at() - 4 * QUANTUM, at()), lost: false });
+    expect(read()).toEqual(expected(at() - 4 * QUANTUM, at()));
   });
 
   it('lets go of the nodes', () => {

@@ -14,6 +14,7 @@ vi.mock('./capture', () => ({
   },
 }));
 vi.mock('./micTap', () => ({
+  QUANTUM: 128,
   MicTap: class {
     private chunks: Float32Array[] = [];
     private readonly c;
@@ -21,7 +22,8 @@ vi.mock('./micTap', () => ({
       this.c = { ctx, stopped: false, push: (c: Float32Array) => (this.chunks.push(c), onClock()) };
       captures.push(this.c);
     }
-    read = () => ({ chunks: this.chunks.splice(0), lost: false });
+    recent = new Float32Array(128);
+    read = () => this.chunks.splice(0);
     stop = () => void (this.c.stopped = true);
   },
 }));

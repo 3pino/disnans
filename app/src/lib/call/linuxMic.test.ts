@@ -1,29 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LinuxMic, REFRESH_MS } from './linuxMic';
-import { MicLag, crossfade } from './micLag';
+import { crossfade, lagBetween, quiet } from './micLag';
 
 // The AudioContext of a way stands for the way itself: the test pushes the chunks of each one by hand
-const captures = vi.hoisted(() => [] as { push: (c: Float32Array) => void; lose: () => void; stopped: boolean }[]);
+const captures = vi.hoisted(() => [] as { push: (...c: Float32Array[]) => void; recent: Float32Array; stopped: boolean }[]);
 vi.mock('./micTap', () => ({
+  QUANTUM: 128,
   MicTap: class {
     stopped = false;
+    recent = new Float32Array(32768);
     private chunks: Float32Array[] = [];
-    private lost = false;
     constructor(_ctx: unknown, _src: unknown, private readonly onClock: () => void) {
       captures.push(this);
     }
-    push(c: Float32Array) {
-      this.chunks.push(c);
+    push(...c: Float32Array[]) {
+      this.chunks.push(...c);
       this.onClock();
     }
-    lose() {
-      this.lost = true;
-    }
     read() {
-      const r = { chunks: this.chunks, lost: this.lost };
+      const chunks = this.chunks;
       this.chunks = [];
-      this.lost = false;
-      return r;
+      for (const c of chunks) {
+        this.recent.copyWithin(0, c.length);
+        this.recent.set(c, this.recent.length - c.length);
+      }
+      return chunks;
     }
     stop() {
       this.stopped = true;
@@ -111,33 +112,30 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
-describe('MicLag', () => {
-  it('tells how far behind the way in use is, whatever the boundaries of its chunks are', () => {
-    const lag = new MicLag([0.004]);
-    const all = Float32Array.from({ length: 4000 }, (_, i) => Math.sin(i * i));
-    for (let i = 1000; i < 3000; i += 128) lag.pushFresh(all.slice(i, i + 128));
-    const fresh = 1000 + Math.ceil(2000 / 128) * 128;
-    expect(lag.samples).toBeNull();
-    for (let i = 0; i < 1500; i += 100) lag.pushUsed(all.slice(i, i + 100));
-    expect(lag.samples).toBe(fresh - 1500);
-  });
+describe('lagBetween', () => {
+  const all = Float32Array.from({ length: 4000 }, (_, i) => Math.sin(i * i));
 
-  it('tells when the new way is the later one', () => {
-    const lag = new MicLag([0.004]);
-    const all = Float32Array.from({ length: 2000 }, (_, i) => Math.sin(i * i));
-    for (let i = 0; i < 1280; i += 128) lag.pushUsed(all.slice(i, i + 128));
-    lag.pushFresh(new Float32Array(128));
-    lag.pushFresh(all.slice(900, 1028));
-    expect(lag.samples).toBe(1028 - 1280);
+  it('tells how far apart the two are, whichever is ahead', () => {
+    expect(lagBetween(all.slice(0, 2000), all.slice(1000, 3333))).toBe(1333);
+    expect(lagBetween(all.slice(1000, 3333), all.slice(0, 2000))).toBe(-1333);
+    expect(lagBetween(all.slice(0, 2000), all.slice(0, 2000))).toBe(0);
   });
 
   it('does not take digital silence for a match', () => {
-    const lag = new MicLag([0.004]);
-    lag.pushFresh(new Float32Array(128));
-    lag.pushUsed(new Float32Array(128));
-    expect(lag.samples).toBeNull();
-    expect(lag.quiet(0, 0)).toBe(false);
+    expect(lagBetween(new Float32Array(1000), new Float32Array(1000))).toBeNull();
   });
+
+  it('says so when the two have nothing in common', () => {
+    expect(lagBetween(all.slice(0, 1000), all.slice(2000))).toBeNull();
+  });
+});
+
+it('quiet looks at all of the last samples, and only at those', () => {
+  const s = new Float32Array(1000);
+  s.fill(0.3, 100, 228);
+  expect(quiet(s, 772, 0.1)).toBe(true);
+  expect(quiet(s, 900, 0.1)).toBe(false);
+  expect(quiet(new Float32Array(1000), 1001, 0.1)).toBe(false); // not known
 });
 
 it('crossfade goes from the one to the other without a jump', () => {
@@ -215,15 +213,53 @@ describe('LinuxMic', () => {
     expect(contexts.map((c) => c.closed)).toEqual([false, true]);
   });
 
-  it.each([0, 1])('gives up the comparison when way %i lost some of the sound, as the positions are not known then', (i) => {
-    const { mic, play, contexts, out } = setup();
+  it('moves in a pause of a microphone with a noise gate, which gives digital silence', () => {
+    const { mic, play, contexts } = setup();
     mic.startCapture();
-    play(50, 40, () => VOICE);
-    captures[i].lose();
-    const before = out.length;
-    play(1, 40, () => VOICE);
+    play(300, FRAME * 2, (c) => (c < 150 ? VOICE : 0));
+    expect(contexts[0].closed).toBe(true);
+  });
+
+  it('compares again after WebKitGTK put zeros into the way in use', () => {
+    const { mic, play, contexts } = setup();
+    mic.startCapture();
+    play(FRAME * 2, FRAME * 2, () => VOICE);
+    captures[0].push(new Float32Array(CHUNK));
+    play(150, FRAME * 2, () => VOICE);
+    expect(contexts.map((c) => c.closed)).toEqual([false, false]);
+    play(200, FRAME * 2, () => QUIET);
+    expect(contexts[0].closed).toBe(true);
+  });
+
+  it('moves when the delay is longer than what can be compared', () => {
+    const { mic, play, contexts, h } = setup();
+    mic.startCapture();
+    play(600, 300, () => VOICE);
+    expect(contexts[0].closed).toBe(false);
+    h.time = REFRESH_MS;
+    mic.tick(h.time);
+    play(1, 300, () => VOICE);
+    expect(contexts[0].closed).toBe(true);
+  });
+
+  it('does not move to a way that gives no sound', () => {
+    const { mic, contexts, h } = setup();
+    mic.startCapture();
+    for (let i = 0; i < 50; i++) captures[0].push(sound(i * CHUNK, VOICE));
+    h.time = REFRESH_MS;
+    mic.tick(h.time);
     expect(contexts.map((c) => c.closed)).toEqual([false, true]);
-    expect(out).toHaveLength(before + 1);
+  });
+
+  it('does not take the chunks that were read together for a delay', () => {
+    const { mic, contexts, out } = setup();
+    mic.startCapture();
+    const [used, next] = captures;
+    const batch = Array.from({ length: 8 }, (_, i) => sound(i * CHUNK, QUIET));
+    next.push(...batch);
+    used.push(...batch);
+    expect(contexts.map((c) => c.closed)).toEqual([false, true]);
+    expect(out).toEqual(batch);
   });
 
   it('opens one way at a time, and none while muted or after the device is gone', () => {
