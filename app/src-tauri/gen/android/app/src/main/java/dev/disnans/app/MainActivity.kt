@@ -3,7 +3,9 @@ package dev.disnans.app
 import android.content.Intent
 import android.os.Bundle
 import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import dev.disnans.notifier.NativeCallService
 import dev.disnans.notifier.NotifierFileChooser
 import dev.disnans.notifier.NotifierOrientation
 import dev.disnans.notifier.NotifierPlugin
@@ -19,6 +21,8 @@ class MainActivity : TauriActivity() {
     enableEdgeToEdge()
     // Before super: the plugins read the intent when they load
     newLaunch = NotifierPlugin.isNewLaunch(intent, savedInstanceState != null)
+    // Before super: the callback added first runs last, when the page history and full-screen video have passed on BACK
+    onBackPressedDispatcher.addCallback(this, keepCallOnBack)
     super.onCreate(savedInstanceState)
     // Before the activity starts: a result that waited for a recreated activity is delivered then
     fileChooser = NotifierFileChooser(this)
@@ -37,6 +41,22 @@ class MainActivity : TauriActivity() {
     super.onNewIntent(intent)
     // A restored activity gets a new intent before Tauri has loaded its plugins: they read it here when they load
     setIntent(intent)
+  }
+
+  /**
+   * BACK finishes the activity unless the home screen launched it (a notification or another app did). The process
+   * ends with the activity, and a call drops until its service is restarted.
+   */
+  private val keepCallOnBack = object : OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() {
+      if (NativeCallService.running) {
+        moveTaskToBack(true)
+        return
+      }
+      isEnabled = false
+      onBackPressedDispatcher.onBackPressed()
+      isEnabled = true
+    }
   }
 
   /** Tauri makes its plugins once in a process and does not load them again for a later activity */
