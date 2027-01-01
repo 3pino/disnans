@@ -232,15 +232,22 @@ describe('LinuxMic', () => {
   });
 
   it('moves only while nobody speaks when the two cannot be compared', () => {
-    const { mic, play, contexts, h } = setup();
+    const { mic, contexts, h } = setup();
     mic.startCapture();
-    // Further behind than what is kept of the sound (256 chunks)
-    play(600, 300, () => VOICE);
+    const [used, next] = captures;
+    /** Chunks `from` to `to` of the way in use, which is further behind than what is kept of the sound (256 chunks) */
+    const play = (from: number, to: number, amp: number) => {
+      const chunks = (ahead: number) => Array.from({ length: to - from }, (_, i) => sound((from + i + ahead) * CHUNK, amp));
+      next.push(...chunks(300));
+      used.push(...chunks(0));
+    };
+    play(0, 300, VOICE);
     h.time = REFRESH_MS;
     mic.tick(h.time);
-    play(300 + 250, 300, (c) => (c < 600 ? VOICE : NOISE));
+    play(300, 308, VOICE);
+    play(308, 556, NOISE);
     expect(contexts[0].closed).toBe(false);
-    play(10, 300, () => NOISE);
+    play(556, 564, NOISE);
     expect(contexts[0].closed).toBe(true);
   });
 
