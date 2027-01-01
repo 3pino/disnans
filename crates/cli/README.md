@@ -1,6 +1,6 @@
 # Disnans CLI
 
-最終更新: v0.2.105-beta.1
+最終更新: v0.2.109
 
 `disnans` は Linux / Windows 向けの CLI/TUI クライアント。コマンドは下の「現在使えるコマンド」にあります。Windows インストーラと Linux `.deb` に同梱しています。共通部品の境界は [`crates/client-core/README.md`](../client-core/README.md)を参照してください。
 
@@ -36,11 +36,13 @@ disnans update
   - `rm` はフォルダだと `-r` 必須（無ければ 2。直下そのものは消せません）。`mv` / `cp` の `TO` は新しいパスそのもの（フォルダの中へは入りません）。同名のファイルがあれば既定で拒否（終了 1、`exists`）、`--force` で上書き（フォルダへの上書きは常にサーバーが拒否）。`attachments/` は読み取り専用（サーバーが拒否）。
   - 終了コード: 事前の検査（引数・`..`・ローカルのファイル・上書き/`-r` の確認・フォルダの `get`）は 2、サーバーの拒否（`not_found` / `forbidden` / `exists` など）は 1、接続失敗は 3。
 
+- `plugin guide [章]`: プラグインの作り方（AI にも、これを読ませます）。章は `docs/plugins/` の文書です。サーバーと Pinohub は要りません。
+- `plugin new <ID> [--dir <PATH>] [--json]`: 開発用フォルダ（`--dir` ならそのパス）に、動くひな型と型定義を作ります。中身のあるフォルダには作りません。
 - `plugin publish <ID> | --dir <PATH> [--private | --public] [--dry-run] [--json]` / `plugin list [--json]` / `plugin remove <ID> [--json]` / `plugin devdir [PATH | --clear] [--json]`: プラグインの配布・一覧・削除（`POST/GET/DELETE /api/plugins`）と、開発用フォルダの表示・設定。
   - **開発用フォルダ**は GUI の設定と同一で、このマシンの GUI（Tauri）のデバイス設定 `pluginsDevDir`（`/api/me/devices/{id}/prefs`）のみが出どころです（オプション・環境変数はありません）。`plugin devdir` は今の値を表示（未設定は終了 0 で `not set`、`--json` は `{"dir":null|"…"}`）、`plugin devdir <PATH>` は絶対パスにして保存（フォルダが無ければ 2）、`--clear` で未設定に戻します。書き込みは GET → `pluginsDevDir` のみ変えて PUT で、ほかのキーは保ちます。GUI のデバイス ID が無いときは書き込みの時にのみ作り、GUI と同じようにデバイスを登録します（名前は tailnet の名前。聞けないときは、最後に聞いた名前か OS 名）。読み取り（`list`・`publish`・`devdir` 表示）では作りません。
-  - **GUI への反映**: GUI は起動中に設定を自動では読み直しません（起動時と設定画面を開いたときにサーバーから読みます）。CLI で変えたら、GUI の設定画面をもう一度開くか、GUI を再起動してください。
+  - **GUI への反映**: 起動中の PC 版は、CLI で変えるとすぐ読み直します。
   - `publish <ID>` は開発用フォルダ（サブフォルダ 1 つ = 1 プラグイン）の中から、**フォルダ名ではなく manifest.json の `id`** で探して配布します（見つからない・重複・開発用フォルダ未設定は終了 2）。パスで送るなら `--dir <PATH>`。
-  - `list` の列は id・version・type・出どころ（`dev` / `public` / `private`）・name で、同じ id が開発中と配布済みの両方にあれば両方の行を出します（`--json` は `source` を持つ配列）。開発用フォルダが未設定なら配布済みのみを出し、stderr に注記します。
+  - `list` の列は id・version・type・出どころ（`dev` / `public` / `private`）・name で、同じ id が開発中と配布済みの両方にあれば両方の行を出します（`--json` は `source` を持つ配列）。開発用フォルダが未設定なら配布済みのみを出し、stderr に注記します。PC 版の起動中は、`loaded`・`off`・`not loaded`・`error: 理由` の列を足します（`--json` は `enabled`・`loaded`・`error`）。
   - `publish` は `manifest.json`・`main.js`・`styles.css`・`icon.svg` のうち存在するものを送り、送る前に manifest の `id` / `version` を結果に含めます（`--dry-run` なら送らず表示のみ）。範囲は `--private` / `--public` で指定し、**省略すると既存の公開状態を保ちます**（まだ無ければ public）。manifest 不備・必須ファイルなし・合計 5 MB 超は接続前に 2、サーバーの拒否（`409 plugin_id_taken` など）は 1、接続失敗は 3、送信後に結果が分からない場合は 4（自動再送しません。`plugin list` で確認）。開発用フォルダの走査は client-core の `dev_plugins` を GUI と共有しています。
 - `search <QUERY>... [--limit N] [--before MESSAGE_ID] [--json]`: メインチャットの本文を全文検索（新しい順。空白で区切った語をすべて含むもの、大文字小文字は区別しない、削除済みは出ない）。`--before` に前回の最後の ID を渡すと続きが読めます。空の語・200 文字超は接続前に 2、一致なしは成功（`--json` は `[]`）。
 - `react <MESSAGE_ID> <EMOJI> [--json]` / `unreact <MESSAGE_ID> <EMOJI>`: 自分のリアクションを付ける・外す。サーバーが同じ状態を `reaction.updated` で知らせたら成功（人間向けは `added 👍`、`--json` は `{"message_id","emoji","reaction":"added|removed"}`）。サーバーの拒否（メッセージなし・絵文字不正）は 1、接続失敗は 3、確認が取れない場合（切断・タイムアウト・Ctrl-C）は **4 で、自動再送しません**（リアクションは同じ状態にするのみなので、確認してから再実行しても害はありません）。
@@ -60,7 +62,7 @@ disnans update
 
 ## 開発者 CLI（`disnans dev`）
 
-Windows・Linux の起動中のアプリを操作できます。スクリーンショット、モバイルの表示、DOM の取得、JavaScript の実行については、[開発者 CLI の利用ガイド](../../docs/dev-cli.md)を参照してください。
+Windows・Linux の起動中のアプリを操作できます。スクリーンショット、モバイルの表示、DOM の取得、JavaScript の実行、ログについては、[開発者 CLI の利用ガイド](../../docs/dev-cli.md)を参照してください。
 
 ## 開発と検証
 

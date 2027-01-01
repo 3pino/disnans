@@ -1,6 +1,6 @@
 # 開発者 CLI（`disnans dev`）
 
-最終更新: v0.2.98-beta.1
+最終更新: v0.2.109
 
 起動中の Windows・Linux のデスクトップ版 Disnans を、ターミナルから操作します。
 
@@ -15,6 +15,7 @@ disnans dev screenshot [PATH]
 disnans dev mobile [on|off]
 disnans dev dom <SELECTOR> [--all] [--text | --inner | --attr <NAME> | --css <PROP> | --count]
 disnans dev eval <CODE>
+disnans dev logs
 ```
 
 各コマンドで `--json` を指定できます。
@@ -65,6 +66,14 @@ echo 'document.title' | disnans dev eval -
 ```
 
 式はその値が結果になります。複数の文は `return` で値を返します。Promise は完了を待ちます。待つ時間は `--timeout-ms`（100〜30000、既定 5000）で、時間切れのあともコードは動き続けることがあります。結果と例外は伏せ字にしません。
+
+### logs
+
+```sh
+disnans dev logs
+```
+
+起動してからの警告とエラー、プラグインの `console` の出力を、時刻と出どころ（プラグインの `id` か `app`）を付けて表示します。直近の 200 件が残ります。URL の認証情報と秘密らしいパラメータ、`Bearer` のトークン、JWT は `[REDACTED]` になります。それ以外（`token=…` や `password: …` のような文、プラグインが出力した本文など）は、そのまま表示します。診断ログには加えません。
 
 ## 終了コード
 

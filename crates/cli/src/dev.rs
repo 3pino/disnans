@@ -8,10 +8,10 @@ use std::time::Duration;
 use base64::Engine as _;
 use disnans_client_core::dev_ipc::{
     DISNANS_APP_ID, DOM_TIMEOUT, DevError, DevPayload, DevRequest, DomMode, DomResult, Endpoint,
-    EvalResult, MAX_EVAL_CODE_BYTES, MobileAction, MobileResult, ScreenshotResult, WINDOW_TIMEOUT,
-    default_endpoint, request_at,
+    DEFAULT_EVAL_TIMEOUT_MS, EvalResult, MAX_EVAL_CODE_BYTES, MobileAction, MobileResult,
+    ScreenshotResult, WINDOW_TIMEOUT, default_endpoint, request_at,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::args::{DevAction, EvalArgs, MobileArgs, ScreenshotArgs, Switch};
 use crate::output;
@@ -19,6 +19,24 @@ use crate::output;
 /// Added to the app's own timeouts, so that the app's answer arrives.
 const MARGIN: Duration = Duration::from_secs(3);
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+/// The app's screen keeps its warnings and errors itself (app/src/lib/devLog.ts), so `dev logs`
+/// is an `eval` and needs no operation of its own.
+const LOGS_CODE: &str = "return window.__3PINO_DEV_LOGS__?.() ?? null";
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Logs {
+    entries: Vec<LogEntry>,
+    /// Older entries which the app did not keep
+    dropped: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct LogEntry {
+    time: String,
+    level: String,
+    source: String,
+    text: String,
+}
 
 #[derive(Debug)]
 enum Error {
@@ -327,6 +345,37 @@ fn write_eval(
     Ok(())
 }
 
+fn write_logs(
+    json: bool,
+    result: EvalResult,
+    stdout: &mut impl Write,
+    stderr: &mut impl Write,
+) -> Result<(), Error> {
+    let logs: Logs = serde_json::from_value(result.value)
+        .map_err(|_| Error::Usage("the app did not return its logs".to_owned()))?;
+    if json {
+        return write_json(&logs, stdout);
+    }
+    if logs.dropped > 0 {
+        writeln!(stderr, "note: {} older lines are not kept", logs.dropped)?;
+    }
+    if logs.entries.is_empty() {
+        writeln!(stdout, "nothing logged")?;
+    }
+    for entry in &logs.entries {
+        // The following lines of an entry are indented, so that entries stay apart
+        let text = output::escape_human_multiline(&entry.text).replace('\n', "\n  ");
+        writeln!(
+            stdout,
+            "{} {} {}: {text}",
+            output::escape_human(&entry.time),
+            output::escape_human(&entry.level),
+            output::escape_human(&entry.source),
+        )?;
+    }
+    Ok(())
+}
+
 async fn execute(
     action: &DevAction,
     context: &Context<'_>,
@@ -366,6 +415,17 @@ async fn execute(
                 DevPayload::Dom(result) => {
                     write_dom(args.json, mode, *all, *limit, &result, stdout, stderr)
                 }
+                _ => Err(unexpected()),
+            }
+        }
+        DevAction::Logs(args) => {
+            let request = DevRequest::Eval {
+                code: LOGS_CODE.to_owned(),
+                timeout_ms: DEFAULT_EVAL_TIMEOUT_MS,
+            };
+            let timeout = Duration::from_millis(DEFAULT_EVAL_TIMEOUT_MS);
+            match send(context, &request, timeout).await? {
+                DevPayload::Eval(result) => write_logs(args.json, result, stdout, stderr),
                 _ => Err(unexpected()),
             }
         }
@@ -514,6 +574,19 @@ mod tests {
                     }))
                 }
                 DevRequest::Eval { code, timeout_ms } => match code.as_str() {
+                    LOGS_CODE => DevResponse::success(DevPayload::Eval(EvalResult {
+                        value_type: "object".into(),
+                        json_serializable: true,
+                        value: serde_json::json!({
+                            "entries": [{
+                                "time": "12:00:00", "level": "error", "source": "dice",
+                                "text": "boom\n    at onload\u{1b}",
+                            }],
+                            "dropped": 2,
+                        }),
+                        display: String::new(),
+                        truncated: false,
+                    })),
                     "boom" => DevResponse::eval_error("Error: boom", Some("at boom:1".into())),
                     "long" => DevResponse {
                         error_truncated: true,
@@ -567,6 +640,21 @@ mod tests {
 
     fn json(text: &str) -> serde_json::Value {
         serde_json::from_str(text).unwrap()
+    }
+
+    #[tokio::test]
+    async fn logs_keep_entries_apart() {
+        let test = setup();
+        let _server = test.serve().await;
+
+        let (code, out, err) = test.run(&["logs"], "").await;
+        assert_eq!(code, 0, "{err}");
+        assert_eq!(out, "12:00:00 error dice: boom\n      at onload\\u{1B}\n");
+        assert_eq!(err, "note: 2 older lines are not kept\n");
+
+        let (_, out, err) = test.run(&["logs", "--json"], "").await;
+        assert_eq!(json(&out)["entries"][0]["source"], "dice");
+        assert_eq!((json(&out)["dropped"].as_u64(), err.as_str()), (Some(2), ""));
     }
 
     #[tokio::test]
