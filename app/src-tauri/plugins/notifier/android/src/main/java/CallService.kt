@@ -42,10 +42,10 @@ class CallService : Service() {
     private const val MAX_ACTIONS = 3
     private const val MAX_PENDING = 20
 
-    /** ボタンが押されたときの届け先（プラグインが入れる）。届けたら true */
+    /** ボタンが押されたときの届け先。届けたら true */
     @Volatile var actionSink: ((String) -> Boolean)? = null
 
-    /** 前景にできなかったときの届け先（プラグインが入れる）。JS に伝える */
+    /** 前景にできなかったときの届け先 */
     @Volatile var failedSink: (() -> Unit)? = null
 
     /** 届けられなかったボタン。JS が準備できたら受け取る */

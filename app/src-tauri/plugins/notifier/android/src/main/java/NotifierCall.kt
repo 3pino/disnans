@@ -24,21 +24,18 @@ internal class NotifierCall(private val bridge: NotifierBridge) {
     )
   }
 
-  /** 読み込み（プラグインの load から） */
   fun load() {
     nativeCall.load()
     CallService.actionSink = { id -> deliverCallAction(id) }
     CallService.failedSink = { deliverServiceFailed() }
   }
 
-  /** 破棄（プラグインの onDestroy から） */
   fun close() {
     nativeCall.close()
     CallService.actionSink = null
     CallService.failedSink = null
   }
 
-  /** マイクの許可の結果（@PermissionCallback から） */
   fun microphonePermissionResult(invoke: Invoke) = nativeCall.permissionResult(invoke)
 
   // Android の通話。開始の準備は許可を尋ねる前、停止の応答は wanted の永続的な解除のあと。
@@ -91,7 +88,6 @@ internal class NotifierCall(private val bridge: NotifierBridge) {
     invoke.resolve()
   }
 
-  /** 通話の音の出力先の一覧と、いまの出力先 */
   fun listAudioOutputs(invoke: Invoke) {
     try {
       requestBluetoothPermissionOnce()

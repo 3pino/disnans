@@ -77,13 +77,12 @@ class EnterPipArgs {
   var height: Int = 9
 }
 
+private const val SNAPSHOT_TIMEOUT_MS = 8000L
+
 /**
  * 画面のキャプチャ（MediaProjection。フォアグラウンドサービス CaptureService の中で動く）と、ピクチャーインピクチャー。
  * フレームは `capture_frame`、終わったことは `capture_end`、小窓の出入りは `pip_change` のイベントで JS に渡す。
  */
-/** 静止画を待つ時間の上限 */
-private const val SNAPSHOT_TIMEOUT_MS = 8000L
-
 @TauriPlugin
 class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   private var webView: WebView? = null
@@ -146,8 +145,8 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
 
   /**
    * 裏に回ると Activity が onPause になり、WebView の休止によって共有の送信や生存通知が途切れ得る。
-   * 小窓か、JS が送信する従来の共有のあいだだけ動かし直す。ネイティブ中継はページの動作に依存しない。
-   * 通話のネイティブ化で、通話中の WebView を保つ処理（NotifierPlugin.onPause）は CallService が動くときだけなので、ここで自前に保つ。
+   * 小窓か、JS が送信する共有のあいだだけ動かし直す。ネイティブ中継はページの動作に依存しない。
+   * 通話中の WebView を保つ処理（NotifierPlugin.onPause）は CallService が動くときだけなので、ここでも保つ。
    * TauriActivity.onPause は WebView.onPause() のあとに、この処理を呼ぶ。
    */
   override fun onPause() {
@@ -199,8 +198,6 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     ViewerWatchHost.show(args.watching, args.codecs.toList())
     invoke.resolve()
   }
-
-  // ---- 画面のキャプチャ ----
 
   /** JS の callRelay を、型まで厳しく検査する（無い・在るの区別。在るのに形が違えば拒否） */
   private fun parseRelay(invoke: Invoke): RelayParse {
@@ -455,14 +452,12 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     activity.runOnUiThread { trigger("capture_end", o) }
   }
 
-  // ---- 静止画（disnans 自身の画面） ----
-
   /**
    * disnans 自身の画面（Activity のウィンドウ）を 1 枚だけ撮って JPEG の base64 で返す。
    * MediaProjection は使わないので、許可のダイアログも通知欄の常駐も出ない（他のアプリの画面は撮れない）。
    * PixelCopy（WebView のハードウェア描画も写る）。PixelCopy が失敗した・真っ黒（空）だったときは View を Canvas に描く
    * （ハードウェア描画の部分は写らないことがある）。
-   * 失敗の理由は文言に入れて reject する（JS 側はそのまま利用者に見せる）。応答は必ず 1 回だけ返す
+   * 失敗の理由は、利用者に見せられる文言にして reject する。応答は必ず 1 回だけ返す
    */
   @Command
   fun snapshot(invoke: Invoke) {
@@ -636,8 +631,6 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     val msg = t.message
     return if (msg.isNullOrBlank()) t.javaClass.simpleName else "${t.javaClass.simpleName}: $msg"
   }
-
-  // ---- ピクチャーインピクチャー ----
 
   /** Puts the Activity into picture-in-picture; entered=false when it cannot (the device lacks it, the user forbade it). */
   @Command

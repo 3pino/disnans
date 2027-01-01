@@ -20,7 +20,6 @@ import java.util.concurrent.TimeUnit
 
 /**
  * NativeCallWire over fake sockets (deterministic: queue sizes and callbacks are driven by the test).
- * A MockWebServer handshake smoke test is kept separate, because its jar is not part of the local cache.
  */
 class NativeCallWireTest {
   private class FakeSocket(val request: Request, val listener: WebSocketListener) : WebSocket {

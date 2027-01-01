@@ -1,8 +1,8 @@
 package dev.disnans.notifier
 
 /**
- * 状態機械の試験（時計・通信・音声は無し。命令の列と順番を確かめる）。
- * 各場面で、サーバーやデバイスから届く入力を、ここで手で与える。
+ * 時計・通信・音声は使わず、命令の列と順番を確認する。
+ * 各場面で、サーバーやデバイスから届く入力を手で与える。
  */
 object NativeCallCoreTest {
   /** 保存先の模型。保存の命令は、ここで（呼ぶ側と同じように、番号を確かめてから）書く */
@@ -65,7 +65,7 @@ object NativeCallCoreTest {
   }
 
   fun run() {
-    // 1. 初回の参加: 一覧に自分が載ってから音声を始め、音声が始まってから wanted を保存する
+    // 初回の参加: 一覧に自分が載ってから音声を始め、音声が始まってから wanted を保存する
     run {
       val h = H()
       h.step(Input.Prepare(req()))
@@ -90,7 +90,7 @@ object NativeCallCoreTest {
       Check.that(h.core.snapshot().wanted) { "snapshot wanted" }
     }
 
-    // 2. 合言葉の違う相手（hello の ID が違う）は参加させない。wanted は保存しない
+    // 合言葉の違う相手（hello の ID が違う）は参加させない。wanted は保存しない
     run {
       val h = H()
       h.step(Input.Prepare(req()))
@@ -105,7 +105,7 @@ object NativeCallCoreTest {
       Check.eq("idle", h.core.snapshot().phase.wire, "back to idle")
     }
 
-    // 3. 初回の一覧が載らない: 再試行せず止める（wanted は無いまま）
+    // 初回の一覧が載らない: 再試行せず止める（wanted は無いまま）
     run {
       val h = H()
       h.step(Input.Prepare(req()))
@@ -123,7 +123,7 @@ object NativeCallCoreTest {
       Check.eq("idle", h.core.snapshot().phase.wire, "idle")
     }
 
-    // 4. 準備中に止めたら、あとから届く開始の結果は無視する（古い開始が効かない）
+    // 準備中に止めたら、あとから届く開始の結果は無視する（古い開始が効かない）
     run {
       val h = H()
       h.step(Input.Prepare(req()))
@@ -136,7 +136,7 @@ object NativeCallCoreTest {
       Check.that(h.log.isEmpty()) { "late service start ignored" }
     }
 
-    // 5. 参加の途中で止める: wanted を先に消し、その後に後始末（順番）
+    // 参加の途中で止める: wanted を先に消し、その後に後始末（順番）
     run {
       val h = H()
       h.step(Input.Prepare(req()))
@@ -152,7 +152,7 @@ object NativeCallCoreTest {
       Check.eq("idle", h.core.snapshot().phase.wire, "idle after stop")
     }
 
-    // 6. 止めたあとに届く古い入力（ハロー・一覧・音声）は効かない
+    // 止めたあとに届く古い入力（ハロー・一覧・音声）は効かない
     run {
       val h = H()
       h.joinedFirstTime()
@@ -165,7 +165,7 @@ object NativeCallCoreTest {
       Check.that(h.log.isEmpty()) { "stale inputs after stop: ${h.log}" }
     }
 
-    // 7. 再起動（intent が null）: 保存された wanted のとき、同じ peer で再開する（開始の要求は 1 回）
+    // 再起動（intent が null）: 保存された wanted のとき、同じ peer で再開する（開始の要求は 1 回）
     run {
       val cfg = CallSessionConfig(SESSION, "https://example.invalid", ME, null, "pOld")
       val persisted = CallPersisted(wanted = true, config = cfg, settings = settings, status = status, localMuted = emptySet(), generation = 5)
@@ -186,7 +186,7 @@ object NativeCallCoreTest {
       Check.that(!h.has { it is Fx.PersistWanted }) { "no re-save of wanted needed" }
     }
 
-    // 8. wanted が無い・権限が無い再起動は、何も始めない
+    // wanted が無い・権限が無い再起動は、何も始めない
     run {
       val h = H()
       val s0 = h.step(Input.Adopt(null, permissionOk = true))
@@ -200,7 +200,7 @@ object NativeCallCoreTest {
       Check.that(s1.fx.none { it is Fx.StartService }) { "no service without permission" }
     }
 
-    // 9. 読み取りは何も始めない（保存された wanted があっても）
+    // 読み取りは何も始めない（保存された wanted があっても）
     run {
       val h = H()
       val snap = h.core.snapshot()
@@ -208,7 +208,7 @@ object NativeCallCoreTest {
       Check.that(h.log.isEmpty()) { "snapshot produces no effects" }
     }
 
-    // 10. 切れたあとの再接続: 1,2,4,8,16,30,30 秒（wanted のあいだ）
+    // 切れたあとの再接続: 1,2,4,8,16,30,30 秒（wanted のあいだ）
     run {
       val h = H()
       h.joinedFirstTime()
@@ -230,7 +230,7 @@ object NativeCallCoreTest {
       Check.eq(null, h.core.snapshot().error?.code, "a stop by the user drops the error of the retries")
     }
 
-    // 11. キック: 再参加しない。wanted を消す
+    // キック: 再参加しない。wanted を消す
     run {
       val h = H()
       h.joinedFirstTime()
@@ -244,7 +244,7 @@ object NativeCallCoreTest {
       Check.eq("kicker", err?.by, "kick error carries who removed us")
     }
 
-    // 12. 一覧から外された: 一度だけ入り直す。二度目は止める
+    // 一覧から外された: 一度だけ入り直す。二度目は止める
     run {
       val h = H()
       h.joinedFirstTime()
@@ -258,7 +258,7 @@ object NativeCallCoreTest {
       Check.eq("idle", h.core.snapshot().phase.wire, "stopped after second removal")
     }
 
-    // 13. peer_in_use: この通話の peer を一度だけ作り直す。二度目は再試行（wanted のとき）
+    // peer_in_use: この通話の peer を一度だけ作り直す。二度目は再試行（wanted のとき）
     run {
       val h = H()
       h.step(Input.Prepare(req()))
@@ -276,7 +276,7 @@ object NativeCallCoreTest {
       Check.eq("peer_in_use", h.core.snapshot().error?.code, "second peer_in_use fails the initial join")
     }
 
-    // 14. ミュートと、スピーカーミュート（JS と同じ式: ミュートを外すとスピーカーも外れる）
+    // ミュートと、スピーカーミュート（JS と同じ式: ミュートを外すとスピーカーも外れる）
     run {
       val h = H()
       h.joinedFirstTime()
@@ -298,7 +298,7 @@ object NativeCallCoreTest {
       Check.that(!u.muted && !u.deafened) { "unmute while deafened also undeafens (web rule)" }
     }
 
-    // 15. 受け取りの絞り込み: 知らない・ミュート・聞かない・一覧に無い相手は捨てる
+    // 受け取りの絞り込み: 知らない・ミュート・聞かない・一覧に無い相手は捨てる
     run {
       val h = H()
       h.joinedFirstTime()
@@ -324,7 +324,7 @@ object NativeCallCoreTest {
       Check.eq(1L, h.core.counters["audio.drop.unknown"] ?: 0L, "one unknown-peer frame counted")
     }
 
-    // 16. 出力の音量（相手ごと）: 聞かないときは 0、音量は outVolume
+    // 出力の音量（相手ごと）: 聞かないときは 0、音量は outVolume
     run {
       val h = H()
       h.joinedFirstTime()
@@ -338,7 +338,7 @@ object NativeCallCoreTest {
       Check.near(0.0, g2["pA"] ?: -1.0, 0.0, "deafened gain zero")
     }
 
-    // 17. 上限・経路・生の入力の設定
+    // 上限・経路・生の入力の設定
     run {
       val h = H()
       h.joinedFirstTime()
@@ -352,7 +352,7 @@ object NativeCallCoreTest {
       Check.that(h.log.indexOfFirst { it is Fx.StopAudio } < h.log.indexOfLast { it is Fx.StartAudio }) { "raw input restarts capture" }
     }
 
-    // 18. 送信（emit）: 参加していないと拒否、名前と大きさの決まり
+    // 送信（emit）: 参加していないと拒否、名前と大きさの決まり
     run {
       val h = H()
       Check.eq("no_session", h.step(Input.Emit(SESSION, "x", json("{}"))).outcome.code, "no session")
@@ -365,7 +365,7 @@ object NativeCallCoreTest {
       Check.that(h.sent().any { it is Outbound.Emit && it.name == "game" }) { "emit sent" }
     }
 
-    // 19. 権限の失効: 止める（wanted を先に消す）
+    // 権限の失効: 止める（wanted を先に消す）
     run {
       val h = H()
       h.joinedFirstTime()
@@ -375,7 +375,7 @@ object NativeCallCoreTest {
       Check.eq("idle", h.core.snapshot().phase.wire, "idle")
     }
 
-    // 20. 保存に失敗したら、初回の参加は止める（失敗を閉じる。黙って続けない）
+    // 保存に失敗したら、初回の参加は止める（失敗を閉じる。黙って続けない）
     run {
       val h = H()
       val pw = h.untilAudio().fx.filterIsInstance<Fx.PersistWanted>().single()
@@ -385,7 +385,7 @@ object NativeCallCoreTest {
       Check.that(!h.core.snapshot().wanted) { "not wanted after failed save" }
     }
 
-    // 21. 話し中の表示: 音量が閾値を超えたら true、350ms 静かなら false
+    // 話し中の表示: 音量が閾値を超えたら true、350ms 静かなら false
     run {
       val h = H()
       h.joinedFirstTime()
@@ -398,7 +398,7 @@ object NativeCallCoreTest {
       Check.that(c.fx.any { it is Fx.Publish && it.snapshot.speaking[""] == false }) { "speaking off after hold" }
     }
 
-    // 22. 公開の番号は増える（同じ番号は使わない）
+    // 公開の番号は増える（同じ番号は使わない）
     run {
       val h = H()
       val seqs = ArrayList<Long>()
@@ -409,7 +409,7 @@ object NativeCallCoreTest {
       Check.that(seqs.zipWithNext().all { (a, b) -> b > a }) { "seq increases: $seqs" }
     }
 
-    // 23. 初回の音声失敗は止める（再試行しない）。切れたあとの音声失敗は再試行する
+    // 初回の音声失敗は止める（再試行しない）。切れたあとの音声失敗は再試行する
     run {
       val h = H()
       h.step(Input.Prepare(req()))
@@ -429,7 +429,7 @@ object NativeCallCoreTest {
       Check.that(g.all<Fx.Timer>().any { it.key == TimerKey.RETRY }) { "recovering after audio failure" }
     }
 
-    // 24. 古いタイマー（トークンが違う）は効かない
+    // 古いタイマー（トークンが違う）は効かない
     run {
       val h = H()
       h.step(Input.Prepare(req()))
@@ -446,7 +446,7 @@ object NativeCallCoreTest {
       Check.that(h.log.isEmpty()) { "stale timer ignored" }
     }
 
-    // 25. 生きている合図: 参加中は 5 秒ごとに alive を送る（送った数だけ）
+    // 生きている合図: 参加中は 5 秒ごとに alive を送る（送った数だけ）
     run {
       val h = H()
       h.joinedFirstTime()
@@ -457,14 +457,14 @@ object NativeCallCoreTest {
       Check.that(h.all<Fx.Timer>().any { it.key == TimerKey.ALIVE && it.delayMs == 5_000L }) { "alive re-armed" }
     }
 
-    // 26. 準備は 1 つだけ
+    // 準備は 1 つだけ
     run {
       val h = H()
       h.step(Input.Prepare(req("a")))
       Check.eq("busy", h.step(Input.Prepare(req("b"))).outcome.code, "second prepare busy")
     }
 
-    // 27. 切れたあとに参加していたとき、wanted は保たれる（停止していない）
+    // 切れたあとに参加していたとき、wanted は保たれる（停止していない）
     run {
       val h = H()
       h.joinedFirstTime()
@@ -473,7 +473,7 @@ object NativeCallCoreTest {
       Check.eq("recovering", h.core.snapshot().phase.wire, "recovering")
     }
 
-    // 29. 認証の拒否は再試行しない（wanted があっても止める）
+    // 認証の拒否は再試行しない（wanted があっても止める）
     run {
       val h = H()
       h.joinedFirstTime()
@@ -484,7 +484,7 @@ object NativeCallCoreTest {
       Check.eq(false, h.core.snapshot().wanted, "wanted cleared on auth rejection")
     }
 
-    // 30. 設定の誤り（URL・ID）は、再試行しても直らないので止める
+    // 設定の誤り（URL・ID）は、再試行しても直らないので止める
     run {
       val h = H()
       h.joinedFirstTime()
@@ -494,7 +494,7 @@ object NativeCallCoreTest {
       Check.eq("idle", h.core.snapshot().phase.wire, "stopped on bad url")
     }
 
-    // 31. 遅れた保存と停止の入れ違い: 停止のあとに実行された保存は、番号が無効なので書かれない（wanted は偽のまま）
+    // 遅れた保存と停止の入れ違い: 停止のあとに実行された保存は、番号が無効なので書かれない（wanted は偽のまま）
     run {
       val h = H()
       val pw = h.untilAudio().fx.filterIsInstance<Fx.PersistWanted>().single()
@@ -516,7 +516,7 @@ object NativeCallCoreTest {
       Check.that(!h.core.snapshot().wanted) { "not rearmed" }
     }
 
-    // 32. 保存が先に終わり、停止が後から来る: 停止の保存で偽に戻る（結果は残らない）
+    // 保存が先に終わり、停止が後から来る: 停止の保存で偽に戻る（結果は残らない）
     run {
       val h = H()
       val pw = h.untilAudio().fx.filterIsInstance<Fx.PersistWanted>().single()
@@ -531,7 +531,7 @@ object NativeCallCoreTest {
       Check.eq("idle", h.core.snapshot().phase.wire, "idle")
     }
 
-    // 33. 保存の途中で切れた: 初回は止まり、遅れた成功は無視される（wanted は偽のまま）
+    // 保存の途中で切れた: 初回は止まり、遅れた成功は無視される（wanted は偽のまま）
     run {
       val h = H()
       val pw = h.untilAudio().fx.filterIsInstance<Fx.PersistWanted>().single()
@@ -545,7 +545,7 @@ object NativeCallCoreTest {
       Check.that(!h.core.snapshot().wanted) { "late success does not rearm" }
     }
 
-    // 34. 保存の前は、まだ参加済みではない（一覧と音声は動いていても、wanted は偽）
+    // 保存の前は、まだ参加済みではない（一覧と音声は動いていても、wanted は偽）
     run {
       val h = H()
       val started = h.untilAudio()
@@ -554,7 +554,7 @@ object NativeCallCoreTest {
       Check.that(started.fx.none { it is Fx.Publish && it.snapshot.phase == NativeCallPhase.JOINED }) { "no joined publish before save" }
     }
 
-    // 35. 前の通話の遅れた音声の開始は、新しい通話を動かさない
+    // 前の通話の遅れた音声の開始は、新しい通話を動かさない
     run {
       val h = H()
       h.untilAudio("A")
@@ -566,14 +566,14 @@ object NativeCallCoreTest {
       Check.eq("B", h.core.snapshot().session, "session B is current")
     }
 
-    // 36. 準備は資源を動かさない（開始の命令も接続もしない）
+    // 準備は資源を動かさない（開始の命令も接続もしない）
     run {
       val h = H()
       val step = h.step(Input.Prepare(req()))
       Check.that(step.fx.none { it is Fx.StartService || it is Fx.Connect || it is Fx.StartAudio || it is Fx.Preflight }) { "prepare starts nothing" }
     }
 
-    // 37. 保存の結果が失敗したら、止めて、画面の文言は日本語になる
+    // 保存の結果が失敗したら、止めて、画面の文言は日本語になる
     run {
       val h = H()
       val pw = h.untilAudio().fx.filterIsInstance<Fx.PersistWanted>().single()
@@ -585,7 +585,7 @@ object NativeCallCoreTest {
       Check.that(j.contains("参加できません")) { "timeout message in Japanese" }
     }
 
-    // 28. 停止は、いつでも効く（いまの通話の ID が無いと効かない）
+    // 停止は、いつでも効く（いまの通話の ID が無いと効かない）
     run {
       val h = H()
       h.joinedFirstTime()
@@ -593,7 +593,7 @@ object NativeCallCoreTest {
       Check.eq("joined", h.core.snapshot().phase.wire, "still joined")
     }
 
-    // 29. 一覧の変化は、自分の状態が変わらなくても画面へ配る（他人の離脱・参加・状態の変更）
+    // 一覧の変化は、自分の状態が変わらなくても画面へ配る（他人の離脱・参加・状態の変更）
     run {
       val h = H()
       h.joinedFirstTime()

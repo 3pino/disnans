@@ -16,7 +16,7 @@ import dev.threepino.diag.DeviceState
 
 /**
  * notifier プラグインの本体。命令の名前と権限（build.rs・default.toml）はここに対応する。
- * 中身は機能ごとのクラス（共有・写真・表示・通話・通知・診断）。操作の振動は tauri-kit の haptics プラグインにあり、このクラスは配るだけ。
+ * 中身は機能ごとのクラス（共有・写真・表示・通話・通知・診断）にあり、このクラスは配るだけ。
  */
 @TauriPlugin(
   permissions = [
@@ -88,12 +88,9 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
     display.onPause()
   }
 
-  /** 裏から戻ったときの記録 */
   override fun onResume() {
     display.onResume()
   }
-
-  // ---- Android の通話 ----
 
   @Command
   fun nativeCallStart(invoke: Invoke) = call.nativeStart(invoke)
@@ -131,25 +128,18 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun setAudioOutput(invoke: Invoke) = call.setAudioOutput(invoke)
 
-  // ---- 他のアプリからの共有 ----
-
   /** 起動時（コールドスタート）に共有されていた分を受け取る */
   @Command
   fun takeShared(invoke: Invoke) = share.take(invoke)
 
-  /** Start a read-only global cross-app drag for a prepared cache file. */
   @Command
   fun startDrag(invoke: Invoke) = dnd.startDrag(invoke)
 
-  /** Start a deferred cross-app drag backed by DndContentProvider URIs. */
   @Command
   fun startDeferredDrag(invoke: Invoke) = dnd.startDeferredDrag(invoke)
 
-  /** Complete a pending DndContentProvider openFile() request. */
   @Command
   fun provideDndFile(invoke: Invoke) = dnd.provideDndFile(invoke)
-
-  // ---- 最近の画像・クリップボード ----
 
   @Command
   fun recentImages(invoke: Invoke) = media.recentImages(invoke)
@@ -172,24 +162,18 @@ class NotifierPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun clipboardText(invoke: Invoke) = media.clipboardText(invoke)
 
-  // ---- 表示・振動 ----
-
   @Command
   fun setOrientation(invoke: Invoke) = display.setOrientation(invoke)
 
-  /** 通話の参加時に JS から呼ぶ（裏に回ったとき WebView を動かし続けるか） */
+  /** 裏に回ったときも WebView を動かし続けるか */
   @Command
   fun setKeepWebView(invoke: Invoke) = display.setKeepWebView(invoke)
-
-  // ---- 接続できないとき ----
 
   @Command
   fun connectionFacts(invoke: Invoke) = connection.facts(invoke)
 
   @Command
   fun openSettings(invoke: Invoke) = connection.openSettings(invoke)
-
-  // ---- 通知（常駐・許可・開いた先・電池） ----
 
   @Command
   fun takeLaunchTarget(invoke: Invoke) = notifications.takeLaunchTarget(invoke)

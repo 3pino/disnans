@@ -70,7 +70,6 @@ class ShareRelayHost(
     /** 送った動画の番号（プロセス全体で 1 つ。受け手は、飛んだ番号を欠けたと読む） */
     private val videoSeq = AtomicLong(-1)
 
-    /** 自分以外の参加者 */
     fun others(s: NativeCallSnapshot): Set<String> = s.members.map { it.peer }.filter { it != s.peer }.toSet()
 
     /**
@@ -137,7 +136,6 @@ class ShareRelayHost(
     if (inbox.offerFrame(frame.data)) submitDrain()
   }
 
-  /** 取得側で符号化した動画 */
   fun videoSink(): (EncodedVideo) -> Unit = { v -> if (!ended.get() && inbox.offerVideo(v)) submitDrain() }
 
   fun videoFailedSink(): (String) -> Unit = { codec -> if (!ended.get() && inbox.offerVideoFailed(codec)) submitDrain() }

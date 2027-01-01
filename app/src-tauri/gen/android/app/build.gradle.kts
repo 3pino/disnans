@@ -21,7 +21,6 @@ val keystoreFile = System.getenv("DISNANS_KEYSTORE")?.let { file(it) }
     ?: File(keyDir, "android.jks").takeIf { it.exists() }
 val keystorePassword = System.getenv("DISNANS_KEYSTORE_PASSWORD")
     ?: File(keyDir, "android.password").takeIf { it.exists() }?.readText()?.trim()
-// The key alias: DISNANS_KEY_ALIAS (works' android-apk sets it from the secret ANDROID_KEY_ALIAS), else "disnans"
 val releaseKeyAlias = System.getenv("DISNANS_KEY_ALIAS") ?: "disnans"
 
 android {

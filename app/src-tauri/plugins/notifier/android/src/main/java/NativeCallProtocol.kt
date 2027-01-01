@@ -8,7 +8,7 @@ import okio.ByteString
 import okio.ByteString.Companion.decodeBase64
 import okio.ByteString.Companion.toByteString
 
-// Pure wire protocol for native calls (contract v1). No Android/Tauri imports.
+// Pure wire protocol for native calls. No Android/Tauri imports.
 // Errors carry a fixed code only; messages never include payloads, URLs, or identities.
 
 /** A protocol problem. [code] is a fixed, safe identifier. */
@@ -330,8 +330,6 @@ object NativeCallProtocol {
       throw NativeCallProtocolException("bad_server_url")
     }
   }
-
-  // ---- internals ----
 
   private inline fun frame(type: String, body: ObjectNode.() -> Unit): String {
     val o = nodes.objectNode()

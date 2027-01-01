@@ -18,7 +18,6 @@ internal class NotifierNotify(private val bridge: NotifierBridge) {
   /** 通知から起動したときの行き先。JS の準備ができたら take_launch_target で受け取る */
   private var launchTarget: JSObject? = null
 
-  /** 読み込み（プラグインの load から）。通知のチャンネルを作り、起動時の行き先を読む */
   fun load() {
     NotifyShow.createChannels(activity)
     launchTarget = targetOf(activity.intent)
@@ -71,7 +70,6 @@ internal class NotifierNotify(private val bridge: NotifierBridge) {
     }
   }
 
-  /** 許可の結果（@PermissionCallback から） */
   fun permissionResult(invoke: Invoke) {
     status(invoke)
   }

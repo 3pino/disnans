@@ -139,7 +139,6 @@ class ViewerWatch {
     return on
   }
 
-  /** 次に送るまでの時間 */
   fun nextDelay(nowMs: Long): Long {
     val at = sentAt + if (repeat) WatchTiming.REPEAT_MS else WatchTiming.SEND_MS
     return (at - nowMs).coerceIn(100L, WatchTiming.SEND_MS)

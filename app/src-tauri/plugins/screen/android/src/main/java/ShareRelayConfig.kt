@@ -11,7 +11,7 @@ class RelayConfig private constructor(val names: RelayNames, val onStateJson: St
     /**
      * 要求の検査。失敗は固定の code で返す（画面の取得を始める前に、呼び出し側で止める）。
      * extra は on の状態に足す項目（値は文字列・真偽・有限の数だけ。null は不可）。
-     * 上限は、追加項目の JSON 全体（{} を含む）の UTF-8 のバイト数で決める（SDK と同じ）。
+     * 上限は、追加項目の JSON 全体（{} を含む）の UTF-8 のバイト数で決める（JS の nativeScreen.ts と同じ）。
      */
     fun parse(frame: String?, state: String?, query: String?, extra: Map<String, Any?>): RelayParse {
       if (frame == null || state == null) return RelayParse.Err("bad_name")

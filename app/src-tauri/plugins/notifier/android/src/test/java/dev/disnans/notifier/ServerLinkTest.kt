@@ -81,7 +81,7 @@ class ServerLinkTest {
     val call = ServerLink.socketClient(pingSeconds = 20, connectTimeoutSeconds = 10)
     assertEquals(20_000, call.pingIntervalMillis)
     assertEquals(10_000, call.connectTimeoutMillis)
-    // 指定しなかった読み取りの時間切れは OkHttp の既定のまま（通話の経路は前と同じ）
+    // 指定しなかった読み取りの時間切れは OkHttp の既定のまま
     assertEquals(ServerLink.socketClient(pingSeconds = 1).readTimeoutMillis, call.readTimeoutMillis)
   }
 }

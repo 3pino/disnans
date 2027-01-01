@@ -92,7 +92,6 @@ object NativePcm {
     return leToShorts(bytes)
   }
 
-  /** 16 ビットの値を、リトルエンディアンの 2 バイトずつにする */
   fun shortsToLe(p: ShortArray): ByteArray {
     val b = ByteArray(p.size * 2)
     for (i in p.indices) {
@@ -103,7 +102,7 @@ object NativePcm {
     return b
   }
 
-  /** リトルエンディアンの 2 バイトずつを 16 ビットの値に（偶数のバイト数の分だけ） */
+  /** 奇数バイトの端数は捨てる */
   fun leToShorts(b: ByteArray): ShortArray {
     val out = ShortArray(b.size / 2)
     for (i in out.indices) out[i] = ((b[2 * i].toInt() and 0xff) or (b[2 * i + 1].toInt() shl 8)).toShort()
@@ -213,7 +212,7 @@ class NativeSilenceGate {
  * 相手の音を 1 本にまとめる（再生の並べ方）。web 版は WebAudio に一つずつ予約するが、ここでは
  * 16kHz のサンプルの時間軸に書き込み、再生の 1 ブロック（800 サンプル）ごとに足し合わせる。
  * 時刻は「次に書くブロックの先頭のサンプル」（writer の時計）。受けた塊は scheduleFrame と同じ式で置く。
- * 同期は呼び出し側の synchronized（受信と再生の両スレッドから使う）。
+ * 受信と再生の両方のスレッドから使う。
  */
 class NativeMixer(private val ringSamples: Int = 2 * NativePcm.RATE) {
   private class Peer(ringSize: Int) {
@@ -336,7 +335,6 @@ class NativeFrameAccumulator(private val frame: Int = NativePcm.FRAME) {
   }
 }
 
-/** 再生の書き込みの結果 */
 sealed class PumpResult {
   object Written : PumpResult()
   object Stopped : PumpResult()

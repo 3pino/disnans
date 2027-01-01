@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper
 
 /**
  * 試験の小さな道具。失敗は例外にする（JUnit の assert と同じ扱い）。
- * 実行: `:notifier:testDebugUnitTest`（NativeCallJUnitRunners.kt が各 `run()` を @Test にする）。
  */
 
 /** harness を一つの試験として走らせ、検査の件数を出す */

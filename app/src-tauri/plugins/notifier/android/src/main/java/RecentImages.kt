@@ -19,7 +19,7 @@ import java.io.InputStream
 
 /**
  * 写真アプリの最新の写真（MediaStore）の一覧・サムネイル・本体。
- * 権限の確認は呼び出し側（NotifierPlugin）が行う。一覧は JS の添付パネルが使う。
+ * 権限は確認済みであること。
  */
 object RecentImages {
   /** サムネイルの長辺（px） */
@@ -76,7 +76,7 @@ object RecentImages {
       val orientCol = c.getColumnIndexOrThrow(MediaStore.Images.Media.ORIENTATION)
       while (out.size < limit && c.moveToNext()) {
         val itemUri = ContentUris.withAppendedId(collection, c.getLong(idCol))
-        // BitmapFactory が読めない形式（HEIC など）も一覧に残す。サムネイルは null（GUI が名前の枠を出す）
+        // BitmapFactory が読めない形式（HEIC など）も一覧に残す（サムネイルは null）
         val thumb = try {
           thumbOf(resolver, itemUri, c.getInt(orientCol))
         } catch (ex: Exception) {
@@ -168,7 +168,7 @@ object RecentImages {
 
   /**
    * 長辺 THUMB_EDGE の JPEG（data URL）。`orientation` は MediaStore の ORIENTATION（時計回りの度）で、
-   * その分だけ回してから作る。読めないときは null（一覧に入れない）。
+   * その分だけ回してから作る。読めないときは null。
    */
   private fun thumbOf(resolver: ContentResolver, uri: Uri, orientation: Int): String? {
     val bounds = BitmapFactory.Options()

@@ -4,8 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import okio.ByteString.Companion.toByteString
 
-// Pure protocol tests (no JUnit). Run with NativeCallProtocolTests.run(), which returns the number of
-// named cases and throws AssertionError("<case>: <detail>") on the first failure.
+// Pure protocol tests (no JUnit).
 //
 // Golden sources (hand-written from the server serde, not generated):
 //   crates/shared/src/lib.rs  ClientEvent / ServerEvent (#[serde(tag = "type")], rename per variant)

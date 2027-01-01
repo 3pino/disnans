@@ -37,13 +37,12 @@ class DisnansPushHandler : PinohubHandler {
   }
 }
 
-/** 既読の位置の保存（Prefs）を、インターフェースへ */
 private class PrefsMarkers(private val prefs: Prefs) : MarkerStore {
   override fun lastRead(account: String): String? = prefs.lastRead(account)
   override fun setLastRead(account: String, messageId: String) = prefs.setLastRead(account, messageId)
 }
 
-/** 表示中の通知（NotificationManager）を、インターフェースへ。取得できなければ何もない扱い */
+/** NotificationManager を取得できなければ、表示中の通知は無い扱い */
 private class AndroidNotes(context: Context) : NoteStore {
   private val nm = context.getSystemService(NotificationManager::class.java)
   override fun active(): List<NotifyPolicy.ActiveNote> = try {

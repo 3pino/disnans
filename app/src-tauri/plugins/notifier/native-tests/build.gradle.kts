@@ -53,7 +53,6 @@ sourceSets.main {
     resources.srcDir("../../screen/android/src/test/resources")
 }
 
-// 版は plugins/gradle-versions.properties（ここでは notifier/native-tests から 2 つ上）
 val versions = Properties().apply { file("../../gradle-versions.properties").inputStream().use { load(it) } }
 
 dependencies {

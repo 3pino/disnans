@@ -19,7 +19,7 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
 /**
- * ネイティブの通話の公開 API（プラグイン・サービス・通知から使う）。実行の中心は [NativeCallRuntime]（純粋な JVM）。
+ * ネイティブの通話の公開 API。実行の中心は [NativeCallRuntime]（純粋な JVM）。
  * ここでは、デバイスの資源（OkHttp・AudioRecord・経路・サービス・保存・タイマー）を、その実装へつなぐだけ。
  *
  * 規則:
@@ -74,8 +74,6 @@ object NativeCallHost {
     runtime = r
     r
   }
-
-  // ---- 公開の API（プラグインから） ----
 
   /** 開始の準備。通話の ID を先に登録する（権限の確認より前）。他の通話があれば false。資源は動かさない */
   fun prepare(context: Context, session: String, start: NativeCallStartArgs): Boolean =
@@ -147,8 +145,6 @@ object NativeCallHost {
   fun onUiLaunch(context: Context): Boolean =
     attempt(false) { rt(context).uiLaunch(Build.VERSION.SDK_INT, lastExitReason(context)) }
 
-  // ---- サービス（NativeCallService）から ----
-
   /** システムの再起動（intent が null）。保存された wanted のときだけ再開する。戻り値は再開を始めたか */
   fun adoptFromRestart(context: Context): Boolean {
     val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -175,8 +171,6 @@ object NativeCallHost {
       rt(context).notificationAction(action, session, granted)
     }
   }
-
-  // ---- デバイスの資源への接続（ポート） ----
 
   @RequiresApi(30)
   private fun exitReason30(context: Context): Int? = try {
@@ -205,7 +199,6 @@ object NativeCallHost {
   }
 }
 
-/** 通信の 1 回の接続（[CallSocket]）。試みごとに作る */
 internal class AndroidSocketFactory(private val client: OkHttpClient) : CallSocketFactory {
   override fun create(listener: CallSocketListener): CallSocket {
     val wire = NativeCallWire(client, object : NativeCallWireListener {

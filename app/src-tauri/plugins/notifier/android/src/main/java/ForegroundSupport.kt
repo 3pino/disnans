@@ -43,7 +43,6 @@ internal object ForegroundSupport {
       .createNotificationChannel(NotificationChannel(id, name, importance).apply(configure))
   }
 
-  /** 通話のチャンネル（両方の通話で同じ内容） */
   fun createCallChannel(context: Context) {
     createChannel(context, CALL_CHANNEL, "通話", NotificationManager.IMPORTANCE_LOW) {
       description = "通話中であることを示す"

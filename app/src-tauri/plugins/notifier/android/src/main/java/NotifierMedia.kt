@@ -11,7 +11,7 @@ import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import java.util.concurrent.Executors
 
-/** 最近の画像（添付パネル）とクリップボード（画像・文字・有無）。権限は初回のパネルで求め、拒否なら空の一覧 */
+/** 最近の画像とクリップボード（画像・文字・有無） */
 internal class NotifierMedia(private val bridge: NotifierBridge) {
   private val activity get() = bridge.activity
   private val mediaExecutor by lazy { Executors.newSingleThreadExecutor() }
@@ -62,7 +62,6 @@ internal class NotifierMedia(private val bridge: NotifierBridge) {
   }
 
   /**
-   * 許可を求める。結果の permission を返す。
    * 34 以上は READ_MEDIA_IMAGES と READ_MEDIA_VISUAL_USER_SELECTED を一緒に求める（片方だけだと部分的な許可の選択肢が出ない）。
    * 部分的な許可のときも、全部の許可へ上げられるように求め直す（システムが出すかは OS の判断）。
    */
@@ -81,7 +80,6 @@ internal class NotifierMedia(private val bridge: NotifierBridge) {
     bridge.requestPermissions(aliases, invoke, RECENT_PERMISSION_CALLBACK)
   }
 
-  /** 許可の結果（@PermissionCallback から） */
   fun recentPermissionResult(invoke: Invoke) {
     invoke.resolve(permissionObject())
   }

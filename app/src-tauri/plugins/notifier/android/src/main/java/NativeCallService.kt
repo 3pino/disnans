@@ -18,13 +18,13 @@ import androidx.core.content.ContextCompat
 
 /**
  * ネイティブの通話のフォアグラウンドサービス（microphone 型）。WebView や Tauri とは別に、同じプロセスで動く。
- * 通知は ID 3（既存の CallService の ID 2 とは別）。ボタンの意図には、通話の ID を入れる（古い通知は効かない）。
+ * 通知は ID 3（CallService の ID 2 とは別）。ボタンの意図には、通話の ID を入れる（古い通知は効かない）。
  *
  * - 開始（ACTION_START）: ユーザーの開始、または実行の中心が求めたときだけ。前景にして、結果を報告する。
  * - 再起動（intent が null）: 保存された wanted を見て、実行の中心が決める。再開しないなら NOT_STICKY で止まる。
  * - 通知のボタン: 実行の中心が、今の通話か保存された通話かを確認してから効かせる。音声は始めない。
  * - 壊されたとき: 自分の番号（run）の通話だけを止める（新しい通話は止めない）。
- * CPU の保持（部分的な wake lock）は 8 時間で切れるため、切れる前に取り直す（通話の期限ではない）。
+ * CPU の保持（部分的な wake lock）は時間を区切って取り、切れる前に取り直す（通話の期限ではない）。
  */
 class NativeCallService : Service() {
   companion object {
@@ -39,7 +39,6 @@ class NativeCallService : Service() {
     const val ACTION_DEAFEN = "dev.disnans.notifier.NATIVE_CALL_DEAFEN"
     const val ACTION_HANGUP = "dev.disnans.notifier.NATIVE_CALL_HANGUP"
 
-    /** wake lock の 1 回の長さと、取り直す間隔（上限の 8 時間より前） */
     private const val LOCK_MS = 6L * 60 * 60 * 1000
     /** 期限の前に延長する時間（ロックが切れてから取り直すことにならないように） */
     private const val RENEW_BEFORE_MS = 60L * 60 * 1000

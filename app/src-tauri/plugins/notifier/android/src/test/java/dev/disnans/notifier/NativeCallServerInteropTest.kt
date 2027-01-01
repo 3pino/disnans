@@ -42,7 +42,7 @@ class NativeCallServerInteropTest {
     assertTrue("Test server binary must exist", executable.isFile)
     val temp = Files.createTempDirectory("disnans-native-server-").toFile()
     val port = ServerSocket(0).use { it.localPort }
-    // 接続先は統合の URL（パス付き）。アプリと同じく、パスの後ろに /api/ws をつなぐ
+    // 接続先はパス付きの URL。パスの後ろに /api/ws をつなぐ
     val base = "http://127.0.0.1:$port/disnans"
     val builder = ProcessBuilder(executable.path).directory(temp).redirectErrorStream(true).redirectOutput(File(temp, "server.log"))
     val env = builder.environment()
