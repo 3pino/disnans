@@ -32,6 +32,12 @@ class MainActivity : TauriActivity() {
     attachPlugins(webView)
   }
 
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    // A restored activity gets a new intent before Tauri has loaded its plugins: they read it here when they load
+    setIntent(intent)
+  }
+
   /** Tauri makes its plugins once in a process and does not load them again for a later activity */
   private fun attachPlugins(webView: WebView) {
     // An activity opened from the recent apps has the intent which was handled the first time
