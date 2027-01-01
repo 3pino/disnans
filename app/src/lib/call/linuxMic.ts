@@ -100,7 +100,7 @@ export class LinuxMic {
   private enabled: boolean;
   /** When the way in use was last opened or compared with a new one */
   private checkedAt: number;
-  private next: { way: Way; lag: number | null; reason: string; openedAt: number; force: boolean } | null = null;
+  private next: { way: Way; lag: number | null; reason: string; openedAt: number; overdue: boolean } | null = null;
 
   constructor(private readonly source: MediaStreamTrack, private readonly h: LinuxMicHost) {
     this.enabled = source.enabled;
@@ -145,20 +145,27 @@ export class LinuxMic {
   /** `chunk`: the last one read from the way in use, so that only what it has not given yet counts as its delay */
   private sendOrMove(chunk: Float32Array, at: number): void {
     const next = this.next;
-    if (!next || (next.lag === null && !next.force)) {
+    if (!next) {
       this.h.onChunk(chunk, at);
       return;
     }
     const { lag } = next;
     const fresh = next.way.recent;
-    if (lag !== null) {
+    if (lag === null) {
+      // What is skipped is not known, so only while nobody has been speaking for as long as the two can tell
+      const silent = [this.used.recent, fresh].every((s) => quiet(s, s.length, SPEAK_THRESHOLD));
+      if (!next.overdue || !silent) {
+        this.h.onChunk(chunk, at);
+        return;
+      }
+    } else {
       const worthIt = this.ms(lag) >= FRAME_MS;
       const skipsOnly = (limit: number) => quiet(fresh, lag + chunk.length, limit);
       // In a noisy place the sound never stops, so the gaps between words are used too. Less than a frame is not worth a
       // jump in the noise
       const pause = skipsOnly(RELAY_SILENCE) || (worthIt && skipsOnly(SPEAK_THRESHOLD));
       // With nothing to skip, the new way is no faster, and moving to it would send the same sound twice
-      if (lag <= 0 || !(pause || next.force)) {
+      if (lag <= 0 || !(pause || next.overdue)) {
         if (!worthIt) this.drop();
         this.h.onChunk(chunk, at);
         return;
@@ -169,8 +176,8 @@ export class LinuxMic {
     this.next = null;
     this.checkedAt = this.h.now();
     old.close();
-    const less = this.ms(lag ?? fresh.length).toFixed(0);
-    console.info(`[call] microphone reopened (${next.reason}${next.force ? ', without a pause' : ''}): ${lag === null ? 'over ' : ''}${less}ms less delay`);
+    const less = lag === null ? 'the delay could not be compared' : `${this.ms(lag).toFixed(0)}ms less delay`;
+    console.info(`[call] microphone reopened (${next.reason}${next.overdue ? ', overdue' : ''}): ${less}`);
     this.h.onWay(this.used);
     this.h.onChunk(crossfade(chunk, fresh.slice(-chunk.length)), this.used.ctx.currentTime);
   }
@@ -185,7 +192,7 @@ export class LinuxMic {
     this.checkedAt = this.h.now();
     try {
       const way = new Way(this.source, this.h, this.enabled);
-      this.next = { way, lag: null, reason, openedAt: this.checkedAt, force: false };
+      this.next = { way, lag: null, reason, openedAt: this.checkedAt, overdue: false };
       this.listen(way);
     } catch (e) {
       console.warn('[call] could not reopen the microphone, so the delay may grow', errorForLog(e));
@@ -203,11 +210,12 @@ export class LinuxMic {
       if (now - this.checkedAt >= REFRESH_MS) this.refresh('interval');
       return;
     }
-    if (now - next.openedAt < REFRESH_MS || next.force) return;
-    // When both give sound and nothing of it was the same in all this time, the delay is longer than what is compared
-    if (next.lag !== null || [this.used, next.way].every((w) => w.recent.some((v) => v !== 0))) {
-      // No pause in all this time. The delay stays for the rest of the call, while the jump is heard once
-      next.force = true;
+    if (now - next.openedAt < REFRESH_MS || next.overdue) return;
+    // No pause in all this time. The delay stays for the rest of the call, while the jump is heard once.
+    // Without a lag although there is sound, either the delay is longer than the 683 ms that are compared, or PipeWire does
+    // not run at 48 kHz, where each way is resampled on its own and no sample is the same
+    if (next.lag !== null || next.way.recent.some((v) => v !== 0)) {
+      next.overdue = true;
       return;
     }
     console.warn('[call] could not compare the microphone with a new one');

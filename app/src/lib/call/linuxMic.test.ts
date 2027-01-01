@@ -231,14 +231,16 @@ describe('LinuxMic', () => {
     expect(contexts[0].closed).toBe(true);
   });
 
-  it('moves when the delay is longer than what can be compared', () => {
+  it('moves only while nobody speaks when the two cannot be compared', () => {
     const { mic, play, contexts, h } = setup();
     mic.startCapture();
+    // Further behind than what is kept of the sound (256 chunks)
     play(600, 300, () => VOICE);
-    expect(contexts[0].closed).toBe(false);
     h.time = REFRESH_MS;
     mic.tick(h.time);
-    play(1, 300, () => VOICE);
+    play(300 + 250, 300, (c) => (c < 600 ? VOICE : NOISE));
+    expect(contexts[0].closed).toBe(false);
+    play(10, 300, () => NOISE);
     expect(contexts[0].closed).toBe(true);
   });
 
