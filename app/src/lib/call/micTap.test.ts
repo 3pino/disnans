@@ -91,8 +91,11 @@ describe('MicTap', () => {
     const { run, read, expected, at } = setup();
     run(300);
     read();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     run(1000);
     expect(read()).toEqual(expected(at() - HISTORY, at()));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('1984ms of the microphone is lost'));
+    warn.mockRestore();
     run(4);
     expect(read()).toEqual(expected(at() - 4 * QUANTUM, at()));
   });

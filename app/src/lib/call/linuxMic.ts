@@ -11,11 +11,11 @@ import { RELAY_FRAME, RELAY_RATE, RELAY_SILENCE, SPEAK_THRESHOLD } from './pure'
 // - the microphone's clock is faster than the output's. This is in the newer versions too
 // Only a new MediaStreamAudioSourceNode has an empty queue, so the microphone is moved to a new one now and then.
 
-/** What is sent at once (ms). The delay as the others hear it changes in these steps */
+/** What is sent at once (ms). Also the delay that is accepted, as a choice: getting rid of less is not worth a jump */
 const FRAME_MS = (RELAY_FRAME / RELAY_RATE) * 1000;
 /** The fastest growth measured with WebKitGTK 2.52.6: 225 ms in 120 s, with no difference between the clocks */
 const GROWTH_MS_PER_S = 225 / 120;
-/** The time in which the delay grows by one frame at most (26.7 s), so that looking less often would let more build up */
+/** The time in which the delay grows by what is accepted, at the fastest (26.7 s) */
 export const REFRESH_MS = (FRAME_MS / GROWTH_MS_PER_S) * 1000;
 
 export type MicWay = { readonly ctx: AudioContext; readonly gain: GainNode; readonly analyser: AnalyserNode };
@@ -24,7 +24,7 @@ export type LinuxMicHost = {
   makeContext(): AudioContext;
   now(): number;
   volume(): number;
-  onChunk(chunk: Float32Array, at: number): void;
+  onChunk(chunk: Float32Array): void;
   /** The microphone now comes through `way`. Called before its first chunk */
   onWay(way: MicWay): void;
 };
@@ -75,7 +75,6 @@ class Way implements MicWay {
     return this.tap?.read() ?? [];
   }
 
-  /** The last 683 ms up to the last read() */
   get recent(): Float32Array {
     return this.tap?.recent ?? new Float32Array(QUANTUM);
   }
@@ -98,6 +97,12 @@ export class LinuxMic {
   private capturing = false;
   private stopped = false;
   private enabled: boolean;
+  /**
+   * The others have heard nothing of the way in use since the call began or since it was muted, so all it holds can go.
+   * It must go, too: WebKitGTK 2.52.6 gives 44.1 kHz silence for a muted track, and a way that gets this first takes
+   * everything after it for 44.1 kHz. The voice is then low and slow, and falls behind by 80 ms each second.
+   */
+  private unheard = true;
   /** When the way in use was last opened or compared with a new one */
   private checkedAt: number;
   private next: { way: Way; lag: number | null; reason: string; openedAt: number; overdue: boolean } | null = null;
@@ -137,25 +142,32 @@ export class LinuxMic {
     chunks.forEach((chunk, i) => {
       // Sending a chunk can end the call
       if (this.stopped) return;
-      if (i < chunks.length - 1) this.h.onChunk(chunk, way.ctx.currentTime);
-      else this.sendOrMove(chunk, way.ctx.currentTime);
+      if (i < chunks.length - 1) this.h.onChunk(chunk);
+      else this.sendOrMove(chunk);
     });
   }
 
   /** `chunk`: the last one read from the way in use, so that only what it has not given yet counts as its delay */
-  private sendOrMove(chunk: Float32Array, at: number): void {
+  private sendOrMove(chunk: Float32Array): void {
     const next = this.next;
     if (!next) {
-      this.h.onChunk(chunk, at);
+      this.h.onChunk(chunk);
       return;
     }
     const { lag } = next;
     const fresh = next.way.recent;
-    if (lag === null) {
+    // Only a way that works as it should gives the same samples as the new one
+    if (lag !== null) this.unheard = false;
+    if (this.unheard) {
+      if (fresh.every((v) => v === 0)) {
+        this.h.onChunk(chunk);
+        return;
+      }
+    } else if (lag === null) {
       // What is skipped is not known, so only while nobody has been speaking for as long as the two can tell
       const silent = [this.used.recent, fresh].every((s) => quiet(s, s.length, SPEAK_THRESHOLD));
       if (!next.overdue || !silent) {
-        this.h.onChunk(chunk, at);
+        this.h.onChunk(chunk);
         return;
       }
     } else {
@@ -167,19 +179,20 @@ export class LinuxMic {
       // With nothing to skip, the new way is no faster, and moving to it would send the same sound twice
       if (lag <= 0 || !(pause || next.overdue)) {
         if (!worthIt) this.drop();
-        this.h.onChunk(chunk, at);
+        this.h.onChunk(chunk);
         return;
       }
     }
     const old = this.used;
     this.used = next.way;
     this.next = null;
+    this.unheard = false;
     this.checkedAt = this.h.now();
     old.close();
-    const less = lag === null ? 'the delay could not be compared' : `${this.ms(lag).toFixed(0)}ms less delay`;
+    const less = lag === null ? 'the delay was not compared' : `${this.ms(lag).toFixed(0)}ms less delay`;
     console.info(`[call] microphone reopened (${next.reason}${next.overdue ? ', overdue' : ''}): ${less}`);
     this.h.onWay(this.used);
-    this.h.onChunk(crossfade(chunk, fresh.slice(-chunk.length)), this.used.ctx.currentTime);
+    this.h.onChunk(crossfade(chunk, fresh.slice(-chunk.length)));
   }
 
   private ms(samples: number): number {
@@ -221,6 +234,8 @@ export class LinuxMic {
     console.warn('[call] could not compare the microphone with a new one');
     this.drop();
     this.checkedAt = now;
+    // A microphone with a noise gate is silent until the first word, and a new way has to be there by then
+    if (this.unheard) this.refresh('silence');
   }
 
   setVolume(volume: number): void {
@@ -233,7 +248,10 @@ export class LinuxMic {
     this.enabled = on;
     this.used.enabled = on;
     if (on) this.refresh('unmute');
-    else this.drop();
+    else {
+      this.unheard = true;
+      this.drop();
+    }
   }
 
   stop(): void {

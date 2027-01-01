@@ -5,7 +5,7 @@ import { WebAudio } from './webAudio';
 
 const os = vi.hoisted(() => ({ linux: true }));
 vi.mock('../platform', () => ({ isAndroid: () => false, isLinuxDesktop: () => os.linux }));
-const captures = vi.hoisted(() => [] as { ctx: unknown; push: (c: Float32Array, at: number) => void; stopped: boolean }[]);
+const captures = vi.hoisted(() => [] as { ctx: unknown; push: (c: Float32Array, at: number) => void; stopped: boolean; recent?: Float32Array }[]);
 vi.mock('./capture', () => ({
   startCapture: (ctx: unknown, _src: unknown, push: (c: Float32Array, at: number) => void) => {
     const c = { ctx, push, stopped: false };
@@ -19,10 +19,10 @@ vi.mock('./micTap', () => ({
     private chunks: Float32Array[] = [];
     private readonly c;
     constructor(ctx: unknown, _src: unknown, onClock: () => void) {
-      this.c = { ctx, stopped: false, push: (c: Float32Array) => (this.chunks.push(c), onClock()) };
+      this.c = { ctx, stopped: false, recent: this.recent, push: (c: Float32Array) => (this.chunks.push(c), onClock()) };
       captures.push(this.c);
     }
-    recent = new Float32Array(128);
+    recent = new Float32Array(4800);
     read = () => this.chunks.splice(0);
     stop = () => void (this.c.stopped = true);
   },
@@ -112,9 +112,9 @@ describe('the microphone on Linux', () => {
     audio.tick(0);
     expect(contexts).toHaveLength(3); // the playback, the microphone, and a new one as the queue grew before anyone was there
     h.time = REFRESH_MS;
-    audio.tick(h.time); // it gave no sound
-    expect(open()).toBe(2);
+    captures[1].recent?.fill(0.3);
     push(0.3);
+    expect(open()).toBe(2);
     expect(sent.length).toBeGreaterThan(0);
     h.time += 400;
     push(0);

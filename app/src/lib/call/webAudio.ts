@@ -357,7 +357,7 @@ export class WebAudio {
         makeContext: makeCallContext,
         now: () => this.h.deps.now(),
         volume: () => this.h.settings.micVolume,
-        onChunk: (chunk, at) => this.onCapture(chunk, at),
+        onChunk: (chunk) => this.onCapture(chunk),
         onWay: (way) => {
           // 話しているかの状態は meter に残るので、替えても表示は途切れない
           way.analyser.fftSize = meter.buf.length;

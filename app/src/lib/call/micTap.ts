@@ -58,6 +58,8 @@ export class MicTap {
     for (let end = from; end <= to; end += QUANTUM) {
       if (end >= taken && this.follows(end - taken)) return this.take(end, end - taken);
     }
+    const lost = from - taken - HISTORY;
+    if (lost > 0) console.warn(`[call] the page was busy for too long, so ${((lost / this.ctx.sampleRate) * 1000).toFixed(0)}ms of the microphone is lost`);
     return this.take(from, Math.min(Math.max(from - taken, 0), HISTORY));
   }
 

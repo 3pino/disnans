@@ -100,6 +100,19 @@ function setup() {
   return { source, contexts, out, h, mic, play, at: () => pos };
 }
 
+/** In the middle of a call: the others heard the way in use (0 in every list), and a new one (1) was just opened */
+function inCall() {
+  const s = setup();
+  s.mic.startCapture();
+  captures[1].push(sound(-9999, 0.3));
+  captures[0].push(sound(-99999, 0.3));
+  for (const list of [captures, s.contexts, s.source.clones]) list.shift();
+  s.out.length = 0;
+  s.h.onWay.mockClear();
+  s.mic.refresh('pause');
+  return s;
+}
+
 const live = () => captures.filter((c) => !c.stopped).length;
 const QUIET = 0.001;
 const NOISE = 0.015;
@@ -147,15 +160,14 @@ it('crossfade goes from the one to the other without a jump', () => {
 
 describe('LinuxMic', () => {
   it('moves to the new way in a pause, skips only what is quiet, and leaves nothing open', () => {
-    const { mic, play, out, contexts, source, h } = setup();
-    mic.startCapture();
+    const { play, out, contexts, source, h } = inCall();
     const behind = 40;
     // Speaking until chunk 100, then quiet
     play(300, behind, (c) => (c < 100 ? VOICE : QUIET));
     expect(contexts[0].closed).toBe(true);
     expect(source.clones.map((t) => t.stopped)).toEqual([true, false]);
     expect(live()).toBe(1);
-    expect(h.onWay).toHaveBeenCalledTimes(2);
+    expect(h.onWay).toHaveBeenCalledTimes(1);
     // All of the voice came out once, in order
     const voice = out.filter((c) => c.some((v) => Math.abs(v) > 0.05));
     expect(voice).toHaveLength(100);
@@ -165,8 +177,7 @@ describe('LinuxMic', () => {
   });
 
   it('does not cut into speech, and drops the new way when the delay is less than a frame', () => {
-    const { mic, play, contexts, h } = setup();
-    mic.startCapture();
+    const { mic, play, contexts, h } = inCall();
     play(400, FRAME - 2, () => VOICE);
     expect(contexts.map((c) => c.closed)).toEqual([false, true]);
     expect(live()).toBe(1);
@@ -180,15 +191,13 @@ describe('LinuxMic', () => {
   });
 
   it('moves between words in a noisy place, where the sound never stops', () => {
-    const { mic, play, contexts } = setup();
-    mic.startCapture();
+    const { play, contexts } = inCall();
     play(300, FRAME * 2, (c) => (c < 150 ? VOICE : NOISE));
     expect(contexts[0].closed).toBe(true);
   });
 
   it('moves in the middle of a sound only when no pause came in all the time', () => {
-    const { mic, play, contexts, h, out } = setup();
-    mic.startCapture();
+    const { mic, play, contexts, h, out } = inCall();
     play(400, FRAME * 2, () => VOICE);
     h.time = REFRESH_MS - 1;
     mic.tick(h.time);
@@ -203,8 +212,7 @@ describe('LinuxMic', () => {
   });
 
   it('does not move to a way that is not faster, as the same sound would be sent twice', () => {
-    const { mic, contexts } = setup();
-    mic.startCapture();
+    const { contexts } = inCall();
     const [used, next] = captures;
     for (let i = 0; i < 50; i++) {
       used.push(sound(i * CHUNK, QUIET));
@@ -214,15 +222,13 @@ describe('LinuxMic', () => {
   });
 
   it('moves in a pause of a microphone with a noise gate, which gives digital silence', () => {
-    const { mic, play, contexts } = setup();
-    mic.startCapture();
+    const { play, contexts } = inCall();
     play(300, FRAME * 2, (c) => (c < 150 ? VOICE : 0));
     expect(contexts[0].closed).toBe(true);
   });
 
   it('compares again after WebKitGTK put zeros into the way in use', () => {
-    const { mic, play, contexts } = setup();
-    mic.startCapture();
+    const { play, contexts } = inCall();
     play(FRAME * 2, FRAME * 2, () => VOICE);
     captures[0].push(new Float32Array(CHUNK));
     play(150, FRAME * 2, () => VOICE);
@@ -232,8 +238,7 @@ describe('LinuxMic', () => {
   });
 
   it('moves only while nobody speaks when the two cannot be compared', () => {
-    const { mic, contexts, h } = setup();
-    mic.startCapture();
+    const { mic, contexts, h } = inCall();
     const [used, next] = captures;
     /** Chunks `from` to `to` of the way in use, which is further behind than what is kept of the sound (256 chunks) */
     const play = (from: number, to: number, amp: number) => {
@@ -252,8 +257,7 @@ describe('LinuxMic', () => {
   });
 
   it('does not move to a way that gives no sound', () => {
-    const { mic, contexts, h } = setup();
-    mic.startCapture();
+    const { mic, contexts, h } = inCall();
     for (let i = 0; i < 50; i++) captures[0].push(sound(i * CHUNK, VOICE));
     h.time = REFRESH_MS;
     mic.tick(h.time);
@@ -261,14 +265,76 @@ describe('LinuxMic', () => {
   });
 
   it('does not take the chunks that were read together for a delay', () => {
-    const { mic, contexts, out } = setup();
-    mic.startCapture();
+    const { contexts, out } = inCall();
     const [used, next] = captures;
     const batch = Array.from({ length: 8 }, (_, i) => sound(i * CHUNK, QUIET));
     next.push(...batch);
     used.push(...batch);
     expect(contexts.map((c) => c.closed)).toEqual([false, true]);
     expect(out).toEqual(batch);
+  });
+
+  /** What a way gives when it began with the 44.1 kHz silence of a muted track: stretched, so nothing of it is the same */
+  const stretched = (from: number) => Float32Array.from({ length: CHUNK }, (_, i) => VOICE * Math.sin(((from + i) * 44100) / RATE));
+
+  it('leaves the way that was opened while muted as soon as the new one gives sound, although nobody pauses', () => {
+    const { mic, contexts, out } = setup();
+    mic.setEnabled(false);
+    mic.startCapture();
+    captures[0].push(new Float32Array(CHUNK));
+    mic.setEnabled(true);
+    const [used, next] = captures;
+    next.push(new Float32Array(CHUNK));
+    used.push(stretched(0));
+    expect(contexts.map((c) => c.closed)).toEqual([false, false]);
+    next.push(sound(0, VOICE));
+    used.push(stretched(CHUNK));
+    expect(contexts.map((c) => c.closed)).toEqual([true, false]);
+    next.push(sound(CHUNK, VOICE));
+    expect(out.at(-1)).toEqual(sound(CHUNK, VOICE));
+  });
+
+  it('leaves it also when unmuted before anyone else was there', () => {
+    const { mic, contexts } = setup();
+    mic.setEnabled(false);
+    mic.setEnabled(true);
+    expect(contexts).toHaveLength(1);
+    mic.startCapture();
+    captures[1].push(sound(0, VOICE));
+    captures[0].push(stretched(0));
+    expect(contexts.map((c) => c.closed)).toEqual([true, false]);
+  });
+
+  it('leaves it at the first word, however long a microphone with a noise gate is silent after unmuting', () => {
+    const { mic, contexts, h } = setup();
+    mic.startCapture();
+    mic.setEnabled(false);
+    mic.setEnabled(true);
+    for (let i = 0; i < 5; i++) {
+      h.time += REFRESH_MS / 2;
+      for (const c of captures.filter((c) => !c.stopped).reverse()) c.push(new Float32Array(CHUNK));
+      mic.tick(h.time);
+    }
+    expect(contexts.filter((c) => !c.closed)).toHaveLength(2);
+    const [used, next] = captures.filter((c) => !c.stopped);
+    next.push(sound(0, VOICE));
+    used.push(stretched(0));
+    expect(contexts[0].closed).toBe(true);
+    expect(live()).toBe(1);
+  });
+
+  it('keeps the way in use after unmuting when the new one is not ahead of it', () => {
+    const { mic, contexts, out } = setup();
+    mic.startCapture();
+    mic.setEnabled(false);
+    mic.setEnabled(true);
+    const [used, next] = captures.filter((c) => !c.stopped);
+    used.push(sound(0, VOICE), sound(CHUNK, VOICE));
+    next.push(sound(0, VOICE));
+    used.push(sound(CHUNK * 2, VOICE));
+    expect(contexts[0].closed).toBe(false);
+    expect(live()).toBe(1);
+    expect(out).toEqual([0, 1, 2].map((i) => sound(CHUNK * i, VOICE)));
   });
 
   it('opens one way at a time, and none while muted or after the device is gone', () => {
