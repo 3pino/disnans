@@ -154,7 +154,8 @@
 - クライアントの Markdown 描画と本文検索の制限は残っている（ファイル名では本文検索できない）
 - 削除された添付: `attachments/` から消されると、投稿されていた添付は本体が消え、そのリンクのあるメッセージの `Attachment` に `deleted: true` が付く（`file_name` は消される直前の別名。`size` などは残る）。`GET /api/files/{id}` は `410`（code `deleted`）
 - 投稿されていない直接の添付（`attachments/` の中に作ったもの）は、消されるまで残る（24時間の掃除の対象外）。だれでもメッセージに付けられる
-- 添付の中身は、同じ ID のまま上書きされる。`GET /api/files/{id}` と `/thumb` は `Cache-Control: private, no-cache` と `ETag` を返し、`If-None-Match` が同じなら `304`
+- 添付の中身は、同じ ID のまま上書きされる。`GET /api/files/{id}` と `/thumb` は `ETag` を返し、`If-None-Match` が同じなら `304`
+- URL の `?v=` が今の中身の版（[共有フォルダの一覧](shared-folder.md)の `version`）なら `Cache-Control: private, max-age=31536000, immutable`、それ以外は `private, no-cache`
 
 ### プラグイン・テーマ
 - ファイルは `<data_dir>/plugins/<id>/` に置く。みんなのものは誰でも配布・更新・削除できる

@@ -42,8 +42,8 @@
     untrack(() => sharedIndex.recheck(parentOf(path)));
   });
 
-  /** 埋め込みの画像が読めなかった（消えた・取れない） */
-  let broken = $state(false);
+  /** 埋め込みの画像が読めなかった（消えた・取れない）URL。上書きされて URL が変わったら、また試す */
+  let broken = $state<string | null>(null);
 
   function openVideo(name: string, src: string): void {
     ui.openLightbox(videoLightboxItem(name, src), chatGallery);
@@ -53,7 +53,7 @@
 {#snippet content()}
 {#if view.kind === 'pending'}
   <span class="file-link file-link-pending">{view.text}</span>
-{:else if view.kind === 'missing' || (view.kind === 'embedImage' && broken)}
+{:else if view.kind === 'missing' || (view.kind === 'embedImage' && broken === view.src)}
   <span class="file-link file-link-missing" role="note">見つからないファイル{view.kind === 'missing' ? `（${view.text}）` : ''}</span>
 {:else if view.kind === 'unreadable'}
   <span class="file-link file-link-missing" role="note">読み込めませんでした（{view.text}）</span>
@@ -99,7 +99,7 @@
     data-drag-name={view.alt}
     onclick={() => ui.openLightbox({ src: view.src, alt: view.alt, downloadUrl: view.src }, chatGallery)}
   >
-    <img class="file-link-embed-image-img" src={view.src} alt={view.alt} loading="lazy" decoding="async" onerror={() => (broken = true)} />
+    <img class="file-link-embed-image-img" src={view.src} alt={view.alt} loading="lazy" decoding="async" onerror={() => (broken = view.src)} />
   </button>
 {:else if view.kind === 'embedVideo'}
   <VideoCard

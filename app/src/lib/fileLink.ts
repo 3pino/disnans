@@ -2,7 +2,7 @@
 
 import type { Message } from './protocol/Message';
 import type { SharedEntry } from './protocol/SharedEntry';
-import { fileUrl, sharedFileUrl } from './config';
+import { entryVersion, fileUrl, sharedFileUrl } from './config';
 import { errorText } from './errors';
 import { baseName } from './sharedPath';
 import type { FileState } from './stores/sharedIndex.svelte';
@@ -25,9 +25,9 @@ export function isVideo(name: string, mime?: string | null): boolean {
   return VIDEO_EXT.test(name);
 }
 
-/** 添付の動画の、サムネイルを作り直さないための名前。上書きされた動画は、大きさで見分ける */
-export function attachmentThumbKey(id: string, size: number): string {
-  return `file:${id}:${size}`;
+/** 添付の動画の、サムネイルを作り直さないための名前。上書きされた動画は、版（`entryVersion`。一覧に無ければ大きさ）で見分ける */
+export function attachmentThumbKey(id: string, version: string | number): string {
+  return `file:${id}:${version}`;
 }
 
 export function isPdf(name: string, mime?: string | null): boolean {
@@ -96,7 +96,7 @@ export function fileLinkView(
   const img = isImage(entry.name, entry.mime);
   const video = !img && isVideo(entry.name, entry.mime);
   // 画像と動画は添付の ID があれば、その URL（同じ添付の表示と揃う）。なければ共有フォルダのパス
-  const src = (img || video) && entry.file_id ? fileUrl(entry.file_id, entry.size) : href;
+  const src = (img || video) && entry.file_id ? fileUrl(entry.file_id, entryVersion(entry)) : href;
   if (!link.embed) {
     if (img) return { kind: 'image', src, alt: text, text };
     if (video) return { kind: 'video', src, name: entry.name, text };
@@ -105,7 +105,9 @@ export function fileLinkView(
   if (img) return { kind: 'embedImage', src, alt: entry.name };
   if (video) {
     // 添付の ID が無いファイルは書き換わるので、更新時刻も名前に入れる
-    const thumbKey = entry.file_id ? attachmentThumbKey(entry.file_id, entry.size) : `shared:${link.path}:${entry.size}:${entry.modified}`;
+    const thumbKey = entry.file_id
+      ? attachmentThumbKey(entry.file_id, entryVersion(entry))
+      : `shared:${link.path}:${entry.size}:${entry.modified}`;
     return { kind: 'embedVideo', src, href, name: entry.name, size: entry.size, thumbKey };
   }
   return { kind: 'embedFile', href, name: entry.name, size: entry.size };
