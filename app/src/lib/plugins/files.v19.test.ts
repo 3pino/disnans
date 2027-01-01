@@ -45,15 +45,15 @@ describe('files.url（同期・項目から）', () => {
   it('添付は ID の URL、縮小版は thumb。通常の項目はパスの URL', () => {
     const files = new PluginFiles(true, fake(), noSub);
     const att = { ...entry('attachments/a.png'), file_id: 'F1' };
-    expect(files.url(att)).toMatch(/\/api\/files\/F1$/);
-    expect(files.url(att, { thumb: true })).toMatch(/\/api\/files\/F1\/thumb$/);
-    expect(files.url(entry('docs/a.png'))).toMatch(/\/api\/shared\/docs\/a\.png$/);
+    expect(files.url(att)).toMatch(/\/api\/files\/F1\?v=\d+$/);
+    expect(files.url(att, { thumb: true })).toMatch(/\/api\/files\/F1\/thumb\?v=\d+$/);
+    expect(files.url(entry('docs/a.png'))).toMatch(/\/api\/shared\/docs\/a\.png\?v=\d+-\d+$/);
   });
 
   it('ゴミ箱の中の項目は、ID があってもパスの URL（消えた添付を読まない）', () => {
     const files = new PluginFiles(true, fake(), noSub);
     const t = { ...entry('.trash/x/a.png'), file_id: 'F1', trash: { kind: 'item', entry: { id: 'T', original_path: 'a', kind: 'file', size: 1, deleted_at: 1 } } } as never;
-    expect(files.url(t)).toMatch(/\/api\/shared\/\.trash\/x\/a\.png$/);
+    expect(files.url(t)).toMatch(/\/api\/shared\/\.trash\/x\/a\.png\?v=\d+-\d+$/);
   });
 
   it('権限が無ければ permission_denied、項目でなければ invalid_argument', () => {
