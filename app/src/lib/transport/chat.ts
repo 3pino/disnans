@@ -42,42 +42,28 @@ export type MessageDraft = {
  * Rust の chat_emit で送る書込。サーバーは ack を返さない。
  * 通話（参加・退出・状態・キック・音声）も含む: 通話の参加者はサーバーが「送った接続」で覚えるので、
  * 通話の送信はすべて同じ Rust 接続から出す。
+ * message.send は chat_send で送り、ping は Rust の接続が送る。
  */
-export type ChatEmitEvent = Extract<
-  ClientEvent,
-  {
-    type:
-      | 'message.edit'
-      | 'message.delete'
-      | 'reaction.add'
-      | 'reaction.remove'
-      | 'session.emit'
-      | 'plugin.emit'
-      | 'call.join'
-      | 'call.leave'
-      | 'call.alive'
-      | 'call.update'
-      | 'call.kick'
-      | 'call.emit';
-  }
->;
+export type ChatEmitEvent = Exclude<ClientEvent, { type: 'message.send' | 'ping' }>;
 
-const CHAT_EMIT_TYPES: ReadonlySet<string> = new Set([
-  'message.edit',
-  'message.delete',
-  'reaction.add',
-  'reaction.remove',
-  'session.emit',
-  'session.open',
-  'session.close',
-  'plugin.emit',
-  'call.join',
-  'call.leave',
-  'call.alive',
-  'call.update',
-  'call.kick',
-  'call.emit',
-]);
+/** ClientEvent に型を足すと、ここに書くまで型の検査が失敗する（書き忘れると、client.send が送らない） */
+const CHAT_EMITS: Record<ChatEmitEvent['type'], true> = {
+  'message.edit': true,
+  'message.delete': true,
+  'reaction.add': true,
+  'reaction.remove': true,
+  'session.emit': true,
+  'session.open': true,
+  'session.close': true,
+  'plugin.emit': true,
+  'call.join': true,
+  'call.leave': true,
+  'call.alive': true,
+  'call.update': true,
+  'call.kick': true,
+  'call.emit': true,
+};
+const CHAT_EMIT_TYPES: ReadonlySet<string> = new Set(Object.keys(CHAT_EMITS));
 
 export function isChatEmit(ev: ClientEvent): ev is ChatEmitEvent {
   return CHAT_EMIT_TYPES.has(ev.type);
@@ -104,25 +90,38 @@ export interface ChatTransport {
   stop(): Promise<void>;
 }
 
-/** Rust のストリームから受け取るイベント（error 以外で、ここにないものは捨てる。hello は別扱い） */
-export const CHAT_EVENT_TYPES: ReadonlySet<string> = new Set([
-  'message.created',
-  'message.updated',
-  'message.deleted',
-  'reaction.updated',
-  'user.updated',
-  'notify',
-  'read.updated',
-  'session.updated',
-  'session.event',
-  'plugin.updated',
-  'plugin.removed',
-  'plugin.event',
-  'files.changed',
-  'prefs.updated',
-  'call.state',
-  'call.event',
-  'call.kicked',
-]);
+/**
+ * Rust のストリームのイベントのうち、client が購読者へ渡すもの（false は捨てる）。
+ * ServerEvent に型を足すと、ここに書くまで型の検査が失敗する（書き忘れると、画面に届かない）
+ */
+const TO_SUBSCRIBERS: Record<ServerEvent['type'], boolean> = {
+  // 接続直後の hello は Rust が `connected` の項目にして渡し、client がそこから hello を作る
+  hello: false,
+  // Rust の接続が送る ping への返事
+  pong: false,
+  error: true,
+  'message.created': true,
+  'message.updated': true,
+  'message.deleted': true,
+  'reaction.updated': true,
+  'user.updated': true,
+  notify: true,
+  'read.updated': true,
+  'session.updated': true,
+  'session.presence': true,
+  'session.event': true,
+  'plugin.updated': true,
+  'plugin.removed': true,
+  'plugin.event': true,
+  'files.changed': true,
+  'prefs.updated': true,
+  'call.state': true,
+  'call.event': true,
+  'call.kicked': true,
+};
+
+export const CHAT_EVENT_TYPES: ReadonlySet<string> = new Set(
+  Object.entries(TO_SUBSCRIBERS).flatMap(([type, pass]) => (pass ? [type] : [])),
+);
 
 export type ChatSendEvent = Extract<ClientEvent, { type: 'message.send' }>;

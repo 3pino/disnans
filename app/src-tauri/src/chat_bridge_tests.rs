@@ -270,13 +270,16 @@ async fn run_connection(
                     continue;
                 };
                 log.lock().unwrap().frames.push(value.clone());
-                if value["type"] != "message.send" {
-                    continue;
+                // 返事をするのは、送信と、セッションを開いた通知
+                match value["type"].as_str() {
+                    Some("message.send") => log
+                        .lock()
+                        .unwrap()
+                        .sends
+                        .push(value["client_id"].as_str().unwrap_or_default().to_owned()),
+                    Some("session.open") => {}
+                    _ => continue,
                 }
-                log.lock()
-                    .unwrap()
-                    .sends
-                    .push(value["client_id"].as_str().unwrap_or_default().to_owned());
                 for step in reply(index, &value) {
                     match step {
                         Step::Event(event) => {
@@ -926,6 +929,39 @@ fn each_chat_event_is_written_as_its_wire_json_in_order() {
     wait_until("five frames", || fake.frames().len() == events.len());
     assert_eq!(fake.frames(), events);
     assert!(fake.sends().is_empty());
+
+    async_runtime::block_on(hub.stop());
+}
+
+/// PC も Android も、画面はこの形の項目から開いている人を出す
+#[test]
+fn opening_a_session_brings_its_presence_list_to_the_sink() {
+    let reply: Reply = Arc::new(|_: usize, _: &Value| {
+        vec![Step::Event(ServerEvent::SessionPresence {
+            session_id: "s1".into(),
+            user_ids: vec!["id-alice".into(), "id-bob".into()],
+        })]
+    });
+    let fake = Fake::start(reply);
+    let hub = ChatHub::default();
+    let sink = Collect::new();
+    start(&hub, &fake.url, Some("alice"), sink.clone()).unwrap();
+    wait_until("connected", || sink.len() >= 1);
+
+    emit(
+        &hub,
+        serde_json::json!({"type": "session.open", "session_id": "s1"}),
+    )
+    .unwrap();
+    wait_until("the presence list", || sink.len() >= 2);
+    assert_eq!(
+        serde_json::to_value(&sink.items()[1]).unwrap(),
+        serde_json::json!({
+            "kind": "event",
+            "generation": 1,
+            "event": {"type": "session.presence", "session_id": "s1", "user_ids": ["id-alice", "id-bob"]}
+        })
+    );
 
     async_runtime::block_on(hub.stop());
 }

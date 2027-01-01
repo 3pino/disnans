@@ -129,13 +129,14 @@ describe('chat over Rust: receiving', () => {
     expect(FakeSocket.instances).toHaveLength(0);
   });
 
-  it('keeps only chat, session, plugin, prefs and call events from the Rust stream (drops pong)', () => {
+  it('gives the events of the Rust stream to subscribers (drops pong)', () => {
     const seen: string[] = [];
     client.subscribe((ev) => seen.push(ev.type));
     chat.push({ kind: 'event', generation: 1, event: { type: 'prefs.updated', prefs: {} } });
     chat.push({ kind: 'event', generation: 1, event: { type: 'pong' } as unknown as ServerEvent });
     chat.push({ kind: 'event', generation: 1, event: { type: 'user.updated', user: BOB } });
-    expect(seen).toEqual(['prefs.updated', 'user.updated']);
+    chat.push({ kind: 'event', generation: 1, event: { type: 'session.presence', session_id: 's1', user_ids: ['me'] } });
+    expect(seen).toEqual(['prefs.updated', 'user.updated', 'session.presence']);
   });
 
   it('files.changed はフォルダの一覧を無効にする（古い接続の通知は無視する）', async () => {

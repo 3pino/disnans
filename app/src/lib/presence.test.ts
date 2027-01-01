@@ -149,7 +149,10 @@ changed: vi.fn(),
 });
 
 describe('本体の表示用の presence（stores/presence）', () => {
-  it('apply で一覧を持ち、空になれば消す', () => {
+  it('開いているセッションの一覧を apply で持ち、空になれば消す', () => {
+    presence.apply('p1', ['u1']);
+    expect(presence.viewers('p1')).toEqual([]);
+    presence.setOpen('p1', true);
     presence.apply('p1', ['u1', 'u1', 'u2']);
     expect(presence.viewers('p1')).toEqual(['u1', 'u2']);
     presence.apply('p1', []);
