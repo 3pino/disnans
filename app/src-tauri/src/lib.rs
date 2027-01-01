@@ -503,7 +503,24 @@ pub fn run() {
             use tauri::Manager;
             _app.state::<chat_bridge::ChatHub>().shutdown_now();
         }
+        // Keep this last: nothing runs after it
+        #[cfg(target_os = "android")]
+        if matches!(_event, tauri::RunEvent::Exit) {
+            end_process(_app);
+        }
     });
+}
+
+/// Ends the process before the event loop calls `std::process::exit`. That runs the C++ static destructors while the
+/// system's rendering threads are still alive, and the process sometimes aborts on a destroyed mutex. `_exit` skips
+/// them; nothing may depend on them, as Android usually ends a process with SIGKILL.
+/// Not needed once tao does this itself (https://github.com/tauri-apps/tao/pull/1365).
+#[cfg(target_os = "android")]
+fn end_process(app: &tauri::AppHandle) -> ! {
+    // What Tauri does after this handler returns
+    app.cleanup_before_exit();
+    // SAFETY: `_exit` has no preconditions
+    unsafe { libc::_exit(0) }
 }
 
 #[cfg(all(test, desktop))]

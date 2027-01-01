@@ -1,6 +1,6 @@
 [package]
 name = "disnans-app"
-version = "0.2.108"
+version = "0.2.110-beta.1"
 description = "disnans client"
 edition = "2021"
 publish = false
@@ -98,6 +98,8 @@ tauri-plugin-media-store = { path = "plugins/media-store" }
 tauri-plugin-notifier = { path = "plugins/notifier" }
 tauri-plugin-system-bars = { path = "plugins/system-bars" }
 tauri-plugin-screen = { path = "plugins/screen" }
+# `_exit`（lib.rs の end_process）
+libc = "0.2"
 
 [profile.release]
 # Release files carry no symbol table: smaller downloads
