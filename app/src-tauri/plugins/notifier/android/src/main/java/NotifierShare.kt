@@ -1,5 +1,6 @@
 package dev.disnans.notifier
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -48,11 +49,11 @@ internal class NotifierShare(private val bridge: NotifierBridge) {
       val item = JSObject()
       val files = JSArray()
       val errors = JSArray()
-      cleanShareCache()
-      val dir = File(File(activity.cacheDir, SHARE_DIR), UUID.randomUUID().toString())
+      cleanShareCache(activity)
+      val dir = newShareDir(activity)
       for (uri in uris) {
         try {
-          files.put(copyShared(uri, type, dir))
+          files.put(copyToShare(activity, uri, type, dir))
         } catch (ex: Exception) {
           errors.put("${uri.lastPathSegment ?: "ファイル"}: ${ex.message ?: ex.javaClass.simpleName}")
         }
@@ -66,58 +67,6 @@ internal class NotifierShare(private val bridge: NotifierBridge) {
       }
     }
     return true
-  }
-
-  /** content:// の1ファイルをキャッシュにコピーする。上限を超えたら例外 */
-  private fun copyShared(uri: Uri, fallbackType: String?, dir: File): JSObject {
-    // file:// などは、このアプリ自身の非公開ファイルを指せてしまうので受け付けない
-    if (uri.scheme != "content") throw IllegalArgumentException("対応していない共有です")
-    val resolver = activity.contentResolver
-    var name: String? = null
-    var size = -1L
-    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-      if (c.moveToFirst()) {
-        val ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-        val si = c.getColumnIndex(OpenableColumns.SIZE)
-        if (ni >= 0 && !c.isNull(ni)) name = c.getString(ni)
-        if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
-      }
-    }
-    if (size > MAX_SHARE_BYTES) throw IllegalArgumentException("大きすぎます（${MAX_SHARE_BYTES / 1024 / 1024} MB まで）")
-    val mime = resolver.getType(uri) ?: fallbackType?.takeIf { !it.endsWith("/*") } ?: "application/octet-stream"
-    val safe = (name ?: uri.lastPathSegment ?: "shared").substringAfterLast('/').replace('\\', '_').ifEmpty { "shared" }
-    dir.mkdirs()
-    val out = File(dir, safe)
-    var total = 0L
-    resolver.openInputStream(uri)?.use { input ->
-      out.outputStream().use { o ->
-        val buf = ByteArray(64 * 1024)
-        while (true) {
-          val n = input.read(buf)
-          if (n < 0) break
-          total += n
-          if (total > MAX_SHARE_BYTES) {
-            o.close()
-            out.delete()
-            throw IllegalArgumentException("大きすぎます（${MAX_SHARE_BYTES / 1024 / 1024} MB まで）")
-          }
-          o.write(buf, 0, n)
-        }
-      }
-    } ?: throw IllegalStateException("開けませんでした")
-    val f = JSObject()
-    f.put("path", out.absolutePath)
-    f.put("name", safe)
-    f.put("mime", mime)
-    f.put("size", total)
-    return f
-  }
-
-  /** 古い共有のコピーを消す（JS が読み取って消すが、読まれなかった分の掃除） */
-  private fun cleanShareCache() {
-    val root = File(activity.cacheDir, SHARE_DIR)
-    val limit = System.currentTimeMillis() - 24L * 60 * 60 * 1000
-    root.listFiles()?.forEach { if (it.lastModified() < limit) it.deleteRecursively() }
   }
 
   fun enqueue(item: JSObject) {
@@ -134,16 +83,23 @@ internal class NotifierShare(private val bridge: NotifierBridge) {
     for (item in items) bridge.trigger("share", item)
   }
 
-  /** 起動時（コールドスタート）に共有されていた分を受け取る */
+  /** 起動時（コールドスタート）に共有されていた分と、ページが無いときに撮った写真・選んだファイルを受け取る */
   fun take(invoke: Invoke) {
-    val arr = JSArray()
-    synchronized(shareLock) {
-      for (item in pendingShares) arr.put(item)
-      pendingShares.clear()
-    }
-    val ret = JSObject()
-    ret.put("shares", arr)
-    invoke.resolve(ret)
+    composerFiles.take(
+      first = { chosen ->
+        val arr = JSArray()
+        synchronized(shareLock) {
+          for (item in pendingShares) arr.put(item)
+          pendingShares.clear()
+        }
+        for (item in chosen) arr.put(item)
+        val ret = JSObject()
+        ret.put("shares", arr)
+        invoke.resolve(ret)
+      },
+      // ページは取りに来る前に share のリスナーを登録している
+      later = { chosen -> chosen.forEach(::enqueue) },
+    )
   }
 
   fun shutdown() {
@@ -152,8 +108,69 @@ internal class NotifierShare(private val bridge: NotifierBridge) {
 
   companion object {
     private const val EXTRA_SHARE_HANDLED = "dev.disnans.notifier.SHARE_HANDLED"
-    private const val SHARE_DIR = "disnans-share"
-    /** 1ファイルの上限。サーバーに上限はないが、JS が全体をメモリに読むのでデバイスの都合で決めている */
-    private const val MAX_SHARE_BYTES = 200L * 1024 * 1024
   }
+}
+
+/** JS の read_shared_file は、この名前のフォルダの中のみを読む */
+private const val SHARE_DIR = "disnans-share"
+/** 1ファイルの上限。サーバーに上限はないが、JS が全体をメモリに読むのでデバイスの都合で決めている */
+private const val MAX_SHARE_BYTES = 200L * 1024 * 1024
+
+internal fun newShareDir(context: Context): File = File(File(context.cacheDir, SHARE_DIR), UUID.randomUUID().toString())
+
+/** 古いコピーを消す（JS が読み取って消すが、読まれなかった分の掃除） */
+internal fun cleanShareCache(context: Context) {
+  val root = File(context.cacheDir, SHARE_DIR)
+  val limit = System.currentTimeMillis() - 24L * 60 * 60 * 1000
+  root.listFiles()?.forEach { if (it.lastModified() < limit) it.deleteRecursively() }
+}
+
+/** JS に渡す1ファイル */
+internal fun sharedFile(file: File, mime: String): JSObject {
+  val f = JSObject()
+  f.put("path", file.absolutePath)
+  f.put("name", file.name)
+  f.put("mime", mime)
+  f.put("size", file.length())
+  return f
+}
+
+/** content:// の1ファイルをキャッシュにコピーする。上限を超えたら例外 */
+internal fun copyToShare(context: Context, uri: Uri, fallbackType: String?, dir: File): JSObject {
+  // file:// などは、このアプリ自身の非公開ファイルを指せてしまうので受け付けない
+  if (uri.scheme != "content") throw IllegalArgumentException("対応していない共有です")
+  val resolver = context.contentResolver
+  var name: String? = null
+  var size = -1L
+  resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+    if (c.moveToFirst()) {
+      val ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+      val si = c.getColumnIndex(OpenableColumns.SIZE)
+      if (ni >= 0 && !c.isNull(ni)) name = c.getString(ni)
+      if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
+    }
+  }
+  if (size > MAX_SHARE_BYTES) throw IllegalArgumentException("大きすぎます（${MAX_SHARE_BYTES / 1024 / 1024} MB まで）")
+  val mime = resolver.getType(uri) ?: fallbackType?.takeIf { !it.endsWith("/*") } ?: "application/octet-stream"
+  val safe = (name ?: uri.lastPathSegment ?: "shared").substringAfterLast('/').replace('\\', '_').ifEmpty { "shared" }
+  dir.mkdirs()
+  val out = File(dir, safe)
+  var total = 0L
+  resolver.openInputStream(uri)?.use { input ->
+    out.outputStream().use { o ->
+      val buf = ByteArray(64 * 1024)
+      while (true) {
+        val n = input.read(buf)
+        if (n < 0) break
+        total += n
+        if (total > MAX_SHARE_BYTES) {
+          o.close()
+          out.delete()
+          throw IllegalArgumentException("大きすぎます（${MAX_SHARE_BYTES / 1024 / 1024} MB まで）")
+        }
+        o.write(buf, 0, n)
+      }
+    }
+  } ?: throw IllegalStateException("開けませんでした")
+  return sharedFile(out, mime)
 }
