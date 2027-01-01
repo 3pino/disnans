@@ -1,4 +1,4 @@
-import { apiUrl, fileUrl, sharedFileUrl } from './config';
+import { apiUrl, entryVersion, fileUrl, sharedFileUrl } from './config';
 import { isImage, isPdf } from './fileLink';
 import { PDF_THUMB_MAX_BYTES } from '@3pino/viewer-kit-web/viewers/pdfThumb';
 import type { SharedEntry } from './protocol/SharedEntry';
@@ -12,7 +12,7 @@ export function href(e: SharedEntry): string {
  * いつも共有フォルダのパスで読む（.trash の中身は読める）。ふつうの添付は ID の URL（縮小版は thumb）。他は共有フォルダのパス
  */
 export function readUrl(e: SharedEntry, thumb = false): string {
-  if (!e.trash && e.file_id) return fileUrl(e.file_id, e.size, thumb);
+  if (!e.trash && e.file_id) return fileUrl(e.file_id, entryVersion(e), thumb);
   return sharedFileUrl(e.path, e);
 }
 
@@ -49,7 +49,9 @@ export function serverPdfThumbUrl(pdfUrl: string): string | null {
 }
 
 /** 大きすぎる PDF・PDF でなければ無し */
-export function pdfSource(e: SharedEntry): { url: string; key: string } | null {
+export function pdfSource(e: SharedEntry & { version?: string }): { url: string; key: string } | null {
   if (e.kind === 'dir' || !isPdf(e.name, e.mime) || e.size > PDF_THUMB_MAX_BYTES) return null;
-  return { url: readUrl(e), key: `${e.path}:${e.modified}:${e.size}` };
+  // 添付の更新時刻は上書きで変わらないので、版があれば入れる
+  const key = `${e.path}:${e.modified}:${e.size}`;
+  return { url: readUrl(e), key: e.version ? `${key}:${e.version}` : key };
 }

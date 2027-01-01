@@ -33,6 +33,12 @@
 | DELETE | `/api/shared/{パス}` | 削除（フォルダは中身ごと）。`204` |
 | POST | `/api/shared` | フォルダの作成・移動・コピー。body は `SharedOp`: `{ op: "mkdir", path }` / `{ op: "move", from, to, overwrite? }` / `{ op: "copy", from, to, overwrite? }`（`overwrite` は省略で `false`）。結果は `SharedEntry` |
 
+### 中身の版
+
+- ファイルの `SharedEntry` には `version` が付く（ゴミ箱の直下の項目には無い）。中身が上書きされると変わる値で、中の形は決めない
+- ファイルの URL の `?v=` が今の `version` なら `Cache-Control: private, max-age=31536000, immutable`、それ以外と `v` が無いときは `private, no-cache`（`?thumb=1` のサムネイルと `/api/files/{id}` も同じ）
+- 添付でないファイルは、`?v=<modified>-<size>` も版として扱う。添付の `modified` は投稿の時刻で、上書きで変わらないので扱わない
+
 ### フォルダのコピー・移動
 
 - `copy` はフォルダを中身ごと再帰してコピーする。宛先に同名のフォルダがあれば、`overwrite: true` でも常に `409 exists`（マージも削除もしない）。ファイルの上書きは `overwrite: true` でできる

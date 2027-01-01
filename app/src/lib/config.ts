@@ -107,13 +107,22 @@ export function isCustomAvatar(url: string | null | undefined): boolean {
   return !!url && url.startsWith('/api/avatars/');
 }
 
-// 添付も共有フォルダのファイルも、同じ ID・パスのまま中身が上書きされる。`v`（中身の大きさなど）を URL に入れると、表示中の画像も
-// 読み直され、以前のサーバーが「1 年間使い続けてよい」と返した応答も使われない（ので、`v` の無い URL は作らない）
-export function sharedFileUrl(path: string, entry: { size: number; modified: number }): string {
-  return withDevQuery(apiUrl(`${sharedPath(path)}?v=${entry.modified}-${entry.size}`));
+// 添付も共有フォルダのファイルも、同じ ID・パスのまま中身が上書きされる。`v`（中身の版）を URL に入れると、上書きのあとは
+// 表示中の画像も読み直され、以前のサーバーが「1 年間使い続けてよい」と返した応答も使われない（ので、`v` の無い URL は作らない）。
+// サーバーが返した版を入れた URL は、確認なしで使い続けられる。版を返さないサーバーでは、大きさなどで代える
+export function sharedFileUrl(path: string, entry: { size: number; modified: number; version?: string }): string {
+  return withDevQuery(apiUrl(`${sharedPath(path)}?v=${entry.version ?? `${entry.modified}-${entry.size}`}`));
 }
 
-/** <img> などヘッダーを付けられない場所で使う URL。`size` は添付の今の大きさ */
-export function fileUrl(id: string, size: number, thumb = false): string {
-  return withDevQuery(apiUrl(`/api/files/${encodeURIComponent(id)}${thumb ? '/thumb' : ''}?v=${size}`));
+/**
+ * 添付の項目の URL に入れる版。`version` はサーバーが一覧の項目に足すもので、`SharedEntry` の型には無い
+ * （型に足すと、以前の型で作ったサーバーがビルドできなくなる）
+ */
+export function entryVersion(entry: { size: number; version?: string }): string | number {
+  return entry.version ?? entry.size;
+}
+
+/** <img> などヘッダーを付けられない場所で使う URL。`version` は添付の今の中身を見分ける値（`entryVersion`。一覧に無ければ大きさ） */
+export function fileUrl(id: string, version: string | number, thumb = false): string {
+  return withDevQuery(apiUrl(`/api/files/${encodeURIComponent(id)}${thumb ? '/thumb' : ''}?v=${version}`));
 }
