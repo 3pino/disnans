@@ -120,7 +120,7 @@ describe('開いている人の一覧', () => {
     expect(seen).toEqual([['bob', 'me'], []]);
   });
 
-  it('切れると一覧を消し、接続し直すと開き直して一覧を受け取る', async () => {
+  it('切れると一覧を消し、接続し直すともう一度開いたと通知して、一覧を受け取る', async () => {
     const { handle } = await openView();
     list(['bob', 'me']);
     chat.push({ kind: 'gap', generation, reason: 'disconnected' });
@@ -136,7 +136,7 @@ describe('開いている人の一覧', () => {
     expect(handle.session!.viewers).toEqual(['me']);
   });
 
-  it('接続し直しても、閉じたものは開き直さない', async () => {
+  it('接続し直しても、閉じたものは開いたと通知しない', async () => {
     const { handle } = await openView();
     handle.close();
     chat.emits.length = 0;
