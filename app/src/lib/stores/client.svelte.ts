@@ -423,7 +423,7 @@ class Client {
         break;
       case 'event': {
         if (item.generation < this.chatGeneration) return;
-        if (item.event.type !== 'error' && !CHAT_EVENT_TYPES.has(item.event.type)) return;
+        if (!CHAT_EVENT_TYPES.has(item.event.type)) return;
         this.dispatch(item.event);
         break;
       }
@@ -586,6 +586,9 @@ class Client {
       case 'session.event':
       case 'plugin.event':
         // プラグインのホスト（lib/plugins/host.svelte.ts）が subscribe で受け取る
+        break;
+      case 'session.presence':
+        // 開いている人の一覧（lib/stores/presence.svelte.ts）が subscribe で受け取る
         break;
       case 'prefs.updated':
         // 設定（lib/stores/prefs.svelte.ts）が subscribe で受け取る

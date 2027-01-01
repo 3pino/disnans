@@ -2,7 +2,7 @@
 // コアプラグインの取得（core-plugins.lock.json に書いた版を、GitHub のリリースから取って app/public/core-plugins/<id>/ に置く）。
 // 取った成果物は、lock の sha256 と一致するものだけ使う（違えば失敗。キャッシュにも書かない）。
 // 手順: キャッシュ（app/.cache/core-plugins）に全部そろって一致していれば、それを使う（オフラインでも動く）。無ければ取りに行く。
-// 取れず、キャッシュも無ければ失敗。npm の predev / prebuild から呼ぶ。
+// 取れず、キャッシュも無ければ失敗。
 // 使い方: node scripts/fetch-core-plugins.mjs   （GITHUB_TOKEN があれば、Authorization を付ける）
 // 開発用の上書き: 環境変数 DISNANS_CORE_PLUGIN_DIR_<id>=<フォルダ> を付けると、そのフォルダの 4 ファイルを使う（例: DISNANS_CORE_PLUGIN_DIR_fixplor=~/fixplor/dist-plugin/fixplor-0.1.1）。
 //   この場合は lock の sha256・manifest を確かめず、キャッシュにも書かない。大きく警告する。CI（環境変数 CI がある）では使えない。
@@ -16,7 +16,6 @@ const HEX64 = /^[0-9a-f]{64}$/;
 
 export const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 
-/** 開発用の上書きの環境変数の名前（id ごと） */
 export const LOCAL_DIR_ENV_PREFIX = 'DISNANS_CORE_PLUGIN_DIR_';
 
 /**
@@ -42,7 +41,6 @@ export function apiVersionOf(typesTs) {
   return Number(m[1]);
 }
 
-/** lock の形を確かめる。違えば、何がおかしいかを言う */
 export function validateLock(lock) {
   if (!lock || typeof lock !== 'object' || Array.isArray(lock)) throw new Error('lock の形が違います');
   for (const [id, e] of Object.entries(lock)) {
@@ -97,7 +95,6 @@ export async function fetchCorePlugins(opts) {
     }
     const cached = join(cacheDir, id);
     const bytes = {};
-    // キャッシュがそろって一致していれば、取りに行かない
     const cacheOk = FILE_NAMES.every((n) => existsSync(join(cached, n)) && sha256(readFileSync(join(cached, n))) === e.files[n]);
     if (localDirs[id] !== undefined) {
       for (const n of FILE_NAMES) bytes[n] = readFileSync(join(localDirs[id], n));
@@ -125,7 +122,6 @@ export async function fetchCorePlugins(opts) {
         if (got !== e.files[n]) throw new Error(`${id}: ${n} の sha256 が lock と違います（lock ${e.files[n]}・取れたもの ${got}）。版を確かめてください`);
         if (sums[n] !== undefined && sums[n] !== e.files[n]) throw new Error(`${id}: SHA256SUMS の ${n} が lock と違います`);
       }
-      // キャッシュには、確かめたものだけ書く
       rmSync(cached, { recursive: true, force: true });
       mkdirSync(cached, { recursive: true });
       for (const n of FILE_NAMES) writeFileSync(join(cached, n), bytes[n]);
@@ -135,7 +131,7 @@ export async function fetchCorePlugins(opts) {
     const manifest = JSON.parse(bytes['manifest.json'].toString('utf8'));
     if (localDirs[id] === undefined && !deepEqual(manifest, e.manifest)) throw new Error(`${id}: manifest.json が lock の manifest と違います`);
 
-    // 置く（一時の場所に書いてから入れ替える）
+    // 一時の場所に書いてから入れ替える
     const target = join(outDir, id);
     const tmp = `${target}.tmp`;
     rmSync(tmp, { recursive: true, force: true });

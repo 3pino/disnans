@@ -64,7 +64,7 @@ window.renderFixture=async(kind,android=true)=>{
 </script></body></html>`;
 const vite = await createServer({ root, server: { host: '127.0.0.1', port: 0 }, plugins: [{ name: 'feedback-ui-fixture', enforce: 'pre', resolveId(source) { return /\/call\/instance\.svelte$/.test(source) ? join(root, 'scripts/feedback-call-fixture.svelte.ts') : null; }, configureServer(server) {
   server.middlewares.use(async(req,res,next)=>{
-    // 通話の状態だけ、この確認用の偉物に差し替える（下の resolveId）
+    // 通話の状態だけ、この確認用の偽物に差し替える（下の resolveId）
     const path=req.url?.split('?')[0];
     if(path==='/__feedback_ui_fixture'){res.setHeader('Content-Type','text/html');res.end(await server.transformIndexHtml(path,html));return;}
     if(path==='/api/shared/long.png'){res.setHeader('Content-Type','image/svg+xml');res.end('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="1280"><rect width="320" height="1280" fill="#406878"/></svg>');return;}

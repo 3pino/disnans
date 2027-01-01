@@ -13,6 +13,7 @@ import type { PluginKind } from '../protocol/PluginKind';
 import type { PluginVisibility } from '../protocol/PluginVisibility';
 import type { ServerEvent } from '../protocol/ServerEvent';
 import { client } from '../stores/client.svelte';
+import { presence } from '../stores/presence.svelte';
 import { ui } from '../stores/ui.svelte';
 import { devFolderSupported, readDevPlugin, scanDevFolder } from './dev';
 import { manifestOf, parsePackageManifest, permissionsOf } from './manifest';
@@ -222,7 +223,10 @@ export class PluginHost {
       postMessage: plainPluginErrors(async (id, body) => void (await api.pluginPostMessage(id, body))),
     },
     send: (ev) => void client.send(ev),
-    presence: (sessionId, open) => void client.send(open ? { type: 'session.open', session_id: sessionId } : { type: 'session.close', session_id: sessionId }),
+    presence: (sessionId, open) => {
+      presence.setOpen(sessionId, open);
+      void client.send(open ? { type: 'session.open', session_id: sessionId } : { type: 'session.close', session_id: sessionId });
+    },
     registerSlashCommand,
     registerComposerAction,
     registerCommand,
@@ -410,6 +414,9 @@ export class PluginHost {
     (window as unknown as { disnans: Disnans.Host }).disnans = host;
 
     client.subscribe((ev) => this.onEvent(ev));
+    presence.subscribe((sessionId, viewers) => {
+      for (const l of this.loaded.values()) l.runtime.applyPresence(sessionId, viewers);
+    });
     // デバイスの設定（オフの一覧）と、テーマ（prefs）が変わったら、読み込みを合わせ直す（サーバーの値が後から届くため）
     deviceSettings.subscribe(() => void this.reconcile());
     prefs.subscribe(() => void this.reconcile());
@@ -456,9 +463,6 @@ export class PluginHost {
         break;
       case 'plugin.event':
         this.loaded.get(ev.plugin)?.runtime.dispatchBroadcast(ev.name, ev.payload, ev.from);
-        break;
-      case 'session.presence':
-        for (const l of this.loaded.values()) l.runtime.applyPresence(ev.session_id, ev.user_ids);
         break;
       case 'session.event':
         for (const l of this.loaded.values()) l.runtime.sessions.dispatchEvent(ev.session_id, ev.name, ev.payload, ev.from);

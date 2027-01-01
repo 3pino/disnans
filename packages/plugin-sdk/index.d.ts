@@ -1,5 +1,5 @@
 /**
- * disnans プラグインの型定義（ホスト API バージョン 16）。
+ * disnans プラグインの型定義。
  *
  * プラグインの main.js は ES モジュールで、`Plugin` を継承したクラスを `export default` する。
  * ホスト API はグローバルの `disnans` から取る（`import` は使わない）。
@@ -22,8 +22,6 @@ declare global {
   const disnans: Disnans.Host;
 
   namespace Disnans {
-    // ---- 基本の型 ----
-
     type User = {
       id: string;
       login_name: string;
@@ -53,7 +51,6 @@ declare global {
       permissions?: string[];
     };
 
-    /** 後始末の関数 */
     type Cleanup = () => void;
 
     /**
@@ -64,10 +61,8 @@ declare global {
      */
     type IconName = string;
 
-    // ---- グローバルの disnans ----
-
     interface Host {
-      /** ホスト API のバージョン（いまは 19） */
+      /** ホスト API のバージョン */
       readonly apiVersion: number;
       /** 継承して使う */
       readonly Plugin: typeof Plugin;
@@ -79,7 +74,7 @@ declare global {
       readonly VersionConflictError: typeof VersionConflictError;
       /** 接続先（API 19）。接続先の URL は見せない */
       readonly session: HostSession;
-      /** チャットの口（API 19）。本文のファイルリンクの「開く」を、プラグインに任せる */
+      /** チャット（API 19）。本文のファイルリンクの「開く」を、プラグインに任せる */
       readonly chat: HostChat;
       /** 音の入出力の選択（API v5）。通話のプラグイン向け。環境の違い（Android・デスクトップ）はここで隠す */
       readonly audio: Audio;
@@ -173,7 +168,6 @@ declare global {
       readonly participants: CallParticipant[];
       /** 通話に参加する（マイクの許可などの失敗は本体がトーストで表示する） */
       join(): Promise<void>;
-      /** 通話から抜ける */
       leave(): void;
       /**
        * 通話の参加者全員（自分以外）に、データをサーバー経由で送る。保存はされない。
@@ -256,8 +250,6 @@ declare global {
       /** 現在のテーマ */
       readonly theme: 'light' | 'dark';
     }
-
-    // ---- Plugin ----
 
     abstract class Plugin {
       readonly app: App;
@@ -361,9 +353,9 @@ declare global {
        * 投稿した人（author）は自分のままで、メッセージに bot の印が付く。投稿先はメインチャット。
        * 本文は普通のメッセージと同じ制限（空でなく 10,000 文字まで）。`name` は前後の空白を除いて 40 文字まで。
        * `notify: true` なら、メンションされた人・返信先の人に加えて、投稿が届く全員に通知する（投稿した本人にもボットの名前で1件）（API v6）。
-       * 通知の文言はボットの名前で作る。省略（`false`）すると通知は送らない
+       * 通知の文言はボットの名前で作る。省略（`false`）すると通知は送らない。
+       * 失敗が code 'unknown_outcome' のときは送信済みかどうか分からない。再送は plugin が判断する（二重投稿に注意）
        */
-      /** 失敗が code 'unknown_outcome' のときは送信済みかどうか分からない。再送は plugin が判断する（二重投稿に注意） */
       postMessage(opts: { body: string; name?: string; notify?: boolean }): Promise<void>;
 
       /**
@@ -433,8 +425,6 @@ declare global {
       onAction?: (id: string) => void;
     };
 
-    // ---- 入力欄 ----
-
     type SlashCommand = {
       /** `/` に続く名前（英小文字・数字・ハイフン） */
       name: string;
@@ -474,7 +464,7 @@ declare global {
       run(): void | Promise<void>;
     };
 
-    /** メッセージ（API v9）。本体が渡すもの。プラグインが作るものではない（addMessageAction の when / run や app から受け取って使う） */
+    /** メッセージ（API v9）。本体が渡すもの。プラグインが作るものではない（addMessageAction の when / run で受け取って使う） */
     type Message = {
       readonly id: string;
       readonly author_id: string;
@@ -581,16 +571,12 @@ declare global {
       via: 'hotkey' | 'palette' | 'slash';
     };
 
-    // ---- 設定 ----
-
     type SettingTab = {
       /** 設定画面に描く。表示のたびに空の containerEl で呼ばれる */
       display(containerEl: HTMLElement): void;
       /** 閉じたときに呼ばれる（任意） */
       hide?(): void;
     };
-
-    // ---- view ----
 
     interface View {
       /**
@@ -621,8 +607,6 @@ declare global {
       title: string;
       text: string;
     };
-
-    // ---- セッション ----
 
     type Card = { title: string; text: string };
 
@@ -681,7 +665,7 @@ declare global {
       onServerChange(cb: () => void): Cleanup;
     }
 
-    /** チャットの口（API 19） */
+    /** チャット（API 19） */
     interface HostChat {
       /**
        * 本文のファイルリンク（共有フォルダのファイル）の「開く」を、プラグインに任せる（API 19）。
@@ -707,23 +691,22 @@ declare global {
     /** 拡大表示の 1 件（API 19）。kind は 'image'（既定）か 'pdf'。downloadUrl を省くと src を使う */
     type LightboxItemOptions = { src: string; alt: string; downloadUrl?: string; kind?: 'image' | 'pdf' | (string & {}) };
 
-    /** ナビバーの項目（API 19）。項目は、利用者が設定で並べる（コマンドと同じ扱い）。選ぶと onOpen を呼ぶ */
+    /**
+     * view の登録の任意の設定（API 20）。layout: 'full' は、view を主の場所いっぱいに開く（チャット・設定・通話の代わり。ナビバーは残る。
+     * 見出し（戻る・閉じる）は出ない）。上端の安全域（ステータスバー・ノッチ）は本体が 1 回だけ空ける。view は安全域を足さない（view の中の .top-bar は space-2 の余白だけになる）。省略するとパネル
+     */
+    type ViewOptions = { layout?: 'full' };
+
     /**
      * ナビバーの項目（API 19）。コマンドとして登録される（パレットに出て、利用者がナビバーの設定で追加できる。自動では出ない）。
      * `view` を渡すと、選んだときにその view をパネルに開く。`onOpen` は選んだときに呼ぶ（view と両方でもよい）。
      * badge は未対応（出さない）。
      */
-    /**
-     * view の登録の任意の設定（API 20）。layout: 'full' は、view を主の場所いっぱいに開く（チャット・設定・通話の代わり。ナビバーは残る。
-     * 見出し（戻る・閉じる）は出ない。上端の安全域（ステータスバー・ノッチ）は本体が 1 回だけ空ける。view は安全域を足さない（view の中の .top-bar は space-2 の余白だけになる）。省略すると従来どおり（パネル）
-     */
-    type ViewOptions = { layout?: 'full' };
-
     type NavItemOptions = { id: string; label: string; icon: IconName; view?: string; onOpen?(): void; badge?: number | string | null };
 
     /** ナビバーの項目の操作（API 19） */
     interface NavItemHandle {
-      /** 右上の数字など（0・空・null は出さない） */
+      /** 未対応（何もしない） */
       setBadge(badge: number | string | null): void;
       /** 項目を外す（何度呼んでもよい） */
       close(): void;
@@ -763,7 +746,6 @@ declare global {
       read(path: string): Promise<Blob>;
       /** 作成・上書き。親のフォルダがなければ `parent_missing` */
       write(path: string, data: Blob | ArrayBuffer | string): Promise<SharedEntry>;
-      /** フォルダを作る */
       mkdir(path: string): Promise<SharedEntry>;
       /** 削除（フォルダは中身ごと） */
       remove(path: string): Promise<void>;
@@ -831,7 +813,8 @@ declare global {
       readonly card: Card;
       /**
        * いまこのセッションのビューを開いている人のユーザー ID（自分を含む。API v14）。
-       * 開いた・閉じたのは本体が通知する（プレゼンス）。他の人の分も、変わるたびに届く
+       * 開いた・閉じたのは本体が通知する（プレゼンス）。他の人の分も、変わるたびに届く。
+       * 自分が閉じた後と、接続が切れている間は空
        */
       readonly viewers: string[];
 
@@ -852,7 +835,6 @@ declare global {
       on(name: string, cb: (payload: unknown, from: User) => void): Cleanup;
     }
 
-    // ---- UI 部品 ----
     // 詳しくは docs/plugins/ui.md。見た目は本体のグローバルの CSS クラスで、本体の部品と同じ DOM を作る
 
     type ButtonOptions = {
@@ -1059,7 +1041,6 @@ declare global {
        * ネイティブで切り替えたら true。それ以外の環境（デスクトップ）では何もせず false なので、`requestFullscreen` を使う
        */
       setImmersive(on: boolean): Promise<boolean>;
-      /** トースト */
       toast(text: string, kind?: 'info' | 'error', action?: ToastAction): void;
       /** 確認ダイアログ。OK なら true。okLabel の既定は「OK」、ngLabel（取り消すボタン）の既定は「キャンセル」 */
       confirm(opts: { title: string; body?: string; okLabel?: string; ngLabel?: string; danger?: boolean }): Promise<boolean>;
@@ -1100,7 +1081,7 @@ declare global {
       interceptDownload(ev: MouseEvent, req: { url: string; name: string }): boolean;
       /**
        * ファイルを保存する（API 19）。ブラウザは <a download>。Tauri（デスクトップ・Android）では未対応で、unsupported を投げる
-       * （Blob を保存する本体の API がまだ無い。サーバーの URL の保存は別の経路）
+       * （サーバーの URL の保存は download を使う）
        */
       saveBlob(blob: Blob, name: string): Promise<void>;
       /**
@@ -1108,9 +1089,9 @@ declare global {
        * folderOnly なら、フォルダだけを選ぶ。multiple なら複数を選べる。
        */
       pickSharedFiles(opts?: { multiple?: boolean; folderOnly?: boolean }): Promise<SharedEntry[] | null>;
-      /** OS からのドロップの口（API 19）。explorer-kit の osDrop と同じ形。プラグインが view を出している間だけ listen する */
+      /** OS からのドロップ（API 19）。プラグインが view を出している間だけ listen する */
       readonly osDrop: OsDropPort;
-      /** チャットからフォルダへ持っていくドラッグの型（API 19。本体の値と同じ） */
+      /** チャットからフォルダへ持っていくドラッグの型（API 19） */
       readonly dragType: string;
     }
   }

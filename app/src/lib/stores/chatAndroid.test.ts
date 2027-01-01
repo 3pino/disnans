@@ -10,8 +10,10 @@ class FakeChat implements ChatTransport {
   startHold: Promise<void> | null = null;
   /** 次の start を失敗させる（切れている状態を作る） */
   failNext = false;
-  async start(_onItem: (item: ChatItem) => void): Promise<void> {
+  onItem: ((item: ChatItem) => void) | null = null;
+  async start(onItem: (item: ChatItem) => void): Promise<void> {
     this.starts++;
+    this.onItem = onItem;
     if (this.startHold) await this.startHold;
     if (this.failNext) {
       this.failNext = false;
@@ -104,6 +106,29 @@ describe('Android chat: resume and network change restart the chat (chat_start, 
     expect(chat.starts).toBe(2);
     expect(chat.reconnects).toBe(0);
     expect(FakeSocket.instances).toBe(0);
+  });
+
+  it('after a restart, who is viewing a session comes from the new connection; the link is down meanwhile', async () => {
+    const e = env(ANDROID_UA, true);
+    ({ client } = await import('./client.svelte'));
+    const chat = new FakeChat();
+    client.start(chat);
+    await flush();
+    const me = { id: 'me', login_name: 'me', display_name: 'Me', avatar_url: null, created_at: 0 };
+    chat.onItem!({ kind: 'connected', generation: 1, me, users: [me] });
+    const link: boolean[] = [];
+    const seen: string[][] = [];
+    client.subscribeLink((up) => link.push(up));
+    client.subscribe((ev) => {
+      if (ev.type === 'session.presence') seen.push(ev.user_ids);
+    });
+    e.fireWindow('online');
+    await flush();
+    expect(link).toEqual([false]);
+    chat.onItem!({ kind: 'connected', generation: 1, me, users: [me] });
+    chat.onItem!({ kind: 'event', generation: 1, event: { type: 'session.presence', session_id: 's1', user_ids: ['me'] } });
+    expect(link).toEqual([false, true]);
+    expect(seen).toEqual([['me']]);
   });
 
   it('a quick switch away and back (under 30 s) keeps the connection and does not restart it (S2)', async () => {

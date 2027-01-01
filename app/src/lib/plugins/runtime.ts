@@ -650,14 +650,15 @@ export class PluginRuntime {
         if (closed) return;
         closed = true;
         this.openViews.delete(handle);
-        if (counted) {
-          counted = false;
-          if (session) this.markPresenceClose(session.id);
-        }
         try {
           view.onClose?.();
         } catch (e) {
           this.log('view onClose failed', e);
+        }
+        // onClose の後: 閉じると session.viewers が空になるので、view が購読をやめてから
+        if (counted) {
+          counted = false;
+          if (session) this.markPresenceClose(session.id);
         }
       },
     };
