@@ -35,14 +35,37 @@ fn open_store() -> Result<LocalStore, StoreError> {
     Ok(store)
 }
 
+/// tauri-plugin-window-state の既定のファイル（統一フォルダより前の場所）
+#[cfg(desktop)]
+fn old_window_state(identifier: &str) -> Option<std::path::PathBuf> {
+    Some(
+        dirs::config_dir()?
+            .join(identifier)
+            .join(".window-state.json"),
+    )
+}
+
+/// 以前の版が古い場所に残したものを削除する（条件は `app_paths::old`）。起動のたびに 1 回、画面を止めないように呼ぶ。
+/// 記録することがある場合は、診断ログの 1 行を返す
+#[cfg(any(windows, target_os = "linux", target_os = "android"))]
+pub fn remove_old_files(identifier: &str) -> Option<String> {
+    #[cfg(desktop)]
+    let window_state = old_window_state(identifier);
+    #[cfg(not(desktop))]
+    let window_state: Option<std::path::PathBuf> = {
+        let _ = identifier;
+        None
+    };
+    open_store()
+        .ok()?
+        .remove_old_at_start(window_state.as_deref())
+}
+
 /// ウィンドウの状態の保存先（`local/window-state.json`。旧ファイルが新しく書かれていれば写す）。
 /// `None` はプラグインの既定の場所のまま。プラグインを組み込む前（起動の最初）に呼ぶ
 #[cfg(desktop)]
 pub fn window_state_path(identifier: &str) -> Option<std::path::PathBuf> {
-    // tauri-plugin-window-state の既定のファイル
-    let old = dirs::config_dir()?
-        .join(identifier)
-        .join(".window-state.json");
+    let old = old_window_state(identifier)?;
     let path = open_store()
         .and_then(|store| store.window_state_path(&old))
         .map_err(|e| eprintln!("disnans: the window state stays in the old folder: {e}"))
