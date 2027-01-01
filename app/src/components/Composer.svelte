@@ -332,7 +332,8 @@
   });
 
   $effect(() => {
-    if (!draftReady || !input) return;
+    // Not before the editor takes edits: with a saved draft it is not there at first, and what is appended is dropped
+    if (!draftReady || !input?.isReady()) return;
     if (shareInbox.files.length === 0 && shareInbox.text === '') return;
     untrack(() => takeShared());
   });
