@@ -371,7 +371,7 @@ mod tests {
             assert_eq!(error.exit_code(), 4);
             let text = error.to_string();
             assert!(text.contains("not resent"));
-            assert!(text.contains("`disnans messages`"));
+            assert!(text.contains(&crate::invoked::runnable("`3pino-works disnans messages`")));
             assert!(text.contains("01CLIENT"));
         }
     }

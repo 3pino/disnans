@@ -13,6 +13,8 @@ use disnans_client_core::dev_ipc::{
 };
 use serde::Deserialize;
 
+use crate::invoked;
+
 /// The chapters are the documents of the repository, so that the CLI tells what its version does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Chapter {
@@ -41,6 +43,16 @@ pub fn guide(chapter: Option<Chapter>) -> &'static str {
         Some(Chapter::Styles) => include_str!("../../../docs/plugins/styles.md"),
         Some(Chapter::Distribution) => include_str!("../../../docs/plugins/distribution.md"),
         Some(Chapter::Ui) => include_str!("../../../docs/plugins/ui.md"),
+    }
+}
+
+/// What `plugin guide` prints; `pinohub` says whether `3pino-works` runs `disnans`.
+pub fn guide_text(chapter: Option<Chapter>, pinohub: bool) -> String {
+    let text = guide(chapter).trim_end();
+    if pinohub {
+        text.to_owned()
+    } else {
+        invoked::own_names(text)
     }
 }
 
@@ -89,10 +101,10 @@ pub fn create(id: &str, dir: &Path) -> Result<(), String> {
         return Err(format!("not empty: {}", dir.display()));
     }
     for (name, content) in TEMPLATE {
-        let content = if name == "disnans.d.ts" {
-            content.to_owned()
-        } else {
-            content.replace("{id}", id).replace("{api}", api_version())
+        let content = match name {
+            "disnans.d.ts" => content.to_owned(),
+            "AGENTS.md" => invoked::runnable(&content.replace("{id}", id)),
+            _ => content.replace("{id}", id).replace("{api}", api_version()),
         };
         OpenOptions::new()
             .write(true)
@@ -168,6 +180,26 @@ mod tests {
         for id in ["a", "-ab", "Dice", "a_b", "../x"] {
             assert!(create(id, &base.path().join("other")).is_err(), "{id}");
         }
+    }
+
+    /// Every command of the guide, its chapters and the template's notes is written as `3pino-works` runs it, and is
+    /// `disnans` where `3pino-works` does not.
+    #[test]
+    fn the_guide_names_the_commands_as_they_can_be_run() {
+        let chapters = Chapter::value_variants().iter().map(|chapter| Some(*chapter));
+        let texts = std::iter::once(None)
+            .chain(chapters)
+            .map(|chapter| (guide_text(chapter, true), guide_text(chapter, false)))
+            .chain([(TEMPLATE[2].1.to_owned(), invoked::own_names(TEMPLATE[2].1))]);
+        for (pinohub, own) in texts {
+            let rest = pinohub.replace("3pino-works disnans", "");
+            for bare in ["`disnans ", "disnans plugin", "disnans dev"] {
+                assert!(!rest.contains(bare), "{bare}: {pinohub}");
+            }
+            assert!(!own.contains("3pino-works disnans"), "{own}");
+        }
+        assert!(guide_text(None, true).contains("3pino-works disnans plugin new <id>"));
+        assert!(guide_text(None, false).contains("disnans plugin new <id>"));
     }
 
     /// A new document of the plugins has to become a chapter.

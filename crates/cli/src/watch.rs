@@ -3,7 +3,7 @@
 use disnans_shared::ServerEvent;
 use serde_json::{Value, json};
 
-use crate::output;
+use crate::{invoked, output};
 
 /// 標準出力へ出す行。主チャット以外・通話・プラグイン等は `None`。
 /// 保存済みの履歴を復元する出力ではなく、接続中に届いたものだけ。
@@ -54,11 +54,13 @@ pub fn gap_line(generation: u64, reason: &str, json_mode: bool) -> String {
     if json_mode {
         json_line(json!({"type": "stream.gap", "generation": generation, "reason": reason}))
     } else if reason == "lagged" {
-        format!("-- some events may be lost (generation {generation}): run `disnans messages` now")
+        let messages = invoked::runnable("`3pino-works disnans messages`");
+        format!("-- some events may be lost (generation {generation}): run {messages} now")
     } else {
         format!(
-            "-- disconnected (generation {generation}): {}; after the next `connected`, run `disnans messages`",
-            output::escape_human(reason)
+            "-- disconnected (generation {generation}): {}; after the next `connected`, run {}",
+            output::escape_human(reason),
+            invoked::runnable("`3pino-works disnans messages`")
         )
     }
 }

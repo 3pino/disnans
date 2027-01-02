@@ -1,21 +1,21 @@
-# 開発者 CLI（`disnans dev`）
+# 開発者 CLI（`3pino-works disnans dev`）
 
 最終更新: v0.2.109
 
 起動中の Windows・Linux のデスクトップ版 Disnans を、ターミナルから操作します。
 
-Windows では、インストーラーが PATH に足す CLI の `disnans.exe` が `disnans` として動きます。アプリ本体とは別のファイルです。
+`3pino-works disnans` は [Pinohub](https://github.com/3pino/pinohub) v0.3.29 以降のコマンドで、Disnans の CLI を呼びます。それが無いときは `disnans` を直に使います。Windows では、インストーラーが `disnans.exe`（アプリ本体とは別のファイル）を PATH に足します。
 
 > Disnans の起動中は、このデバイスであなたが動かす他のプログラムも、Disnans を操作し、内容を読めます。
 
 ## コマンド
 
 ```sh
-disnans dev screenshot [PATH]
-disnans dev mobile [on|off]
-disnans dev dom <SELECTOR> [--all] [--text | --inner | --attr <NAME> | --css <PROP> | --count]
-disnans dev eval <CODE>
-disnans dev logs
+3pino-works disnans dev screenshot [PATH]
+3pino-works disnans dev mobile [on|off]
+3pino-works disnans dev dom <SELECTOR> [--all] [--text | --inner | --attr <NAME> | --css <PROP> | --count]
+3pino-works disnans dev eval <CODE>
+3pino-works disnans dev logs
 ```
 
 各コマンドで `--json` を指定できます。
@@ -23,8 +23,8 @@ disnans dev logs
 ### screenshot
 
 ```sh
-disnans dev screenshot              # disnans-20260101-120000.png
-disnans dev screenshot theme.png    # 既存のファイルは上書き
+3pino-works disnans dev screenshot              # disnans-20260101-120000.png
+3pino-works disnans dev screenshot theme.png    # 既存のファイルは上書き
 ```
 
 Disnans の画面を PNG で保存し、パスを表示します。
@@ -32,9 +32,9 @@ Disnans の画面を PNG で保存し、パスを表示します。
 ### mobile
 
 ```sh
-disnans dev mobile on     # 幅に関係なくモバイルの表示
-disnans dev mobile off    # 幅で決まる表示に戻す
-disnans dev mobile        # on / off
+3pino-works disnans dev mobile on     # 幅に関係なくモバイルの表示
+3pino-works disnans dev mobile off    # 幅で決まる表示に戻す
+3pino-works disnans dev mobile        # on / off
 ```
 
 ウィンドウの大きさは変わりません。`--json` は `forced`（`on` の間）と `is_mobile`（今の表示）を返します。
@@ -42,11 +42,11 @@ disnans dev mobile        # on / off
 ### dom
 
 ```sh
-disnans dev dom .message                          # 最初の要素の outerHTML
-disnans dev dom '.message .author' --all --text   # 一致したすべての要素のテキスト
-disnans dev dom 'a.link' --attr href              # 属性の値
-disnans dev dom html --css --accent               # 計算後の CSS の値
-disnans dev dom .message --count                  # 一致する数
+3pino-works disnans dev dom .message                          # 最初の要素の outerHTML
+3pino-works disnans dev dom '.message .author' --all --text   # 一致したすべての要素のテキスト
+3pino-works disnans dev dom 'a.link' --attr href              # 属性の値
+3pino-works disnans dev dom html --css --accent               # 計算後の CSS の値
+3pino-works disnans dev dom .message --count                  # 一致する数
 ```
 
 | オプション | 内容 | 既定 |
@@ -60,9 +60,9 @@ disnans dev dom .message --count                  # 一致する数
 ### eval
 
 ```sh
-disnans dev eval '1 + 2'
-disnans dev eval 'const n = 2; return n * 3;'
-echo 'document.title' | disnans dev eval -
+3pino-works disnans dev eval '1 + 2'
+3pino-works disnans dev eval 'const n = 2; return n * 3;'
+echo 'document.title' | 3pino-works disnans dev eval -
 ```
 
 式はその値が結果になります。複数の文は `return` で値を返します。Promise は完了を待ちます。待つ時間は `--timeout-ms`（100〜30000、既定 5000）で、時間切れのあともコードは動き続けることがあります。結果と例外は伏せ字にしません。
@@ -70,7 +70,7 @@ echo 'document.title' | disnans dev eval -
 ### logs
 
 ```sh
-disnans dev logs
+3pino-works disnans dev logs
 ```
 
 起動してからの警告とエラー、プラグインの `console` の出力を、時刻と出どころ（プラグインの `id` か `app`）を付けて表示します。直近の 200 件が残ります。URL の認証情報と秘密らしいパラメータ、`Bearer` のトークン、JWT は `[REDACTED]` になります。それ以外（`token=…` や `password: …` のような文、プラグインが出力した本文など）は、そのまま表示します。診断ログには加えません。

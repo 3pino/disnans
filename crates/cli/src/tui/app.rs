@@ -358,7 +358,8 @@ impl App {
             SendState::Sending { client_id, .. } | SendState::Unknown { client_id, .. } => {
                 Some(format!(
                     "quit before the send was confirmed, not resent (client_id: {client_id}); \
-                     check with `disnans messages` (the text is kept as a draft)"
+                     check with {} (the text is kept as a draft)",
+                    crate::invoked::runnable("`3pino-works disnans messages`")
                 ))
             }
         }

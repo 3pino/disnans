@@ -46,7 +46,9 @@ Disnans のプラグインは、 JavaScript で書かれます。
 
 ## AI に作らせる
 
-AI に「`disnans plugin guide` を読んで」と伝えて、作りたいものを説明します。PC に入る `disnans` コマンドで、AI がひな型を作り、起動中の Disnans で動かし、エラーを確認します。
+AI に「`3pino-works disnans plugin guide` を読んで」と伝えて、作りたいものを説明します。AI が CLI でひな型を作り、起動中の Disnans で動かし、エラーを確認します。
+
+`3pino-works disnans` は [Pinohub](https://github.com/3pino/pinohub) v0.3.29 以降のコマンドです。それが無いときは、PC に入る `disnans` を直に使います。
 
 ## 5分で動かす
 
@@ -59,7 +61,7 @@ PC 版（Windows / Linux）の **設定 → プラグイン → 開発用フォ�
 
 ### 2. プラグインのフォルダを作る
 
-`disnans plugin new hello` で、開発用フォルダに次のひな型ができます。手で作ってもかまいません。
+`3pino-works disnans plugin new hello` で、開発用フォルダに次のひな型ができます。手で作ってもかまいません。
 
 ```
 ~/disnans-plugins/
@@ -104,7 +106,7 @@ export default class HelloPlugin extends Plugin {
 `main.js` や `styles.css` を保存すると、アプリが自動で読み込み直します（古いほうの `onunload()` を呼んでから、新しいほうを読み込む）。
 
 読み込みに失敗したり、`onload()` で例外が出たりしたときは、設定のプラグイン一覧にエラーが出ます。本体は動き続けます。
-`disnans plugin list` でも、同じエラーが分かります。動いている間のエラーと `console.log` は、`disnans dev logs` か開発者ツール（DevTools）のコンソールで見られます。
+`3pino-works disnans plugin list` でも、同じエラーが分かります。動いている間のエラーと `console.log` は、`3pino-works disnans dev logs` か開発者ツール（DevTools）のコンソールで見られます。
 
 ### 5. 配布する
 

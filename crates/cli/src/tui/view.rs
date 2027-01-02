@@ -74,9 +74,10 @@ pub fn message_line(app: &App) -> Option<(String, Color)> {
             return Some((
                 format!(
                     "送信結果が不明です ({}): 二重投稿を避けるため再送していません (client_id: {}) \
-                     `disnans messages` で確認してください",
+                     {} で確認してください",
                     sanitize::inline(detail),
-                    sanitize::inline(client_id)
+                    sanitize::inline(client_id),
+                    crate::invoked::runnable("`3pino-works disnans messages`")
                 ),
                 t().danger,
             ));

@@ -8,7 +8,7 @@ use disnans_client_core::dev_ipc::{
 /// Command line client of Disnans.
 #[derive(Debug, Parser)]
 #[command(name = "disnans", version, about, arg_required_else_help = true)]
-#[command(after_help = "To make a plugin (also for AI agents): read `disnans plugin guide`.")]
+#[command(after_help = "To make a plugin (also for AI agents): read `3pino-works disnans plugin guide`.")]
 pub struct Cli {
     /// The server to use, for development. Pinohub's server when omitted.
     #[arg(long, global = true, value_name = "URL")]
