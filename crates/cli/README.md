@@ -2,7 +2,7 @@
 
 最終更新: v0.2.110
 
-`disnans` は Linux / Windows 向けの CLI/TUI クライアント。コマンドは下の「現在使えるコマンド」にあります。Windows インストーラと Linux `.deb` に同梱しています。下の例は [Pinohub](https://github.com/3pino/pinohub) のコマンドから呼ぶ形で、Pinohub が無いときは `disnans` を直に使います。共通部品の境界は [`crates/client-core/README.md`](../client-core/README.md)を参照してください。
+`disnans` は Linux / Windows 向けの CLI/TUI クライアント。コマンドは下の「現在使えるコマンド」にあります。Windows インストーラと Linux `.deb` に同梱しています。下の `3pino-works disnans` は [Pinohub](https://github.com/3pino/pinohub) v0.3.29 以降のコマンドで、それが無いときは `disnans` を直に使います。共通部品の境界は [`crates/client-core/README.md`](../client-core/README.md)を参照してください。
 
 ## 現在使えるコマンド
 

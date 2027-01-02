@@ -48,7 +48,7 @@ Disnans のプラグインは、 JavaScript で書かれます。
 
 AI に「`3pino-works disnans plugin guide` を読んで」と伝えて、作りたいものを説明します。AI が CLI でひな型を作り、起動中の Disnans で動かし、エラーを確認します。
 
-`3pino-works` は [Pinohub](https://github.com/3pino/pinohub) のコマンドです。Pinohub が無いときは、PC に入る `disnans` を直に使います。
+`3pino-works disnans` は [Pinohub](https://github.com/3pino/pinohub) v0.3.29 以降のコマンドです。それが無いときは、PC に入る `disnans` を直に使います。
 
 ## 5分で動かす
 

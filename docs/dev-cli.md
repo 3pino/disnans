@@ -4,7 +4,7 @@
 
 起動中の Windows・Linux のデスクトップ版 Disnans を、ターミナルから操作します。
 
-`3pino-works` は [Pinohub](https://github.com/3pino/pinohub) のコマンドで、Disnans の CLI を呼びます。Pinohub が無いときは `disnans` を直に使います。Windows では、インストーラーが `disnans.exe`（アプリ本体とは別のファイル）を PATH に足します。
+`3pino-works disnans` は [Pinohub](https://github.com/3pino/pinohub) v0.3.29 以降のコマンドで、Disnans の CLI を呼びます。それが無いときは `disnans` を直に使います。Windows では、インストーラーが `disnans.exe`（アプリ本体とは別のファイル）を PATH に足します。
 
 > Disnans の起動中は、このデバイスであなたが動かす他のプログラムも、Disnans を操作し、内容を読めます。
 
