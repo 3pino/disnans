@@ -101,6 +101,18 @@ pub fn check_id(id: &str) -> Result<(), String> {
     }
 }
 
+/// The template's AGENTS.md, which an AI reads in the folder. The folder may be read where `3pino-works` does not
+/// run `disnans`, so the command of `disnans` is named too.
+fn agent_notes(text: &str, pinohub: bool) -> String {
+    if !pinohub {
+        return text.to_owned();
+    }
+    text.replace(
+        "`disnans plugin guide`",
+        "`3pino-works disnans plugin guide` (or `disnans plugin guide`)",
+    )
+}
+
 /// Writes the template into `dir`, which must be empty or not exist.
 pub fn create(id: &str, dir: &Path) -> Result<(), String> {
     check_id(id)?;
@@ -110,10 +122,10 @@ pub fn create(id: &str, dir: &Path) -> Result<(), String> {
         return Err(format!("not empty: {}", dir.display()));
     }
     for (name, content) in TEMPLATE {
-        let content = if name == "disnans.d.ts" {
-            content.to_owned()
-        } else {
-            content.replace("{id}", id).replace("{api}", api_version())
+        let content = match name {
+            "disnans.d.ts" => content.to_owned(),
+            "AGENTS.md" => agent_notes(&content.replace("{id}", id), through_pinohub()),
+            _ => content.replace("{id}", id).replace("{api}", api_version()),
         };
         OpenOptions::new()
             .write(true)
@@ -202,6 +214,10 @@ mod tests {
         assert!(all > 0 && all == named, "{pinohub}");
         assert!(pinohub.contains("3pino-works disnans plugin new <id>"), "{pinohub}");
         assert!(guide_text(Some(Chapter::Start), true).starts_with("Run the `disnans`"));
+
+        let notes = TEMPLATE[2].1;
+        assert_eq!(agent_notes(notes, false), notes);
+        assert!(agent_notes(notes, true).contains("`3pino-works disnans plugin guide` (or"));
     }
 
     /// A new document of the plugins has to become a chapter.
