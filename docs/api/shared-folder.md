@@ -2,7 +2,7 @@
 
 最終更新: v0.2.110
 
-全員で共有する 1 つのフォルダ（`data/shared/`）。REST（`/api/shared`）と WebDAV（`/dav/`）は同じ中身で、規則も同じ。ユーザー別の領域や所有者ごとの制限、容量上限は設けない。`attachments/` は仮想フォルダで、実体は `data/files/` に ID 名で保存する（二重にコピーしない）。
+全員で共有する 1 つのフォルダ（サーバーの共有の直下の `public/`）。REST（`/api/shared`）と WebDAV（`/dav/`）は同じ中身で、規則も同じ。ユーザー別の領域や所有者ごとの制限、容量上限は設けない。`attachments/` は仮想フォルダで、実体は共有の直下の `disnans-attachments/` に今の名前で保存する。
 接続のしかた・認証ヘッダー・Tailscale Serve・バックアップは [server README](https://github.com/3pino/pino-works-server/blob/master/crates/disnans/README.md)。認証とエラーの形は [rest.md](rest.md)。プラグインからは [plugins/runtime.md](../plugins/runtime.md) の `files`。
 
 ## 共通の規則
@@ -10,15 +10,16 @@
 - パスは共有フォルダからの相対（`docs/a.txt`）。区切りごとに名前を検査する: `..`・区切り文字・Windows で使えない文字（`: * ? " < > |`）・予約名（CON・NUL・COM1 など）・末尾の `.` や空白・`.disnans-` で始まる名前は拒否（`403`）
 - 直下（ルート）に新しく作れるのは**フォルダのみ**。新しいファイルの作成（PUT・アップロード・コピー・他の場所からの移動）は `403`（ファイルは添付として送る。メッセージに添えると `attachments/` に入る）。`attachments` と `.trash` は予約名で、ルート直下のフォルダの名前にも使えない（`403`。大文字小文字は区別しない）。以前からあるルート直下のファイルは、読む・上書き・名前の変更・削除ができる。ゴミ箱から、ルート直下のファイルへは戻せない（`403`。項目はゴミ箱に残る）
 - 直下の `attachments/` は添付の一覧（投稿された添付と、直接作った添付が並ぶ。`file_id` と `mime` が入り、投稿されたものは `message_id` も入る）。
-  - 添付は、名前の変更と削除ができ、中身は上書きできない。同じ名前の添付があると、PUT・`copy`・`move`・ゴミ箱からの復元は `overwrite: true` でも失敗する。REST は `409 exists`。大文字と小文字のみが違う名前は、同じ名前として扱う
+  - 添付は、名前の変更と削除ができ、中身は上書きできない。同じ名前の添付があると、PUT・`copy`・`move`・ゴミ箱からの復元は `overwrite: true` でも失敗する。REST は `409 exists`。大文字と小文字、文字の組み立て方（NFC と NFD）のみが違う名前は、同じ名前として扱う
+  - 添付の名前は NFC。NFD の名前では新しく作れない（`403`）
   - `attachments/<名前>` への PUT は新しい添付にする。変換（画像は WebP、サムネイル）は通常のアップロードと同じ
   - 直接作った空の添付で、どのメッセージにも付いていないものには、PUT で中身を入れられる
   - 名前の変更（`move`、`attachments/` の中のみ）は ID と中身が同じまま
-  - 削除（`DELETE`）は誰でもできる（[rest.md](rest.md) の「削除された添付」）
+  - 削除は誰でもできる。アプリの削除と WebDAV の `DELETE` は、添付をゴミ箱へ移す。`DELETE /api/shared/attachments/{名前}` は完全に削除する（[rest.md](rest.md) の「削除された添付」）
   - `attachments/` と共有フォルダの間の移動は `403`（コピーを使う）。コピーは可（共有 → `attachments/` は新しい添付になる）
   - フォルダの作成・フォルダの削除・`attachments` そのものの移動は `403`
   - 同じ名前のフォルダは `attachments/` の中には作れない（中はファイルのみ）
-  - 添付の名前に `[` `]` `|` は使えない（リンクの書き方と衝突するため）。アップロードは書き換えずに `400 invalid_name` で断る
+  - 添付の名前に `[` `]` `|` は使えない（リンクの書き方と衝突するため）。アップロードでは `_` に直し、`attachments/` への書き込みは `403`
 - 書き込みは一時ファイルに書いてから差し替える（上書きでも既存の実体は書き換えない）
 - シンボリックリンクは辿らず、一覧にも出さない
 - 変更（作成・上書き・移動・コピー・削除）は、WebDAV でも REST でも `files.changed`（`{ path }`、変わった項目の相対パス）を全員に配信する。フォルダの一覧はその親を読み直す
@@ -50,7 +51,7 @@
 
 ### ゴミ箱（仮想フォルダ `.trash/` と `/api/shared-trash`）
 
-アプリの「ファイル」（同梱の Fixplor プラグイン）の「削除」はゴミ箱へ移す。`DELETE /api/shared/{パス}` と WebDAV の `DELETE` は、従来どおり**完全に削除**する（ゴミ箱を通らない）。
+アプリの「ファイル」（同梱の Fixplor プラグイン）の「削除」はゴミ箱へ移す。`attachments/` の添付は、WebDAV の `DELETE` でもゴミ箱へ移る。共有フォルダの項目の WebDAV の `DELETE` と、`DELETE /api/shared/{パス}` は、**完全に削除**する。
 
 ゴミ箱は、共有フォルダの直下に見える仮想フォルダ `.trash/` で、ふつうのフォルダと同じように一覧・開く・読む・コピーできる（マウントした WebDAV からも見える）。
 
@@ -77,7 +78,7 @@
 - `id` は 26 文字の ULID で、そのまま渡す
 - 復元先に同名があれば `409 exists`、親のフォルダがなければ `409 parent_missing`（親を自動で作らない）
 - 添付（`attachments/` の中）もゴミ箱へ移せ、復元できる。復元しても添付の ID は変わらず、投稿が残っていれば本文のリンクが再び使える。削除されたメッセージは復活しない。ゴミ箱にある間に元の投稿が削除されたときは、復元は元の ID のライブラリの添付として戻り、投稿は作り直さない
-- 保存先は `data/trash/` と DB のメタデータ。バックアップの対象に入る。保持期間と自動の削除（TTL）はなく、purge するまで残る
+- 保存先は共有の直下の `.trash/` と DB のメタデータ。バックアップの対象に入る。保持期間と自動の削除（TTL）はなく、purge するまで残る
 - `trash`・`restore`・`purge` も `files.changed` を配信する（元の項目の親を読み直す）
 
 ### フォルダのサイズ（`/api/shared-size`）
@@ -91,9 +92,11 @@
 
 ## WebDAV（`/dav/`）
 
-- 許可するメソッド: OPTIONS, PROPFIND, GET, HEAD, PUT, MKCOL, DELETE, MOVE, COPY, LOCK, UNLOCK。PROPPATCH は 405
+- 許可するメソッド: OPTIONS, PROPFIND, PROPPATCH, GET, HEAD, PUT, MKCOL, DELETE, MOVE, COPY, LOCK, UNLOCK
+- `PROPPATCH` は、Windows の値（`Win32CreationTime`・`Win32LastModifiedTime`・`Win32LastAccessTime`・`Win32FileAttributes`）に成功を返す。保存するのは、共有フォルダの項目の更新日時のみ。添付の日時は、最初に投稿した時刻のまま。独自のプロパティと `.trash/` は `403`
 - `MOVE`・`COPY` は、`Overwrite: F` でなければ、宛先のファイルを置き換える。宛先のフォルダと添付は置き換えない（失敗する）。`/dav/` と `/dav/attachments` は宛先にできない（`403`）
 - `attachments/` フォルダそのものの削除・改名は 403（中のファイルの操作はできる）。ルートの削除も拒否する
-- 添付は名前の変更と削除ができ、上書きする PUT・MOVE・COPY は `409`（`If-Match`・`If-None-Match`・`Overwrite: F` の指定があれば `412`）。`attachments/` と共有フォルダの間の移動は不可、コピーは可。添付の別名は、アップロードのときに決まり、同名は `名前 (2).拡張子`。名前に `[` `]` `|` は使えない。実体は `data/files/<ID>` で、別名は DB に保存する
-- 書き込みは一時ファイル（`.disnans-tmp-*`）に書いてから rename する。上書きでも既存の実体の中身は書き換えない（バックアップのハードリンクを守るため）
+- 添付は名前の変更と削除ができ、上書きする PUT・MOVE・COPY は `409`（`If-Match`・`If-None-Match`・`Overwrite: F` の指定があれば `412`）。`attachments/` と共有フォルダの間の移動は不可、コピーは可。添付の別名は、アップロードのときに決まり、同名は `名前 (2).拡張子`。名前に `[` `]` `|` は使えない
+- 添付の `DELETE` はゴミ箱へ移す。中身のある添付への `PUT` を断った後、同じロックのまま届いた `DELETE` は、`423` で断ってロックを解く
+- 書き込みは一時ファイル（`.disnans-tmp-*`）に書いてから rename する。上書きでも既存の実体の中身は書き換えない
 - 認証は `/api` と同じ（whois）。CORS は `/api` にのみ付ける（`/dav` の OPTIONS は WebDAV の `DAV:` と `Allow` を返す必要があるため）

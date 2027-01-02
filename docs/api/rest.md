@@ -152,7 +152,7 @@
 - 添付の作成日時（WebDAV の `creationdate` と `modified`）は、最初に投稿された時刻（そのメッセージの作成時刻）。投稿前のアップロードは、アップロードの時刻。リンクを外しても変わらない
 - 本文の添付の参照は `disnans:file/<ID>`。取得は `GET /api/files/{id}`（メッセージへの所属は見ない）。本文全体のリンクを書き換えるのではなく、保存した参照先 ID から今の別名を引く。`attachments/` 以外はパス参照のままなので、改名・移動でリンクが切れることを許容する
 - クライアントの Markdown 描画と本文検索の制限は残っている（ファイル名では本文検索できない）
-- 削除された添付: `attachments/` から消されると、投稿されていた添付は本体が消え、そのリンクのあるメッセージの `Attachment` に `deleted: true` が付く（`file_name` は消される直前の別名。`size` などは残る）。`GET /api/files/{id}` は `410`（code `deleted`）
+- 削除された添付: `attachments/` から消されると、投稿されていた添付のリンクのあるメッセージの `Attachment` に `deleted: true` が付く（`file_name` は消される直前の別名。`size` などは残る）。`GET /api/files/{id}` は `410`（code `deleted`）。アプリの削除と WebDAV の `DELETE` は本体をゴミ箱へ移し、復元すると元に戻る（[共有フォルダ](shared-folder.md)）。`DELETE /api/shared/attachments/{名前}` は本体を削除する
 - 投稿されていない直接の添付（`attachments/` の中に作ったもの）は、消されるまで残る（24時間の掃除の対象外）。だれでもメッセージに付けられる
 - 添付の中身は上書きできない（[共有フォルダ](shared-folder.md)）。`GET /api/files/{id}` と `/thumb` は `ETag` を返し、`If-None-Match` が同じなら `304`
 - URL の `?v=` が今の中身の版（[共有フォルダの一覧](shared-folder.md)の `version`）なら `Cache-Control: private, max-age=31536000, immutable`、それ以外は `private, no-cache`
