@@ -98,7 +98,7 @@ export function sharedSizePath(path: string): string {
 
 /**
  * ファイルを共有フォルダへ送る（作成・上書き）。進みを出すため XHR で送る（fetch は送信の進みが取れない）。
- * onProgress は 0〜1。中止すると aborted で失敗する。同名は黙って上書きする
+ * onProgress は 0〜1。中止すると aborted で失敗する。同名は黙って上書きする（添付は 409 exists）
  */
 export function uploadShared(
   path: string,

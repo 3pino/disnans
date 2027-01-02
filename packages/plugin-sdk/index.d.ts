@@ -733,7 +733,7 @@ declare global {
     /**
      * 共有フォルダ（v15）。全員で共有する 1 つのフォルダ。パスは相対で、区切りは `/`。
      * `..`・空の区切り・`.`・Windows で使えない文字などは本体かサーバーが拒否する（`forbidden`）。
-     * `attachments/` は読み取り専用（投稿された添付が並ぶ）。
+     * `attachments/` には添付が並ぶ。新しい名前での作成・名前の変更・削除はできるが、上書きはできない（`overwrite: true` でも `exists`）。
      * すべて manifest.json の permissions に `"files"` が必要（なければ `permission_denied`）。
      * 失敗は PluginError で、code はサーバーの code（`not_found` `forbidden` `exists` `parent_missing` `too_large` `insufficient_storage`）。
      */

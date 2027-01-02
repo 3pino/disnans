@@ -50,6 +50,10 @@ fn base_name(path: &Path) -> Result<String, CliError> {
         .ok_or_else(|| usage(format!("no file name: {}", path.display())))
 }
 
+fn is_attachment(path: &str) -> bool {
+    path.starts_with("attachments/")
+}
+
 fn join(dir: &str, name: &str) -> String {
     if dir.is_empty() {
         name.to_owned()
@@ -239,10 +243,14 @@ async fn put(client: RestClient, args: FilesPutArgs) -> Result<String, CliError>
         if e.kind == SharedKind::Dir {
             return Err(usage(format!("`{path}` is a folder")));
         }
+        // With --force the request goes out and the server says why it refuses
         if !args.force {
-            return Err(usage(format!(
-                "`{path}` already exists; use --force to overwrite"
-            )));
+            let hint = if is_attachment(&path) {
+                "attachments cannot be overwritten"
+            } else {
+                "use --force to overwrite"
+            };
+            return Err(usage(format!("`{path}` already exists; {hint}")));
         }
     }
     let length = meta.len();
@@ -295,6 +303,7 @@ async fn rm(client: RestClient, args: FilesRmArgs) -> Result<String, CliError> {
 async fn op(client: RestClient, args: FilesMoveArgs, is_move: bool) -> Result<String, CliError> {
     let from = norm(&args.from, false)?;
     let to = norm(&args.to, false)?;
+    let may_force = !args.force && !is_attachment(&to);
     let request = if is_move {
         SharedOp::Move {
             from,
@@ -309,7 +318,7 @@ async fn op(client: RestClient, args: FilesMoveArgs, is_move: bool) -> Result<St
         }
     };
     let entry = client.shared_op(&request).await.map_err(|mut e| {
-        if e.code == "exists" {
+        if e.code == "exists" && may_force {
             e.message = format!("{} (use --force to overwrite)", e.message);
         }
         api(e)

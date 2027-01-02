@@ -1,6 +1,6 @@
 # 一時的なイベント・通知・設定・共有フォルダ・保存
 
-最終更新: v0.2.107
+最終更新: v0.2.110
 
 この文書はプラグインの作り方（[README.md](README.md)）の一部です。
 
@@ -207,7 +207,7 @@ export default class extends Plugin {
 - 操作: `list(path?)`・`stat(path)`・`read(path)`（Blob）・`write(path, data)`・`mkdir(path)`・`remove(path)`（フォルダは中身ごと）・`move(from, to, { overwrite? })`・`copy(from, to, { overwrite? })`。`onChange(cb)` は解除関数を返します（プラグインを外すと自動で解除）
 - パスは共有フォルダからの相対（`docs/a.txt`）。区切りは `/`。空の区切り・`.`・`..` は `invalid_argument`。`read` はファイルのみ（フォルダは `invalid_argument`）
 - `move` と `copy` は、同名のファイルがあると `exists`（409）で失敗します。上書きするには `{ overwrite: true }` を渡します（フォルダへの上書きは `forbidden`）
-- `attachments/` は読み取り専用（投稿された添付が並ぶ。`message_id`・`mime` が入る）
+- `attachments/` には添付が並びます（`message_id`・`mime` が入る）。新しい名前での作成・名前の変更・削除はできますが、上書きはできません（`overwrite: true` でも `exists`）
 - `SharedEntry` の `size`・`modified`（ミリ秒）は数です
 - 失敗は `disnans.PluginError` で、`code` はサーバーの code（`not_found`・`forbidden`・`exists`・`parent_missing`・`too_large`・`insufficient_storage`）。権限がなければ `permission_denied`
 - 権限を入れていないプラグインは、どの操作も `permission_denied` で失敗します（`onChange` は同期で投げます）

@@ -107,8 +107,9 @@ export function isCustomAvatar(url: string | null | undefined): boolean {
   return !!url && url.startsWith('/api/avatars/');
 }
 
-// 添付も共有フォルダのファイルも、同じ ID・パスのまま中身が上書きされる。`v`（中身の版）を URL に入れると、上書きのあとは
-// 表示中の画像も読み直され、以前のサーバーが「1 年間使い続けてよい」と返した応答も使われない（ので、`v` の無い URL は作らない）。
+// 共有フォルダのファイルは、同じパスのまま中身が上書きされる。添付は上書きできないが、同じ ID の中身が置き換わったことのある
+// 添付がある。`v`（中身の版）を URL に入れると、中身が変わったあとは表示中の画像も読み直され、以前のサーバーが
+// 「1 年間使い続けてよい」と返した応答も使われない（ので、`v` の無い URL は作らない）。
 // サーバーが返した版を入れた URL は、確認なしで使い続けられる。版を返さないサーバーでは、大きさなどで代える
 export function sharedFileUrl(path: string, entry: { size: number; modified: number; version?: string }): string {
   return withDevQuery(apiUrl(`${sharedPath(path)}?v=${entry.version ?? `${entry.modified}-${entry.size}`}`));
