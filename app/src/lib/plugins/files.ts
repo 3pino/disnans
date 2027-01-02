@@ -13,7 +13,7 @@ export type FilesChangedSubscribe = (cb: (path: string) => void) => () => void;
 
 export type FileCopyOptions = { overwrite?: boolean };
 
-/** 共有フォルダの機能（API 19）。添付は attachmentsDir に読み取り専用で並ぶ */
+/** 共有フォルダの機能（API 19）。添付は attachmentsDir に並び、上書きはできない */
 export type SharedCapSet = { trash: boolean; restore: boolean; attachmentsDir: string | null };
 export const DISNANS_SHARED_CAPS: SharedCapSet = { trash: true, restore: true, attachmentsDir: 'attachments' };
 

@@ -261,7 +261,7 @@ pub struct FilesPutArgs {
     pub local: std::path::PathBuf,
     /// Path in the shared folder; a folder gets the file inside. The same name at the top when omitted.
     pub path: Option<String>,
-    /// Overwrite an existing file.
+    /// Overwrite an existing file (the server refuses to overwrite an attachment).
     #[arg(long)]
     pub force: bool,
     /// Print JSON.
@@ -284,7 +284,7 @@ pub struct FilesRmArgs {
 pub struct FilesMoveArgs {
     pub from: String,
     pub to: String,
-    /// Overwrite a file of the same name (the server refuses to overwrite a folder).
+    /// Overwrite a file of the same name (the server refuses to overwrite a folder or an attachment).
     #[arg(long)]
     pub force: bool,
     /// Print JSON.

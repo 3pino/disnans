@@ -88,7 +88,7 @@ pub struct SharedListing {
 pub enum SharedOp {
     Mkdir { path: String },
     /// 移動（名前の変更も）。共有と添付の間は移動不可。添付の中では名前を変更できる。
-    /// `overwrite` が false（既定）で同名があれば 409 `exists`。同名フォルダは常に拒否する。
+    /// `overwrite` が false（既定）で同名があれば 409 `exists`。同名フォルダと添付は、`overwrite` が真でも置き換えない。
     Move {
         from: String,
         to: String,

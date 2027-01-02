@@ -678,6 +678,38 @@ async fn files_commands_round_trip_and_guard_overwrites_and_folders() {
 }
 
 #[tokio::test]
+async fn files_commands_do_not_suggest_force_for_attachments() {
+    let server = TestServer::start(false).await;
+    let client = tempfile::tempdir().unwrap();
+    let local = tempfile::tempdir().unwrap();
+    let run = |extra: Vec<&str>| {
+        let args = cli_args(&server, &extra);
+        run_cli_async(client.path().to_owned(), args)
+    };
+    let src = local.path().join("a.txt");
+    std::fs::write(&src, b"a").unwrap();
+    let src_s = src.to_str().unwrap().to_owned();
+    for path in ["attachments/a.txt", "attachments/b.txt"] {
+        assert_success_json(&run(vec!["files", "put", &src_s, path, "--json"]).await);
+    }
+
+    let put = run(vec!["files", "put", &src_s, "attachments/a.txt"]).await;
+    assert_eq!(put.status.code(), Some(2));
+    let copy = run(vec![
+        "files",
+        "cp",
+        "attachments/a.txt",
+        "attachments/b.txt",
+    ])
+    .await;
+    assert_eq!(copy.status.code(), Some(1));
+    for output in [put, copy] {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!stderr.contains("--force"), "{stderr}");
+    }
+}
+
+#[tokio::test]
 async fn search_returns_newest_first_with_paging_and_checks_the_query_before_connecting() {
     let server = TestServer::start(true).await;
     let client = tempfile::tempdir().unwrap();
