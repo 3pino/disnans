@@ -12,7 +12,7 @@ use crate::args::{
     PluginRemoveArgs,
 };
 use crate::plugin_dev::{self, PluginState};
-use crate::{CliError, output};
+use crate::{CliError, invoked, output};
 
 const FILES: [&str; 4] = ["manifest.json", "main.js", "styles.css", "icon.svg"];
 /// サーバーの合計上限。超えるものは送る前に断る。
@@ -77,7 +77,7 @@ pub async fn run(
     match action {
         PluginAction::Guide(args) => Ok(plugin_dev::guide_text(
             args.chapter,
-            plugin_dev::through_pinohub(),
+            invoked::pinohub_commands(),
         )),
         PluginAction::New(args) => {
             let dir = match &args.dir {
@@ -86,7 +86,9 @@ pub async fn run(
                     plugin_dev::check_id(&args.id).map_err(usage)?;
                     let client = RestClient::new(server, dev_user)?;
                     let base = resolve_dev_dir(&client).await.ok_or_else(|| {
-                        usage("no dev folder; set it with `disnans plugin devdir <PATH>`, or use --dir <PATH>")
+                        usage(invoked::runnable(
+                            "no dev folder; set it with `3pino-works disnans plugin devdir <PATH>`, or use --dir <PATH>",
+                        ))
                     })?;
                     PathBuf::from(base).join(&args.id)
                 }
@@ -217,7 +219,12 @@ async fn list(
     let mut rows: Vec<Value> = Vec::new();
     match resolve_dev_dir(&client).await {
         None => {
-            eprintln!("no dev folder; set it with `disnans plugin devdir <PATH>` or in the GUI")
+            eprintln!(
+                "{}",
+                invoked::runnable(
+                    "no dev folder; set it with `3pino-works disnans plugin devdir <PATH>` or in the GUI"
+                )
+            )
         }
         Some(dir) => match dev_plugins::list(&dir) {
             Ok(entries) => {
@@ -325,7 +332,9 @@ async fn publish(
         (Some(dir), _) => dir.clone(),
         (None, Some(id)) => {
             let base = resolve_dev_dir(&client).await.ok_or_else(|| {
-                usage("no dev folder; set it with `disnans plugin devdir <PATH>` or in the GUI, or use --dir <PATH>")
+                usage(invoked::runnable(
+                    "no dev folder; set it with `3pino-works disnans plugin devdir <PATH>` or in the GUI, or use --dir <PATH>",
+                ))
             })?;
             dev_plugins::find_by_id(&base, id).map_err(usage)?
         }

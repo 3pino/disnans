@@ -2,6 +2,7 @@ mod args;
 mod attach;
 mod dev;
 mod files;
+mod invoked;
 mod live;
 mod output;
 mod plugin;
@@ -112,11 +113,14 @@ impl std::fmt::Display for CliError {
             }
             Self::ReactUnknown(detail) => write!(
                 f,
-                "reaction result unknown, not resent; check with `disnans messages --json` ({detail})"
+                "reaction result unknown, not resent; check with {} ({detail})",
+                invoked::runnable("`3pino-works disnans messages --json`")
             ),
             Self::SendUnknown { client_id, detail } => {
-                f.write_str(
-                    "send result unknown, not resent to avoid a double post; check with `disnans messages`",
+                write!(
+                    f,
+                    "send result unknown, not resent to avoid a double post; check with {}",
+                    invoked::runnable("`3pino-works disnans messages`")
                 )?;
                 if let Some(id) = client_id {
                     write!(f, " [client_id: {id}]")?;
@@ -301,7 +305,7 @@ async fn run(cli: Cli) -> Result<String, CliError> {
         // These two need no server
         Command::Plugin(PluginAction::Guide(args)) => Ok(plugin_dev::guide_text(
             args.chapter,
-            plugin_dev::through_pinohub(),
+            invoked::pinohub_commands(),
         )),
         Command::Plugin(PluginAction::New(args)) if args.dir.is_some() => {
             let dir = args.dir.clone().unwrap_or_default();

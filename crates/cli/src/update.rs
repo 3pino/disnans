@@ -17,8 +17,8 @@ use std::time::Duration;
 use disnans_client_core::ClientError;
 use serde::Deserialize;
 
-use crate::CliError;
 use crate::args::UpdateArgs;
+use crate::{CliError, invoked};
 
 const LATEST_URL: &str = "https://github.com/3pino/disnans/releases/latest/download/latest.json";
 const RELEASE_BASE: &str = "https://github.com/3pino/disnans/releases/download";
@@ -104,7 +104,8 @@ pub async fn run(args: UpdateArgs) -> Result<String, CliError> {
     let version = latest.version.trim_start_matches('v').to_owned();
     let summary = format!("version {version} is available (current {current})");
     if args.check {
-        return Ok(format!("{summary}\ninstall it with `disnans update`"));
+        let update = invoked::runnable("`3pino-works disnans update`");
+        return Ok(format!("{summary}\ninstall it with {update}"));
     }
 
     let exe = std::env::current_exe().map_err(CliError::Io)?;
@@ -146,7 +147,8 @@ pub async fn run(args: UpdateArgs) -> Result<String, CliError> {
                 .spawn()
                 .map_err(CliError::Io)?;
             Ok(format!(
-                "started the installer ({version}); when it finishes, run `disnans --version` in a new terminal"
+                "started the installer ({version}); when it finishes, run {} in a new terminal",
+                invoked::runnable("`3pino-works disnans --version`")
             ))
         }
     }
