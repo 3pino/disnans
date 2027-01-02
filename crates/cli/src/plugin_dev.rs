@@ -44,6 +44,27 @@ pub fn guide(chapter: Option<Chapter>) -> &'static str {
     }
 }
 
+/// Set by Pinohub's `3pino-works disnans` for the command it runs. Without it (an older Pinohub, or none) the
+/// guide names the commands of `disnans`, which can always be run.
+pub fn through_pinohub() -> bool {
+    std::env::var_os("THREEPINO_WORKS_CLI").is_some()
+}
+
+/// What `plugin guide` prints; `pinohub` is for `3pino-works disnans plugin guide`.
+pub fn guide_text(chapter: Option<Chapter>, pinohub: bool) -> String {
+    let text = guide(chapter).trim_end();
+    if !pinohub {
+        return text.to_owned();
+    }
+    match chapter {
+        None => text
+            .replace("disnans plugin ", "3pino-works disnans plugin ")
+            .replace("disnans dev ", "3pino-works disnans dev "),
+        // The chapters are the documents, which are also read without Pinohub
+        Some(_) => format!("Run the `disnans` of this text as `3pino-works disnans`.\n\n{text}"),
+    }
+}
+
 /// `(file name, content)`; `{id}` and `{api}` are replaced.
 const TEMPLATE: [(&str, &str); 5] = [
     ("manifest.json", include_str!("template/manifest.json")),
@@ -168,6 +189,19 @@ mod tests {
         for id in ["a", "-ab", "Dice", "a_b", "../x"] {
             assert!(create(id, &base.path().join("other")).is_err(), "{id}");
         }
+    }
+
+    /// Through Pinohub the commands of the guide are `3pino-works disnans …`; else those of `disnans`, which an
+    /// older Pinohub, or none, can run.
+    #[test]
+    fn the_guide_names_the_commands_as_it_was_reached() {
+        assert_eq!(guide_text(None, false), GUIDE.trim_end());
+        let pinohub = guide_text(None, true);
+        let all = pinohub.matches("disnans plugin ").count() + pinohub.matches("disnans dev ").count();
+        let named = pinohub.matches("3pino-works disnans ").count();
+        assert!(all > 0 && all == named, "{pinohub}");
+        assert!(pinohub.contains("3pino-works disnans plugin new <id>"), "{pinohub}");
+        assert!(guide_text(Some(Chapter::Start), true).starts_with("Run the `disnans`"));
     }
 
     /// A new document of the plugins has to become a chapter.

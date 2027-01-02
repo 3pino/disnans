@@ -75,7 +75,10 @@ pub async fn run(
     action: PluginAction,
 ) -> Result<String, CliError> {
     match action {
-        PluginAction::Guide(args) => Ok(plugin_dev::guide(args.chapter).trim_end().to_owned()),
+        PluginAction::Guide(args) => Ok(plugin_dev::guide_text(
+            args.chapter,
+            plugin_dev::through_pinohub(),
+        )),
         PluginAction::New(args) => {
             let dir = match &args.dir {
                 Some(dir) => dir.clone(),

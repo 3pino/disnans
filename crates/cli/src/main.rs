@@ -299,9 +299,10 @@ async fn run(cli: Cli) -> Result<String, CliError> {
             live::react(server, cli.dev_user, args, false).await
         }
         // These two need no server
-        Command::Plugin(PluginAction::Guide(args)) => {
-            Ok(plugin_dev::guide(args.chapter).trim_end().to_owned())
-        }
+        Command::Plugin(PluginAction::Guide(args)) => Ok(plugin_dev::guide_text(
+            args.chapter,
+            plugin_dev::through_pinohub(),
+        )),
         Command::Plugin(PluginAction::New(args)) if args.dir.is_some() => {
             let dir = args.dir.clone().unwrap_or_default();
             plugin::new(&args, &dir)
